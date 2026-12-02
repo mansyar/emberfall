@@ -41,18 +41,24 @@
 - **Covers:** FR-1, FR-3, FR-7, FR-8, NFR-6
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Add the fire entity** — covers: FR-7
-  - [ ] **P2.T1.1:** 100 HP, damage entry point, and snapshot fields.
-- [ ] **P2.T2: Add player HP and downed state** — covers: FR-8
-  - [ ] **P2.T2.1:** Accept HP/downed from the client state with range checks.
-  - [ ] **P2.T2.2:** Retarget enemies away from downed players (hook for Phase 3).
-- [ ] **P2.T3: Extend snapshots to v2** — covers: FR-1
-  - [ ] **P2.T3.1:** Include fire HP, enemy list, and per-player HP/downed.
-- [ ] **P2.T4: Add the ended room state** — covers: FR-7, FR-8
-  - [ ] **P2.T4.1:** End once when fire hits 0 or every player is downed; stop spawning.
-- [ ] **P2.T5: Integration tests for rooms, fire, and downed** — covers: FR-3, FR-7, FR-8
+- [x] **P2.T1: Add the fire entity** - covers: FR-7
+  - [x] **P2.T1.1:** 100 HP, damage entry point, and snapshot fields.
+- [x] **P2.T2: Add player HP and downed state** - covers: FR-8
+  - [x] **P2.T2.1:** Accept HP/downed from the client state with range checks.
+  - [x] **P2.T2.2:** Retarget enemies away from downed players (hook for Phase 3).
+- [x] **P2.T3: Extend snapshots to v2** - covers: FR-1
+  - [x] **P2.T3.1:** Include fire HP, enemy list, and per-player HP/downed.
+- [x] **P2.T4: Add the ended room state** - covers: FR-7, FR-8
+  - [x] **P2.T4.1:** End once when fire hits 0 or every player is downed; stop spawning.
+- [x] **P2.T5: Integration tests for rooms, fire, and downed** - covers: FR-3, FR-7, FR-8
+
+**Result:** server-owned `WorldState` with fire HP/damage/end, per-player HP/downed/kills, arena-resolved state reports, snapshot fields, disconnect and sweep cleanup; 204 tests and 51 integration tests green.
+
+**Checkpoint:** `212d4a3`
+
+**Evidence:** `verification/phase-2.md`
 
 ## Phase 3: Shade Simulation
 
