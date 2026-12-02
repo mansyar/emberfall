@@ -95,9 +95,9 @@ banked for late joiners. Server hit caps use the loadout damage ceiling.
 - **Goal:** The client shows the run and lets each player pick cards, reload, and read the light.
 - **Depends on:** Phase 3
 - **Covers:** FR-6 (UI), FR-8, FR-9, FR-12, AC-7, AC-8, AC-9 (UI)
-- **Touches:** `client/src/**`, `client/index.html`, `tests/unit/client-*.test.ts`
+- **Touches:** `client/src/**`, `client/index.html`, `tests/unit/client-*.test.ts`, `client/src/styles/**`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Render the new world state** — covers: FR-3, FR-5
   - [ ] P4.T1.1: Four new enemy silhouettes by kind, spitter globs, ground embers
