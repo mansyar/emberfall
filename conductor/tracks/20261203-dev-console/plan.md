@@ -62,9 +62,9 @@ a dev transition out of dawn now pushes the auto-picked loadouts. Verified with
 - **Goal:** commands can create/remove/edit entities, edit players and loadouts, toggle collision, and reseed/restart.
 - **Depends on:** Phase 2
 - **Covers:** FR-6, FR-7, FR-8, FR-9, FR-10, AC-4, AC-5, AC-6, AC-7
-- **Touches:** `server/src/dev.ts`, `server/src/sim/world.ts`, `server/src/sim/loadout.ts`, `server/src/sim/embers.ts`, `tests/unit/dev-edits.test.ts`, `tests/integration/dev-console.test.ts`
+- **Touches:** `server/src/dev.ts`, `server/src/server.ts`, `server/src/sim/world.ts`, `server/src/sim/loadout.ts`, `server/src/sim/embers.ts`, `tests/unit/dev-edits.test.ts`, `tests/integration/dev-console.test.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Implement spawn, clear, boss, and live `set` edits** — covers: FR-6, AC-4
   - [ ] **P3.T1.1: `spawn <kind> <count>`, `spawnAt <kind> <x> <y>`, `clear`**
