@@ -94,9 +94,9 @@ are deterministic; `restart` resets in place and preserves sockets.
 - **Goal:** a tester can run commands from a backtick overlay or `window.__emberfallDebug.dev()`.
 - **Depends on:** Phase 3
 - **Covers:** FR-12, NFR-4, AC-8
-- **Touches:** `client/src/debug.ts`, `client/src/dev/**`, `client/src/net/connection.ts`, `client/src/main.ts`, `client/index.html`, `client/src/styles/**`, `tests/unit/client-dev-*.test.ts`
+- **Touches:** `client/src/debug.ts`, `client/src/dev/**`, `client/src/net/connection.ts`, `client/src/main.ts`, `client/src/game/game.ts`, `client/index.html`, `client/src/styles/**`, `tests/unit/client-dev-*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Add dev command send/receive to the connection and debug hooks** — covers: FR-12
   - [ ] **P4.T1.1: Send JSON text frames only when `?dev=1` is active**
