@@ -132,12 +132,13 @@ resets the magazine and releasing a hidden overlay returns keyboard focus.
 - **Covers:** FR-10, FR-13, AC-9, AC-12, AC-13, NFR-1, NFR-3, NFR-4, NFR-6
 - **Touches:** `tests/**`, `README.md`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:coverage && docker build -t emberfall:test . && bun run smoke:container && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Fast-forward integration test from night 1 to victory with shortened content timings** — covers: FR-10, AC-9
 - [ ] **P5.T2: Same-seed determinism test for card offers and spawn picks** — covers: FR-13, AC-13
 - [ ] **P5.T3: Snapshot budget test at 40 enemies and four players** — covers: NFR-1
 - [ ] **P5.T4: Extend the two-client E2E for night HUD, ammo, and light presence** — covers: FR-12, NFR-6
 - [ ] **P5.T5: README night loop, controls, limits, and measurement of verify time** — covers: NFR-4
+
 
 
