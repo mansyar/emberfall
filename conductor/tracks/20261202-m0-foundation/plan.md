@@ -101,13 +101,21 @@ the image is 233 MB. The runtime copies both build outputs with `COPY --from=bui
 - **Covers:** FR-5, FR-6, FR-8, FR-9, AC-2, AC-6, AC-7, AC-8
 - **Touches:** `playwright.config.ts`, `tests/e2e/**`, `.github/workflows/ci.yml`, `.env.example`
 - **Verification:** `docker build -t emberfall:test . && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P5.T1: Playwright config and fixtures: two contexts, one code, one movement assertion** — covers: FR-5, FR-6
-- [ ] **P5.T2: 2-client smoke against the container** — covers: FR-5, FR-6
-- [ ] **P5.T3: CI: parallel static/unit, Docker build + run + `/health`, wire-change E2E filter** — covers: FR-9
-- [ ] **P5.T4: `main`-only GHCR push (`sha` + `latest`) and Coolify webhook with a secret guard** — covers: FR-8, FR-9
-- [ ] **P5.T5: `.env.example` and secret documentation** — covers: FR-9
+- [x] **P5.T1: Playwright config and fixtures: two contexts, one code, one movement assertion** — covers: FR-5, FR-6
+- [x] **P5.T2: 2-client smoke against the container** — covers: FR-5, FR-6
+- [x] **P5.T3: CI: parallel static/unit, Docker build + run + `/health`, wire-change E2E filter** — covers: FR-9
+- [x] **P5.T4: `main`-only GHCR push (`sha` + `latest`) and Coolify webhook with a secret guard** — covers: FR-8, FR-9
+- [x] **P5.T5: `.env.example` and secret documentation** — covers: FR-9
+
+**Result:** A two-context Playwright smoke passes against the built container (`1 passed`,
+8.5 s), and `bun run test:coverage` gates the pure shared/server modules at 96.86% lines
+against an 80% threshold. `.github/workflows/ci.yml` runs parallel static and unit jobs, a
+Docker build/run plus `/health` on every PR, wire-filtered E2E, `main`-only GHCR tags, and a
+secret-guarded Coolify webhook. The workflow parses and its static commands pass locally.
+**Checkpoint:** `7fc383f`
+**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-5.md`
 
 ## Phase 6: Docs and Milestone Verification
 
