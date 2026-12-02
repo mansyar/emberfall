@@ -42,7 +42,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, AC-1, AC-3, AC-4
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/unit/**`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Night state machine with a content-overridable clock** — covers: FR-1
   - [ ] P2.T1.1: `night`, `phase`, `remainingMs`, with `createServer` accepting a night-table override for tests
@@ -117,4 +117,5 @@
 - [ ] **P5.T3: Snapshot budget test at 40 enemies and four players** — covers: NFR-1
 - [ ] **P5.T4: Extend the two-client E2E for night HUD, ammo, and light presence** — covers: FR-12, NFR-6
 - [ ] **P5.T5: README night loop, controls, limits, and measurement of verify time** — covers: NFR-4
+
 
