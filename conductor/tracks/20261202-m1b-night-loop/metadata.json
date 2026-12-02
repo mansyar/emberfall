@@ -1,0 +1,31 @@
+{
+  "id": "20261202-m1b-night-loop",
+  "title": "M1b: Night Loop",
+  "type": "mvp",
+  "status": "new",
+  "priority": "high",
+  "depends_on": ["20261202-m1-combat-core"],
+  "created_at": "2026-12-02T23:05:00Z",
+  "updated_at": "2026-12-02T23:05:00Z",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261202-m1b-night-loop",
+  "base_branch": "main",
+  "base_sha": "1f3be70a17d083808ea0d4274a91ce1143e333f0",
+  "progress": {
+    "phases_total": 5,
+    "phases_verified": 0,
+    "tasks_total": 24,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}
