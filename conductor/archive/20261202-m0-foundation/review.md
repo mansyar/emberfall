@@ -138,7 +138,7 @@ AC-8 remain merge-gated on the `main` run.
   - **Test gap:** none.
 
 - **F6 — The integrated FR trace is keyed to different requirements than the spec**
-  - **File:** `conductor/tracks/20261202-m0-foundation/verification/integrated.md:26-35`
+  - **File:** `conductor/archive/20261202-m0-foundation/verification/integrated.md:26-35`
   - **What:** FR-1..FR-10 are relabelled (join, players, playfield, roster, ...), so the
     milestone artifact does not trace to the approved IDs.
   - **Why:** A reader cannot map evidence to the spec; FR-2 and FR-7 look unverified.

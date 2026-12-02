@@ -26,7 +26,7 @@ versioned binary codec. `bun run verify` passes on Bun 1.4.5: typecheck, oxlint,
 26 codec tests, and both builds. `bun run dev` serves the client on 5173 and the server on
 3000.
 **Checkpoint:** `2140a28`
-**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-1.md`
+**Evidence:** `conductor/archive/20261202-m0-foundation/verification/phase-1.md`
 
 ## Phase 2: Rooms and Health
 
@@ -48,7 +48,7 @@ versioned binary codec. `bun run verify` passes on Bun 1.4.5: typecheck, oxlint,
 tick, ping/pong, and `GET /health` JSON. A real-socket integration suite (44 tests) and
 a spawned-process smoke check pass; `bun run verify` is green with 70 tests.
 **Checkpoint:** `2fd818c`
-**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-2.md`
+**Evidence:** `conductor/archive/20261202-m0-foundation/verification/phase-2.md`
 
 ## Phase 3: Client Lobby, Playfield, and Sync
 
@@ -71,7 +71,7 @@ and interpolates remote avatars at 100 ms with a 250 ms extrapolation cap. Two r
 browser tabs shared room `MFMR` with no console errors, and movement appeared in both
 views. `bun run verify` is green with 93 tests.
 **Checkpoint:** `e110adb`
-**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-3.md`
+**Evidence:** `conductor/archive/20261202-m0-foundation/verification/phase-3.md`
 
 ## Phase 4: Container
 
@@ -92,7 +92,7 @@ server on port 3000 as the non-root `bun` user (uid 1000). Static serving maps `
 plain-text root when no build exists. `docker build` and `bun run smoke:container` pass;
 the image is 233 MB. The runtime copies both build outputs with `COPY --from=build`.
 **Checkpoint:** `b826667`
-**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-4.md`
+**Evidence:** `conductor/archive/20261202-m0-foundation/verification/phase-4.md`
 
 ## Phase 5: E2E and CI/CD
 
@@ -115,14 +115,14 @@ against an 80% threshold. `.github/workflows/ci.yml` runs parallel static and un
 Docker build/run plus `/health` on every PR, wire-filtered E2E, `main`-only GHCR tags, and a
 secret-guarded Coolify webhook. The workflow parses and its static commands pass locally.
 **Checkpoint:** `7fc383f`
-**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-5.md`
+**Evidence:** `conductor/archive/20261202-m0-foundation/verification/phase-5.md`
 
 ## Phase 6: Docs and Milestone Verification
 
 - **Goal:** a clean clone follows the README to a working two-player room, and the M0 exit evidence is recorded.
 - **Depends on:** Phase 5
 - **Covers:** FR-10, AC-9, AC-2
-- **Touches:** `README.md`, `conductor/tracks/20261202-m0-foundation/verification/**`
+- **Touches:** `README.md`, `conductor/archive/20261202-m0-foundation/verification/**`
 - **Verification:** `bun run verify`
 - **Status:** verified
 
@@ -135,14 +135,14 @@ deploy secrets, and M0 limits. A fresh clone at `c7059b8` passed a frozen instal
 (71 packages), `bun run verify` (102 tests), and `bun run dev` (client 200, `/health` 200).
 Phase 6 evidence records the CI run, the container checks, and the AC matrix.
 **Checkpoint:** `c7059b8`
-**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-6.md`
+**Evidence:** `conductor/archive/20261202-m0-foundation/verification/phase-6.md`
 
 ## Phase R1: Review Fixes
 
 - **Goal:** Resolve review findings F1-F6.
 - **Depends on:** Phase 6
 - **Covers:** F1, F2, F3, F4, F5, F6
-- **Touches:** `shared/src/codec.ts`, `server/src/server.ts`, `client/package.json`, `server/package.json`, `package.json`, `bun.lock`, `tests/unit/protocol.test.ts`, `tests/integration/rooms.test.ts`, `tests/integration/helpers.ts`, `.github/workflows/ci.yml`, `conductor/tracks/20261202-m0-foundation/verification/integrated.md`
+- **Touches:** `shared/src/codec.ts`, `server/src/server.ts`, `client/package.json`, `server/package.json`, `package.json`, `bun.lock`, `tests/unit/protocol.test.ts`, `tests/integration/rooms.test.ts`, `tests/integration/helpers.ts`, `.github/workflows/ci.yml`, `conductor/archive/20261202-m0-foundation/verification/integrated.md`
 - **Verification:** `bun run verify && bun run test:coverage && bun run test:integration`
 - **Status:** verified
 
@@ -160,4 +160,4 @@ the cadence test catches a 10 Hz regression, WebSocket payloads are capped at th
 protocol frame size, the workspace packages declare their shared dependency, and
 the integrated trace matches the spec. `bun run verify` is green with 105 tests.
 **Checkpoint:** `5011757`
-**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-R1.md`
+**Evidence:** `conductor/archive/20261202-m0-foundation/verification/phase-R1.md`
