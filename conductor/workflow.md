@@ -92,7 +92,10 @@ bun check -b
 # Build client and server
 bun run build
 
-# Browser E2E (2 clients; 4 clients from M3)
+# Browser E2E smoke (2 clients, ~60 s) — opt-in, not part of verify
+bun run test:e2e:smoke
+
+# Full browser E2E (2–4 clients) — main branch and milestone checks
 bun run test:e2e
 ```
 
@@ -102,7 +105,7 @@ bun run test:e2e
 bun run verify
 ```
 
-`verify` = `bun check -b` → `bun lint` → `bun fmt --check` → `bun run test` → `bun run build`.
+`verify` = `bun check -b` → `bun lint` → `bun fmt --check` → `bun run test` → `bun run build`. **E2E is deliberately excluded** so the inner loop stays under a minute.
 
 ## Phase & Task Workflow
 
@@ -114,7 +117,7 @@ Implementation is executed one phase at a time by a phase subagent. The primary 
 2. Work through the phase's tasks in order.
 3. **Test-first for `shared/` and `server/` logic.** Write or update the failing test before the implementation. For `client/` rendering and UI, add or update tests alongside the behavior change; pixel output is verified by screenshots and playtests.
 4. Implement the smallest change that satisfies the task.
-5. Run the targeted checks for the task.
+5. Run the targeted checks for the task. Run E2E only when the phase changes the wire (protocol, rooms, sync).
 6. Commit the task with a conventional commit message.
 7. Report the task's status and commit SHA to the primary agent.
 
@@ -141,7 +144,7 @@ The subagent does **not** edit `plan.md`. The primary marks tasks complete after
 - **Static:** typecheck, lint, format, build.
 - **Unit:** pure logic — damage, waves, upgrade stacking, revive, embers, protocol codec.
 - **Integration:** room lifecycle, SQLite records, reconnect, host migration.
-- **E2E:** Playwright — two clients join one room and see each other move; four clients from M3.
+- **E2E:** Playwright — a 2-client smoke test joins one room and sees movement; the full 2–4 client suite runs on `main` and at milestones, never in the inner loop.
 - **Smoke:** server boots, `/health` returns 200, client bundle loads.
 
 Manual playtests are a **milestone** activity (M1, M2, M3, M4), not a per-phase gate.
@@ -153,7 +156,7 @@ Manual playtests are a **milestone** activity (M1, M2, M3, M4), not a per-phase 
 | static | `bun check -b && bun lint && bun fmt --check && bun run build` | yes |
 | unit | `bun run test` | yes |
 | integration | `bun run test:integration` | yes |
-| e2e | `bun run test:e2e` | yes for phases touching client/server/protocol |
+| e2e | `bun run test:e2e:smoke` | only for phases touching protocol, rooms, or sync |
 | smoke | `bun run smoke` | yes |
 
 ### Services and Fixtures
@@ -177,9 +180,11 @@ Manual playtests are a **milestone** activity (M1, M2, M3, M4), not a per-phase 
 Target: **under 5 minutes on a PR, under 8 on `main`.** Fast but sufficient.
 
 - `static` and `unit` run in parallel; `build` runs alongside them.
-- `e2e` consumes the build artifact: 2 clients on PRs, 4 clients on `main`.
+- **E2E is not in `verify` and never blocks the inner loop.** It runs as its own job:
+  - PR: 2-client smoke, one room, one movement assertion, under 90 s.
+  - `main`: full 2–4 client suite.
+- The PR E2E job runs only when `shared/protocol*`, `server/src/rooms*`, or sync code changes; otherwise it is skipped.
 - Bun install and Playwright browsers are cached; `concurrency` cancels superseded runs.
-- E2E is skipped when no `client/`, `server/`, `shared/`, or `content/` file changes.
 - The deploy webhook fires only on `main`, after every required job passes.
 
 ### Evidence
@@ -305,7 +310,7 @@ A track is complete when:
 ### Deployment Steps
 
 1. Merge the track PR into `main`.
-2. GitHub Actions runs typecheck, lint, format, tests, build, and E2E.
+2. GitHub Actions runs typecheck, lint, format, unit/integration tests, build, and the full E2E suite.
 3. On success, CI triggers the Coolify deploy webhook.
 4. Coolify builds the Dockerfile and starts one replica on port `3000`.
 5. Verify `/health`, then open the game from a second machine and join a room.

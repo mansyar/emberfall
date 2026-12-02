@@ -61,8 +61,8 @@ No Biome, ESLint, or Prettier dependency. Bun covers check, lint, and format.
 
 - **Bun workspaces.** Four packages: `client/`, `server/`, `shared/`, `content/`.
   One root lockfile, one install, explicit `@emberfall/*` imports.
-- Root `package.json` exposes: `dev`, `test`, `test:e2e`, `sim`, `build`,
-  `check`, `lint`, `fmt`, `fetch-assets`.
+- Root `package.json` exposes: `dev`, `test`, `test:e2e`, `test:e2e:smoke`,
+  `sim`, `build`, `check`, `lint`, `fmt`, `fetch-assets`.
 - `tsconfig.base.json` holds shared compiler options; each package extends it.
 - Vite resolves workspace packages directly. `bun build` produces the server
   bundle. In production Bun serves the built client and the WebSocket from the
@@ -161,14 +161,17 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 - **Coverage:** Vitest v8 provider. Gate: 80% on new code in `shared/` and
   `server/`; `client/` is excluded and covered by playtests and screenshots.
 - **End-to-end:** Playwright launches 2–4 browser contexts against a local
-  server, creates a room, and asserts shared state.
+  server, creates a room, and asserts shared state. A 2-client smoke test is the
+  PR gate; the full suite runs on `main`. E2E is never part of `bun run verify`.
 - **Balance:** `bun run sim` runs the headless simulation and prints a summary.
 - **CI shape (fast but sufficient):** parallel jobs, cached install, PR budget
   under 5 minutes.
   - `static` (check, lint, fmt) and `unit` (Vitest + coverage) run in parallel.
   - `build` runs alongside them; its artifact feeds `e2e`.
-  - `e2e` runs 2 clients on PRs and 4 clients on `main`; it is skipped when no
-    `client/`, `server/`, `shared/`, or `content/` file changed.
+  - `e2e` is a separate job, never part of `verify`: a 2-client smoke on PRs
+    (under 90 s) and the full 2–4 client suite on `main`.
+  - The PR E2E job runs only when `shared/protocol*`, `server/src/rooms*`, or
+    sync code changes; otherwise it is skipped.
   - `concurrency` cancels superseded runs; Bun and Playwright caches are restored.
   - The deploy webhook fires only on `main`, after all required jobs pass.
 
@@ -241,6 +244,4 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 - **Assumption:** `bun lint`'s default rule set is strict enough; add rules in
   `bunfig.toml` if it is not.
 - **Open:** exact `@types/bun` version, pinned at scaffold.
-- **Open:** whether e2e runs on every PR or only on `main` once the suite is
-  slow.
 - **Open:** whether `bun fmt` import sorting is enabled in `bunfig.toml`.
