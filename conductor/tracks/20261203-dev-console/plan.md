@@ -1,0 +1,104 @@
+# Dev Console — Implementation Plan
+
+> **Branch:** `chore/20261203-dev-console`
+> **Base:** `main` @ `9f5f961`
+>
+> Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
+> Only the primary agent writes this file. Phase subagents report results and the
+> primary records them.
+
+## Phase 1: Server Gate, Transport, and Inspection
+
+- **Goal:** `DEV_TOOLS=1` enables an allowlisted JSON dev channel with inspection commands; unset leaves the server unchanged.
+- **Depends on:** none
+- **Covers:** FR-1, FR-2, FR-3, FR-4, FR-11, FR-13, NFR-1, NFR-2, NFR-3, NFR-5, AC-1, AC-2, AC-9
+- **Touches:** `server/src/dev.ts`, `server/src/server.ts`, `tests/unit/dev-*.test.ts`, `tests/integration/dev-console.test.ts`, `tests/integration/helpers.ts`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** pending
+
+- [ ] **P1.T1: Add the DEV_TOOLS gate and JSON text-frame parser** — covers: FR-1, FR-2
+  - [ ] **P1.T1.1: Read `DEV_TOOLS` once at server creation and branch before the binary frame path**
+  - [ ] **P1.T1.2: Parse JSON text frames with a 4096-byte cap and structured errors**
+- [ ] **P1.T2: Build the allowlisted dispatcher, attribution, and bounded log** — covers: FR-3, FR-11, FR-13
+  - [ ] **P1.T2.1: Reject unjoined senders and unknown verbs**
+  - [ ] **P1.T2.2: Record the last 50 commands with player, timestamp, verb, and result**
+- [ ] **P1.T3: Implement inspection commands** — covers: FR-4
+  - [ ] **P1.T3.1: `help`, `state`, `players`, `enemies`**
+  - [ ] **P1.T3.2: `cards`, `loadout`, `log`**
+- [ ] **P1.T4: Test the gate, parser, and inspection surface** — covers: AC-1, AC-2, AC-9, NFR-1, NFR-2, NFR-3, NFR-5
+
+## Phase 2: Progression and Time Control
+
+- **Goal:** commands can jump nights, force dawn, set the clock, pause, and change server time scale.
+- **Depends on:** Phase 1
+- **Covers:** FR-5, NFR-4, AC-3
+- **Touches:** `server/src/dev.ts`, `server/src/sim/world.ts`, `tests/unit/dev-progression.test.ts`, `tests/integration/dev-console.test.ts`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** pending
+
+- [ ] **P2.T1: Implement night, skip, phase, and clock commands** — covers: FR-5
+  - [ ] **P2.T1.1: `night <1-10>`, `skip`, and `phase <night|dawn>` use the real transition functions**
+  - [ ] **P2.T1.2: `clock <seconds>` sets the current phase timer within valid bounds**
+- [ ] **P2.T2: Implement pause and timescale** — covers: FR-5, NFR-4
+  - [ ] **P2.T2.1: `pause <on|off>` freezes world stepping while snapshots continue**
+  - [ ] **P2.T2.2: `timescale <0.25-4>` scales the server tick deterministically**
+- [ ] **P2.T3: Cover transitions, ended rooms, and pause/timescale interactions** — covers: AC-3
+
+## Phase 3: Entity, Player, Loadout, and World Edits
+
+- **Goal:** commands can create/remove/edit entities, edit players and loadouts, toggle collision, and reseed/restart.
+- **Depends on:** Phase 2
+- **Covers:** FR-6, FR-7, FR-8, FR-9, FR-10, AC-4, AC-5, AC-6, AC-7
+- **Touches:** `server/src/dev.ts`, `server/src/sim/world.ts`, `server/src/sim/loadout.ts`, `server/src/sim/embers.ts`, `tests/unit/dev-edits.test.ts`, `tests/integration/dev-console.test.ts`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** pending
+
+- [ ] **P3.T1: Implement spawn, clear, boss, and live `set` edits** — covers: FR-6, AC-4
+  - [ ] **P3.T1.1: `spawn <kind> <count>`, `spawnAt <kind> <x> <y>`, `clear`**
+  - [ ] **P3.T1.2: `boss` returns a clear unsupported error until M2; `set` edits player/enemy/fire numeric fields**
+- [ ] **P3.T2: Implement player commands** — covers: FR-7, AC-5
+  - [ ] **P3.T2.1: `heal`, `down`, `revive`, `hp`, `teleport`, `invuln`**
+- [ ] **P3.T3: Implement loadout and ember commands** — covers: FR-8, AC-6
+  - [ ] **P3.T3.1: `card`, `clearCards`, `embers`, respecting max stacks and carry cap**
+- [ ] **P3.T4: Implement collision, seed, and restart** — covers: FR-9, FR-10, AC-7
+  - [ ] **P3.T4.1: `collision <on|off>` gates reported-position resolution**
+  - [ ] **P3.T4.2: `seed <code>` and `restart [seed]` reinitialize deterministically**
+- [ ] **P3.T5: Test every edit, its bounds, and its snapshot effect** — covers: AC-4, AC-5, AC-6, AC-7
+
+## Phase 4: Client Overlay and Window API
+
+- **Goal:** a tester can run commands from a backtick overlay or `window.__emberfallDebug.dev()`.
+- **Depends on:** Phase 3
+- **Covers:** FR-12, NFR-4, AC-8
+- **Touches:** `client/src/debug.ts`, `client/src/dev/**`, `client/src/net/connection.ts`, `client/src/main.ts`, `client/index.html`, `client/src/styles/**`, `tests/unit/client-dev-*.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P4.T1: Add dev command send/receive to the connection and debug hooks** — covers: FR-12
+  - [ ] **P4.T1.1: Send JSON text frames only when `?dev=1` is active**
+  - [ ] **P4.T1.2: Route results and errors back to the overlay and API**
+- [ ] **P4.T2: Build the overlay** — covers: FR-12
+  - [ ] **P4.T2.1: Backtick toggle, input, output, disabled-server message**
+  - [ ] **P4.T2.2: Styles that do not affect the normal HUD**
+- [ ] **P4.T3: Add history, recall, autocomplete, and the window API** — covers: FR-12, AC-8
+  - [ ] **P4.T3.1: Up/down recall and prefix autocomplete from the verb table**
+  - [ ] **P4.T3.2: `window.__emberfallDebug.dev(command)` returns the same result**
+- [ ] **P4.T4: Unit-test the parser, history, autocomplete, and API bridge** — covers: AC-8
+
+## Phase 5: E2E, Docs, and Coverage
+
+- **Goal:** prove the console works for two clients, prove production stays gated, and document it.
+- **Depends on:** Phase 4
+- **Covers:** FR-13, NFR-3, NFR-6, NFR-8, AC-10, AC-11
+- **Touches:** `tests/e2e/**`, `tests/integration/dev-console.test.ts`, `README.md`, `vitest.config.ts`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** pending
+
+- [ ] **P5.T1: Add the two-client dev E2E** — covers: AC-10
+  - [ ] **P5.T1.1: Force a night skip and a spawn; assert both tabs observe both**
+- [ ] **P5.T2: Add the production-gate regression** — covers: AC-1, AC-11
+  - [ ] **P5.T2.1: Without `DEV_TOOLS`, text frames are rejected and no dev effect occurs**
+- [ ] **P5.T3: Document the console** — covers: NFR-8
+  - [ ] **P5.T3.1: README section with local enablement, safety notes, and commands**
+- [ ] **P5.T4: Coverage and final verification** — covers: NFR-6, AC-11
+  - [ ] **P5.T4.1: Add dev modules to coverage scope and pass the 80% gate**
