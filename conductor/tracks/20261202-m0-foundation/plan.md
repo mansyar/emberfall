@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-2, AC-1, AC-3, AC-4
 - **Touches:** `package.json`, `bunfig.toml`, `tsconfig.base.json`, `client/`, `server/`, `shared/`, `content/`, `tests/unit/protocol*`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Bun workspace, root scripts, and shared tsconfig** — covers: FR-1
 - [ ] **P1.T2: Minimal client and server entry points so the production build succeeds** — covers: FR-1
