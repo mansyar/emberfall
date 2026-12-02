@@ -42,20 +42,24 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, AC-1, AC-3, AC-4
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/unit/**`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Night state machine with a content-overridable clock** — covers: FR-1
-  - [ ] P2.T1.1: `night`, `phase`, `remainingMs`, with `createServer` accepting a night-table override for tests
-  - [ ] P2.T1.2: Night 1 scripted tutorial (swarmlings + one Shade); nights 2-10 from the table
-- [ ] **P2.T2: Threat-point pulse allocator** — covers: FR-2
-  - [ ] P2.T2.1: Spend pulse points every 5 s, carry leftovers, respect first-night unlocks and the 40 cap
-  - [ ] P2.T2.2: Apply night HP scaling and 1-4 player HP/spawn scaling; pause while the room is empty
-- [ ] **P2.T3: Trash enemy simulation** — covers: FR-3, FR-4
-  - [ ] P2.T3.1: Swarmling swarm chase and Brute heavy chase with per-kind contact damage
-  - [ ] P2.T3.2: Spitter keep-distance behavior and server-simulated glob projectiles
-  - [ ] P2.T3.3: Cinder fire charge and detonation; fire damage only from Shade/Cinder/Brute
-- [ ] **P2.T4: Server snapshot and fire-damage wiring for the new state** — covers: FR-1, FR-4
-- [ ] **P2.T5: Unit and integration tests for pulses, scaling, roster behaviors, and shared night state** — covers: AC-1, AC-3, AC-4
+- [x] **P2.T1: Night state machine with a content-overridable clock** - covers: FR-1
+  - [x] P2.T1.1: `night`, `phase`, `remainingMs`, with `createServer` accepting a night-table override for tests
+  - [x] P2.T1.2: Night 1 scripted tutorial (swarmlings + one Shade); nights 2-10 from the table
+- [x] **P2.T2: Threat-point pulse allocator** - covers: FR-2
+  - [x] P2.T2.1: Spend pulse points every 5 s, carry leftovers, respect first-night unlocks and the 40 cap
+  - [x] P2.T2.2: Apply night HP scaling and 1-4 player HP/spawn scaling; pause while the room is empty
+- [x] **P2.T3: Trash enemy simulation** - covers: FR-3, FR-4
+  - [x] P2.T3.1: Swarmling swarm chase and Brute heavy chase with per-kind contact damage
+  - [x] P2.T3.2: Spitter keep-distance behavior and server-simulated glob projectiles
+  - [x] P2.T3.3: Cinder fire charge and detonation; fire damage only from Shade/Cinder/Brute
+- [x] **P2.T4: Server snapshot and fire-damage wiring for the new state** - covers: FR-1, FR-4
+- [x] **P2.T5: Unit and integration tests for pulses, scaling, roster behaviors, and shared night state** - covers: AC-1, AC-3, AC-4
+
+**Result:** Night clock, dawn/victory flow, pressure allocator, five trash behaviours, globs, per-kind fire damage, and live snapshot fields landed. `bun run verify` 410 tests; integration 62 tests.
+**Checkpoint:** `820943a`
+**Evidence:** `conductor/tracks/20261202-m1b-night-loop/verification/phase-2.md`
 
 ## Phase 3: Embers, Dawn, and Upgrade Loadouts
 
