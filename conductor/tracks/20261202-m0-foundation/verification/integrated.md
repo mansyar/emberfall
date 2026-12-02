@@ -1,0 +1,54 @@
+# Integrated Verification — 20261202-m0-foundation
+
+**Branch:** feat/20261202-m0-foundation
+**Head:** cb66d95
+**Date:** 2026-12-02
+**Strategy:** static, unit, integration, smoke, container, and browser E2E, plus the PR
+CI run.
+
+## Results
+
+| Layer | Command | Result |
+| --- | --- | --- |
+| Static | `bun run check`, `bun run lint`, `bun run fmt -- --check` | 33 files, 0 errors; oxlint clean; 50 files formatted |
+| Unit | `bun run test` | 102 tests in 6 files, pass |
+| Coverage | `bun run test:coverage` | 96.55% statements, 93.13% branches, 95.45% functions, 96.51% lines (gate 80%) |
+| Integration | `bun run test:integration` | 44 real-socket tests, pass |
+| Smoke | `bun run smoke` | `/health` 200 on port 59424, 0 rooms, 0 players |
+| Container | `docker build -t emberfall:test .`, `bun run smoke:container` | image builds; `/health` 200 and client served on host port 32771 |
+| E2E | `bun run test:e2e:smoke` | 1 two-context test, 7.3 s, pass |
+| Build | `bun run build` | 765 client modules, 12.1 KB server bundle |
+
+## Requirement trace
+
+| Requirement | Evidence |
+| --- | --- |
+| FR-1 join code/name | lobby + `tests/e2e/smoke.spec.ts` |
+| FR-2 four players/fifth rejected | `tests/integration/rooms.test.ts` |
+| FR-3 shared playfield | E2E two contexts |
+| FR-4 20 Hz snapshots | `tests/integration/rooms.test.ts`, server tick |
+| FR-5 interpolation | `tests/unit/client-interpolation.test.ts` |
+| FR-6 movement bounds | `tests/unit/client-movement.test.ts` |
+| FR-7 roster | integration + HUD |
+| FR-8 static client in the image | container smoke, Dockerfile |
+| FR-9 main-only publish/deploy | `ci.yml`, PR run 46824753078 |
+| FR-10 README | clean clone at `c7059b8` |
+
+NFR-1 TypeScript strict: `bun check` 33 files. NFR-2 verify under 60 s: 3.3 s for tests,
+build under 1 s. NFR-3 no database: no persistence code. NFR-4 versioned protocol:
+`PROTOCOL_VERSION = 1` and codec tests. NFR-5 desktop 1280×720: fixed playfield and
+integer scaling. NFR-6 coverage: 96.5% lines against the 80% gate.
+
+## Acceptance criteria
+
+AC-1 dev servers 200 (clean clone), AC-2 container E2E movement, AC-3 codec tests,
+AC-4 `verify` 0, AC-5 `/health`, AC-6 PR docker job, AC-9 clean clone: all pass.
+AC-7 (main GHCR tags) and AC-8 (main deploy skip/call) are gated on the merge and are the
+only checks the merge run can add. PR run 46824753078 proves PRs publish and deploy
+nothing.
+
+## Notes
+
+- The E2E runs against the built image, not the Vite dev server.
+- `.conductor/` is intentionally untracked.
+- CI run 46824753078: `static` 16 s, `unit` 15 s, `docker` 1 m 17 s, `deploy` skipped.
