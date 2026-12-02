@@ -154,4 +154,27 @@ container smoke, and the browser smoke pass.
 
 **Evidence:** [verification/phase-5.md](./verification/phase-5.md)
 
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve the round-1 review findings, including the High pierce rate-limit bug.
+- **Depends on:** Phase 5
+- **Covers:** FR-3, FR-7, FR-12, FR-14, NFR-5, NFR-7, AC-6, AC-10, AC-11
+- **Touches:** `server/src/**`, `client/src/**`, `shared/src/**`, `content/src/**`, `tests/**`, `conductor/tracks/20261202-m1b-night-loop/verification/**`
+- **Verification:** `bun run verify && bun run test:integration && bun run test:coverage`
+- **Status:** in_progress
+
+- [ ] **R1.T1: Make pierce hits pass the hit-rate guard** - covers: FR-7, AC-6
+  - [ ] R1.T1.1: Allow up to `pierce + 1` distinct bodies per shot sequence, dedupe `(seq, enemyId)`, and keep a cadence-safe global cap
+  - [ ] R1.T1.2: Add a three-body single-shot regression and update the rate-limit tests
+- [ ] **R1.T2: Send the real decode error code** - covers: FR-14, AC-11
+  - [ ] R1.T2.1: Reply with `version_mismatch` for a v2 frame and add an integration test
+- [ ] **R1.T3: Render scaled enemy HP bars correctly** - covers: FR-3, NFR-5
+  - [ ] R1.T3.1: Carry `maxHp` in `SnapshotEnemy`, populate it server-side, and use it in the visual
+- [ ] **R1.T4: Correct the exit-proof and catch-up evidence** - covers: AC-10
+  - [ ] R1.T4.1: Mark the browser playtest PARTIAL for balance/feel, cite `night.test.ts` for night-4/dawn catch-up, and keep the sibling playtest as the human check
+- [ ] **R1.T5: Put teammate pips at bottom center** - covers: FR-12, NFR-5
+- [ ] **R1.T6: Move sim tuning into content** - covers: NFR-7
+- [ ] **R1.T7: Trap and restore focus in the dawn modal** - covers: NFR-5
+- [ ] **R1.T8: Re-run all gates and record `verification/phase-R1.md`** - covers: AC-12
+
 
