@@ -13,10 +13,14 @@ import {
   MAX_FRAME_BYTES,
   decodeMessage,
   encodeMessage,
+  type HitMessage,
+  type HitResultMessage,
   type JoinMessage,
   type ProtocolMessage,
   type RosterEntry,
   type ServerMessage,
+  type ShotEventMessage,
+  type ShotMessage,
   type SnapshotEnemy,
   type SnapshotMessage,
   type SnapshotPlayer,
@@ -27,10 +31,12 @@ import { statSync } from 'node:fs';
 
 import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
 import {
+  acceptHit,
   applyReport,
   createWorld,
   ensurePlayer,
   evaluateEnd,
+  registerShot,
   removePlayer,
   startCombat,
   stepWorld,
@@ -304,6 +310,122 @@ export function createServer(options: ServerOptions = {}): GameServer {
     evaluateEnd(world, room.players.values());
   }
 
+  /**
+   * Validates a shot sequence, then relays the trail to the rest of the room.
+   * The sender already drew its own trail, so it gets no echo.
+   */
+  function handleShot(socket: Socket, message: ShotMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      sendError(socket, 'invalid_message', 'Join a room before firing.');
+      return;
+    }
+    if (message.playerId !== playerId) {
+      return;
+    }
+
+    const room = registry.getRoom(roomCode);
+    if (room === undefined) {
+      return;
+    }
+    const world = worlds.get(room.code);
+    if (world === undefined || world.ended) {
+      return;
+    }
+    if (!registerShot(world, playerId, message.seq)) {
+      return;
+    }
+
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size <= 1) {
+      return;
+    }
+
+    const event: ShotEventMessage = {
+      type: 'shotEvent',
+      playerId,
+      seq: message.seq,
+      x: message.x,
+      y: message.y,
+      aim: message.aim,
+    };
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage(event);
+    } catch (error) {
+      console.error(`Could not encode a shot for room ${room.code}:`, error);
+      return;
+    }
+
+    for (const other of sockets) {
+      if (other === socket) {
+        continue;
+      }
+      try {
+        other.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a shot for room ${room.code}:`, error);
+      }
+    }
+  }
+
+  /**
+   * Runs a hit report through the simulation validator and always answers the
+   * reporter with exactly one verdict, accepted or not.
+   */
+  function handleHit(socket: Socket, message: HitMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      sendError(socket, 'invalid_message', 'Join a room before reporting a hit.');
+      return;
+    }
+    if (message.playerId !== playerId) {
+      return;
+    }
+
+    const room = registry.getRoom(roomCode);
+    const player = room?.players.get(playerId);
+    const world = room === undefined ? undefined : worlds.get(room.code);
+    if (room === undefined || player === undefined || world === undefined) {
+      send(socket, {
+        type: 'hitResult',
+        seq: message.seq,
+        enemyId: message.enemyId,
+        accepted: false,
+        enemyHp: 0,
+        killed: false,
+      });
+      return;
+    }
+
+    const outcome = acceptHit(
+      world,
+      playerId,
+      message.enemyId,
+      message.damage,
+      { x: player.x, y: player.y },
+      Date.now(),
+    );
+    const result: HitResultMessage = outcome.accepted
+      ? {
+          type: 'hitResult',
+          seq: message.seq,
+          enemyId: message.enemyId,
+          accepted: true,
+          enemyHp: outcome.enemyHp,
+          killed: outcome.killed,
+        }
+      : {
+          type: 'hitResult',
+          seq: message.seq,
+          enemyId: message.enemyId,
+          accepted: false,
+          enemyHp: outcome.enemyHp,
+          killed: false,
+        };
+    send(socket, result);
+  }
+
   function handleClientMessage(socket: Socket, message: ProtocolMessage): void {
     switch (message.type) {
       case 'join':
@@ -311,6 +433,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
         return;
       case 'state':
         handleState(socket, message);
+        return;
+      case 'shot':
+        handleShot(socket, message);
+        return;
+      case 'hit':
+        handleHit(socket, message);
         return;
       case 'ping':
         send(socket, { type: 'pong', nonce: message.nonce });

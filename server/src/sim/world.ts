@@ -8,7 +8,7 @@
  * Position remains client-owned (GDD §16). A state report is normalized and run
  * through the shared collision math before the caller stores it.
  */
-import { CAMPSITE, SHADE } from '@emberfall/content';
+import { CAMPSITE, PISTOL, SHADE } from '@emberfall/content';
 import { MAX_HP, circleIntersectsRect, resolveCircleObstacles, type Vec2 } from '@emberfall/shared';
 
 import { buildFlowField, sampleDirection } from './flow-field.ts';
@@ -36,6 +36,12 @@ export const FIRE_DAMAGE_RANGE_PX = 24;
 
 /** Fire damage per second for each Shade in range. */
 export const FIRE_DAMAGE_PER_SECOND = 4;
+
+/** Accepted hit reports a player may make in one rolling window. */
+export const HIT_RATE_LIMIT = 5;
+
+/** The rolling window for {@link HIT_RATE_LIMIT}. */
+export const HIT_RATE_WINDOW_MS = 1000;
 
 /** Enemy body plus player body: the contact trigger distance. */
 export const CONTACT_RADIUS_PX = SHADE.radius + PLAYER_RADIUS_PX;
@@ -67,6 +73,14 @@ export interface EnemyContactEvent {
   readonly damage: number;
 }
 
+/** Why a hit report was refused; the client only learns accepted or not. */
+export type HitRejection = 'rate' | 'no_enemy' | 'damage' | 'range' | 'downed';
+
+/** The verdict on one hit report. A rejection never changes enemy HP. */
+export type HitOutcome =
+  | { readonly accepted: false; readonly reason: HitRejection; readonly enemyHp: number }
+  | { readonly accepted: true; readonly enemyHp: number; readonly killed: boolean };
+
 /** A player position the simulation may chase, as the room stores it. */
 export interface ChaseablePlayer {
   readonly id: string;
@@ -87,6 +101,10 @@ export interface WorldState {
   pendingRespawns: number[];
   nextFieldAtMs: number;
   fields: Map<string, Uint16Array>;
+  /** Last accepted shot sequence per player, so a replayed shot is ignored. */
+  shotSeq: Map<string, number>;
+  /** Accepted hit timestamps per player for the rolling rate bucket. */
+  hitTimes: Map<string, number[]>;
   random: () => number;
 }
 
@@ -124,6 +142,8 @@ export function createWorld(random: () => number = Math.random): WorldState {
     pendingRespawns: [],
     nextFieldAtMs: 0,
     fields: new Map(),
+    shotSeq: new Map(),
+    hitTimes: new Map(),
     random,
   };
 }
@@ -220,6 +240,90 @@ export function evaluateEnd(world: WorldState, players: Iterable<{ id: string }>
 /** Counts one kill for a player; Phase 4 calls this on an accepted death. */
 export function recordKill(world: WorldState, playerId: string): void {
   ensurePlayer(world, playerId).kills += 1;
+}
+
+/**
+ * Accepts a shot only when its sequence advances the player's last one, so a
+ * replayed or forged duplicate never fans out twice. There is no time check:
+ * the pistol's cadence is the client's business (GDD §16), and the first shot
+ * of a room may start at any positive sequence.
+ */
+export function registerShot(world: WorldState, playerId: string, seq: number): boolean {
+  if (!Number.isInteger(seq) || seq < 1) {
+    return false;
+  }
+
+  const last = world.shotSeq.get(playerId);
+  if (last !== undefined && seq <= last) {
+    return false;
+  }
+
+  world.shotSeq.set(playerId, seq);
+  return true;
+}
+
+function findEnemy(world: WorldState, enemyId: number): EnemyState | undefined {
+  return world.enemies.find((enemy) => enemy.id === enemyId);
+}
+
+/**
+ * Validates one hit report and applies it when accepted. Checks run in a fixed
+ * order so a refusal is deterministic and never mutates HP:
+ *
+ * 1. `rate` — the per-player bucket admits at most {@link HIT_RATE_LIMIT}
+ *    accepted hits per {@link HIT_RATE_WINDOW_MS}; only accepted hits count.
+ * 2. `downed` — the shooter must exist and be targetable.
+ * 3. `no_enemy` — the id must still name a live enemy.
+ * 4. `damage` — finite, positive, and no more than one pistol round.
+ * 5. `range` — the reported shooter position must be within pistol range.
+ *
+ * An accepted hit clamps at 0 HP and removes the enemy through
+ * {@link killEnemy}, which is idempotent, then counts one kill.
+ */
+export function acceptHit(
+  world: WorldState,
+  playerId: string,
+  enemyId: number,
+  damage: number,
+  from: Vec2,
+  nowMs: number,
+): HitOutcome {
+  const cutoffMs = nowMs - HIT_RATE_WINDOW_MS;
+  const recent = (world.hitTimes.get(playerId) ?? []).filter((atMs) => atMs > cutoffMs);
+  world.hitTimes.set(playerId, recent);
+
+  if (recent.length >= HIT_RATE_LIMIT) {
+    return { accepted: false, reason: 'rate', enemyHp: findEnemy(world, enemyId)?.hp ?? 0 };
+  }
+
+  const shooter = world.players.get(playerId);
+  if (shooter === undefined || !isTargetable(shooter)) {
+    return { accepted: false, reason: 'downed', enemyHp: findEnemy(world, enemyId)?.hp ?? 0 };
+  }
+
+  const enemy = findEnemy(world, enemyId);
+  if (enemy === undefined) {
+    return { accepted: false, reason: 'no_enemy', enemyHp: 0 };
+  }
+
+  if (!Number.isFinite(damage) || damage <= 0 || damage > PISTOL.damage) {
+    return { accepted: false, reason: 'damage', enemyHp: enemy.hp };
+  }
+
+  if (Math.hypot(enemy.x - from.x, enemy.y - from.y) > PISTOL.range) {
+    return { accepted: false, reason: 'range', enemyHp: enemy.hp };
+  }
+
+  enemy.hp -= Math.min(damage, enemy.hp);
+  const killed = enemy.hp <= 0;
+  if (killed) {
+    enemy.hp = 0;
+    killEnemy(world, enemyId, nowMs);
+    recordKill(world, playerId);
+  }
+
+  recent.push(nowMs);
+  return { accepted: true, enemyHp: enemy.hp, killed };
 }
 
 function distanceSquared(a: Vec2, b: Vec2): number {
