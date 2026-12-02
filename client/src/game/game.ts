@@ -341,6 +341,30 @@ export class Game {
     };
   }
 
+  /**
+   * Read-only telemetry for the browser E2E: the server's night clock, the
+   * rendered light radius, and the local magazine. It never changes state.
+   */
+  getDebugState(): {
+    night: number;
+    phase: number;
+    remainingMs: number;
+    lightRadiusPx: number;
+    ammoRounds: number;
+    ammoMagazineSize: number;
+    insideLight: boolean;
+  } {
+    return {
+      night: this.night,
+      phase: this.phase,
+      remainingMs: this.remainingMs,
+      lightRadiusPx: this.effectiveLightRadiusPx(),
+      ammoRounds: this.ammo.rounds,
+      ammoMagazineSize: this.ammo.magazineSize,
+      insideLight: this.isInsideLight(),
+    };
+  }
+
   /** A Shade touched us: damage is ours to apply, but only within reach. */
   handleEnemyContact(message: EnemyContactMessage): void {
     if (this.ended || this.debugInvulnerable) {

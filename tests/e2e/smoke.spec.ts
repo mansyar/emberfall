@@ -18,12 +18,26 @@ interface DebugEnemy {
   readonly hp: number;
 }
 
+interface DebugState {
+  readonly night: number;
+  readonly phase: number;
+  readonly remainingMs: number;
+  readonly lightRadiusPx: number;
+  readonly ammoRounds: number;
+  readonly ammoMagazineSize: number;
+  readonly insideLight: boolean;
+}
+
 async function debugPlayers(page: Page): Promise<DebugPlayer[]> {
   return page.evaluate(() => window.__emberfallDebug?.players() ?? []);
 }
 
 async function debugEnemies(page: Page): Promise<DebugEnemy[]> {
   return page.evaluate(() => window.__emberfallDebug?.enemies() ?? []);
+}
+
+async function debugState(page: Page): Promise<DebugState | null> {
+  return page.evaluate(() => window.__emberfallDebug?.getDebugState() ?? null);
 }
 
 function playerNamed(players: readonly DebugPlayer[], name: string): DebugPlayer | undefined {
@@ -35,24 +49,29 @@ async function enemyCount(page: Page): Promise<string> {
 }
 
 /**
- * Polls until a Shade is within `maxDistancePx` of the page's avatar, so the
- * debug shot starts from the real muzzle inside pistol range. The Shades chase
- * players, so no teleport is needed; 75 attempts at 200 ms is the 15 s ceiling.
+ * Polls until the healthiest enemy in the room is within `maxDistancePx` of the
+ * page's avatar, so the debug shot starts from the real muzzle inside pistol
+ * range. Night one's Shade has more HP than the Swarmlings, so a damage target
+ * survives more than one validated hit; 75 attempts at 200 ms is the 15 s ceiling.
  */
 async function waitForEnemyNear(page: Page, maxDistancePx: number): Promise<number> {
   for (let attempt = 0; attempt < 75; attempt += 1) {
     const self = (await debugPlayers(page)).find((player) => player.self);
     if (self !== undefined) {
-      const enemy = (await debugEnemies(page)).find(
-        (candidate) => Math.hypot(candidate.x - self.x, candidate.y - self.y) <= maxDistancePx,
+      const healthiest = (await debugEnemies(page)).reduce<DebugEnemy | undefined>(
+        (best, candidate) => (best === undefined || candidate.hp > best.hp ? candidate : best),
+        undefined,
       );
-      if (enemy !== undefined) {
-        return enemy.id;
+      if (
+        healthiest !== undefined &&
+        Math.hypot(healthiest.x - self.x, healthiest.y - self.y) <= maxDistancePx
+      ) {
+        return healthiest.id;
       }
     }
     await page.waitForTimeout(200);
   }
-  throw new Error(`No Shade came within ${maxDistancePx} px of the avatar.`);
+  throw new Error(`No enemy came within ${maxDistancePx} px of the avatar.`);
 }
 
 const MISSING = Number.NEGATIVE_INFINITY;
@@ -63,6 +82,9 @@ const ATTACK_RANGE_PX = 450;
 test('two players share a room, see each other move, kill the same Shade, and see a downed teammate', async ({
   browser,
 }) => {
+  // The observed run is ~24 s; the default 30 s leaves too little headroom on a
+  // cold container. The smoke script still finishes well inside its 90 s budget.
+  test.setTimeout(45_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -77,6 +99,16 @@ test('two players share a room, see each other move, kill the same Shade, and se
     const code = await createRoom(aria, 'Aria');
     await joinRoom(bram, 'Bram', code);
 
+    // E2E only: keep both avatars up from the first frame. Night one now fields
+    // five Swarmlings plus the Shade, and stacked contact would otherwise end the
+    // room before the timed proofs can read the night state.
+    for (const page of [aria, bram]) {
+      await expect
+        .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
+        .toBe(true);
+      await page.evaluate(() => window.__emberfallDebug?.invulnerable());
+    }
+
     await expect(aria.locator('#room-code-display')).toHaveText(code);
     await expect(bram.locator('#room-code-display')).toHaveText(code);
     await expect(aria.locator('.hud-roster-name')).toHaveCount(2);
@@ -87,8 +119,8 @@ test('two players share a room, see each other move, kill the same Shade, and se
     ]);
 
     // Combat parity: both tabs report the same opening pack and the same fire.
-    await expect(aria.locator('#enemy-count')).toHaveText(/^Shades [1-9]\d*$/);
-    await expect(bram.locator('#enemy-count')).toHaveText(/^Shades [1-9]\d*$/);
+    await expect(aria.locator('#enemy-count')).toHaveText(/^Enemies [1-9]\d*$/);
+    await expect(bram.locator('#enemy-count')).toHaveText(/^Enemies [1-9]\d*$/);
     expect(await enemyCount(bram)).toBe(await enemyCount(aria));
 
     const fireAria = (await aria.locator('#fire-label').textContent())?.trim() ?? '';
@@ -102,16 +134,29 @@ test('two players share a room, see each other move, kill the same Shade, and se
     expect(fireAriaHp).toBeGreaterThan(0);
     expect(Math.abs(fireAriaHp - fireBramHp)).toBeLessThanOrEqual(10);
 
-    // E2E only: keep both avatars up so the timed proofs cannot turn into a
-    // death test when the container is slow and three Shades stack contact.
+    // M1b HUD parity: night number, a running m:ss clock, and a full magazine
+    // before the focus click below can consume the first round.
+    for (const page of [aria, bram]) {
+      await expect(page.locator('#night-label')).toHaveText(/^Night 1$/);
+      await expect(page.locator('#night-timer')).toHaveText(/^\d+:\d{2}$/);
+      await expect(page.locator('#ammo-label')).toHaveText(/^Ammo 12\/12$/);
+    }
+
+    // Read-only telemetry proves the light and magazine without timing a hold.
     await expect
-      .poll(() => aria.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
-      .toBe(true);
-    await expect
-      .poll(() => bram.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
-      .toBe(true);
-    await aria.evaluate(() => window.__emberfallDebug?.invulnerable());
-    await bram.evaluate(() => window.__emberfallDebug?.invulnerable());
+      .poll(async () => (await debugState(aria))?.lightRadiusPx ?? 0, { timeout: 5000 })
+      .toBeGreaterThan(0);
+    const state = await debugState(aria);
+    expect(state).not.toBeNull();
+    if (state === null) {
+      throw new Error('The debug state getter is not installed');
+    }
+    expect(state.night).toBe(1);
+    expect(state.phase).toBe(0); // NIGHT_PHASE.night
+    expect(state.remainingMs).toBeGreaterThan(0);
+    expect(state.ammoRounds).toBe(12);
+    expect(state.ammoMagazineSize).toBe(12);
+    expect(state.insideLight).toBe(true);
 
     // Movement proof: Bram's sampled view of Aria must move, not just pixels.
     await expect
@@ -141,21 +186,28 @@ test('two players share a room, see each other move, kill the same Shade, and se
       })
       .toBeGreaterThanOrEqual(ariaStart + 30);
 
-    // Kill proof: wait for a Shade inside pistol range, then land three real
-    // validated hits. Ramp-proof check: the target id must be gone from both
-    // snapshots, not just the count.
+    // Kill proof: the healthiest target in pistol range is night one's Shade,
+    // which two-player HP scaling leaves above three pistol hits. Fire spaced
+    // validated shots until it dies, then assert the id, not the count, is gone.
     const targetId = await waitForEnemyNear(aria, ATTACK_RANGE_PX);
+    let acceptedShots = 0;
 
-    for (let shot = 0; shot < 3; shot += 1) {
+    for (let shot = 0; shot < 6; shot += 1) {
+      const present = (await debugEnemies(aria)).some((enemy) => enemy.id === targetId);
+      if (!present) {
+        break;
+      }
       const accepted = await aria.evaluate(
         (enemyId) => window.__emberfallDebug?.attackEnemy(enemyId) ?? false,
         targetId,
       );
       expect(accepted).toBe(true);
-      if (shot < 2) {
-        await aria.waitForTimeout(350);
-      }
+      acceptedShots += 1;
+      await aria.waitForTimeout(300);
     }
+
+    // The Shade's 36 scaled HP takes five 8-damage hits; three is the floor.
+    expect(acceptedShots).toBeGreaterThanOrEqual(3);
 
     // Ramp-proof check: the target id must be gone from both snapshots. A count
     // delta is not asserted because the 5 s spawn ramp can refill the room.

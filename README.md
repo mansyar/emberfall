@@ -1,11 +1,11 @@
 # Emberfall
 
-A co-op campfire survival game for one to four players. This repository is the M1a
-combat core: online rooms, synchronized movement, Shades, fire defence, a container
-image, and CI/CD.
+A co-op campfire survival game for one to four players. This repository is the M1b
+night loop: online rooms, synchronized movement, ten nights of pressure, dawn
+upgrades, and a container image.
 
-> The full design is in [docs/GDD.md](docs/GDD.md). M1a is the first playable
-> milestone: one arena, one pistol, and one enemy type.
+> The full design is in [docs/GDD.md](docs/GDD.md). M1b is the second playable
+> milestone: one arena, one pistol, five trash enemies, and a complete run.
 
 ## Requirements
 
@@ -22,7 +22,8 @@ bun run dev
 
 Open <http://localhost:5173>, enter a name, and press **Create room**. Open a second
 browser (or an incognito window), enter the same four-character code, and press
-**Join room**. Both tabs should list two players and show each other's movement.
+**Join room**. Both tabs should list two players, show each other's movement, and
+agree on the night number and countdown.
 
 `bun run dev` starts Vite on 5173 and the Bun server on 3000; Vite proxies `/ws` to the
 server.
@@ -57,23 +58,50 @@ minute; E2E is a separate job.
 - The server drops rooms that stay empty for ten minutes.
 - If the socket closes, the disconnect overlay appears; reload and rejoin with the code.
 
-## Combat
+## Night loop
+
+A run is ten nights. Each night is a timed wave: the fire's light is the safe zone,
+and the server spends a per-night threat budget on enemies every five seconds,
+capped at 40 alive at once.
+
+- **Nights.** The server owns the clock and broadcasts `night`, `phase`, and
+  `remainingMs` in every snapshot. Night 1 is a short scripted tutorial; nights 2–10
+  follow the content night table.
+- **Dawn.** When a night's timer reaches zero, remaining trash is cleared, the fire
+  heals 15, downed players revive at half HP, and the light shrinks 5 px for the next
+  night. Dawn lasts at most 20 s, or ends early when every player readies.
+- **Embers.** Kills build a pity counter; an ember drops every five kills, or every
+  three while the fire is below half. Walk within 24 px to carry up to three, and
+  within 40 px of the fire to deposit each for +5 fire HP. A downed carrier drops
+  what they hold.
+- **Cards.** At each dawn every player privately gets three cards from a pool of
+  eight, picks one, and readies. Cards stack up to their cap and are resolved by the
+  server; other players only see the chosen tag. A late joiner banks
+  `min(3, floor(night / 2))` catch-up picks for the next dawn.
+- **Light.** The fire starts at 160 px and shrinks 5 px per night. Inside it you
+  regenerate 2 HP/s after 3 s without damage and fire 10% faster; several cards only
+  work in or out of the light.
+- **Ammo.** The pistol holds 12 rounds and reloads automatically in 1.2 s when the
+  magazine empties, 20% faster inside the light. There is no manual reload.
+- **Enemies.** Swarmling, Shade, Spitter, Cinder, and Brute, each unlocking from its
+  first night. Spitters lob globs; Cinders charge the fire and detonate.
+- **Ending.** Fire HP 0 or every player downed ends the run in defeat. Surviving
+  night 10 shows victory with the seed and a Restart button, and the run does not
+  continue. Rooms take one to four players; enemy count and HP scale with the roster.
+
+## Controls and combat
 
 - **Move** with `WASD` or the arrow keys; aim with the mouse.
-- **Fire** by holding the left mouse button. The pistol does 8 damage at 3 shots/s.
+- **Fire** by holding the left mouse button. The pistol does 8 damage at 3 shots/s
+  and reloads itself when the magazine empties.
 - **Dash** with `Space` for a short burst in the aim direction.
-- **Shades** spawn at the arena edges and chase the nearest living player, falling back
-  to the fire when nobody is standing. Each has 24 HP and deals 10 damage per 500 ms of
-  contact.
-- **Fire HP** starts at 100 and drains 4 HP/s per Shade within 24 px of the fire. A fire
-  at 0 ends the run.
-- **Downed** means 0 HP: you cannot move or fire, and the run ends when every player is
-  down. M1a has no revive.
-- Kills are counted per player in the roster and the HUD.
+- **Downed** means 0 HP: you cannot move or fire. A dawn revives you at half HP;
+  M1b has no revive action during a night.
+- Kills, carried embers, ammo, and teammate state are in the HUD.
 
 To try it locally, run `bun run dev`, open two browser tabs (or a normal and an incognito
 window), create a room in one, and join it in the other with the four-character code.
-Both tabs should show the same Shades, fire, and roster.
+Both tabs should show the same night, timer, enemies, fire, and roster.
 
 ## Architecture
 
@@ -81,13 +109,15 @@ Both tabs should show the same Shades, fire, and roster.
 client/    Vite + TypeScript + PixiJS; DOM lobby and HUD
 server/    Bun HTTP and WebSocket; rooms, 20 Hz snapshots, static client
 shared/    Protocol types and the binary codec
-content/   Data-driven pistol, Shade, and campsite definitions
+content/   Data-only nights, enemies, cards, pistol, and campsite definitions
 tests/     Vitest unit/integration and Playwright E2E
 ```
 
 The client sends its state at 20 Hz and renders remote avatars at `now - 100 ms` with a
-250 ms extrapolation cap. The server owns rooms, rosters, snapshots, Shades, fire HP,
-and hit validation. `shared/` and `content/` never import `client/` or `server/`.
+250 ms extrapolation cap. The server owns rooms, rosters, snapshots, enemies, the night
+clock, embers, loadouts, fire HP, and hit validation. Each client owns its avatar, HP,
+projectiles, and damage reports. `shared/` and `content/` never import `client/` or
+`server/`.
 
 ## Container
 
@@ -146,8 +176,15 @@ through the existing proxy. The published GHCR tags are available for pulls as w
 - [Workflow](conductor/workflow.md)
 - [Track registry](conductor/tracks.md)
 
-## Limits in M1a
+## Limits in M1b
 
-One arena, one enemy type, and one weapon. No revive, no waves or nights, no upgrades,
-no reconnect, no audio, and no persistence. No accounts; identity is a display name per
-session. Desktop browsers at 1280×720 or larger.
+- **Bosses are absent.** Nights 5 and 7 use trash placeholders instead of Warden and
+  Gaunt, and there are no weak points.
+- One arena (`campsite`), one weapon (the pistol), and eight cards.
+- No revive action, bleedout timer, stoke/flare channel, or difficulty presets.
+- No settings, audio, reconnect, meta-progression, run history, or Summary screen.
+- Desktop browsers at 1280×720 or larger; identity is a display name per session.
+- Damage is client-reported: each client resolves its own projectiles and sends hit
+  reports, which the server bounds by rate, range, damage ceiling, and target.
+- `?debug=1` exposes a read-only test bridge (plus scripted shots and downs) for the
+  browser E2E; it is not a shipping feature.

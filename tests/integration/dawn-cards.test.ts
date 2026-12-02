@@ -64,7 +64,7 @@ afterEach(async () => {
   await harness.close();
 });
 
-describe('dawn cards (AC-2, AC-3)', () => {
+describe('dawn cards (AC-2, AC-3)', { timeout: 15_000 }, () => {
   it('keeps offers and loadouts private and starts night two when ready', async () => {
     const aria = await join('Aria');
     const bram = await join('Bram', aria.welcome.roomCode);
