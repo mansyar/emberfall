@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-11, FR-13, NFR-1, NFR-2, NFR-3, NFR-5, AC-1, AC-2, AC-9
 - **Touches:** `server/src/dev.ts`, `server/src/server.ts`, `tests/unit/dev-*.test.ts`, `tests/integration/dev-console.test.ts`, `tests/integration/helpers.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Add the DEV_TOOLS gate and JSON text-frame parser** — covers: FR-1, FR-2
   - [ ] **P1.T1.1: Read `DEV_TOOLS` once at server creation and branch before the binary frame path**
