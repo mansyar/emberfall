@@ -11,6 +11,7 @@
  */
 import {
   MAX_FRAME_BYTES,
+  NIGHT_PHASE,
   createRng,
   decodeMessage,
   encodeMessage,
@@ -28,6 +29,7 @@ import {
   type SnapshotPlayer,
   type StateMessage,
 } from '@emberfall/shared';
+import { LIGHT } from '@emberfall/content';
 import type { Server, ServerWebSocket } from 'bun';
 import { statSync } from 'node:fs';
 
@@ -147,6 +149,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
         hp: combat.hp,
         downed: combat.downed,
         kills: combat.kills,
+        embers: 0,
+        tag: 0,
       });
     }
 
@@ -154,10 +158,15 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'snapshot',
       tick,
       roomCode: room.code,
+      night: 1,
+      phase: NIGHT_PHASE.night,
+      remainingMs: 0,
+      lightRadius: LIGHT.baseRadiusPx,
       fireHp: world.fireHp,
       fireMaxHp: world.fireMaxHp,
       ended: world.ended,
       players,
+      embers: [],
       enemies: world.enemies.map((enemy): SnapshotEnemy => ({
         id: enemy.id,
         kind: enemy.kind,
@@ -165,6 +174,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         y: enemy.y,
         hp: enemy.hp,
       })),
+      projectiles: [],
     };
 
     let frame: Uint8Array;

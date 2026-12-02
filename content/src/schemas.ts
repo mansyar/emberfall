@@ -13,6 +13,13 @@ export const MIN_ARENA_OBSTACLES = 5;
 export const MAX_ARENA_OBSTACLES = 7;
 export const ARENA_SPAWN_POINTS = 8;
 
+/** A run is ten nights, and a bundle carries exactly eight upgrade cards. */
+export const NIGHTS_PER_RUN = 10;
+export const CARDS_PER_BUNDLE = 8;
+
+/** A run carries at most three embers at once, matching the wire field. */
+export const MAX_CARRIED_EMBERS = 3;
+
 const finiteNumber = z.number().refine((value) => Number.isFinite(value), {
   message: 'must be a finite number',
 });
@@ -21,9 +28,19 @@ const positiveNumber = finiteNumber.refine((value) => value > 0, {
   message: 'must be positive',
 });
 
+const nonNegativeNumber = finiteNumber.refine((value) => value >= 0, {
+  message: 'must not be negative',
+});
+
+const percentFraction = finiteNumber.refine((value) => value >= 0 && value <= 1, {
+  message: 'must be between 0 and 1',
+});
+
 const idSchema = z.string().refine((value) => /^[a-z][a-z0-9_]*$/.test(value), {
   message: 'must be a snake_case content id',
 });
+
+const textSchema = z.string().min(1);
 
 export const weaponSchema = z.strictObject({
   id: idSchema,
@@ -32,19 +49,123 @@ export const weaponSchema = z.strictObject({
   projectileSpeed: positiveNumber,
   range: positiveNumber,
   projectileRadius: positiveNumber,
+  magazineSize: z.number().int().min(1),
+  reloadMs: positiveNumber,
 });
 
-export const enemySchema = z.strictObject({
+export const enemyBehaviorSchema = z.enum(['chase', 'ranged', 'charger']);
+
+const enemyFields = {
   id: idSchema,
-  kind: z.number().int().min(0).max(255),
+  kind: z.number().int().min(1).max(255),
   hp: positiveNumber,
   speed: positiveNumber,
   radius: positiveNumber,
-  contactDamage: finiteNumber.refine((value) => value >= 0, {
-    message: 'must not be negative',
-  }),
+  contactDamage: nonNegativeNumber,
   contactCooldownMs: positiveNumber,
   respawnMs: positiveNumber,
+  cost: z.number().int().min(1),
+  firstNight: z.number().int().min(1).max(NIGHTS_PER_RUN),
+  fireDamage: nonNegativeNumber,
+  behavior: enemyBehaviorSchema,
+  attackRangePx: positiveNumber.optional(),
+  attackCooldownMs: positiveNumber.optional(),
+  projectileDamage: nonNegativeNumber.optional(),
+  projectileSpeed: positiveNumber.optional(),
+  projectileRadius: positiveNumber.optional(),
+  detonateRadiusPx: positiveNumber.optional(),
+};
+
+export const enemySchema = z.strictObject(enemyFields).superRefine((enemy, ctx) => {
+  if (enemy.behavior === 'ranged') {
+    const required = [
+      'attackRangePx',
+      'attackCooldownMs',
+      'projectileDamage',
+      'projectileSpeed',
+      'projectileRadius',
+    ] as const;
+
+    for (const field of required) {
+      if (enemy[field] === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `ranged enemies require ${field}`,
+          path: [field],
+        });
+      }
+    }
+  }
+
+  if (enemy.behavior === 'charger') {
+    if (enemy.detonateRadiusPx === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'charger enemies require detonateRadiusPx',
+        path: ['detonateRadiusPx'],
+      });
+    }
+    if (!(enemy.fireDamage > 0)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'charger enemies require a positive fireDamage',
+        path: ['fireDamage'],
+      });
+    }
+  }
+});
+
+export const cardModifiersSchema = z.strictObject({
+  damagePct: finiteNumber.optional(),
+  fireRatePct: finiteNumber.optional(),
+  maxHpFlat: finiteNumber.optional(),
+  pierceFlat: finiteNumber.optional(),
+  regenInsidePerSecond: finiteNumber.optional(),
+  lightRadiusFlat: finiteNumber.optional(),
+  dashCooldownPct: finiteNumber.optional(),
+  outsideLightDamagePct: finiteNumber.optional(),
+  outsideLightSpeedPct: finiteNumber.optional(),
+});
+
+export const cardSchema = z.strictObject({
+  id: idSchema,
+  name: textSchema,
+  description: textSchema,
+  tag: z.number().int().min(1).max(4),
+  maxStacks: z.number().int().min(1).max(255),
+  modifiers: cardModifiersSchema,
+});
+
+export const runSchema = z.strictObject({
+  nights: z.number().int().min(1).max(NIGHTS_PER_RUN),
+  dawnDurationMs: positiveNumber,
+  dawnFireHeal: nonNegativeNumber,
+  reviveHpPercent: percentFraction,
+});
+
+export const lightSchema = z.strictObject({
+  baseRadiusPx: positiveNumber,
+  shrinkPerNightPx: nonNegativeNumber,
+  regenPerSecond: nonNegativeNumber,
+  regenDelayMs: nonNegativeNumber,
+  fireRateBonusPct: nonNegativeNumber,
+});
+
+export const emberSchema = z.strictObject({
+  pityKills: z.number().int().min(1),
+  pityKillsLowFire: z.number().int().min(1),
+  lowFirePercent: percentFraction,
+  swarmlingKillWeight: percentFraction,
+  pickupRadiusPx: positiveNumber,
+  depositRadiusPx: positiveNumber,
+  healPerEmber: nonNegativeNumber,
+  carryCap: z.number().int().min(1).max(MAX_CARRIED_EMBERS),
+});
+
+export const nightSchema = z.strictObject({
+  night: z.number().int().min(1).max(NIGHTS_PER_RUN),
+  durationMs: positiveNumber,
+  pulsePoints: z.number().int().min(0),
 });
 
 const pointSchema = z.strictObject({
@@ -131,8 +252,13 @@ export const arenaSchema = z
 
 export const contentSchema = z
   .strictObject({
+    run: runSchema,
+    light: lightSchema,
+    ember: emberSchema,
+    nights: z.array(nightSchema).length(NIGHTS_PER_RUN),
     weapons: z.array(weaponSchema).min(1),
     enemies: z.array(enemySchema).min(1),
+    cards: z.array(cardSchema).length(CARDS_PER_BUNDLE),
     arena: arenaSchema,
   })
   .refine(
@@ -149,9 +275,46 @@ export const contentSchema = z
       message: 'enemy ids must be unique',
       path: ['enemies'],
     },
+  )
+  .refine(
+    (content) =>
+      new Set(content.enemies.map((enemy) => enemy.kind)).size === content.enemies.length,
+    {
+      message: 'enemy kinds must be unique',
+      path: ['enemies'],
+    },
+  )
+  .refine((content) => content.nights.length === content.run.nights, {
+    message: 'the night table must match run.nights',
+    path: ['nights'],
+  })
+  .refine((content) => content.nights.every((night, index) => night.night === index + 1), {
+    message: 'nights must be ordered 1 through 10 with no gaps',
+    path: ['nights'],
+  })
+  .refine(
+    (content) => new Set(content.cards.map((card) => card.id)).size === content.cards.length,
+    {
+      message: 'card ids must be unique',
+      path: ['cards'],
+    },
+  )
+  .refine(
+    (content) => [1, 2, 3, 4].every((tag) => content.cards.some((card) => card.tag === tag)),
+    {
+      message: 'every card tag must appear at least once',
+      path: ['cards'],
+    },
   );
 
 export type Weapon = z.infer<typeof weaponSchema>;
 export type Enemy = z.infer<typeof enemySchema>;
+export type EnemyBehavior = z.infer<typeof enemyBehaviorSchema>;
 export type Arena = z.infer<typeof arenaSchema>;
+export type Card = z.infer<typeof cardSchema>;
+export type CardModifiers = z.infer<typeof cardModifiersSchema>;
+export type RunSettings = z.infer<typeof runSchema>;
+export type LightSettings = z.infer<typeof lightSchema>;
+export type EmberSettings = z.infer<typeof emberSchema>;
+export type Night = z.infer<typeof nightSchema>;
 export type Content = z.infer<typeof contentSchema>;

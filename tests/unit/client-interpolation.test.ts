@@ -9,7 +9,18 @@ import {
 import type { SnapshotEnemy, SnapshotPlayer } from '@emberfall/shared';
 
 function player(id: string, x: number, y = 0, aim = 0): SnapshotPlayer {
-  return { id, name: id.toUpperCase(), x, y, aim, hp: 100, downed: false, kills: 0 };
+  return {
+    id,
+    name: id.toUpperCase(),
+    x,
+    y,
+    aim,
+    hp: 100,
+    downed: false,
+    kills: 0,
+    embers: 0,
+    tag: 0,
+  };
 }
 
 function enemy(id: number, x: number, y = 0, hp = 24, kind = 1): SnapshotEnemy {

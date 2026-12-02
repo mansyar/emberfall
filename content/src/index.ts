@@ -1,9 +1,21 @@
 import { CAMPSITE as CAMPSITE_DATA } from './arenas/campsite.ts';
-import { SHADE as SHADE_CONTENT } from './enemies.ts';
-import { contentSchema, type Arena, type Content, type Enemy, type Weapon } from './schemas.ts';
+import { CARDS_DATA } from './cards.ts';
+import { BRUTE, CINDER, ENEMIES_DATA, SPITTER, SWARMLING } from './enemies.ts';
+import { NIGHTS_DATA } from './nights.ts';
+import {
+  contentSchema,
+  type Arena,
+  type Card,
+  type Content,
+  type Enemy,
+  type Night,
+  type Weapon,
+} from './schemas.ts';
+import { EMBER, LIGHT, RUN } from './tuning.ts';
 import { PISTOL as PISTOL_CONTENT } from './weapons.ts';
 
 export * from './schemas.ts';
+export { EMBER, LIGHT, RUN } from './tuning.ts';
 
 function firstById<T extends { readonly id: string }>(items: readonly T[], id: string): T {
   const match = items.find((item) => item.id === id);
@@ -36,16 +48,42 @@ export function loadContent(raw: unknown): Content {
 
 /** The shipped bundle. Runs once at import; invalid data fails startup. */
 export const CONTENT: Content = loadContent({
+  run: RUN,
+  light: LIGHT,
+  ember: EMBER,
+  nights: NIGHTS_DATA,
   weapons: [PISTOL_CONTENT],
-  enemies: [SHADE_CONTENT],
+  enemies: ENEMIES_DATA,
+  cards: CARDS_DATA,
   arena: CAMPSITE_DATA,
 });
 
 /** The starting weapon, validated and typed. */
 export const PISTOL: Weapon = firstById(CONTENT.weapons, 'pistol');
 
-/** The night-one enemy, validated and typed. */
+/** The night-one chaser, validated and typed. */
 export const SHADE: Enemy = firstById(CONTENT.enemies, 'shade');
+
+/** Every enemy, validated and typed. */
+export const ENEMIES: readonly Enemy[] = CONTENT.enemies;
+
+/** Every dawn card, validated and typed. */
+export const CARDS: readonly Card[] = CONTENT.cards;
+
+/** The ten-night table, validated and typed. */
+export const NIGHTS: readonly Night[] = CONTENT.nights;
 
 /** The first arena, validated and typed. */
 export const CAMPSITE: Arena = CONTENT.arena;
+
+/** Looks up an enemy by its wire kind. */
+export function enemyByKind(kind: number): Enemy | undefined {
+  return ENEMIES.find((enemy) => enemy.kind === kind);
+}
+
+/** Looks up a card by its id. */
+export function cardById(id: string): Card | undefined {
+  return CARDS.find((card) => card.id === id);
+}
+
+export { BRUTE, CINDER, SPITTER, SWARMLING };

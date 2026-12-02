@@ -175,6 +175,8 @@ export class GameConnection {
         return;
       case 'join':
       case 'state':
+      case 'pick':
+      case 'ready':
         // Client-only messages; a server must not send them.
         return;
       case 'shot':
@@ -189,6 +191,10 @@ export class GameConnection {
         return;
       case 'enemyContact':
         this.handlers.onEnemyContact(message);
+        return;
+      case 'offer':
+      case 'loadout':
+        // M1a has no dawn UI yet; phase 1 only needs the wire to decode.
         return;
       default: {
         const unhandled: never = message;

@@ -1,6 +1,6 @@
 import type { Weapon } from './schemas.ts';
 
-/** The starting sidearm (GDD §12). */
+/** The starting sidearm: twelve rounds, slow reload, modest damage. */
 export const PISTOL = {
   id: 'pistol',
   damage: 8,
@@ -8,4 +8,6 @@ export const PISTOL = {
   projectileSpeed: 600,
   range: 520,
   projectileRadius: 3,
+  magazineSize: 12,
+  reloadMs: 1200,
 } satisfies Weapon;
