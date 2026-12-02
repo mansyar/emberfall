@@ -57,7 +57,7 @@ a spawned-process smoke check pass; `bun run verify` is green with 70 tests.
 - **Covers:** FR-4, FR-6
 - **Touches:** `client/src/**`, `client/index.html`, `client/vite.config.ts`, `tests/unit/client*`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Vite + PixiJS boot and DOM lobby (name, create/join, code)** — covers: FR-4
 - [ ] **P3.T2: WebSocket client handshake, roster rendering, and error states** — covers: FR-4
