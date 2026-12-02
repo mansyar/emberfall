@@ -18,6 +18,7 @@ CI run.
 | Container | `docker build -t emberfall:test .`, `bun run smoke:container` | image builds; `/health` 200 and client served on host port 32773 |
 | E2E | `bun run test:e2e:smoke` | 1 two-context test, 8.5 s, pass |
 | Build | `bun run build` | 765 client modules, 12.36 KB server bundle |
+| CI (main) | run 46829442053 | pass: static 10 s, unit 12 s, docker 1 m 21 s incl. GHCR publish, deploy 2 s |
 
 ## Requirement trace
 
@@ -43,8 +44,9 @@ integer scaling. NFR-6 coverage: 96.5% lines against the 80% gate.
 
 AC-1 dev servers 200 (clean clone), AC-2 container E2E movement, AC-3 codec tests,
 AC-4 `verify` 0, AC-5 `/health`, AC-6 PR docker job, AC-9 clean clone: all pass.
-AC-7 (main GHCR tags) and AC-8 (main deploy skip/call) are gated on the merge and are the
-only checks the merge run can add. PR run 46824753078 proves PRs publish and deploy
+AC-7 and AC-8 were merge-gated at review time and are now proven on `main` run
+46829442053: `docker` 1 m 21 s including the `sha-<short>` and `latest` GHCR publish, and
+`deploy` 2 s with the Coolify webhook triggered. The PR run proved PRs publish and deploy
 nothing.
 
 ## Notes
