@@ -67,17 +67,24 @@
 - **Covers:** FR-1, FR-4, FR-7, AC-1, AC-2 (setup)
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `client/src/net/connection.ts`, `server/src/sim/**`, `tests/unit/**`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Spawn Shades at weighted edge points** — covers: FR-4
-  - [ ] **P3.T1.1:** Cap at six, retry points that overlap obstacles, 8 s respawn.
-- [ ] **P3.T2: Build the 16 px flow field** — covers: FR-4
-  - [ ] **P3.T2.1:** Recompute every 200 ms toward the nearest alive player or the fire.
-- [ ] **P3.T3: Chase and contact hitboxes** — covers: FR-4
-  - [ ] **P3.T3.1:** Move along the field with obstacle collision, emit contact every 500 ms.
-- [ ] **P3.T4: Death, respawn, and fire gnaw** — covers: FR-4, FR-7
-  - [ ] **P3.T4.1:** Remove at 0 HP and apply 4 damage per second within 24 px of the fire.
-- [ ] **P3.T5: Unit and integration tests for pathing and spawning** — covers: FR-4
+- [x] **P3.T1: Spawn Shades at weighted edge points** - covers: FR-4
+  - [x] **P3.T1.1:** Cap at six, retry points that overlap obstacles, 8 s respawn.
+- [x] **P3.T2: Build the 16 px flow field** - covers: FR-4
+  - [x] **P3.T2.1:** Recompute every 200 ms toward the nearest alive player or the fire.
+- [x] **P3.T3: Chase and contact hitboxes** - covers: FR-4
+  - [x] **P3.T3.1:** Move along the field with obstacle collision, emit contact every 500 ms.
+- [x] **P3.T4: Death, respawn, and fire gnaw** - covers: FR-4, FR-7
+  - [x] **P3.T4.1:** Remove at 0 HP and apply 4 damage per second within 24 px of the fire.
+- [x] **P3.T5: Unit and integration tests for pathing and spawning** - covers: FR-4
+
+**Result:** Shades spawn at edge points (3 opening, cap 6, 5 s ramp, 8 s respawn), path on a
+16 px BFS flow field rebuilt every 200 ms toward the nearest targetable player or the fire,
+gnaw the fire at 4 HP/s within 24 px, and emit `enemyContact` hitboxes every 500 ms. The
+server clears enemies on an ended room and freezes on an empty one.
+**Checkpoint:** `93fc0d1`
+**Evidence:** `verification/phase-3.md`
 
 ## Phase 4: Damage Pipeline
 
