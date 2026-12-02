@@ -1,6 +1,6 @@
 # Emberfall — Game Design Document
 
-> **Status:** Draft v1.0 — design complete, ready to build (2026-12-02)
+> **Status:** Draft v1.1 — CI image pipeline specified (2026-12-02)
 > **Working title:** Emberfall
 > **Genre:** Online co-op top-down survival (PvE)
 > **Players:** 1–4, online, drop-in/drop-out
@@ -131,6 +131,7 @@ The log is authoritative. If a section body disagrees with the log, the log wins
 | D102 | SQLite stores run history and per-player totals; gameplay stays pure run-based | §20.5 |
 | D103 | Player identity is a UUID in localStorage plus a display name; no accounts | §20.5 |
 | D104 | Deploys happen between sessions, not during play | §20.4 |
+| D105 | CI builds the Docker image on every PR (no push) and runs it for `/health` + E2E; only `main` pushes GHCR tags and triggers Coolify | §20.4 |
 
 ### 0.2 Document map
 
@@ -984,11 +985,11 @@ emberfall/
 - Build pack: Dockerfile; port `3000`; health check `/health`; HTTPS via Coolify/Traefik.
 - **Replicas: 1.** Rooms live in memory, so no horizontal scaling and no shared state.
 - **SQLite (D102)** on a Coolify persistent volume for run history and records; no Redis, no accounts.
-- Auto-deploy on push to `main`; **deploy between sessions (D104)** because a restart drops active runs.
+- **Registry (D105):** `main` publishes `ghcr.io/mansyar/emberfall:sha-<short>` and `:latest`; Coolify pulls the image. PRs build the image but never push it.
+- **Deploy (D101, D105):** the `main` deploy job calls the Coolify webhook only after every required job passes; it skips cleanly when `COOLIFY_WEBHOOK`/`COOLIFY_TOKEN` are absent. **Deploy between sessions (D104)** because a restart drops active runs.
 - Client connects to `wss://<same-host>/ws`, so no CORS and no separate API host.
 - Keep-alive ping every 5 s so Traefik/Cloudflare don't idle-close the socket.
 - **Desktop delivery (D100):** web + PWA install (manifest + icons); no Tauri in v1.
-- **CI (D101):** GitHub Actions runs typecheck + tests, then triggers the Coolify deploy webhook only on success.
 
 ### 20.5 Persistence (D102, D103)
 

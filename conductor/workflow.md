@@ -179,13 +179,13 @@ Manual playtests are a **milestone** activity (M1, M2, M3, M4), not a per-phase 
 
 Target: **under 5 minutes on a PR, under 8 on `main`.** Fast but sufficient.
 
-- `static` and `unit` run in parallel; `build` runs alongside them.
-- **E2E is not in `verify` and never blocks the inner loop.** It runs as its own job:
+- `static` and `unit` run in parallel.
+- `docker` builds the image (no push), runs it, and checks `/health`; it replaces a separate Bun build job.
+- **E2E is not in `verify` and never blocks the inner loop.** On wire changes it runs as a step against that container:
   - PR: 2-client smoke, one room, one movement assertion, under 90 s.
   - `main`: full 2–4 client suite.
-- The PR E2E job runs only when `shared/protocol*`, `server/src/rooms*`, or sync code changes; otherwise it is skipped.
-- Bun install and Playwright browsers are cached; `concurrency` cancels superseded runs.
-- The deploy webhook fires only on `main`, after every required job passes.
+- `main` pushes `ghcr.io/mansyar/emberfall:sha-<short>` and `:latest`, then calls the Coolify webhook; the deploy job skips when secrets are absent.
+- Bun, Playwright, and Docker caches are restored; `concurrency` cancels superseded runs.
 
 ### Evidence
 
@@ -310,8 +310,8 @@ A track is complete when:
 ### Deployment Steps
 
 1. Merge the track PR into `main`.
-2. GitHub Actions runs typecheck, lint, format, unit/integration tests, build, and the full E2E suite.
-3. On success, CI triggers the Coolify deploy webhook.
+2. GitHub Actions runs typecheck, lint, format, unit/integration tests, a Docker build/run health check, and the full E2E suite.
+3. On `main`, CI pushes the GHCR tags and triggers the Coolify deploy webhook.
 4. Coolify builds the Dockerfile and starts one replica on port `3000`.
 5. Verify `/health`, then open the game from a second machine and join a room.
 

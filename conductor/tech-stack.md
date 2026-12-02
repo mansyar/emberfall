@@ -16,7 +16,7 @@
 | Format | `bun fmt` (built into Bun) |
 | Unit tests | Vitest 5.1.2 |
 | End-to-end | Playwright 1.65.2, 2–4 real browser clients |
-| CI / CD | GitHub Actions → Coolify deploy webhook |
+| CI / CD | GitHub Actions → GHCR → Coolify deploy webhook |
 | Hosting | Coolify, one Docker container, port 3000 |
 
 ## Version pins (checked 2026-12-02)
@@ -149,8 +149,11 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
   non-root user.
 - One replica. Rooms live in memory, so horizontal scaling is out of scope.
 - Port `3000`; health check `GET /health`; WebSocket at `/ws`.
-- Auto-deploy on `main`, gated by CI. Deploys happen between sessions because a
-  restart drops active runs.
+- **Registry:** `main` pushes `ghcr.io/mansyar/emberfall:sha-<short>` and
+  `:latest`; PRs build the image without pushing.
+- **Deploy:** the `main` job calls the Coolify webhook after all checks; it
+  skips cleanly when the webhook secrets are absent. Deploys happen between
+  sessions because a restart drops active runs.
 - Client connects to `wss://<same-host>/ws`; no CORS and no separate API host.
 - WebSocket keep-alive ping every 5 s so Traefik/Cloudflare do not idle-close
   the socket.
@@ -167,13 +170,14 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 - **CI shape (fast but sufficient):** parallel jobs, cached install, PR budget
   under 5 minutes.
   - `static` (check, lint, fmt) and `unit` (Vitest + coverage) run in parallel.
-  - `build` runs alongside them; its artifact feeds `e2e`.
-  - `e2e` is a separate job, never part of `verify`: a 2-client smoke on PRs
-    (under 90 s) and the full 2–4 client suite on `main`.
-  - The PR E2E job runs only when `shared/protocol*`, `server/src/rooms*`, or
-    sync code changes; otherwise it is skipped.
-  - `concurrency` cancels superseded runs; Bun and Playwright caches are restored.
-  - The deploy webhook fires only on `main`, after all required jobs pass.
+  - `docker` builds the image without pushing, runs it, and asserts `/health`.
+  - On wire changes, the 2-client E2E smoke runs against that container; there
+    is no separate Bun build job and no dev-server E2E.
+  - `main` additionally pushes `ghcr.io/mansyar/emberfall:sha-<short>` and
+    `:latest`, then calls the Coolify webhook.
+  - The deploy job skips cleanly when `COOLIFY_WEBHOOK`/`COOLIFY_TOKEN` are absent.
+  - `concurrency` cancels superseded runs; Bun, Playwright, and Docker layer
+    caches are restored.
 
 ## Local development environment
 
@@ -183,8 +187,8 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 - `bun run fetch-assets` copies the needed CC0 subset into `public/assets/`; the
   subset is committed so builds are offline and fast.
 - SQLite is created on first run; delete `./data/emberfall.sqlite` to reset.
-- No secrets are required locally. Production gets the deploy webhook from
-  GitHub, not the app.
+- No secrets are required locally. Production reads `COOLIFY_WEBHOOK` and
+  `COOLIFY_TOKEN` from GitHub secrets; the app itself needs neither.
 
 ## Constraints
 
