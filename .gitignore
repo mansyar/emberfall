@@ -15,6 +15,11 @@ data/
 # Conductor evidence
 .conductor/evidence/
 
+# Test output
+coverage/
+playwright-report/
+test-results/
+
 # Environment
 .env
 .env.*

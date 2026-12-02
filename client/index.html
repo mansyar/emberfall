@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Emberfall</title>
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <link rel="stylesheet" href="/src/styles/lobby.css" />
+    <link rel="stylesheet" href="/src/styles/hud.css" />
+  </head>
+  <body>
+    <main id="app" class="app">
+      <section class="lobby" id="lobby" aria-labelledby="lobby-title">
+        <form class="lobby-panel" id="lobby-form" novalidate>
+          <h1 class="lobby-title" id="lobby-title">Emberfall</h1>
+          <p class="lobby-subtitle">Hold the dark with up to four players.</p>
+
+          <div class="lobby-field">
+            <label class="lobby-label" for="display-name">Name</label>
+            <input
+              class="lobby-input"
+              id="display-name"
+              name="displayName"
+              type="text"
+              maxlength="16"
+              autocomplete="nickname"
+              spellcheck="false"
+              required
+            />
+          </div>
+
+          <div class="lobby-field">
+            <label class="lobby-label" for="room-code">
+              Room code <span class="lobby-optional">(optional)</span>
+            </label>
+            <input
+              class="lobby-input lobby-input--code"
+              id="room-code"
+              name="roomCode"
+              type="text"
+              maxlength="4"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              placeholder="ABCD"
+            />
+          </div>
+
+          <p class="lobby-hint">Leave the code empty to create a new room.</p>
+
+          <div class="lobby-actions">
+            <button class="button" id="create-room" type="button">Create room</button>
+            <button class="button button--primary" id="join-room" type="button">Join room</button>
+          </div>
+
+          <p class="lobby-error" id="lobby-error" role="alert"></p>
+        </form>
+      </section>
+
+      <section class="game" id="game" hidden aria-label="Playfield">
+        <div class="playfield" id="playfield">
+          <div class="hud">
+            <div class="hud-roster" aria-label="Players">
+              <p class="hud-roster-title">
+                Players <span class="hud-roster-count" id="roster-count">1/4</span>
+              </p>
+              <ul class="hud-roster-list" id="roster-list"></ul>
+            </div>
+
+            <div class="hud-room">
+              <p class="hud-room-label">Room</p>
+              <p class="hud-room-code" id="room-code-display">----</p>
+            </div>
+
+            <p class="hud-hint">WASD / arrows to move · mouse to aim</p>
+            <p class="hud-ping" id="hud-ping">Ping —</p>
+            <p class="hud-status" id="hud-status" role="status"></p>
+          </div>
+        </div>
+
+        <div class="disconnect" id="disconnect" hidden>
+          <div
+            class="disconnect-panel"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="disconnect-title"
+          >
+            <h2 class="disconnect-title" id="disconnect-title">Connection lost</h2>
+            <p class="disconnect-text">The room closed or the server went away.</p>
+            <button class="button button--primary" id="reload-button" type="button">Reload</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

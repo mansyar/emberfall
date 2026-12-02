@@ -1,0 +1,13 @@
+{
+  "name": "@emberfall/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build --config vite.config.ts"
+  },
+  "dependencies": {
+    "@emberfall/shared": "workspace:*",
+    "pixi.js": "8.23.0"
+  }
+}

@@ -1,0 +1,43 @@
+/**
+ * Design tokens (GDD §18). Every color and spacing value in the UI comes from
+ * here; component stylesheets never use raw hex.
+ */
+:root {
+  /* Palette */
+  --color-night: #0b0a14;
+  --color-deep-shadow: #151327;
+  --color-cool-mid: #2a2740;
+  --color-muted-stone: #4a4560;
+  --color-cold-highlight: #8e86a8;
+  --color-fire-core: #ffe9b0;
+  --color-fire-mid: #ffb347;
+  --color-fire-deep: #e8622c;
+  --color-danger: #e94560;
+  --color-player-teal: #3dd6c4;
+  --color-player-rose: #f26d85;
+  --color-player-violet: #a98bff;
+  --color-player-lime: #b8e36e;
+  --color-text: var(--color-fire-core);
+  --color-text-muted: #8e86a8;
+  --color-overlay: rgb(11 10 20 / 80%);
+
+  /* Spacing: 8 px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Type */
+  --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --text-sm: 12px;
+  --text-md: 14px;
+  --text-lg: 20px;
+  --text-xl: 32px;
+
+  /* Playfield: fixed 1280×720 scaled by an integer factor (GDD §5.4) */
+  --playfield-width: 1280px;
+  --playfield-height: 720px;
+  --playfield-scale: 1;
+}

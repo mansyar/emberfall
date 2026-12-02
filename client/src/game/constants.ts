@@ -1,0 +1,57 @@
+/**
+ * Client constants. Positions are playfield pixels and times are milliseconds;
+ * the unit lives in every name (GDD §5.2, §16, §18).
+ *
+ * Keep this module DOM-free: the pure movement and interpolation modules import
+ * it so Vitest can run them on Node.
+ */
+
+/** M0 plays on one fixed screen; the camera never scrolls (GDD §5.4). */
+export const PLAYFIELD_WIDTH_PX = 1280;
+export const PLAYFIELD_HEIGHT_PX = 720;
+
+/** Players are 12×12, so the drawn radius is 6 px (GDD §5.2). */
+export const PLAYER_RADIUS_PX = 6;
+
+/** Local positions stay this far inside the arena edge, beyond the radius. */
+export const EDGE_INSET_PX = 12;
+
+/** 150 px/s with normalized diagonals (GDD §5.2, FR-6). */
+export const MOVE_SPEED_PX_PER_SEC = 150;
+
+/** A long frame must not teleport an avatar; clamp each step at 50 ms. */
+export const MAX_STEP_MS = 50;
+
+/** Remote avatars render 100 ms in the past (NFR-1). */
+export const INTERPOLATION_DELAY_MS = 100;
+
+/** Past the newest snapshot, extrapolate for at most 250 ms (FR-6). */
+export const MAX_EXTRAPOLATION_MS = 250;
+
+/** Grid spacing and frame for the empty playfield (GDD §18). */
+export const GRID_SPACING_PX = 80;
+
+/** The aim indicator is an 18 px line from the player (GDD §17.2). */
+export const AIM_LINE_LENGTH_PX = 18;
+
+/** Client → server cadence: 20 Hz state upload and a 2 s ping probe. */
+export const STATE_SEND_INTERVAL_MS = 50;
+export const PING_INTERVAL_MS = 2000;
+
+/** Room codes are four characters; the server owns the alphabet. */
+export const ROOM_CODE_LENGTH = 4;
+
+/** The lobby trims names and caps them at the server's limit. */
+export const MAX_DISPLAY_NAME_LENGTH = 16;
+
+/** The four player colors; each id hashes to one stable color (GDD §17.6, D66). */
+export const PLAYER_COLORS = ['#3dd6c4', '#f26d85', '#a98bff', '#b8e36e'] as const;
+
+/** Palette tokens drawn on the canvas (GDD §18). */
+export const COLOR_NIGHT = '#0b0a14';
+export const COLOR_DEEP_SHADOW = '#151327';
+export const COLOR_COOL_MID = '#2a2740';
+export const COLOR_FIRE_CORE = '#ffe9b0';
+export const COLOR_TEXT = '#ffe9b0';
+/** GDD §18 calls for a 1 px white outline on players. */
+export const COLOR_PLAYER_OUTLINE = '#f4f0ff';

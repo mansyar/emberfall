@@ -1,0 +1,10 @@
+# Docs and agent context are authored outside the Bun formatter; keep them out of
+# `bun fmt --check` so the phase gate covers source, not prose.
+conductor/
+docs/
+.opencode/
+.conductor/
+bun.lock
+node_modules/
+dist/
+**/dist/

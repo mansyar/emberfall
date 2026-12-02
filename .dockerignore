@@ -1,0 +1,23 @@
+# Version control and tooling state
+.git
+.github
+.opencode
+.conductor
+
+# Dependencies and build output are rebuilt inside the image
+node_modules
+**/node_modules
+**/dist
+
+# Conductor, docs, and tests are not part of the runtime image
+conductor
+docs
+tests
+playwright-report
+test-results
+
+# Local data, environment files, and prose
+data
+.env
+.env.*
+**/*.md

@@ -1,0 +1,151 @@
+/**
+ * Playfield frame, HUD overlays, and the connection-lost panel.
+ */
+.game {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
+.game[hidden] {
+  display: none;
+}
+
+.playfield {
+  position: relative;
+  width: calc(var(--playfield-width) * var(--playfield-scale));
+  height: calc(var(--playfield-height) * var(--playfield-scale));
+  background-color: var(--color-night);
+}
+
+.playfield-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  touch-action: none;
+  user-select: none;
+}
+
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-size: var(--text-sm);
+}
+
+.hud-roster {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+}
+
+.hud-roster-title {
+  margin-bottom: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.hud-roster-count {
+  color: var(--color-text);
+}
+
+.hud-roster-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-roster-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hud-roster-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--player-color, var(--color-text));
+}
+
+.hud-roster-name {
+  color: var(--color-text);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-room {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  text-align: right;
+}
+
+.hud-room-label {
+  color: var(--color-text-muted);
+}
+
+.hud-room-code {
+  font-size: var(--text-lg);
+  letter-spacing: 4px;
+}
+
+.hud-hint {
+  position: absolute;
+  bottom: var(--space-4);
+  left: var(--space-4);
+  color: var(--color-text-muted);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-ping {
+  position: absolute;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  color: var(--color-text-muted);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-status {
+  position: absolute;
+  top: var(--space-4);
+  left: 50%;
+  color: var(--color-danger);
+  transform: translateX(-50%);
+}
+
+.disconnect {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-overlay);
+}
+
+.disconnect[hidden] {
+  display: none;
+}
+
+.disconnect-panel {
+  width: 100%;
+  max-width: 360px;
+  padding: var(--space-6);
+  background-color: var(--color-deep-shadow);
+  border: 1px solid var(--color-danger);
+  border-radius: 4px;
+  text-align: center;
+}
+
+.disconnect-title {
+  margin-bottom: var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.disconnect-text {
+  margin-bottom: var(--space-6);
+  color: var(--color-text-muted);
+}
