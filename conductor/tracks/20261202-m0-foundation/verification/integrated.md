@@ -23,16 +23,16 @@ CI run.
 
 | Requirement | Evidence |
 | --- | --- |
-| FR-1 join code/name | lobby + `tests/e2e/smoke.spec.ts` |
-| FR-2 four players/fifth rejected | `tests/integration/rooms.test.ts` |
-| FR-3 shared playfield | E2E two contexts |
-| FR-4 20 Hz snapshots | `tests/integration/rooms.test.ts`, server tick |
-| FR-5 interpolation | `tests/unit/client-interpolation.test.ts` |
-| FR-6 movement bounds | `tests/unit/client-movement.test.ts` |
-| FR-7 roster | integration + HUD |
-| FR-8 static client in the image | container smoke, Dockerfile |
-| FR-9 main-only publish/deploy | `ci.yml`, PR run 46824753078 |
-| FR-10 README | clean clone at `c7059b8` |
+| FR-1 workspace and root scripts | root `package.json`, `bun run verify`, clean clone at `c7059b8` |
+| FR-2 versioned binary codec | `tests/unit/protocol.test.ts` |
+| FR-3 room code and 4-player cap | `tests/integration/rooms.test.ts` |
+| FR-4 create/join and roster | lobby, E2E two contexts, integration |
+| FR-5 20 Hz state and snapshots | integration cadence test, server tick |
+| FR-6 movement and interpolation | `tests/unit/client-movement.test.ts`, `client-interpolation.test.ts`, E2E |
+| FR-7 `/health` | smoke, integration, container smoke |
+| FR-8 Docker image and CI publish | Dockerfile, `smoke:container`, CI `docker` job, PR run 46824753078 |
+| FR-9 main-only deploy | `.github/workflows/ci.yml` deploy job |
+| FR-10 README | `README.md`, clean clone at `c7059b8` |
 
 NFR-1 TypeScript strict: `bun check` 33 files. NFR-2 verify under 60 s: 3.3 s for tests,
 build under 1 s. NFR-3 no database: no persistence code. NFR-4 versioned protocol:

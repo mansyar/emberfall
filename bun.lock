@@ -19,6 +19,7 @@
       "name": "@emberfall/client",
       "version": "0.0.0",
       "dependencies": {
+        "@emberfall/shared": "workspace:*",
         "pixi.js": "8.23.0",
       },
     },
@@ -29,6 +30,9 @@
     "server": {
       "name": "@emberfall/server",
       "version": "0.0.0",
+      "dependencies": {
+        "@emberfall/shared": "workspace:*",
+      },
     },
     "shared": {
       "name": "@emberfall/shared",

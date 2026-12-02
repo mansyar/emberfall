@@ -64,6 +64,25 @@ function rawFrame(body: readonly number[]): Uint8Array {
   return frame;
 }
 
+/** Builds a state frame whose floats bypass the encoder's validation. */
+function rawStateFrame(playerId: string, x: number): Uint8Array {
+  const id = new TextEncoder().encode(playerId);
+  const body = new Uint8Array(2 + 2 + id.byteLength + 20);
+  const view = new DataView(body.buffer);
+  view.setUint8(0, PROTOCOL_VERSION);
+  view.setUint8(1, MESSAGE_TAG.state);
+  view.setUint16(2, id.byteLength, true);
+  body.set(id, 4);
+
+  let offset = 4 + id.byteLength;
+  for (const value of [x, 0, 0, 0, 0]) {
+    view.setFloat32(offset, value, true);
+    offset += 4;
+  }
+
+  return rawFrame([...body]);
+}
+
 describe('protocol codec', () => {
   describe('round trip', () => {
     for (const message of messages) {
@@ -280,6 +299,17 @@ describe('protocol codec', () => {
     });
   });
 
+  describe('non-finite wire values', () => {
+    it('rejects a state frame carrying a NaN float', () => {
+      const result = decodeMessage(rawStateFrame('p1', Number.NaN));
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    });
+  });
+
   describe('encode validation', () => {
     it('rejects a display name longer than the string cap', () => {
       const oversized: JoinMessage = {
@@ -295,6 +325,10 @@ describe('protocol codec', () => {
       const badState: StateMessage = { ...state, x: Number.NaN };
 
       expect(() => encodeMessage(badState)).toThrow();
+    });
+
+    it('rejects a position that overflows float32', () => {
+      expect(() => encodeMessage({ ...state, x: 1e39 })).toThrow();
     });
 
     it('rejects a roster above the room cap', () => {

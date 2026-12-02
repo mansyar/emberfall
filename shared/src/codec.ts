@@ -57,8 +57,8 @@ function stringByteLength(value: string, field: string): number {
 }
 
 function assertFinite(value: number, field: string): void {
-  if (!Number.isFinite(value)) {
-    throw new Error(`${field} must be a finite number, received ${String(value)}`);
+  if (!Number.isFinite(value) || !Number.isFinite(Math.fround(value))) {
+    throw new Error(`${field} must be a finite float32, received ${String(value)}`);
   }
 }
 
@@ -304,6 +304,9 @@ class Reader {
     this.ensure(4);
     const value = this.view.getFloat32(this.offset, true);
     this.offset += 4;
+    if (!Number.isFinite(value)) {
+      throw new DecodeError('invalid_payload', 'Float32 fields must be finite');
+    }
     return value;
   }
 

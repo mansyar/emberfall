@@ -144,7 +144,7 @@ Phase 6 evidence records the CI run, the container checks, and the AC matrix.
 - **Covers:** F1, F2, F3, F4, F5, F6
 - **Touches:** `shared/src/codec.ts`, `server/src/server.ts`, `client/package.json`, `server/package.json`, `package.json`, `bun.lock`, `tests/unit/protocol.test.ts`, `tests/integration/rooms.test.ts`, `tests/integration/helpers.ts`, `.github/workflows/ci.yml`, `conductor/tracks/20261202-m0-foundation/verification/integrated.md`
 - **Verification:** `bun run verify && bun run test:coverage && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **R1.T1: Reject non-finite floats and guard state (F1)** — covers: F1
 - [ ] **R1.T2: Widen the E2E trigger filter (F2)** — covers: F2

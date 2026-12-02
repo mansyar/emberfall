@@ -10,6 +10,7 @@
  * server on an ephemeral port (0) instead of the development port.
  */
 import {
+  MAX_FRAME_BYTES,
   decodeMessage,
   encodeMessage,
   type JoinMessage,
@@ -203,6 +204,14 @@ export function createServer(options: ServerOptions = {}): GameServer {
     if (player === undefined) {
       return;
     }
+    if (
+      !Number.isFinite(message.x) ||
+      !Number.isFinite(message.y) ||
+      !Number.isFinite(message.aim)
+    ) {
+      sendError(socket, 'protocol_error', 'State coordinates must be finite.');
+      return;
+    }
 
     player.x = message.x;
     player.y = message.y;
@@ -327,6 +336,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
       });
     },
     websocket: {
+      // Bun's default is 16 MB; the protocol cap is 8 KB plus the length prefix.
+      maxPayloadLength: MAX_FRAME_BYTES + 4,
       message(socket, raw) {
         handleFrame(socket, raw);
       },

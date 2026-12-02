@@ -73,7 +73,7 @@ jobs:
           if [ -z "$base" ]; then base="${{ github.event.before }}"; fi
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$base" HEAD | grep -Eq '^(shared/|client/src/net/|server/src/(rooms|server)\.ts)'; then
+          elif git diff --name-only "$base" HEAD | grep -Eq '^(shared/|client/|server/)'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"

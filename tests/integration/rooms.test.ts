@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { MAX_PLAYERS, type ProtocolMessage } from '@emberfall/shared';
+import {
+  MAX_PLAYERS,
+  MESSAGE_TAG,
+  PROTOCOL_VERSION,
+  type ProtocolMessage,
+} from '@emberfall/shared';
 
 import {
   TestClient,
@@ -15,6 +20,28 @@ import {
 
 /** Room codes exclude I, O, 0, and 1. */
 const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{4}$/;
+
+/** Builds a state frame whose floats bypass the encoder's validation. */
+function rawStateFrame(playerId: string, x: number): Uint8Array {
+  const id = new TextEncoder().encode(playerId);
+  const body = new Uint8Array(2 + 2 + id.byteLength + 20);
+  const view = new DataView(body.buffer);
+  view.setUint8(0, PROTOCOL_VERSION);
+  view.setUint8(1, MESSAGE_TAG.state);
+  view.setUint16(2, id.byteLength, true);
+  body.set(id, 4);
+
+  let offset = 4 + id.byteLength;
+  for (const value of [x, 0, 0, 0, 0]) {
+    view.setFloat32(offset, value, true);
+    offset += 4;
+  }
+
+  const frame = new Uint8Array(4 + body.byteLength);
+  new DataView(frame.buffer).setUint32(0, body.byteLength, true);
+  frame.set(body, 4);
+  return frame;
+}
 
 let harness: RunningServer;
 const clients: TestClient[] = [];
@@ -345,9 +372,27 @@ describe('the 20 Hz tick', () => {
       ticks.push(asSnapshot(await client.waitForType('snapshot')).tick);
     }
 
-    expect(ticks.length).toBeGreaterThanOrEqual(4);
+    expect(ticks.length).toBeGreaterThanOrEqual(6);
+    expect(ticks.length).toBeLessThanOrEqual(12);
     for (let index = 1; index < ticks.length; index += 1) {
       expect(ticks[index]).toBeGreaterThan(ticks[index - 1] ?? 0);
+    }
+  });
+
+  it('rejects a non-finite state frame and keeps broadcasting', async () => {
+    const { client, welcome } = await join('Ada');
+    const before = asSnapshot(await client.waitForType('snapshot'));
+
+    client.sendRaw(rawStateFrame(welcome.playerId, Number.NaN));
+    const error = asError(await client.waitForType('error'));
+    expect(error.code).toBe('protocol_error');
+
+    const after = asSnapshot(await client.waitForType('snapshot'));
+    expect(after.tick).toBeGreaterThan(before.tick);
+    for (const player of after.players) {
+      expect(Number.isFinite(player.x)).toBe(true);
+      expect(Number.isFinite(player.y)).toBe(true);
+      expect(Number.isFinite(player.aim)).toBe(true);
     }
   });
 
