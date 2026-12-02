@@ -14,22 +14,26 @@
 - **Covers:** FR-1 (data), FR-3 (definitions), FR-7 (definitions), FR-13 (seed math), FR-14
 - **Touches:** `shared/src/**`, `content/src/**`, `client/src/net/connection.ts`, `server/src/server.ts`, `tests/unit/**`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Bump to protocol v3 with night, ember, projectile, loadout, and pick messages** — covers: FR-1, FR-14
-  - [ ] P1.T1.1: Add night phase/timer, carried and dropped embers, enemy projectiles, and per-player tags to snapshots
-  - [ ] P1.T1.2: Add `pick`, `ready`, private `offer`, and private `loadout` messages with strict codec range checks
-  - [ ] P1.T1.3: Reject v2 frames with `version_mismatch` and raise caps (`MAX_ENEMIES` 40, ember/projectile caps)
-- [ ] **P1.T2: Expand content with the night table, five trash enemies, eight cards, and light/ember tuning** — covers: FR-3, FR-7
-  - [ ] P1.T2.1: Add `nights`, `cards`, `ember`, and `light` sections to the zod schema with cross-field validation
-  - [ ] P1.T2.2: Author Swarmling, Spitter, Cinder, Brute alongside the Shade with first-night unlocks and fire damage
-  - [ ] P1.T2.3: Author the 8 cards with tag, max stacks, and declarative modifiers; add pistol magazine/reload fields
-- [ ] **P1.T3: Implement shared modifier resolution and light geometry** — covers: FR-7, FR-9
-  - [ ] P1.T3.1: `computeStats(base, loadout)` with additive-within-stat, multiplicative-across-stat stacking and caps
-  - [ ] P1.T3.2: `isInsideLight(position, fire, radius)` and per-night radius shrink helper
-  - [ ] P1.T3.3: Seeded offer/spawn derivation helpers on top of `createRng`
-- [ ] **P1.T4: Unit tests for protocol v3, content validation, modifiers, and seeding** — covers: FR-13, FR-14
-- [ ] **P1.T5: Compile-only adaptation of the client dispatch and server placeholders; evidence file** — covers: FR-14
+- [x] **P1.T1: Bump to protocol v3 with night, ember, projectile, loadout, and pick messages** — covers: FR-1, FR-14
+  - [x] P1.T1.1: Add night phase/timer, carried and dropped embers, enemy projectiles, and per-player tags to snapshots
+  - [x] P1.T1.2: Add `pick`, `ready`, private `offer`, and private `loadout` messages with strict codec range checks
+  - [x] P1.T1.3: Reject v2 frames with `version_mismatch` and raise caps (`MAX_ENEMIES` 40, ember/projectile caps)
+- [x] **P1.T2: Expand content with the night table, five trash enemies, eight cards, and light/ember tuning** — covers: FR-3, FR-7
+  - [x] P1.T2.1: Add `nights`, `cards`, `ember`, and `light` sections to the zod schema with cross-field validation
+  - [x] P1.T2.2: Author Swarmling, Spitter, Cinder, Brute alongside the Shade with first-night unlocks and fire damage
+  - [x] P1.T2.3: Author the 8 cards with tag, max stacks, and declarative modifiers; add pistol magazine/reload fields
+- [x] **P1.T3: Implement shared modifier resolution and light geometry** — covers: FR-7, FR-9
+  - [x] P1.T3.1: `computeStats(base, loadout)` with additive-within-stat, multiplicative-across-stat stacking and caps
+  - [x] P1.T3.2: `isInsideLight(position, fire, radius)` and per-night radius shrink helper
+  - [x] P1.T3.3: Seeded offer/spawn derivation helpers on top of `createRng`
+- [x] **P1.T4: Unit tests for protocol v3, content validation, modifiers, and seeding** — covers: FR-13, FR-14
+- [x] **P1.T5: Compile-only adaptation of the client dispatch and server placeholders; evidence file** — covers: FR-14
+
+**Result:** Protocol v3 (`MAX_ENEMIES` 40, ember/projectile caps, pick/ready/offer/loadout tags, night/phase/timer/light/embers/projectiles in snapshots), five-enemy content with behaviour-conditional validation, 10-night table, ember/light/run tuning, eight cards over four tags, and shared `computeStats`/`computeLight`/seeding helpers. No gameplay behaviour change.
+**Checkpoint:** `507ea8e`
+**Evidence:** `conductor/tracks/20261202-m1b-night-loop/verification/phase-1.md`
 
 ## Phase 2: Night Clock and Pressure Spawning
 
@@ -113,3 +117,4 @@
 - [ ] **P5.T3: Snapshot budget test at 40 enemies and four players** — covers: NFR-1
 - [ ] **P5.T4: Extend the two-client E2E for night HUD, ammo, and light presence** — covers: FR-12, NFR-6
 - [ ] **P5.T5: README night loop, controls, limits, and measurement of verify time** — covers: NFR-4
+
