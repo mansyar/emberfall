@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-5 (dash math), NFR-2
 - **Touches:** `shared/src/**`, `content/src/**`, `tests/unit/**`, `package.json`, `bun.lock`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Extend the protocol to version 2** — covers: FR-1
   - [ ] **P1.T1.1:** Add fire, enemy, and player HP/downed fields to the snapshot with bounds.
