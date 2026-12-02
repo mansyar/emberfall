@@ -256,6 +256,12 @@ describe('executeDevCommand', () => {
       'cards',
       'loadout',
       'log',
+      'night',
+      'skip',
+      'phase',
+      'clock',
+      'pause',
+      'timescale',
     ]);
     for (const command of data.commands) {
       expect(command.usage.length).toBeGreaterThan(0);

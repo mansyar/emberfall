@@ -199,6 +199,10 @@ export interface WorldState {
   fireHp: number;
   fireMaxHp: number;
   ended: boolean;
+  /** True while a dev pause holds the simulation still; snapshots continue. */
+  paused: boolean;
+  /** Multiplier applied to the step's `dtMs`; 1 is real time. */
+  timeScale: number;
   players: Map<string, PlayerCombatState>;
   enemies: EnemyState[];
   nextEnemyId: number;
@@ -282,6 +286,8 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     fireHp,
     fireMaxHp: fireHp,
     ended: false,
+    paused: false,
+    timeScale: 1,
     players: new Map(),
     enemies: [],
     nextEnemyId: 1,
@@ -859,6 +865,57 @@ export function startCombat(world: WorldState, players: Iterable<ChaseablePlayer
   for (let spawned = 0; spawned < NIGHT_ONE_SWARMLINGS; spawned += 1) {
     spawnEnemy(world, SWARMLING.kind, roster);
   }
+}
+
+/**
+ * Dev helper: establishes a complete, valid night state for `night` without
+ * replaying the run. It is not a display flag: the ordinary simulation then
+ * advances the fresh night, so clients see the same state a real run reaches.
+ *
+ * Live entities, dropped embers, carried points, and pending offers are cleared.
+ * Loadouts, HP, kills, embers, tags, and banked picks are kept, and neither the
+ * fire nor downed players are healed. Out-of-range nights and an ended room are
+ * refused so the caller can report an error without mutating anything.
+ */
+export function jumpToNight(world: WorldState, night: number): boolean {
+  if (world.ended) {
+    return false;
+  }
+  if (!Number.isInteger(night) || night < 1 || night > world.nights.length) {
+    return false;
+  }
+
+  const table = world.nights[night - 1];
+  if (table === undefined) {
+    return false;
+  }
+
+  world.enemies = [];
+  world.spawnQueue = [];
+  world.projectiles = [];
+  world.droppedEmbers = [];
+  world.carriedPoints = 0;
+  world.pulseRemainingMs = NIGHT_PULSE_MS;
+  world.dawnRemainingMs = 0;
+  world.offersIssued = false;
+  world.phase = NIGHT_PHASE.night;
+  world.night = night;
+  world.nightRemainingMs = table.durationMs;
+  world.started = true;
+  world.ended = false;
+  world.lightRadius = lightRadiusForNight(
+    world.light.baseRadiusPx,
+    world.light.shrinkPerNightPx,
+    night,
+  );
+
+  for (const state of world.players.values()) {
+    state.offer = [];
+    state.picksRemaining = 0;
+    state.ready = false;
+  }
+
+  return true;
 }
 
 /** Removes an enemy; deaths are final for the night and an unknown id is a no-op. */
@@ -1497,6 +1554,11 @@ export function stepWorld(
     world.enemies = [];
     world.spawnQueue = [];
     world.projectiles = [];
+    return [];
+  }
+
+  // A dev pause freezes every clock and entity without stopping snapshots.
+  if (world.paused) {
     return [];
   }
 

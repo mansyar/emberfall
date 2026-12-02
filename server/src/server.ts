@@ -723,6 +723,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
     sendDevResult(socket, { ...result, requestId });
     recordDevAttempt(playerId, verb, result);
+
+    // A dev transition out of dawn auto-picks any outstanding card, so push the
+    // resulting loadouts to every client just as the normal dawn timeout does.
+    if (result.ok && (verb === 'skip' || verb === 'phase')) {
+      sendRoomLoadouts(room, world);
+    }
   }
 
   function handleFrame(socket: Socket, raw: string | Uint8Array): void {
@@ -854,12 +860,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
       if (world !== undefined) {
         // Resolve any pending picks just before dawn closes so the timeout pick
         // is recorded in the loadout the player keeps into the next night.
-        if (world.phase === NIGHT_PHASE.dawn && world.dawnRemainingMs <= TICK_MS) {
+        if (!world.paused && world.phase === NIGHT_PHASE.dawn && world.dawnRemainingMs <= TICK_MS) {
           autoPickPending(world, room.players.values());
           sendRoomLoadouts(room, world);
         }
 
-        const contacts = stepWorld(world, room.players.values(), nowMs, TICK_MS);
+        const contacts = stepWorld(world, room.players.values(), nowMs, TICK_MS * world.timeScale);
         if (contacts.length > 0) {
           broadcastContacts(room, contacts);
         }
