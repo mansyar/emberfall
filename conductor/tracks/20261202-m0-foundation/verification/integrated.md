@@ -1,7 +1,7 @@
 # Integrated Verification — 20261202-m0-foundation
 
 **Branch:** feat/20261202-m0-foundation
-**Head:** cb66d95
+**Head:** 5011757 (post review-fix; refreshed after Phase R1)
 **Date:** 2026-12-02
 **Strategy:** static, unit, integration, smoke, container, and browser E2E, plus the PR
 CI run.
@@ -11,13 +11,13 @@ CI run.
 | Layer | Command | Result |
 | --- | --- | --- |
 | Static | `bun run check`, `bun run lint`, `bun run fmt -- --check` | 33 files, 0 errors; oxlint clean; 50 files formatted |
-| Unit | `bun run test` | 102 tests in 6 files, pass |
-| Coverage | `bun run test:coverage` | 96.55% statements, 93.13% branches, 95.45% functions, 96.51% lines (gate 80%) |
-| Integration | `bun run test:integration` | 44 real-socket tests, pass |
+| Unit | `bun run test` | 105 tests in 6 files, pass |
+| Coverage | `bun run test:coverage` | 96.57% statements, 93.39% branches, 95.45% functions, 96.53% lines (gate 80%) |
+| Integration | `bun run test:integration` | 45 real-socket tests, pass |
 | Smoke | `bun run smoke` | `/health` 200 on port 59424, 0 rooms, 0 players |
-| Container | `docker build -t emberfall:test .`, `bun run smoke:container` | image builds; `/health` 200 and client served on host port 32771 |
-| E2E | `bun run test:e2e:smoke` | 1 two-context test, 7.3 s, pass |
-| Build | `bun run build` | 765 client modules, 12.1 KB server bundle |
+| Container | `docker build -t emberfall:test .`, `bun run smoke:container` | image builds; `/health` 200 and client served on host port 32773 |
+| E2E | `bun run test:e2e:smoke` | 1 two-context test, 8.5 s, pass |
+| Build | `bun run build` | 765 client modules, 12.36 KB server bundle |
 
 ## Requirement trace
 
@@ -51,4 +51,5 @@ nothing.
 
 - The E2E runs against the built image, not the Vite dev server.
 - `.conductor/` is intentionally untracked.
-- CI run 46824753078: `static` 16 s, `unit` 15 s, `docker` 1 m 17 s, `deploy` skipped.
+- CI run 46824753078 (pre-fix): `static` 16 s, `unit` 15 s, `docker` 1 m 17 s, `deploy` skipped.
+- CI run 46828039719 (post-fix): `static` 9 s, `unit` 9 s, `docker` 43 s, `deploy` skipped.

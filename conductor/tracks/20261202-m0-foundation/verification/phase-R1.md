@@ -1,5 +1,13 @@
 # Phase R1 — Review Fixes
 
+- **Track:** `20261202-m0-foundation`
+- **Phase:** `R1` (review fixes)
+- **Date:** `2026-12-02`
+- **Branch:** `feat/20261202-m0-foundation`
+- **Base:** `64d5fc7`
+- **Head:** `5011757`
+- **Result:** verified — all six findings fixed; both re-review rounds returned PASS after the fixes.
+
 ## Goal
 
 Resolve review findings F1-F6 from `review.md`.
@@ -29,3 +37,21 @@ Resolve review findings F1-F6 from `review.md`.
 ## Outcome
 
 All six findings are fixed with tests or configuration. No acceptance criterion changed.
+
+## Acceptance criteria
+
+| AC | Result |
+| --- | --- |
+| AC-2 container E2E | Pass after the fixes (8.5 s) |
+| AC-3 codec rejection | Pass, extended with non-finite and overflow cases |
+| AC-4 `verify` 0 | Pass, 105 tests |
+| AC-5 `/health` | Pass from the rebuilt container |
+| AC-6 PR container job | Pass, run 46828039719 |
+| AC-7/AC-8 | Merge-gated on `main` |
+| AC-9 clean clone | Pass at `c7059b8`; no install or script change since |
+
+## Deviations
+
+- The root `@emberfall/shared` devDependency is kept for root-level test resolution while
+  `client/` and `server/` now declare explicit `workspace:*` edges (F5). Removing the root
+  edge broke `tests/unit` imports under Bun 1.4.5.
