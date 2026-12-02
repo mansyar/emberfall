@@ -111,10 +111,10 @@ server clears enemies on an ended room and freezes on an empty one.
 
 - **Goal:** the client renders the arena, interpolated Shades, fire, projectiles, and HUD, and supports aiming, firing, and dashing.
 - **Depends on:** Phase 4
-- **Covers:** FR-5, FR-9, AC-4, AC-8
-- **Touches:** `client/src/**`, `client/index.html`
+- **Covers:** FR-5, FR-9, AC-4, AC-5, AC-8
+- **Touches:** `client/src/**`, `client/index.html`, `client/package.json`, `bun.lock`, `tests/unit/**`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Render obstacles and the fire** — covers: FR-9
   - [ ] **P5.T1.1:** Static arena geometry from content plus the fire HP bar.
