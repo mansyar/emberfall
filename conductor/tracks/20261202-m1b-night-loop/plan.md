@@ -66,9 +66,9 @@
 - **Goal:** Kills feed embers, dawn heals/revives and offers private cards, and the server owns validated loadouts.
 - **Depends on:** Phase 2
 - **Covers:** FR-5, FR-6, FR-7, FR-11, AC-2, AC-5, AC-6, AC-10
-- **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/unit/**`, `tests/integration/**`
+- **Touches:** `shared/src/protocol.ts`, `server/src/sim/**`, `server/src/server.ts`, `tests/unit/**`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Ember drops, pickup, carry cap, deposit, and downed drop** — covers: FR-5
   - [ ] P3.T1.1: Pity counter with low-fire threshold and swarmling half-count
