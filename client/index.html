@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/src/styles/base.css" />
     <link rel="stylesheet" href="/src/styles/lobby.css" />
     <link rel="stylesheet" href="/src/styles/hud.css" />
+    <link rel="stylesheet" href="/src/styles/dawn.css" />
   </head>
   <body>
     <main id="app" class="app">
@@ -74,11 +75,15 @@
             </div>
 
             <div class="hud-fire" aria-label="Fire">
+              <div class="hud-night">
+                <p class="hud-night-label" id="night-label">Night 1</p>
+                <p class="hud-night-timer" id="night-timer">0:00</p>
+              </div>
               <div class="hud-meter">
                 <div class="hud-meter-fill hud-meter-fill--fire" id="fire-fill"></div>
               </div>
               <p class="hud-meter-label" id="fire-label">Fire 100/100</p>
-              <p class="hud-enemy-count" id="enemy-count">Shades 0</p>
+              <p class="hud-enemy-count" id="enemy-count">Enemies 0</p>
             </div>
 
             <div class="hud-self" aria-label="Your status">
@@ -86,7 +91,9 @@
               <div class="hud-meter">
                 <div class="hud-meter-fill hud-meter-fill--hp" id="hp-fill"></div>
               </div>
+              <p class="hud-ammo" id="ammo-label">Ammo 12/12</p>
               <p class="hud-dash" id="dash-label">Dash ready</p>
+              <p class="hud-embers" id="embers-label">Embers 0/3</p>
               <p class="hud-kills" id="kills-label">Kills 0</p>
             </div>
 
@@ -101,6 +108,52 @@
               <div class="hud-overlay-panel">
                 <p class="hud-overlay-title" id="ended-title">The fire is out</p>
                 <p class="hud-overlay-text">The dark takes the camp.</p>
+              </div>
+            </div>
+
+            <div
+              class="dawn"
+              id="dawn"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="dawn-title"
+              hidden
+            >
+              <div class="dawn-panel">
+                <h2 class="dawn-title" id="dawn-title">Dawn</h2>
+                <p class="dawn-timer" id="dawn-timer">0:20</p>
+                <p class="dawn-catchup" id="dawn-catchup" hidden></p>
+                <div class="dawn-cards" id="dawn-cards"></div>
+                <button
+                  class="button button--primary dawn-ready"
+                  id="dawn-ready"
+                  type="button"
+                  disabled
+                >
+                  Ready
+                </button>
+              </div>
+            </div>
+
+            <div
+              class="victory"
+              id="victory"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="victory-title"
+              hidden
+            >
+              <div class="victory-panel">
+                <h2 class="victory-title" id="victory-title">Dawn breaks</h2>
+                <p class="victory-summary" id="victory-summary">Nights 10 · Kills 0</p>
+                <p class="victory-seed-label">Room seed</p>
+                <p class="victory-seed" id="victory-seed">----</p>
+                <div class="victory-actions">
+                  <button class="button" id="victory-copy" type="button">Copy seed</button>
+                  <button class="button button--primary" id="victory-restart" type="button">
+                    Restart
+                  </button>
+                </div>
               </div>
             </div>
 

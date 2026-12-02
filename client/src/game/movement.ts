@@ -61,11 +61,12 @@ export function stepMovement(
   state: MovementState,
   input: MovementInput,
   dtMs: number,
+  speedPxPerSec: number = MOVE_SPEED_PX_PER_SEC,
 ): MovementState {
   const durationMs = clamp(dtMs, 0, MAX_STEP_MS);
   const direction = directionFromInput(input);
-  const vx = direction.x * MOVE_SPEED_PX_PER_SEC;
-  const vy = direction.y * MOVE_SPEED_PX_PER_SEC;
+  const vx = direction.x * speedPxPerSec;
+  const vy = direction.y * speedPxPerSec;
   const next = clampToPlayfield(
     state.x + (vx * durationMs) / 1000,
     state.y + (vy * durationMs) / 1000,

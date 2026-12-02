@@ -86,4 +86,15 @@ describe('client dash', () => {
     expect(retried.active).toBe(true);
     expect(retried.direction).toEqual({ x: 0, y: 1 });
   });
+
+  it('honours a shorter loadout cooldown for starting and reporting', () => {
+    const started = beginDash(IDLE_DASH, 1000, { x: 1, y: 0 }, 0, 980);
+    const ended = runDash(started, { x: 100, y: 100 }, openArena());
+
+    expect(beginDash(ended.state, 1500, { x: 1, y: 0 }, 0, 980).active).toBe(false);
+    expect(dashCooldownRemainingMs(ended.state, 1500, 980)).toBeCloseTo(480);
+
+    const retried = beginDash(ended.state, 1980, { x: 1, y: 0 }, 0, 980);
+    expect(retried.active).toBe(true);
+  });
 });

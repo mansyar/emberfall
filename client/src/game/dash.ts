@@ -3,13 +3,7 @@
  * Direction is the held movement direction, or the aim when no key is held.
  * Collisions apply, so a wall can stop the dash early.
  */
-import {
-  canDash,
-  DASH_COOLDOWN_MS,
-  DASH_DURATION_MS,
-  DASH_SPEED,
-  type Vec2,
-} from '@emberfall/shared';
+import { DASH_COOLDOWN_MS, DASH_DURATION_MS, DASH_SPEED, type Vec2 } from '@emberfall/shared';
 
 import { moveWithCollision, type CollisionArena } from './collision';
 import type { Direction } from './movement';
@@ -34,8 +28,9 @@ export function beginDash(
   nowMs: number,
   movement: Direction,
   aimRad: number,
+  cooldownMs: number = DASH_COOLDOWN_MS,
 ): DashState {
-  if (state.active || !canDash(state.lastStartedAtMs, nowMs)) {
+  if (state.active || nowMs < state.lastStartedAtMs + cooldownMs) {
     return state;
   }
 
@@ -94,7 +89,11 @@ export function stepDash(
 }
 
 /** Milliseconds until the next dash is allowed; 0 means ready. */
-export function dashCooldownRemainingMs(state: DashState, nowMs: number): number {
-  const readyAt = state.lastStartedAtMs + DASH_COOLDOWN_MS;
+export function dashCooldownRemainingMs(
+  state: DashState,
+  nowMs: number,
+  cooldownMs: number = DASH_COOLDOWN_MS,
+): number {
+  const readyAt = state.lastStartedAtMs + cooldownMs;
   return Math.max(0, readyAt - nowMs);
 }

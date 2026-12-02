@@ -7,17 +7,17 @@ import {
 } from '../../client/src/game/projectiles.ts';
 
 function shot(overrides: Partial<Projectile> = {}): Projectile {
-  return { uid: 1, seq: 1, x: 0, y: 0, aim: 0, travelledPx: 0, ...overrides };
+  return { uid: 1, seq: 1, x: 0, y: 0, aim: 0, travelledPx: 0, hits: [], ...overrides };
 }
 
 function environment(overrides: Partial<ProjectileEnvironment> = {}): ProjectileEnvironment {
   return {
     obstacles: [],
     targets: [],
-    targetRadiusPx: 10,
     radiusPx: 3,
     speedPxPerSec: 600,
     rangePx: 520,
+    pierce: 0,
     ...overrides,
   };
 }
@@ -40,7 +40,7 @@ describe('client projectiles', () => {
     );
 
     expect(step.projectile).toBeNull();
-    expect(step.hitEnemyId).toBeNull();
+    expect(step.hitEnemyIds).toEqual([]);
     expect(step.blockedByWall).toBe(true);
   });
 
@@ -50,14 +50,14 @@ describe('client projectiles', () => {
       100,
       environment({
         targets: [
-          { id: 2, x: 40, y: 0 },
-          { id: 3, x: 60, y: 0 },
+          { id: 2, x: 40, y: 0, radiusPx: 10 },
+          { id: 3, x: 60, y: 0, radiusPx: 10 },
         ],
       }),
     );
 
     expect(step.projectile).toBeNull();
-    expect(step.hitEnemyId).toBe(2);
+    expect(step.hitEnemyIds).toEqual([2]);
     expect(step.blockedByWall).toBe(false);
   });
 
@@ -65,7 +65,7 @@ describe('client projectiles', () => {
     const step = advanceProjectile(shot(), 1000, environment());
 
     expect(step.projectile).toBeNull();
-    expect(step.hitEnemyId).toBeNull();
+    expect(step.hitEnemyIds).toEqual([]);
     expect(step.blockedByWall).toBe(false);
   });
 
@@ -73,10 +73,10 @@ describe('client projectiles', () => {
     const step = advanceProjectile(
       shot(),
       1000,
-      environment({ targets: [{ id: 5, x: 300, y: 0 }] }),
+      environment({ targets: [{ id: 5, x: 300, y: 0, radiusPx: 10 }] }),
     );
 
-    expect(step.hitEnemyId).toBe(5);
+    expect(step.hitEnemyIds).toEqual([5]);
     expect(step.projectile).toBeNull();
   });
 
@@ -89,6 +89,6 @@ describe('client projectiles', () => {
 
     expect(step.projectile).toBeNull();
     expect(step.blockedByWall).toBe(true);
-    expect(step.hitEnemyId).toBeNull();
+    expect(step.hitEnemyIds).toEqual([]);
   });
 });

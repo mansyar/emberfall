@@ -1,0 +1,177 @@
+/**
+ * The dawn panel (FR-6): a private three-card offer, stack counts, the tag that
+ * teammates will see, a countdown, and Ready. The server owns picks, the
+ * timeout, and catch-up; this module only reflects what it sent.
+ */
+import { cardById } from '@emberfall/content';
+import type { OfferMessage } from '@emberfall/shared';
+
+import { formatClock, tagModifier, tagName } from './tags';
+
+export interface DawnElements {
+  readonly container: HTMLElement;
+  readonly timer: HTMLElement;
+  readonly catchUp: HTMLElement;
+  readonly cards: HTMLElement;
+  readonly ready: HTMLButtonElement;
+}
+
+export interface DawnCallbacks {
+  readonly onPick: (cardId: string) => void;
+  readonly onReady: () => void;
+}
+
+export class DawnOverlay {
+  private readonly elements: DawnElements;
+  private readonly callbacks: DawnCallbacks;
+  private offer: OfferMessage | null = null;
+  private picking = false;
+  private readyAvailable = false;
+  private readySent = false;
+
+  constructor(elements: DawnElements, callbacks: DawnCallbacks) {
+    this.elements = elements;
+    this.callbacks = callbacks;
+    elements.ready.addEventListener('click', this.handleReady);
+  }
+
+  /** Dawn started but the private offer has not arrived yet. */
+  showWaiting(): void {
+    this.elements.container.hidden = false;
+    if (this.offer === null) {
+      this.renderWaiting();
+    }
+    this.renderReady();
+  }
+
+  /** A (possibly follow-up) private offer replaces whatever was shown. */
+  showOffer(offer: OfferMessage): void {
+    this.offer = offer;
+    this.picking = false;
+    this.elements.container.hidden = false;
+    this.renderCards();
+    this.elements.catchUp.hidden = offer.catchUp <= 0;
+    this.elements.catchUp.textContent = offer.catchUp > 0 ? `+${offer.catchUp} catch-up picks` : '';
+    this.renderReady();
+    this.focusFirstCard();
+  }
+
+  /** The loadout arrived; Ready becomes available even before a card is picked. */
+  enableReady(): void {
+    this.readyAvailable = true;
+    this.renderReady();
+  }
+
+  setTimer(remainingMs: number): void {
+    this.elements.timer.textContent = formatClock(remainingMs);
+    if (remainingMs <= 0) {
+      this.hide();
+    }
+  }
+
+  hide(): void {
+    this.elements.container.hidden = true;
+    this.blurInside();
+    this.offer = null;
+    this.picking = false;
+    this.readyAvailable = false;
+    this.readySent = false;
+    this.elements.ready.disabled = true;
+    this.elements.ready.textContent = 'Ready';
+    this.elements.catchUp.hidden = true;
+    this.elements.catchUp.textContent = '';
+    this.elements.cards.replaceChildren();
+  }
+
+  private renderWaiting(): void {
+    const waiting = document.createElement('p');
+    waiting.className = 'dawn-waiting';
+    waiting.textContent = 'Waiting for your offer…';
+    this.elements.cards.replaceChildren(waiting);
+  }
+
+  private renderCards(): void {
+    const offer = this.offer;
+    if (offer === null) {
+      this.renderWaiting();
+      return;
+    }
+
+    const buttons: HTMLButtonElement[] = [];
+    for (const entry of offer.cards.slice(0, 3)) {
+      const card = cardById(entry.cardId);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'dawn-card';
+      button.disabled = this.picking;
+
+      const name = document.createElement('span');
+      name.className = 'dawn-card-name';
+      name.textContent = card?.name ?? entry.cardId;
+
+      const description = document.createElement('span');
+      description.className = 'dawn-card-description';
+      description.textContent = card?.description ?? '';
+
+      const stack = document.createElement('span');
+      stack.className = 'dawn-card-stack';
+      stack.textContent = `Stack ${entry.stacks}/${card?.maxStacks ?? entry.stacks}`;
+
+      const tag = document.createElement('span');
+      tag.className = `dawn-card-tag ${tagModifier(entry.tag)}`;
+      tag.textContent = tagName(entry.tag);
+      tag.title = `${tagName(entry.tag)} card`;
+
+      button.append(name, description, stack, tag);
+      button.addEventListener('click', () => this.pick(entry.cardId));
+      buttons.push(button);
+    }
+
+    this.elements.cards.replaceChildren(...buttons);
+  }
+
+  private pick(cardId: string): void {
+    if (this.picking) {
+      return;
+    }
+    // One pick per offer: the server answers with a loadout and, if any picks
+    // remain, a follow-up offer that re-enables the cards.
+    this.picking = true;
+    for (const button of this.elements.cards.querySelectorAll('button')) {
+      button.disabled = true;
+    }
+    this.callbacks.onPick(cardId);
+  }
+
+  private renderReady(): void {
+    this.elements.ready.textContent = this.readySent ? 'Ready ✓' : 'Ready';
+    this.elements.ready.disabled = this.readySent || !this.readyAvailable;
+  }
+
+  /**
+   * Keyboard players should land on the first card, not the canvas behind the
+   * modal. The E2E debug hook already proves keyboard input resumes once focus
+   * leaves the overlay, which `hide` guarantees.
+   */
+  private focusFirstCard(): void {
+    const first = this.elements.cards.querySelector('button');
+    first?.focus({ preventScroll: true });
+  }
+
+  /** A hidden overlay must not keep focus, or WASD stays blocked by the button. */
+  private blurInside(): void {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && this.elements.container.contains(active)) {
+      active.blur();
+    }
+  }
+
+  private readonly handleReady = (): void => {
+    if (this.readySent || !this.readyAvailable) {
+      return;
+    }
+    this.readySent = true;
+    this.renderReady();
+    this.callbacks.onReady();
+  };
+}
