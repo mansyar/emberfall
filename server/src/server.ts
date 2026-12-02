@@ -37,6 +37,7 @@ import { cardById, type LightSettings, type Night, type RunSettings } from '@emb
 import type { Server, ServerWebSocket } from 'bun';
 import { statSync } from 'node:fs';
 
+import { DevLog, executeDevCommand, parseDevFrame, devVerb, type DevResult } from './dev.ts';
 import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
 import { loadoutCards } from './sim/loadout.ts';
 import {
@@ -88,6 +89,8 @@ export interface ServerOptions {
   readonly run?: RunSettings;
   /** Light tuning override, paired with a short night table. */
   readonly light?: LightSettings;
+  /** Dev console gate; defaults to `DEV_TOOLS === '1'` and must never be set in production. */
+  readonly devTools?: boolean;
 }
 
 /** True when `path` is an existing regular file; a bad segment is just absent. */
@@ -124,6 +127,9 @@ function sendError(socket: Socket, code: string, message: string): void {
 
 export function createServer(options: ServerOptions = {}): GameServer {
   const registry = new RoomRegistry();
+  // Resolve the gate once, at creation, so a running process cannot flip it.
+  const devTools = options.devTools ?? process.env.DEV_TOOLS === '1';
+  const devLog = new DevLog();
   const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR;
   /** Sockets per room, so leaving a room cannot broadcast to a stale code. */
   const socketsByRoom = new Map<string, Set<Socket>>();
@@ -622,8 +628,109 @@ export function createServer(options: ServerOptions = {}): GameServer {
     }
   }
 
+  /** Sends one dev result as JSON text; a closed socket must not throw. */
+  function sendDevResult(
+    socket: Socket,
+    result: DevResult & { readonly requestId?: string },
+  ): void {
+    try {
+      socket.send(JSON.stringify({ type: 'devResult', ...result }));
+    } catch (error) {
+      console.warn('Dropped a dev result for a closed socket:', error);
+    }
+  }
+
+  /** Records one attempt with the player, time, verb, and result (FR-11). */
+  function recordDevAttempt(
+    playerId: string,
+    verb: string,
+    result: { readonly ok: boolean; readonly error?: string },
+  ): void {
+    devLog.record({
+      at: new Date().toISOString(),
+      playerId,
+      verb,
+      ok: result.ok,
+      ...(result.error === undefined ? {} : { error: result.error }),
+    });
+  }
+
+  /**
+   * Handles the dev-only JSON channel. Reachable only when the gate is set at
+   * creation; every attempt gets exactly one `devResult` text frame, and no
+   * malformed frame may throw out of the socket handler (NFR-2).
+   */
+  function handleDevText(socket: Socket, raw: string): void {
+    const parsed = parseDevFrame(raw);
+    if (!parsed.ok) {
+      sendDevResult(socket, {
+        ok: false,
+        error: parsed.error,
+        message: parsed.message,
+        ...(parsed.requestId === undefined ? {} : { requestId: parsed.requestId }),
+      });
+      // A parse failure is still attributed when the sender is known.
+      if (socket.data.playerId !== null) {
+        recordDevAttempt(socket.data.playerId, '', parsed);
+      }
+      return;
+    }
+
+    const { command, requestId } = parsed.request;
+    const verb = devVerb(command);
+    const { playerId, roomCode } = socket.data;
+
+    if (playerId === null || roomCode === null) {
+      sendDevResult(socket, {
+        ok: false,
+        error: 'not_joined',
+        message: 'Join a room before running dev commands.',
+        requestId,
+      });
+      return;
+    }
+
+    const room = registry.getRoom(roomCode);
+    const world = room === undefined ? undefined : worlds.get(room.code);
+    if (room === undefined || world === undefined) {
+      const result: DevResult = {
+        ok: false,
+        error: 'no_room',
+        message: 'That room is no longer active.',
+      };
+      sendDevResult(socket, { ...result, requestId });
+      recordDevAttempt(playerId, verb, result);
+      return;
+    }
+
+    let result: DevResult;
+    try {
+      result = executeDevCommand(command, {
+        playerId,
+        roomCode: room.code,
+        room,
+        world,
+        log: devLog,
+      });
+    } catch (error) {
+      console.error(`Dev command "${verb}" failed in room ${room.code}:`, error);
+      result = {
+        ok: false,
+        error: 'server_error',
+        message: 'The dev command could not be completed.',
+      };
+    }
+
+    sendDevResult(socket, { ...result, requestId });
+    recordDevAttempt(playerId, verb, result);
+  }
+
   function handleFrame(socket: Socket, raw: string | Uint8Array): void {
     if (typeof raw === 'string') {
+      if (devTools) {
+        handleDevText(socket, raw);
+        return;
+      }
       sendError(socket, 'protocol_error', 'Frames must be binary.');
       return;
     }
