@@ -62,21 +62,32 @@ a dev transition out of dawn now pushes the auto-picked loadouts. Verified with
 - **Goal:** commands can create/remove/edit entities, edit players and loadouts, toggle collision, and reseed/restart.
 - **Depends on:** Phase 2
 - **Covers:** FR-6, FR-7, FR-8, FR-9, FR-10, AC-4, AC-5, AC-6, AC-7
-- **Touches:** `server/src/dev.ts`, `server/src/server.ts`, `server/src/sim/world.ts`, `server/src/sim/loadout.ts`, `server/src/sim/embers.ts`, `tests/unit/dev-edits.test.ts`, `tests/integration/dev-console.test.ts`
+- **Touches:** `server/src/dev.ts`, `server/src/server.ts`, `server/src/sim/world.ts`, `server/src/sim/loadout.ts`, `server/src/sim/embers.ts`, `tests/unit/dev-edits.test.ts`, `tests/unit/dev-inspect.test.ts`, `tests/integration/dev-console.test.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Implement spawn, clear, boss, and live `set` edits** — covers: FR-6, AC-4
-  - [ ] **P3.T1.1: `spawn <kind> <count>`, `spawnAt <kind> <x> <y>`, `clear`**
-  - [ ] **P3.T1.2: `boss` returns a clear unsupported error until M2; `set` edits player/enemy/fire numeric fields**
-- [ ] **P3.T2: Implement player commands** — covers: FR-7, AC-5
-  - [ ] **P3.T2.1: `heal`, `down`, `revive`, `hp`, `teleport`, `invuln`**
-- [ ] **P3.T3: Implement loadout and ember commands** — covers: FR-8, AC-6
-  - [ ] **P3.T3.1: `card`, `clearCards`, `embers`, respecting max stacks and carry cap**
-- [ ] **P3.T4: Implement collision, seed, and restart** — covers: FR-9, FR-10, AC-7
-  - [ ] **P3.T4.1: `collision <on|off>` gates reported-position resolution**
-  - [ ] **P3.T4.2: `seed <code>` and `restart [seed]` reinitialize deterministically**
-- [ ] **P3.T5: Test every edit, its bounds, and its snapshot effect** — covers: AC-4, AC-5, AC-6, AC-7
+- [x] **P3.T1: Implement spawn, clear, boss, and live `set` edits** — covers: FR-6, AC-4
+  - [x] **P3.T1.1: `spawn <kind> <count>`, `spawnAt <kind> <x> <y>`, `clear`**
+  - [x] **P3.T1.2: `boss` returns a clear unsupported error until M2; `set` edits player/enemy/fire numeric fields**
+- [x] **P3.T2: Implement player commands** — covers: FR-7, AC-5
+  - [x] **P3.T2.1: `heal`, `down`, `revive`, `hp`, `teleport`, `invuln`**
+- [x] **P3.T3: Implement loadout and ember commands** — covers: FR-8, AC-6
+  - [x] **P3.T3.1: `card`, `clearCards`, `embers`, respecting max stacks and carry cap**
+- [x] **P3.T4: Implement collision, seed, and restart** — covers: FR-9, FR-10, AC-7
+  - [x] **P3.T4.1: `collision <on|off>` gates reported-position resolution**
+  - [x] **P3.T4.2: `seed <code>` and `restart [seed]` reinitialize deterministically**
+- [x] **P3.T5: Test every edit, its bounds, and its snapshot effect** — covers: AC-4, AC-5, AC-6, AC-7
+
+**Result:** Entity, player, loadout, and world edit verbs run through the real
+simulation. `spawn`/`spawnAt` reuse night/roster scaling; `set` enforces field
+allowlists; player edits resolve the caller, id, or unique name; `invuln`
+ignores reported HP changes and broadcasts a dev event; `card`/`clearCards`
+refresh loadouts; `collision` gates obstacle resolution; `seed` and `restart`
+are deterministic; `restart` resets in place and preserves sockets.
+
+**Checkpoint:** `e279d95`
+
+**Evidence:** `conductor/tracks/20261203-dev-console/verification/phase-3.md`
 
 ## Phase 4: Client Overlay and Window API
 
