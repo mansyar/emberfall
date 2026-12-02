@@ -8,10 +8,15 @@ import {
   decodeMessage,
   encodeMessage,
   type ClientMessage,
+  type EnemyContactMessage,
   type ErrorMessage,
+  type HitMessage,
+  type HitResultMessage,
   type JoinMessage,
   type PingMessage,
   type ProtocolMessage,
+  type ShotEventMessage,
+  type ShotMessage,
   type SnapshotMessage,
   type StateMessage,
   type WelcomeMessage,
@@ -19,11 +24,16 @@ import {
 
 /** Everything in a `state` message except the tag; the id is filled by main. */
 export type StateUpload = Omit<StateMessage, 'type'>;
+export type ShotUpload = Omit<ShotMessage, 'type'>;
+export type HitUpload = Omit<HitMessage, 'type'>;
 
 export interface ConnectionHandlers {
   readonly onOpen: () => void;
   readonly onWelcome: (message: WelcomeMessage) => void;
   readonly onSnapshot: (message: SnapshotMessage) => void;
+  readonly onShotEvent: (message: ShotEventMessage) => void;
+  readonly onHitResult: (message: HitResultMessage) => void;
+  readonly onEnemyContact: (message: EnemyContactMessage) => void;
   readonly onError: (message: ErrorMessage) => void;
   readonly onPong: (nonce: number) => void;
   readonly onClose: () => void;
@@ -94,6 +104,16 @@ export class GameConnection {
     this.send(message);
   }
 
+  sendShot(upload: ShotUpload): void {
+    const message: ShotMessage = { type: 'shot', ...upload };
+    this.send(message);
+  }
+
+  sendHit(upload: HitUpload): void {
+    const message: HitMessage = { type: 'hit', ...upload };
+    this.send(message);
+  }
+
   sendPing(nonce: number): void {
     const message: PingMessage = { type: 'ping', nonce };
     this.send(message);
@@ -156,6 +176,19 @@ export class GameConnection {
       case 'join':
       case 'state':
         // Client-only messages; a server must not send them.
+        return;
+      case 'shot':
+      case 'hit':
+        // Client-only messages; a server must not send them.
+        return;
+      case 'shotEvent':
+        this.handlers.onShotEvent(message);
+        return;
+      case 'hitResult':
+        this.handlers.onHitResult(message);
+        return;
+      case 'enemyContact':
+        this.handlers.onEnemyContact(message);
         return;
       default: {
         const unhandled: never = message;

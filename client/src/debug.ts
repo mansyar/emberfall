@@ -1,0 +1,61 @@
+/**
+ * Test-only bridge for the browser E2E suite. It exposes the live game on
+ * `window.__emberfallDebug` while a room is joined with `?debug=1` and removes
+ * it on disconnect. Nothing here changes authority: shots and hits still go
+ * through the server, which validates sequence, range, and damage.
+ */
+import type { Game } from './game/game';
+
+/** True only when the page URL explicitly opts in with `?debug=1`. */
+export function isDebugEnabled(search: string): boolean {
+  return new URLSearchParams(search).get('debug') === '1';
+}
+
+export interface EmberfallDebugPlayer {
+  readonly id: string;
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly downed: boolean;
+  readonly self: boolean;
+}
+
+export interface EmberfallDebugEnemy {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly hp: number;
+}
+
+export interface EmberfallDebug {
+  /** Every player in the latest snapshot, remote ones interpolated, plus us. */
+  players(): EmberfallDebugPlayer[];
+  /** The latest server snapshot's Shades. */
+  enemies(): EmberfallDebugEnemy[];
+  /** Fires one validated shot from the local muzzle; the caller spaces calls. */
+  attackEnemy(enemyId: number): boolean;
+  /** Takes the local avatar down without ending a teammate's room. */
+  down(): void;
+  /** Ignores contact damage for the rest of the run (E2E only). */
+  invulnerable(): void;
+}
+
+declare global {
+  interface Window {
+    __emberfallDebug?: EmberfallDebug;
+  }
+}
+
+export function installDebugHook(game: Game): void {
+  window.__emberfallDebug = {
+    players: () => game.debugPlayers(),
+    enemies: () => game.debugEnemies(),
+    attackEnemy: (enemyId) => game.debugAttackEnemy(enemyId),
+    down: () => game.debugDown(),
+    invulnerable: () => game.debugInvulnerableOn(),
+  };
+}
+
+export function removeDebugHook(): void {
+  delete window.__emberfallDebug;
+}

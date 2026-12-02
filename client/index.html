@@ -73,7 +73,38 @@
               <p class="hud-room-code" id="room-code-display">----</p>
             </div>
 
-            <p class="hud-hint">WASD / arrows to move · mouse to aim</p>
+            <div class="hud-fire" aria-label="Fire">
+              <div class="hud-meter">
+                <div class="hud-meter-fill hud-meter-fill--fire" id="fire-fill"></div>
+              </div>
+              <p class="hud-meter-label" id="fire-label">Fire 100/100</p>
+              <p class="hud-enemy-count" id="enemy-count">Shades 0</p>
+            </div>
+
+            <div class="hud-self" aria-label="Your status">
+              <p class="hud-meter-label" id="hp-label">HP 100</p>
+              <div class="hud-meter">
+                <div class="hud-meter-fill hud-meter-fill--hp" id="hp-fill"></div>
+              </div>
+              <p class="hud-dash" id="dash-label">Dash ready</p>
+              <p class="hud-kills" id="kills-label">Kills 0</p>
+            </div>
+
+            <div class="hud-overlay" id="downed" hidden>
+              <div class="hud-overlay-panel">
+                <p class="hud-overlay-title">You are down</p>
+                <p class="hud-overlay-text">Your team fights on.</p>
+              </div>
+            </div>
+
+            <div class="hud-overlay hud-overlay--ended" id="ended" hidden>
+              <div class="hud-overlay-panel">
+                <p class="hud-overlay-title" id="ended-title">The fire is out</p>
+                <p class="hud-overlay-text">The dark takes the camp.</p>
+              </div>
+            </div>
+
+            <p class="hud-hint">WASD / arrows move · mouse aim · hold LMB fire · Space dash</p>
             <p class="hud-ping" id="hud-ping">Ping —</p>
             <p class="hud-status" id="hud-status" role="status"></p>
           </div>

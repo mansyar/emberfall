@@ -34,6 +34,7 @@ function isTextEntry(element: Element | null): boolean {
 export class KeyboardInput {
   private readonly pressed = new Set<keyof MovementInput>();
   private readonly target: Window;
+  private dashQueued = false;
 
   constructor(target: Window) {
     this.target = target;
@@ -51,8 +52,24 @@ export class KeyboardInput {
     };
   }
 
+  /** True once per Space press; the game consumes it to start a dash. */
+  consumeDash(): boolean {
+    const queued = this.dashQueued;
+    this.dashQueued = false;
+    return queued;
+  }
+
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (isTextEntry(document.activeElement)) {
+      return;
+    }
+
+    if (event.key === ' ' || event.key === 'Spacebar') {
+      // Space would otherwise scroll the page behind the playfield.
+      event.preventDefault();
+      if (!event.repeat) {
+        this.dashQueued = true;
+      }
       return;
     }
 
@@ -76,6 +93,7 @@ export class KeyboardInput {
 
   private readonly handleBlur = (): void => {
     this.pressed.clear();
+    this.dashQueued = false;
   };
 
   destroy(): void {

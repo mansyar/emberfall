@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 /** Creates a room and returns its four-character code. */
 export async function createRoom(page: Page, name: string): Promise<string> {
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: 'Create room' }).click();
   await expect(page.locator('.playfield-canvas')).toBeVisible();
@@ -14,7 +14,7 @@ export async function createRoom(page: Page, name: string): Promise<string> {
 
 /** Joins an existing room by code and waits for the playfield. */
 export async function joinRoom(page: Page, name: string, code: string): Promise<void> {
-  await page.goto('/');
+  await page.goto('/?debug=1');
   await page.getByLabel('Name').fill(name);
   await page.locator('#room-code').fill(code);
   await page.getByRole('button', { name: 'Join room' }).click();

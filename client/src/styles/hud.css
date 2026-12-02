@@ -63,6 +63,15 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 170px;
+}
+
+.hud-roster-item--downed {
+  opacity: 0.55;
+}
+
+.hud-roster-item--downed .hud-roster-name {
+  text-decoration: line-through;
 }
 
 .hud-roster-dot {
@@ -75,6 +84,12 @@
 .hud-roster-name {
   color: var(--color-text);
   text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-roster-hp {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }
 
 .hud-room {
@@ -111,10 +126,101 @@
 
 .hud-status {
   position: absolute;
-  top: var(--space-4);
+  top: calc(var(--space-4) + var(--space-8));
   left: 50%;
   color: var(--color-danger);
   transform: translateX(-50%);
+}
+
+.hud-fire {
+  position: absolute;
+  top: var(--space-4);
+  left: 50%;
+  width: 220px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.hud-self {
+  position: absolute;
+  bottom: calc(var(--space-4) + var(--space-6));
+  left: var(--space-4);
+  width: 220px;
+  text-align: left;
+}
+
+.hud-meter {
+  height: 8px;
+  overflow: hidden;
+  background-color: var(--color-deep-shadow);
+  border: 1px solid var(--color-cool-mid);
+  border-radius: 2px;
+}
+
+.hud-meter-fill {
+  height: 100%;
+  width: var(--meter-fill, 0%);
+  background-color: var(--color-fire-mid);
+  transition: width 120ms linear;
+}
+
+.hud-meter-fill--hp {
+  background-color: var(--color-danger);
+}
+
+.hud-meter-label {
+  margin-top: var(--space-1);
+  color: var(--color-text);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-dash {
+  color: var(--color-text-muted);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-enemy-count,
+.hud-kills {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  background-color: var(--color-overlay);
+  text-align: center;
+}
+
+.hud-overlay[hidden] {
+  display: none;
+}
+
+.hud-overlay-panel {
+  min-width: 260px;
+  padding: var(--space-6);
+  background-color: var(--color-deep-shadow);
+  border: 1px solid var(--color-cool-mid);
+  border-radius: 4px;
+}
+
+.hud-overlay-title {
+  color: var(--color-danger);
+  font-size: var(--text-xl);
+}
+
+.hud-overlay-text {
+  color: var(--color-text-muted);
+}
+
+.hud-overlay--ended .hud-overlay-title {
+  color: var(--color-fire-mid);
 }
 
 .disconnect {

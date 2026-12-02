@@ -292,17 +292,19 @@ describe('client state', () => {
       type: 'state',
       playerId: welcome.playerId,
       x: 120.5,
-      y: -8.25,
+      y: 240.25,
       aim: 1.25,
       vx: 150,
       vy: 0,
+      hp: 100,
+      downed: false,
     });
 
     const snapshot = asSnapshot(
       await client.waitFor(
         (message) =>
           message.type === 'snapshot' &&
-          message.players.some((player) => player.x === 120.5 && player.y === -8.25),
+          message.players.some((player) => player.x === 120.5 && player.y === 240.25),
       ),
     );
     expect(snapshot.players[0]?.aim).toBeCloseTo(1.25, 5);
@@ -310,7 +312,17 @@ describe('client state', () => {
 
   it('rejects state before a join', async () => {
     const client = await connect();
-    client.send({ type: 'state', playerId: 'nobody', x: 1, y: 2, aim: 0, vx: 0, vy: 0 });
+    client.send({
+      type: 'state',
+      playerId: 'nobody',
+      x: 1,
+      y: 2,
+      aim: 0,
+      vx: 0,
+      vy: 0,
+      hp: 100,
+      downed: false,
+    });
 
     const error = asError(await client.waitForType('error'));
     expect(error.code).toBe('invalid_message');
@@ -333,6 +345,8 @@ describe('client state', () => {
       aim: 0,
       vx: 0,
       vy: 0,
+      hp: 100,
+      downed: false,
     });
 
     const after = asSnapshot(

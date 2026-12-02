@@ -11,12 +11,19 @@
  */
 import {
   MAX_FRAME_BYTES,
+  createRng,
   decodeMessage,
   encodeMessage,
+  seedFromString,
+  type HitMessage,
+  type HitResultMessage,
   type JoinMessage,
   type ProtocolMessage,
   type RosterEntry,
   type ServerMessage,
+  type ShotEventMessage,
+  type ShotMessage,
+  type SnapshotEnemy,
   type SnapshotMessage,
   type SnapshotPlayer,
   type StateMessage,
@@ -25,6 +32,20 @@ import type { Server, ServerWebSocket } from 'bun';
 import { statSync } from 'node:fs';
 
 import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
+import {
+  acceptHit,
+  applyReport,
+  clampShotOrigin,
+  createWorld,
+  ensurePlayer,
+  evaluateEnd,
+  registerShot,
+  removePlayer,
+  startCombat,
+  stepWorld,
+  type EnemyContactEvent,
+  type WorldState,
+} from './sim/world.ts';
 import { DEFAULT_CLIENT_DIR, isImmutableAsset, resolveStaticPath } from './static.ts';
 
 /** 20 Hz snapshot tick. */
@@ -87,8 +108,21 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR;
   /** Sockets per room, so leaving a room cannot broadcast to a stale code. */
   const socketsByRoom = new Map<string, Set<Socket>>();
+  /** Combat state per room, created with the room and dropped by the sweep. */
+  const worlds = new Map<string, WorldState>();
   const startedAtMs = Date.now();
   let tick = 0;
+
+  /** Returns the room's combat state, creating it if the room predates this map. */
+  function worldFor(room: Room): WorldState {
+    const existing = worlds.get(room.code);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const world = createWorld(createRng(seedFromString(room.code)));
+    worlds.set(room.code, world);
+    return world;
+  }
 
   function broadcastSnapshot(room: Room): void {
     const sockets = socketsByRoom.get(room.code);
@@ -96,14 +130,23 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
+    const world = worlds.get(room.code);
+    if (world === undefined) {
+      return;
+    }
+
     const players: SnapshotPlayer[] = [];
     for (const player of room.players.values()) {
+      const combat = ensurePlayer(world, player.id);
       players.push({
         id: player.id,
         name: player.displayName,
         x: player.x,
         y: player.y,
         aim: player.aim,
+        hp: combat.hp,
+        downed: combat.downed,
+        kills: combat.kills,
       });
     }
 
@@ -111,7 +154,17 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'snapshot',
       tick,
       roomCode: room.code,
+      fireHp: world.fireHp,
+      fireMaxHp: world.fireMaxHp,
+      ended: world.ended,
       players,
+      enemies: world.enemies.map((enemy): SnapshotEnemy => ({
+        id: enemy.id,
+        kind: enemy.kind,
+        x: enemy.x,
+        y: enemy.y,
+        hp: enemy.hp,
+      })),
     };
 
     let frame: Uint8Array;
@@ -127,6 +180,32 @@ export function createServer(options: ServerOptions = {}): GameServer {
         socket.send(frame);
       } catch (error) {
         console.warn(`Dropped a snapshot for room ${room.code}:`, error);
+      }
+    }
+  }
+
+  /** Sends each contact hitbox once per room, encoded once. */
+  function broadcastContacts(room: Room, contacts: readonly EnemyContactEvent[]): void {
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+
+    for (const contact of contacts) {
+      let frame: Uint8Array;
+      try {
+        frame = encodeMessage({ type: 'enemyContact', ...contact });
+      } catch (error) {
+        console.error(`Could not encode a contact for room ${room.code}:`, error);
+        continue;
+      }
+
+      for (const socket of sockets) {
+        try {
+          socket.send(frame);
+        } catch (error) {
+          console.warn(`Dropped a contact for room ${room.code}:`, error);
+        }
       }
     }
   }
@@ -166,6 +245,9 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
     if (validation.roomCode === '') {
       const { room } = registry.createRoom(validation.displayName, playerId);
+      const world = worldFor(room);
+      ensurePlayer(world, playerId);
+      startCombat(world, room.players.values(), Date.now());
       attach(socket, room, playerId);
       sendWelcome(socket, room, playerId);
       broadcastSnapshot(room);
@@ -184,6 +266,9 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
+    const world = worldFor(joined.room);
+    ensurePlayer(world, playerId);
+    startCombat(world, joined.room.players.values(), Date.now());
     attach(socket, joined.room, playerId);
     sendWelcome(socket, joined.room, playerId);
     broadcastSnapshot(joined.room);
@@ -200,8 +285,9 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
-    const player = registry.getRoom(roomCode)?.players.get(playerId);
-    if (player === undefined) {
+    const room = registry.getRoom(roomCode);
+    const player = room?.players.get(playerId);
+    if (room === undefined || player === undefined) {
       return;
     }
     if (
@@ -213,9 +299,140 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
-    player.x = message.x;
-    player.y = message.y;
+    const world = worlds.get(room.code);
+    if (world === undefined) {
+      return;
+    }
+
+    // The resolved position is what the room stores, so nobody can report a
+    // position inside a wall or outside the arena.
+    const resolved = applyReport(world, player, message);
+    player.x = resolved.x;
+    player.y = resolved.y;
     player.aim = message.aim;
+    evaluateEnd(world, room.players.values());
+  }
+
+  /**
+   * Validates a shot sequence, then relays the trail to the rest of the room.
+   * The sender already drew its own trail, so it gets no echo.
+   */
+  function handleShot(socket: Socket, message: ShotMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      sendError(socket, 'invalid_message', 'Join a room before firing.');
+      return;
+    }
+    if (message.playerId !== playerId) {
+      return;
+    }
+
+    const room = registry.getRoom(roomCode);
+    if (room === undefined) {
+      return;
+    }
+    const world = worlds.get(room.code);
+    if (world === undefined || world.ended) {
+      return;
+    }
+    const player = room.players.get(playerId);
+    if (player === undefined) {
+      return;
+    }
+    const origin = clampShotOrigin({ x: message.x, y: message.y }, { x: player.x, y: player.y });
+    if (!registerShot(world, playerId, message.seq, origin)) {
+      return;
+    }
+
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size <= 1) {
+      return;
+    }
+
+    const event: ShotEventMessage = {
+      type: 'shotEvent',
+      playerId,
+      seq: message.seq,
+      x: message.x,
+      y: message.y,
+      aim: message.aim,
+    };
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage(event);
+    } catch (error) {
+      console.error(`Could not encode a shot for room ${room.code}:`, error);
+      return;
+    }
+
+    for (const other of sockets) {
+      if (other === socket) {
+        continue;
+      }
+      try {
+        other.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a shot for room ${room.code}:`, error);
+      }
+    }
+  }
+
+  /**
+   * Runs a hit report through the simulation validator and always answers the
+   * reporter with exactly one verdict, accepted or not.
+   */
+  function handleHit(socket: Socket, message: HitMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      sendError(socket, 'invalid_message', 'Join a room before reporting a hit.');
+      return;
+    }
+    if (message.playerId !== playerId) {
+      return;
+    }
+
+    const room = registry.getRoom(roomCode);
+    const player = room?.players.get(playerId);
+    const world = room === undefined ? undefined : worlds.get(room.code);
+    if (room === undefined || player === undefined || world === undefined) {
+      send(socket, {
+        type: 'hitResult',
+        seq: message.seq,
+        enemyId: message.enemyId,
+        accepted: false,
+        enemyHp: 0,
+        killed: false,
+      });
+      return;
+    }
+
+    const outcome = acceptHit(
+      world,
+      playerId,
+      message.enemyId,
+      message.damage,
+      { x: player.x, y: player.y },
+      Date.now(),
+      message.seq,
+    );
+    const result: HitResultMessage = outcome.accepted
+      ? {
+          type: 'hitResult',
+          seq: message.seq,
+          enemyId: message.enemyId,
+          accepted: true,
+          enemyHp: outcome.enemyHp,
+          killed: outcome.killed,
+        }
+      : {
+          type: 'hitResult',
+          seq: message.seq,
+          enemyId: message.enemyId,
+          accepted: false,
+          enemyHp: outcome.enemyHp,
+          killed: false,
+        };
+    send(socket, result);
   }
 
   function handleClientMessage(socket: Socket, message: ProtocolMessage): void {
@@ -225,6 +442,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
         return;
       case 'state':
         handleState(socket, message);
+        return;
+      case 'shot':
+        handleShot(socket, message);
+        return;
+      case 'hit':
+        handleHit(socket, message);
         return;
       case 'ping':
         send(socket, { type: 'pong', nonce: message.nonce });
@@ -276,6 +499,11 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
     const room = registry.leaveRoom(roomCode, playerId, Date.now());
     if (room !== undefined) {
+      const world = worlds.get(room.code);
+      if (world !== undefined) {
+        removePlayer(world, playerId);
+        evaluateEnd(world, room.players.values());
+      }
       broadcastSnapshot(room);
     }
   }
@@ -349,7 +577,15 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
   const tickTimer = setInterval(() => {
     tick = (tick + 1) >>> 0;
+    const nowMs = Date.now();
     for (const room of registry.all()) {
+      const world = worlds.get(room.code);
+      if (world !== undefined) {
+        const contacts = stepWorld(world, room.players.values(), nowMs, TICK_MS);
+        if (contacts.length > 0) {
+          broadcastContacts(room, contacts);
+        }
+      }
       broadcastSnapshot(room);
     }
   }, TICK_MS);
@@ -357,6 +593,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const sweepTimer = setInterval(() => {
     for (const code of registry.sweep(Date.now())) {
       socketsByRoom.delete(code);
+      worlds.delete(code);
     }
   }, SWEEP_INTERVAL_MS);
 

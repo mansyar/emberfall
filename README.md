@@ -1,10 +1,11 @@
 # Emberfall
 
-A co-op campfire survival game for one to four players. This repository is the M0
-foundation: online rooms, synchronized movement, a container image, and CI/CD.
+A co-op campfire survival game for one to four players. This repository is the M1a
+combat core: online rooms, synchronized movement, Shades, fire defence, a container
+image, and CI/CD.
 
-> The full design is in [docs/GDD.md](docs/GDD.md). M0 stops at a shared playfield;
-> waves, enemies, upgrades, and combat arrive in later milestones.
+> The full design is in [docs/GDD.md](docs/GDD.md). M1a is the first playable
+> milestone: one arena, one pistol, and one enemy type.
 
 ## Requirements
 
@@ -56,19 +57,37 @@ minute; E2E is a separate job.
 - The server drops rooms that stay empty for ten minutes.
 - If the socket closes, the disconnect overlay appears; reload and rejoin with the code.
 
+## Combat
+
+- **Move** with `WASD` or the arrow keys; aim with the mouse.
+- **Fire** by holding the left mouse button. The pistol does 8 damage at 3 shots/s.
+- **Dash** with `Space` for a short burst in the aim direction.
+- **Shades** spawn at the arena edges and chase the nearest living player, falling back
+  to the fire when nobody is standing. Each has 24 HP and deals 10 damage per 500 ms of
+  contact.
+- **Fire HP** starts at 100 and drains 4 HP/s per Shade within 24 px of the fire. A fire
+  at 0 ends the run.
+- **Downed** means 0 HP: you cannot move or fire, and the run ends when every player is
+  down. M1a has no revive.
+- Kills are counted per player in the roster and the HUD.
+
+To try it locally, run `bun run dev`, open two browser tabs (or a normal and an incognito
+window), create a room in one, and join it in the other with the four-character code.
+Both tabs should show the same Shades, fire, and roster.
+
 ## Architecture
 
 ```
 client/    Vite + TypeScript + PixiJS; DOM lobby and HUD
 server/    Bun HTTP and WebSocket; rooms, 20 Hz snapshots, static client
 shared/    Protocol types and the binary codec
-content/   Data-driven content (placeholder in M0)
+content/   Data-driven pistol, Shade, and campsite definitions
 tests/     Vitest unit/integration and Playwright E2E
 ```
 
 The client sends its state at 20 Hz and renders remote avatars at `now - 100 ms` with a
-250 ms extrapolation cap. The server owns rooms, rosters, and snapshots. `shared/` and
-`content/` never import `client/` or `server/`.
+250 ms extrapolation cap. The server owns rooms, rosters, snapshots, Shades, fire HP,
+and hit validation. `shared/` and `content/` never import `client/` or `server/`.
 
 ## Container
 
@@ -127,7 +146,8 @@ through the existing proxy. The published GHCR tags are available for pulls as w
 - [Workflow](conductor/workflow.md)
 - [Track registry](conductor/tracks.md)
 
-## Limits in M0
+## Limits in M1a
 
-No combat, waves, upgrades, audio, or persistence yet. No accounts; identity is a display
-name per session. Desktop browsers at 1280×720 or larger.
+One arena, one enemy type, and one weapon. No revive, no waves or nights, no upgrades,
+no reconnect, no audio, and no persistence. No accounts; identity is a display name per
+session. Desktop browsers at 1280×720 or larger.
