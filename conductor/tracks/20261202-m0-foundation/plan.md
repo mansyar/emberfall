@@ -101,7 +101,7 @@ the image is 233 MB. The runtime copies both build outputs with `COPY --from=bui
 - **Covers:** FR-5, FR-6, FR-8, FR-9, AC-2, AC-6, AC-7, AC-8
 - **Touches:** `playwright.config.ts`, `tests/e2e/**`, `.github/workflows/ci.yml`, `.env.example`
 - **Verification:** `docker build -t emberfall:test . && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Playwright config and fixtures: two contexts, one code, one movement assertion** — covers: FR-5, FR-6
 - [ ] **P5.T2: 2-client smoke against the container** — covers: FR-5, FR-6
