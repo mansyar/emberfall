@@ -38,7 +38,7 @@
 - **Covers:** FR-5, NFR-4, AC-3
 - **Touches:** `server/src/dev.ts`, `server/src/sim/world.ts`, `tests/unit/dev-progression.test.ts`, `tests/integration/dev-console.test.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Implement night, skip, phase, and clock commands** — covers: FR-5
   - [ ] **P2.T1.1: `night <1-10>`, `skip`, and `phase <night|dawn>` use the real transition functions**
