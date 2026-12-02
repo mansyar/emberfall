@@ -93,15 +93,19 @@ server clears enemies on an ended room and freezes on an empty one.
 - **Covers:** FR-6, FR-4 (death), AC-2, AC-3
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Broadcast accepted shots** - covers: FR-6
-  - [ ] **P4.T1.1:** Validate the player and shot sequence, then fan out to the room.
-- [ ] **P4.T2: Validate hit reports** — covers: FR-6
-  - [ ] **P4.T2.1:** Live enemy, pistol range, damage cap, and 5/s per-player bucket.
-- [ ] **P4.T3: Apply damage, death, and kill count** — covers: FR-4, FR-6
-  - [ ] **P4.T3.1:** Idempotent death, result event, and kill counter in the snapshot.
-- [ ] **P4.T4: Integration tests for accepted and rejected reports** — covers: FR-6
+- [x] **P4.T1: Broadcast accepted shots** - covers: FR-6
+  - [x] **P4.T1.1:** Validate the player and shot sequence, then fan out to the room.
+- [x] **P4.T2: Validate hit reports** — covers: FR-6
+  - [x] **P4.T2.1:** Live enemy, pistol range, damage cap, and 5/s per-player bucket.
+- [x] **P4.T3: Apply damage, death, and kill count** — covers: FR-4, FR-6
+  - [x] **P4.T3.1:** Idempotent death, result event, and kill counter in the snapshot.
+- [x] **P4.T4: Integration tests for accepted and rejected reports** — covers: FR-6
+
+**Result:** `registerShot` rejects non-integer or non-advancing sequences; `handleShot` relays one `shotEvent` to every socket except the sender. `acceptHit` checks rate -> downed -> no_enemy -> damage (<= 8) -> range (<= 520), clamps HP, kills idempotently, and counts the kill; `handleHit` always answers exactly one `hitResult`. 249 unit tests and 58 integration tests pass.
+**Checkpoint:** `6d886c0`
+**Evidence:** `verification/phase-4.md`
 
 ## Phase 5: Client Combat
 
