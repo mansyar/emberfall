@@ -7,6 +7,7 @@ import {
   INITIAL_SHADES,
   MAX_SHADES,
   SPAWN_INTERVAL_MS,
+  SPAWN_RETRY_MS,
   createWorld,
   ensurePlayer,
   killEnemy,
@@ -129,6 +130,24 @@ describe('waves and respawns', () => {
 
     stepWorld(world, [makePlayer()], 9000, 50);
     expect(world.enemies).toHaveLength(INITIAL_SHADES);
+    expect(world.pendingRespawns).toEqual([]);
+  });
+
+  it('retries a due respawn that cannot spawn instead of dropping it', () => {
+    const world = worldWith([makePlayer()]);
+    world.nextSpawnAtMs = Number.POSITIVE_INFINITY;
+    while (world.enemies.length < MAX_SHADES) {
+      expect(spawnShade(world, [makePlayer()], 0)).not.toBeNull();
+    }
+    world.pendingRespawns = [1000];
+
+    stepWorld(world, [makePlayer()], 2000, 0);
+    expect(world.enemies).toHaveLength(MAX_SHADES);
+    expect(world.pendingRespawns).toEqual([2000 + SPAWN_RETRY_MS]);
+
+    world.enemies.pop();
+    stepWorld(world, [makePlayer()], 3000, 0);
+    expect(world.enemies).toHaveLength(MAX_SHADES);
     expect(world.pendingRespawns).toEqual([]);
   });
 

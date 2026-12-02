@@ -25,8 +25,17 @@ export function validateContent(input: unknown): Content {
   return result.data;
 }
 
+/**
+ * Loads a content bundle for the game, validating it first so startup fails
+ * loudly instead of shipping broken tuning. Content is data only: no functions,
+ * no apply callbacks (ADR-002, GDD §11).
+ */
+export function loadContent(raw: unknown): Content {
+  return validateContent(raw);
+}
+
 /** The shipped bundle. Runs once at import; invalid data fails startup. */
-export const CONTENT: Content = validateContent({
+export const CONTENT: Content = loadContent({
   weapons: [PISTOL_CONTENT],
   enemies: [SHADE_CONTENT],
   arena: CAMPSITE_DATA,

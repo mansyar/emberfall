@@ -80,6 +80,12 @@ function assertNonNegative(value: number, field: string): void {
   }
 }
 
+function assertUint8(value: number, field: string): void {
+  if (!Number.isInteger(value) || value < 0 || value > 0xff) {
+    throw new Error(`${field} must be a uint8, received ${String(value)}`);
+  }
+}
+
 function assertUint16(value: number, field: string): void {
   if (!Number.isInteger(value) || value < 0 || value > MAX_UINT16) {
     throw new Error(`${field} must be a uint16, received ${String(value)}`);
@@ -365,6 +371,10 @@ function assertUint16Fields(message: ProtocolMessage): void {
   if (message.type === 'snapshot') {
     for (const player of message.players) {
       assertUint16(player.kills, 'kills');
+    }
+    for (const enemy of message.enemies) {
+      assertUint16(enemy.id, 'enemy id');
+      assertUint8(enemy.kind, 'enemy kind');
     }
   }
 }

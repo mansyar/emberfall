@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CAMPSITE, CONTENT, PISTOL, SHADE, validateContent } from '@emberfall/content';
+import { CAMPSITE, CONTENT, PISTOL, SHADE, loadContent, validateContent } from '@emberfall/content';
 
 const MIN_SPAWN_FIRE_DISTANCE_PX = 220;
 
@@ -91,6 +91,20 @@ describe('content definitions', () => {
 });
 
 describe('content validation', () => {
+  it('loads the shipped bundle after validation', () => {
+    expect(loadContent(CONTENT)).toEqual(CONTENT);
+  });
+
+  it('rejects a zero-damage weapon at load time', () => {
+    expect(() => loadContent(weaponWith({ damage: 0 }))).toThrow(/Invalid Emberfall content/);
+  });
+
+  it('rejects a missing spawn list at load time', () => {
+    expect(() => loadContent(arenaWith({ spawnPoints: undefined }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+  });
+
   it('rejects a negative weapon damage', () => {
     expect(() => validateContent(weaponWith({ damage: -1 }))).toThrow(/Invalid Emberfall content/);
   });

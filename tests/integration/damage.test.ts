@@ -179,6 +179,45 @@ describe('accepted hit reports', () => {
     const killer = after.players.find((player) => player.id === first.welcome.playerId);
     expect(killer?.kills).toBe(1);
   });
+
+  it('accepts a hit measured from the shot origin while the avatar is far away (F7)', async () => {
+    const { client, welcome } = await join('Ada');
+    const snapshot = await snapshotWhere(client, (candidate) => candidate.enemies.length > 0);
+    const target = snapshot.enemies[0];
+    if (target === undefined) {
+      throw new Error('The room must have spawned a Shade.');
+    }
+
+    const far = pointAtDistance(target, PISTOL.range + 80);
+    reportState(client, welcome.playerId, far.x, far.y);
+    await snapshotWhere(client, (candidate) => {
+      const player = candidate.players.find((entry) => entry.id === welcome.playerId);
+      return player !== undefined && Math.hypot(player.x - far.x, player.y - far.y) < 1;
+    });
+
+    const origin = pointTowardCentre(target, 100);
+    client.send({
+      type: 'shot',
+      playerId: welcome.playerId,
+      seq: 1,
+      x: origin.x,
+      y: origin.y,
+      aim: 0,
+    });
+    client.send({
+      type: 'hit',
+      playerId: welcome.playerId,
+      enemyId: target.id,
+      seq: 1,
+      damage: PISTOL.damage,
+    });
+
+    const result = asHitResult(
+      await client.waitFor((message) => message.type === 'hitResult' && message.seq === 1),
+    );
+    expect(result.accepted).toBe(true);
+    expect(result.killed).toBe(false);
+  });
 });
 
 describe('shot fanout', () => {

@@ -1,0 +1,53 @@
+/**
+ * Test-only bridge for the browser E2E suite. It exposes the live game on
+ * `window.__emberfallDebug` while a room is joined and removes it on disconnect.
+ * Nothing here changes authority: shots and hits still go through the server,
+ * which validates sequence, range, and damage.
+ */
+import type { Game } from './game/game';
+
+export interface EmberfallDebugPlayer {
+  readonly id: string;
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly downed: boolean;
+  readonly self: boolean;
+}
+
+export interface EmberfallDebugEnemy {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly hp: number;
+}
+
+export interface EmberfallDebug {
+  /** Every player in the latest snapshot, remote ones interpolated, plus us. */
+  players(): EmberfallDebugPlayer[];
+  /** The latest server snapshot's Shades. */
+  enemies(): EmberfallDebugEnemy[];
+  /** Fires one shot and its hit from 100 px away; the caller spaces calls. */
+  attackEnemy(enemyId: number): boolean;
+  /** Takes the local avatar down without ending a teammate's room. */
+  down(): void;
+}
+
+declare global {
+  interface Window {
+    __emberfallDebug?: EmberfallDebug;
+  }
+}
+
+export function installDebugHook(game: Game): void {
+  window.__emberfallDebug = {
+    players: () => game.debugPlayers(),
+    enemies: () => game.debugEnemies(),
+    attackEnemy: (enemyId) => game.debugAttackEnemy(enemyId),
+    down: () => game.debugDown(),
+  };
+}
+
+export function removeDebugHook(): void {
+  delete window.__emberfallDebug;
+}

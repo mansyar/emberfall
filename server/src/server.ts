@@ -11,8 +11,10 @@
  */
 import {
   MAX_FRAME_BYTES,
+  createRng,
   decodeMessage,
   encodeMessage,
+  seedFromString,
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
@@ -116,7 +118,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
     if (existing !== undefined) {
       return existing;
     }
-    const world = createWorld();
+    const world = createWorld(createRng(seedFromString(room.code)));
     worlds.set(room.code, world);
     return world;
   }
@@ -332,7 +334,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
     if (world === undefined || world.ended) {
       return;
     }
-    if (!registerShot(world, playerId, message.seq)) {
+    if (!registerShot(world, playerId, message.seq, { x: message.x, y: message.y })) {
       return;
     }
 
@@ -405,6 +407,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       message.damage,
       { x: player.x, y: player.y },
       Date.now(),
+      message.seq,
     );
     const result: HitResultMessage = outcome.accepted
       ? {

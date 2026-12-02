@@ -3,7 +3,12 @@
  * server cannot drift apart. Frame layouts are in `codec.ts`.
  */
 
-/** Bump when a frame layout changes; peers on another version are rejected. */
+/**
+ * Bump when a frame layout changes; peers on another version are rejected.
+ *
+ * Tag 12 (`enemyContact`) was added inside v2 as an additive-only message: a v2
+ * peer that predates it drops the unknown frame and keeps the room running.
+ */
 export const PROTOCOL_VERSION = 2;
 
 /** Longest string a frame may carry, in UTF-8 bytes. */

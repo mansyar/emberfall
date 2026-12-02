@@ -15,6 +15,7 @@ import type {
   ShotMessage,
   SnapshotEnemy,
   SnapshotMessage,
+  SnapshotPlayer,
 } from '@emberfall/shared';
 import { DASH_SPEED } from '@emberfall/shared';
 import { Application, Container } from 'pixi.js';
@@ -28,6 +29,7 @@ import {
 } from '../render/combat';
 import { createPlayfieldBackground, PlayerVisual } from '../render/playfield';
 import { moveWithCollision } from './collision';
+import { canPlayerAct } from './control';
 import {
   KILL_HIT_STOP_MS,
   PISTOL_MUZZLE_OFFSET_PX,
@@ -104,6 +106,7 @@ export class Game {
   private dash: DashState = IDLE_DASH;
   private projectiles: Projectile[] = [];
   private latestEnemies: readonly SnapshotEnemy[] = [];
+  private latestPlayers: readonly SnapshotPlayer[] = [];
   private trails: Trail[] = [];
   private nextProjectileUid = 1;
   private health: HealthState = FULL_HEALTH;
@@ -185,6 +188,7 @@ export class Game {
       enemies: message.enemies,
     });
     this.latestEnemies = message.enemies;
+    this.latestPlayers = message.players;
     this.ended = message.ended;
     const local = message.players.find((player) => player.id === this.localPlayerId);
     if (local !== undefined) {
@@ -222,6 +226,76 @@ export class Game {
       vx: this.localState.vx,
       vy: this.localState.vy,
     };
+  }
+
+  /** Debug view: remote players interpolated from snapshots, plus us. */
+  debugPlayers(): {
+    id: string;
+    name: string;
+    x: number;
+    y: number;
+    downed: boolean;
+    self: boolean;
+  }[] {
+    const nowMs = performance.now();
+    const players = this.timeline.sample(nowMs, this.localPlayerId).map((player) => {
+      const snapshot = this.latestPlayers.find((entry) => entry.id === player.id);
+      return {
+        id: player.id,
+        name: player.name,
+        x: player.x,
+        y: player.y,
+        downed: snapshot?.downed ?? false,
+        self: false,
+      };
+    });
+    const self = this.latestPlayers.find((player) => player.id === this.localPlayerId);
+    players.push({
+      id: this.localPlayerId,
+      name: self?.name ?? '',
+      x: this.localState.x,
+      y: this.localState.y,
+      downed: this.health.downed,
+      self: true,
+    });
+    return players;
+  }
+
+  /** Debug view of the Shades in the latest server snapshot. */
+  debugEnemies(): { id: number; x: number; y: number; hp: number }[] {
+    return this.latestEnemies.map((enemy) => ({
+      id: enemy.id,
+      x: enemy.x,
+      y: enemy.y,
+      hp: enemy.hp,
+    }));
+  }
+
+  /**
+   * Debug hook: reports one shot and its hit from 100 px away. The server still
+   * checks sequence, damage, and range; the caller spaces calls to stay inside
+   * the accepted hit rate.
+   */
+  debugAttackEnemy(enemyId: number): boolean {
+    if (this.ended) {
+      return false;
+    }
+    const enemy = this.latestEnemies.find((candidate) => candidate.id === enemyId);
+    if (enemy === undefined) {
+      return false;
+    }
+
+    const origin = { x: enemy.x - 100, y: enemy.y };
+    const aim = Math.atan2(enemy.y - origin.y, enemy.x - origin.x);
+    const seq = this.nextSeq();
+    this.callbacks.sendShot({ seq, x: origin.x, y: origin.y, aim });
+    this.callbacks.sendHit({ enemyId, seq, damage: PISTOL.damage });
+    return true;
+  }
+
+  /** Debug hook: take the local avatar down without ending a teammate's room. */
+  debugDown(): void {
+    this.health = { hp: 0, downed: true };
   }
 
   /** Another player fired: draw a short amber line unless it is our own shot. */
@@ -265,7 +339,7 @@ export class Game {
   }
 
   private simulate(nowMs: number, deltaMS: number): void {
-    const blocked = this.health.downed || this.ended;
+    const blocked = !canPlayerAct({ downed: this.health.downed, ended: this.ended });
     const movement = blocked
       ? { up: false, down: false, left: false, right: false }
       : this.input.read();
@@ -317,6 +391,11 @@ export class Game {
     }
   }
 
+  private nextSeq(): number {
+    this.seq += 1;
+    return this.seq;
+  }
+
   private tryFire(nowMs: number): void {
     if (nowMs < this.nextFireAtMs) {
       return;
@@ -325,13 +404,13 @@ export class Game {
 
     const muzzleX = this.localState.x + Math.cos(this.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
     const muzzleY = this.localState.y + Math.sin(this.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
-    this.seq += 1;
+    const seq = this.nextSeq();
 
-    this.callbacks.sendShot({ seq: this.seq, x: muzzleX, y: muzzleY, aim: this.aimRad });
+    this.callbacks.sendShot({ seq, x: muzzleX, y: muzzleY, aim: this.aimRad });
 
     const projectile: Projectile = {
       uid: this.nextProjectileUid,
-      seq: this.seq,
+      seq,
       x: muzzleX,
       y: muzzleY,
       aim: this.aimRad,

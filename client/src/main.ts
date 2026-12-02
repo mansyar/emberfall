@@ -12,6 +12,7 @@ import {
   type WelcomeMessage,
 } from '@emberfall/shared';
 
+import { installDebugHook, removeDebugHook } from './debug';
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
 import { GameConnection } from './net/connection';
@@ -183,6 +184,7 @@ function handleWelcome(message: WelcomeMessage): void {
   });
   session.setRoster(message.roster);
   game = session;
+  installDebugHook(session);
 
   void session.start(playfieldHost).catch((error: unknown) => {
     console.error('Could not start the playfield:', error);
@@ -206,6 +208,7 @@ function handleError(message: ErrorMessage): void {
 
 function handleClose(): void {
   stopTimers();
+  removeDebugHook();
 
   if (joined) {
     joined = false;

@@ -644,6 +644,17 @@ describe('protocol codec', () => {
       expect(() => encodeMessage({ ...hitResult, enemyId: -1 })).toThrow();
     });
 
+    it('rejects an enemy id or kind the wire cannot carry', () => {
+      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24 };
+
+      expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, id: 70000 }] })).toThrow(
+        /uint16/,
+      );
+      expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, kind: 300 }] })).toThrow(
+        /uint8/,
+      );
+    });
+
     it('rejects an enemy list above the cap', () => {
       expect(() =>
         encodeMessage({

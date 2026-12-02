@@ -40,8 +40,21 @@ export const FIRE_DAMAGE_PER_SECOND = 4;
 /** Accepted hit reports a player may make in one rolling window. */
 export const HIT_RATE_LIMIT = 5;
 
+/** Delay before a due respawn that found no clear point tries again. */
+export const SPAWN_RETRY_MS = 1000;
+
 /** The rolling window for {@link HIT_RATE_LIMIT}. */
 export const HIT_RATE_WINDOW_MS = 1000;
+
+/** Shot origins kept per player, so a late hit can still name its own shot. */
+export const SHOT_ORIGIN_HISTORY = 16;
+
+/**
+ * Projectile and enemy radii a hit may span beyond pistol range. The client
+ * fires from its muzzle and expires at `PISTOL.range` there; a range check from
+ * the shot origin needs this tolerance to accept the same shots.
+ */
+export const HIT_RANGE_TOLERANCE_PX = PISTOL.projectileRadius + SHADE.radius;
 
 /** Enemy body plus player body: the contact trigger distance. */
 export const CONTACT_RADIUS_PX = SHADE.radius + PLAYER_RADIUS_PX;
@@ -103,6 +116,8 @@ export interface WorldState {
   fields: Map<string, Uint16Array>;
   /** Last accepted shot sequence per player, so a replayed shot is ignored. */
   shotSeq: Map<string, number>;
+  /** Recent accepted shot origins per player, keyed by sequence, oldest first. */
+  shotOrigins: Map<string, Map<number, Vec2>>;
   /** Accepted hit timestamps per player for the rolling rate bucket. */
   hitTimes: Map<string, number[]>;
   random: () => number;
@@ -127,8 +142,13 @@ function clamp(value: number, min: number, max: number): number {
   return value;
 }
 
-/** A fresh room: a full fire, no players, no enemies, and the room still running. */
-export function createWorld(random: () => number = Math.random): WorldState {
+/**
+ * A fresh room: a full fire, no players, no enemies, and the room still running.
+ *
+ * The random source is required so a room is reproducible from its seed; there
+ * is deliberately no unseeded default (TypeScript style guide §4).
+ */
+export function createWorld(random: () => number): WorldState {
   const fireHp = CAMPSITE.fire.hp;
   return {
     fireHp,
@@ -143,6 +163,7 @@ export function createWorld(random: () => number = Math.random): WorldState {
     nextFieldAtMs: 0,
     fields: new Map(),
     shotSeq: new Map(),
+    shotOrigins: new Map(),
     hitTimes: new Map(),
     random,
   };
@@ -247,8 +268,16 @@ export function recordKill(world: WorldState, playerId: string): void {
  * replayed or forged duplicate never fans out twice. There is no time check:
  * the pistol's cadence is the client's business (GDD §16), and the first shot
  * of a room may start at any positive sequence.
+ *
+ * The optional origin is remembered for {@link SHOT_ORIGIN_HISTORY} shots so a
+ * later hit report can be measured from the muzzle that fired it.
  */
-export function registerShot(world: WorldState, playerId: string, seq: number): boolean {
+export function registerShot(
+  world: WorldState,
+  playerId: string,
+  seq: number,
+  origin?: Vec2,
+): boolean {
   if (!Number.isInteger(seq) || seq < 1) {
     return false;
   }
@@ -259,7 +288,28 @@ export function registerShot(world: WorldState, playerId: string, seq: number): 
   }
 
   world.shotSeq.set(playerId, seq);
+  if (origin !== undefined) {
+    rememberShotOrigin(world, playerId, seq, origin);
+  }
   return true;
+}
+
+/** Stores one origin, dropping the oldest once the bounded history is full. */
+function rememberShotOrigin(world: WorldState, playerId: string, seq: number, origin: Vec2): void {
+  let origins = world.shotOrigins.get(playerId);
+  if (origins === undefined) {
+    origins = new Map();
+    world.shotOrigins.set(playerId, origins);
+  }
+
+  origins.set(seq, { x: origin.x, y: origin.y });
+  while (origins.size > SHOT_ORIGIN_HISTORY) {
+    const oldest = origins.keys().next();
+    if (oldest.done) {
+      break;
+    }
+    origins.delete(oldest.value);
+  }
 }
 
 function findEnemy(world: WorldState, enemyId: number): EnemyState | undefined {
@@ -275,7 +325,9 @@ function findEnemy(world: WorldState, enemyId: number): EnemyState | undefined {
  * 2. `downed` — the shooter must exist and be targetable.
  * 3. `no_enemy` — the id must still name a live enemy.
  * 4. `damage` — finite, positive, and no more than one pistol round.
- * 5. `range` — the reported shooter position must be within pistol range.
+ * 5. `range` — the hit must be within pistol range plus the collision radii of
+ *    the accepted shot origin for its sequence; a hit without a matching shot
+ *    is measured from the reporter's position.
  *
  * An accepted hit clamps at 0 HP and removes the enemy through
  * {@link killEnemy}, which is idempotent, then counts one kill.
@@ -287,6 +339,7 @@ export function acceptHit(
   damage: number,
   from: Vec2,
   nowMs: number,
+  seq?: number,
 ): HitOutcome {
   const cutoffMs = nowMs - HIT_RATE_WINDOW_MS;
   const recent = (world.hitTimes.get(playerId) ?? []).filter((atMs) => atMs > cutoffMs);
@@ -310,7 +363,12 @@ export function acceptHit(
     return { accepted: false, reason: 'damage', enemyHp: enemy.hp };
   }
 
-  if (Math.hypot(enemy.x - from.x, enemy.y - from.y) > PISTOL.range) {
+  const shotOrigin = seq === undefined ? undefined : world.shotOrigins.get(playerId)?.get(seq);
+  const measuredFrom = shotOrigin ?? from;
+  if (
+    Math.hypot(enemy.x - measuredFrom.x, enemy.y - measuredFrom.y) >
+    PISTOL.range + HIT_RANGE_TOLERANCE_PX
+  ) {
     return { accepted: false, reason: 'range', enemyHp: enemy.hp };
   }
 
@@ -575,10 +633,10 @@ export function stepWorld(
   for (const dueAt of world.pendingRespawns) {
     if (dueAt > nowMs) {
       remainingRespawns.push(dueAt);
-    } else if (world.enemies.length < MAX_SHADES) {
-      spawnShade(world, roster, nowMs);
-    } else {
-      remainingRespawns.push(dueAt);
+      continue;
+    }
+    if (spawnShade(world, roster, nowMs) === null) {
+      remainingRespawns.push(nowMs + SPAWN_RETRY_MS);
     }
   }
   world.pendingRespawns = remainingRespawns;

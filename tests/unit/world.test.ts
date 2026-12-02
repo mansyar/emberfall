@@ -1,6 +1,8 @@
+import { readFileSync, readdirSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
-import { MAX_HP } from '@emberfall/shared';
+import { MAX_HP, createRng } from '@emberfall/shared';
 
 import {
   PLAYER_RADIUS_PX,
@@ -12,6 +14,8 @@ import {
   isTargetable,
   recordKill,
   removePlayer,
+  startCombat,
+  stepWorld,
   type PlayerCombatState,
   type StateReport,
   type WorldState,
@@ -37,7 +41,7 @@ function downPlayer(world: WorldState, playerId: string): PlayerCombatState {
 
 describe('createWorld', () => {
   it('starts with a full fire, no players, and the room running', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     expect(world.fireHp).toBe(100);
     expect(world.fireMaxHp).toBe(100);
@@ -48,7 +52,7 @@ describe('createWorld', () => {
 
 describe('ensurePlayer', () => {
   it('creates full health once and returns the same state afterwards', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     const first = ensurePlayer(world, 'p1');
     expect(first).toEqual({ hp: MAX_HP, downed: false, kills: 0 });
@@ -61,7 +65,7 @@ describe('ensurePlayer', () => {
   });
 
   it('keeps players separate', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
     ensurePlayer(world, 'p1');
     ensurePlayer(world, 'p2');
 
@@ -72,7 +76,7 @@ describe('ensurePlayer', () => {
 
 describe('removePlayer', () => {
   it('drops the state and recreates a fresh one on demand', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
     const state = ensurePlayer(world, 'p1');
     state.hp = 10;
     state.kills = 3;
@@ -85,14 +89,14 @@ describe('removePlayer', () => {
   });
 
   it('ignores an unknown player', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
     expect(() => removePlayer(world, 'ghost')).not.toThrow();
   });
 });
 
 describe('applyReport', () => {
   it('stores a legal report unchanged', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     const position = applyReport(world, { x: 640, y: 300 }, report({ hp: 60 }));
 
@@ -101,7 +105,7 @@ describe('applyReport', () => {
   });
 
   it('turns a 0 HP report into downed and forces HP to 0', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     applyReport(world, { x: 640, y: 300 }, report({ hp: 0, downed: false }));
 
@@ -109,7 +113,7 @@ describe('applyReport', () => {
   });
 
   it('forces HP to 0 when the report says downed', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     applyReport(world, { x: 640, y: 300 }, report({ hp: 40, downed: true }));
 
@@ -117,7 +121,7 @@ describe('applyReport', () => {
   });
 
   it('clamps HP above the maximum and below zero', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     applyReport(world, { x: 640, y: 300 }, report({ hp: MAX_HP + 50 }));
     expect(world.players.get('p1')?.hp).toBe(MAX_HP);
@@ -127,7 +131,7 @@ describe('applyReport', () => {
   });
 
   it('treats a non-finite HP report as 0 and downed', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     applyReport(world, { x: 640, y: 300 }, report({ hp: Number.NaN }));
 
@@ -135,7 +139,7 @@ describe('applyReport', () => {
   });
 
   it('stops a walking player at the campsite wall', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     // Obstacle at (180, 100, 180, 60); radius 6 means the top face is y = 94.
     const position = applyReport(world, { x: 270, y: 60 }, report({ x: 270, y: 130 }));
@@ -145,7 +149,7 @@ describe('applyReport', () => {
   });
 
   it('resolves a report from inside an obstacle to the nearest face', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     const position = applyReport(world, { x: 640, y: 300 }, report({ x: 270, y: 130 }));
 
@@ -153,7 +157,7 @@ describe('applyReport', () => {
   });
 
   it('clamps a position outside the arena to the player inset', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     const position = applyReport(world, { x: 640, y: 300 }, report({ x: -100, y: 5000 }));
 
@@ -163,7 +167,7 @@ describe('applyReport', () => {
 
 describe('damageFire', () => {
   it('subtracts damage and reports what was applied', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     expect(damageFire(world, 30)).toBe(30);
     expect(world.fireHp).toBe(70);
@@ -171,7 +175,7 @@ describe('damageFire', () => {
   });
 
   it('clamps at zero, ends once, and ignores later damage', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     expect(damageFire(world, 80)).toBe(80);
     expect(damageFire(world, 50)).toBe(20);
@@ -184,7 +188,7 @@ describe('damageFire', () => {
   });
 
   it('ignores non-finite and non-positive amounts', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     expect(damageFire(world, 0)).toBe(0);
     expect(damageFire(world, -5)).toBe(0);
@@ -197,7 +201,7 @@ describe('damageFire', () => {
 
 describe('evaluateEnd', () => {
   it('does not end an empty room', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     evaluateEnd(world, []);
 
@@ -205,7 +209,7 @@ describe('evaluateEnd', () => {
   });
 
   it('does not end while a player is targetable', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
     ensurePlayer(world, 'p1');
     downPlayer(world, 'p2');
 
@@ -215,7 +219,7 @@ describe('evaluateEnd', () => {
   });
 
   it('ends when every player is downed', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
     downPlayer(world, 'p1');
     downPlayer(world, 'p2');
 
@@ -225,7 +229,7 @@ describe('evaluateEnd', () => {
   });
 
   it('ends when the fire is out even with healthy players', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
     ensurePlayer(world, 'p1');
     damageFire(world, 100);
 
@@ -235,7 +239,7 @@ describe('evaluateEnd', () => {
   });
 
   it('never returns to running once ended', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
     downPlayer(world, 'p1');
     evaluateEnd(world, [{ id: 'p1' }]);
     expect(world.ended).toBe(true);
@@ -256,7 +260,7 @@ describe('isTargetable', () => {
 
 describe('recordKill', () => {
   it('increments the kill count per player', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     recordKill(world, 'p1');
     recordKill(world, 'p1');
@@ -267,10 +271,45 @@ describe('recordKill', () => {
   });
 
   it('creates a missing player before counting', () => {
-    const world = createWorld();
+    const world = createWorld(createRng(1));
 
     recordKill(world, 'late');
 
     expect(world.players.get('late')).toEqual({ hp: MAX_HP, downed: false, kills: 1 });
+  });
+});
+
+describe('simulation determinism', () => {
+  const players = [{ id: 'p1', x: 640, y: 300 }];
+
+  function fought(seed: number): WorldState {
+    const world = createWorld(createRng(seed));
+    ensurePlayer(world, 'p1');
+    startCombat(world, players, 0);
+    let nowMs = 0;
+    for (let step = 0; step < 40; step += 1) {
+      nowMs += 50;
+      stepWorld(world, players, nowMs, 50);
+    }
+    return world;
+  }
+
+  it('spawns and steps identically for the same seed', () => {
+    expect(fought(7).enemies).toEqual(fought(7).enemies);
+  });
+
+  it('differs for another seed', () => {
+    expect(fought(8).enemies).not.toEqual(fought(7).enemies);
+  });
+
+  it('never uses Math.random in the simulation source', () => {
+    const directory = new URL('../../server/src/sim/', import.meta.url);
+    const files = readdirSync(directory).filter((name) => name.endsWith('.ts'));
+
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const source = readFileSync(new URL(file, directory), 'utf8');
+      expect(source, `${file} must use the seeded RNG`).not.toContain('Math.random');
+    }
   });
 });
