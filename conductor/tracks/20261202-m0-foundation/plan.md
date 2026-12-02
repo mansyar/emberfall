@@ -124,7 +124,7 @@ secret-guarded Coolify webhook. The workflow parses and its static commands pass
 - **Covers:** FR-10, AC-9, AC-2
 - **Touches:** `README.md`, `conductor/tracks/20261202-m0-foundation/verification/**`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P6.T1: README: setup, scripts, room flow, deploy secrets** — covers: FR-10
 - [ ] **P6.T2: Record E2E, container health, and cross-city evidence** — covers: AC-2
