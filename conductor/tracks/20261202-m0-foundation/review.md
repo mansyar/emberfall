@@ -3,43 +3,44 @@
 - **Track:** `20261202-m0-foundation`
 - **Type:** `mvp`
 - **Branch:** `feat/20261202-m0-foundation`
-- **Range:** `7cf68e6..4bb828a`
+- **Range:** `7cf68e6..09b7ebf`
 - **Date:** `2026-12-02`
-- **Verdict:** `BLOCK`
+- **Verdict:** `PASS`
 
 ## Summary
 
-M0 is functionally complete: every primary check is green, the six phases are verified,
-and the two-client container E2E passes locally and in CI. One High finding blocks the
-track: a hand-built `state` frame carrying a non-finite float is accepted into room state,
-after which every snapshot encode throws and the room stops broadcasting to all players.
-Three Medium findings cover the E2E trigger filter, a cadence test too loose to catch a
-halved tick, and the missing WebSocket payload cap. Two Low findings are dependency
-declaration hygiene and a mis-keyed FR trace in the milestone evidence.
+M0 is functionally complete: every primary check is green, the six phases are verified, and
+the two-client container E2E passes locally and in CI. Round 1 returned BLOCK on six
+findings: a non-finite `state` frame could stop room snapshots (High), the CI E2E filter
+missed client and static changes, the cadence test was too loose, the WebSocket had no
+payload cap, the workspace dependency edges were implicit, and the integrated FR trace was
+mis-keyed. Phase R1 fixed all six with tests or configuration. The delta re-review returned
+PASS with no new findings; the reviewer independently ran the suite (105 tests). AC-7 and
+AC-8 remain merge-gated on the `main` run.
 
 ## Verification
 
 | Layer | Command | Result | Evidence |
 | --- | --- | --- | --- |
-| test | `bun run test` | pass, 102 tests | run at `4bb828a` |
-| integration | `bun run test:integration` | pass, 44 tests | run at `4bb828a` |
-| coverage | `bun run test:coverage` | pass, 96.51% lines | run at `4bb828a` |
+| test | `bun run test` | pass, 105 tests | run at `5011757` |
+| integration | `bun run test:integration` | pass, 45 tests | run at `5011757` |
+| coverage | `bun run test:coverage` | pass, 96.53% lines | run at `5011757` |
 | lint | `bun run lint` | pass | oxlint clean |
-| typecheck | `bun run check` | pass, 33 files | run at `4bb828a` |
-| build | `bun run build` | pass | 765 client modules, 12.1 KB server |
-| E2E | `bun run test:e2e:smoke` | pass, 1 test 7.3 s | container image |
+| typecheck | `bun run check` | pass, 33 files | run at `5011757` |
+| build | `bun run build` | pass | 765 client modules, 12.36 KB server |
+| E2E | `bun run test:e2e:smoke` | pass, 1 test 8.5 s | container image |
 | container | `bun run smoke:container` | pass | `/health` 200, client served |
-| CI | PR run 46825728200 | pass | static 22 s, unit 13 s, docker 58 s, deploy skipped |
+| CI | PR run 46828039719 | pass | static 9 s, unit 9 s, docker 43 s, deploy skipped |
 
 ## Requirements
 
 | ID | Implemented by | Verified by | Status |
 | --- | --- | --- | --- |
 | FR-1 | `package.json`, root scripts | clean clone, `verify` | covered |
-| FR-2 | `shared/src/protocol.ts`, `codec.ts` | 26 codec tests (F1 gap) | partial |
+| FR-2 | `shared/src/protocol.ts`, `codec.ts` | codec tests incl. non-finite rejection | covered |
 | FR-3 | `server/src/rooms.ts` | `tests/integration/rooms.test.ts` | covered |
 | FR-4 | `client/src/ui/lobby.ts`, `main.ts`, `hud.ts` | E2E | covered |
-| FR-5 | 20 Hz client/server timers | integration cadence (F3 gap) | partial |
+| FR-5 | 20 Hz client/server timers | integration cadence (6-12 per 400 ms) | covered |
 | FR-6 | `client/src/game/movement.ts`, `interpolation.ts` | 23 unit tests | covered |
 | FR-7 | `server/src/server.ts` `/health` | integration, smoke, container | covered |
 | FR-8 | `Dockerfile`, `ci.yml`, container smoke | PR docker job; `main` publish merge-gated | partial |
@@ -170,10 +171,12 @@ migration, PWA/Tauri, gamepad, mobile, AFK badges, and the full 2-4 client suite
 
 ## Doc sync
 
-`pending`
+Complete: integrated evidence refreshed to `5011757`; Phase R1 evidence headers completed.
+No product or guideline changes. Tech-stack was synced in the pre-review pass (`4bb828a`).
 
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 1 | 3 | 2 | 0 |
+| 2 | PASS | 0 | 0 | 0 | 0 | 6 |
