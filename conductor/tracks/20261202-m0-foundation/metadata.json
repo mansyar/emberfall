@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-02T04:57:23Z",
-  "updated_at": "2026-12-02T10:35:00Z",
+  "updated_at": "2026-12-02T10:40:00Z",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261202-m0-foundation",
@@ -14,11 +14,11 @@
   "base_sha": "7cf68e6",
   "progress": {
     "phases_total": 6,
-    "phases_verified": 5,
+    "phases_verified": 6,
     "tasks_total": 25,
-    "tasks_done": 22
+    "tasks_done": 25
   },
-  "last_checkpoint": "7fc383f",
+  "last_checkpoint": "c7059b8",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

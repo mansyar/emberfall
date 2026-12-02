@@ -124,8 +124,15 @@ secret-guarded Coolify webhook. The workflow parses and its static commands pass
 - **Covers:** FR-10, AC-9, AC-2
 - **Touches:** `README.md`, `conductor/tracks/20261202-m0-foundation/verification/**`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P6.T1: README: setup, scripts, room flow, deploy secrets** — covers: FR-10
-- [ ] **P6.T2: Record E2E, container health, and cross-city evidence** — covers: AC-2
-- [ ] **P6.T3: Final `verify` and acceptance checklist** — covers: FR-10
+- [x] **P6.T1: README: setup, scripts, room flow, deploy secrets** — covers: FR-10
+- [x] **P6.T2: Record E2E, container health, and cross-city evidence** - covers: AC-2
+- [x] **P6.T3: Final `verify` and acceptance checklist** - covers: FR-10
+
+**Result:** `README.md` documents the quick start, scripts, room flow, container, E2E,
+deploy secrets, and M0 limits. A fresh clone at `c7059b8` passed a frozen install
+(71 packages), `bun run verify` (102 tests), and `bun run dev` (client 200, `/health` 200).
+Phase 6 evidence records the CI run, the container checks, and the AC matrix.
+**Checkpoint:** `c7059b8`
+**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-6.md`
