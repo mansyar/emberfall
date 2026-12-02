@@ -18,7 +18,7 @@ CI run.
 | Container | `docker build -t emberfall:test .`, `bun run smoke:container` | image builds; `/health` 200 and client served on host port 32773 |
 | E2E | `bun run test:e2e:smoke` | 1 two-context test, 8.5 s, pass |
 | Build | `bun run build` | 765 client modules, 12.36 KB server bundle |
-| CI (main) | run 46829442053 | pass: static 10 s, unit 12 s, docker 1 m 21 s incl. GHCR publish, deploy 2 s |
+| CI (main) | run 46829442053 | pass: static 10 s, unit 12 s, docker 1 m 21 s incl. GHCR publish, deploy 2 s (webhook skipped: secrets absent) |
 
 ## Requirement trace
 
@@ -44,10 +44,12 @@ integer scaling. NFR-6 coverage: 96.5% lines against the 80% gate.
 
 AC-1 dev servers 200 (clean clone), AC-2 container E2E movement, AC-3 codec tests,
 AC-4 `verify` 0, AC-5 `/health`, AC-6 PR docker job, AC-9 clean clone: all pass.
-AC-7 and AC-8 were merge-gated at review time and are now proven on `main` run
-46829442053: `docker` 1 m 21 s including the `sha-<short>` and `latest` GHCR publish, and
-`deploy` 2 s with the Coolify webhook triggered. The PR run proved PRs publish and deploy
-nothing.
+AC-7 is proven on `main` run 46829442053: `docker` 1 m 21 s including the `sha-<short>`
+and `latest` GHCR publish. AC-8's skip path is proven: the `deploy` job runs, but its step
+exits 0 with `Coolify secrets are not configured; skipping deploy.` because no repository
+secrets exist. AC-8's call path (`curl` to the webhook) has not been exercised and only
+runs once `COOLIFY_WEBHOOK` and `COOLIFY_TOKEN` are configured. The PR run proved PRs
+publish and deploy nothing.
 
 ## Notes
 
