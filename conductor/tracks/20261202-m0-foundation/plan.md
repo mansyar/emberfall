@@ -1,0 +1,93 @@
+# M0 Foundation: Rooms, Sync, and Deploy — Implementation Plan
+
+> **Branch:** `feat/20261202-m0-foundation`
+> **Base:** `main` @ `7cf68e6`
+>
+> Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
+> Only the primary agent writes this file. Phase subagents report results and the
+> primary records them.
+
+## Phase 1: Workspace and Protocol Codec
+
+- **Goal:** `bun install` and `bun run verify` pass on a four-package workspace with a minimal client/server and a tested binary codec.
+- **Depends on:** none
+- **Covers:** FR-1, FR-2, AC-1, AC-3, AC-4
+- **Touches:** `package.json`, `bunfig.toml`, `tsconfig.base.json`, `client/`, `server/`, `shared/`, `content/`, `tests/unit/protocol*`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P1.T1: Bun workspace, root scripts, and shared tsconfig** — covers: FR-1
+- [ ] **P1.T2: Minimal client and server entry points so the production build succeeds** — covers: FR-1
+- [ ] **P1.T3: Protocol message types, version, binary codec, and validation** — covers: FR-2
+- [ ] **P1.T4: Codec unit tests: round-trip, malformed frames, version mismatch** — covers: FR-2
+
+## Phase 2: Rooms and Health
+
+- **Goal:** the server creates and joins rooms, rejects a fifth player, broadcasts the roster, and serves `/health`.
+- **Depends on:** Phase 1
+- **Covers:** FR-3, FR-5, FR-7, AC-5
+- **Touches:** `server/src/**`, `tests/integration/**`, `scripts/smoke.*`
+- **Verification:** `bun run test:integration && bun run smoke`
+- **Status:** pending
+
+- [ ] **P2.T1: Bun HTTP server with `/health` and a `/ws` upgrade** — covers: FR-7
+- [ ] **P2.T2: Room manager: code generation, create/join/leave, max 4, roster events** — covers: FR-3
+- [ ] **P2.T3: 20 Hz tick loop and snapshot broadcast** — covers: FR-5
+- [ ] **P2.T4: Integration tests for join, full room, leave, and health** — covers: FR-3, FR-7
+- [ ] **P2.T5: `smoke` script: boot, curl `/health`, exit non-zero on failure** — covers: FR-7
+
+## Phase 3: Client Lobby, Playfield, and Sync
+
+- **Goal:** the client creates or joins a room, renders the roster, moves its own shape, and interpolates remote shapes, with the math covered by unit tests.
+- **Depends on:** Phase 2
+- **Covers:** FR-4, FR-6
+- **Touches:** `client/src/**`, `client/index.html`, `client/vite.config.ts`, `tests/unit/client*`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P3.T1: Vite + PixiJS boot and DOM lobby (name, create/join, code)** — covers: FR-4
+- [ ] **P3.T2: WebSocket client handshake, roster rendering, and error states** — covers: FR-4
+- [ ] **P3.T3: Playfield, local movement, camera, and name tags** — covers: FR-6
+- [ ] **P3.T4: Remote interpolation at 100 ms with a 250 ms cap, plus clock sync** — covers: FR-6
+- [ ] **P3.T5: Unit tests for input, movement, and interpolation math** — covers: FR-6
+
+## Phase 4: Container
+
+- **Goal:** `docker build` produces an image that runs and serves the client, WebSocket, and `/health` on port 3000.
+- **Depends on:** Phase 3
+- **Covers:** FR-8, AC-6
+- **Touches:** `Dockerfile`, `.dockerignore`, `scripts/container-smoke.*`
+- **Verification:** `docker build -t emberfall:test . && bun run smoke:container`
+- **Status:** pending
+
+- [ ] **P4.T1: Multi-stage Dockerfile with a frozen install, build, and non-root runtime** — covers: FR-8
+- [ ] **P4.T2: `.dockerignore` and copy only the client, server, and content outputs** — covers: FR-8
+- [ ] **P4.T3: Container smoke script: run, wait for `/health`, assert 200, stop** — covers: FR-8
+
+## Phase 5: E2E and CI/CD
+
+- **Goal:** the 2-client Playwright smoke passes against the container; PR CI builds and runs it; `main` pushes GHCR tags and triggers Coolify only when secrets exist.
+- **Depends on:** Phase 4
+- **Covers:** FR-5, FR-6, FR-8, FR-9, AC-2, AC-7, AC-8
+- **Touches:** `playwright.config.ts`, `tests/e2e/**`, `.github/workflows/ci.yml`, `.env.example`
+- **Verification:** `docker build -t emberfall:test . && bun run test:e2e:smoke`
+- **Status:** pending
+
+- [ ] **P5.T1: Playwright config and fixtures: two contexts, one code, one movement assertion** — covers: FR-5, FR-6
+- [ ] **P5.T2: 2-client smoke against the container** — covers: FR-5, FR-6
+- [ ] **P5.T3: CI: parallel static/unit, Docker build + run + `/health`, wire-change E2E filter** — covers: FR-9
+- [ ] **P5.T4: `main`-only GHCR push (`sha` + `latest`) and Coolify webhook with a secret guard** — covers: FR-8, FR-9
+- [ ] **P5.T5: `.env.example` and secret documentation** — covers: FR-9
+
+## Phase 6: Docs and Milestone Verification
+
+- **Goal:** a clean clone follows the README to a working two-player room, and the M0 exit evidence is recorded.
+- **Depends on:** Phase 5
+- **Covers:** FR-10, AC-9, AC-2
+- **Touches:** `README.md`, `conductor/tracks/20261202-m0-foundation/verification/**`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P6.T1: README: setup, scripts, room flow, deploy secrets** — covers: FR-10
+- [ ] **P6.T2: Record E2E, container health, and cross-city evidence** — covers: AC-2
+- [ ] **P6.T3: Final `verify` and acceptance checklist** — covers: FR-10

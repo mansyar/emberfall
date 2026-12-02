@@ -21,6 +21,7 @@ This directory is the source of truth for how Emberfall is built. The game desig
 ## Tracks
 
 - [Tracks Registry](./tracks.md)
+- [Tracks Directory](./tracks/)
 
 ## Agents
 
