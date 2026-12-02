@@ -97,22 +97,33 @@ banked for late joiners. Server hit caps use the loadout damage ceiling.
 - **Covers:** FR-6 (UI), FR-8, FR-9, FR-12, AC-7, AC-8, AC-9 (UI)
 - **Touches:** `client/src/**`, `client/index.html`, `tests/unit/client-*.test.ts`, `client/src/styles/**`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Render the new world state** — covers: FR-3, FR-5
-  - [ ] P4.T1.1: Four new enemy silhouettes by kind, spitter globs, ground embers
-  - [ ] P4.T1.2: Fire light radius with per-night shrink and dropped-ember pickup feedback
-- [ ] **P4.T2: Ammo and reload state machine** — covers: FR-8
-  - [ ] P4.T2.1: 12-round magazine, auto-reload, fire lock, movement retained, in-light reload bonus
-  - [ ] P4.T2.2: HUD rounds and reload progress
-- [ ] **P4.T3: Functional light conditions** — covers: FR-9, AC-8
-  - [ ] P4.T3.1: Inside/outside detection from snapshot fire and radius; +2 HP/s after 3 s, +10% fire rate
-  - [ ] P4.T3.2: Slow Warmth, Wider Hearth, and Night Eyes conditions applied from the local loadout
-- [ ] **P4.T4: Night HUD, dawn overlay, and end overlays** — covers: FR-6, FR-12
-  - [ ] P4.T4.1: Night number, timer, fire HP, embers, teammate pips with downed state
-  - [ ] P4.T4.2: Private 3-card overlay with stacks, tags, Ready, countdown, and smart auto-pick
-  - [ ] P4.T4.3: Victory overlay (nights, kills, seed copy, Restart) and defeat variants
-- [ ] **P4.T5: Unit tests for ammo, light conditions, card stat display, and overlay state** — covers: AC-7
+- [x] **P4.T1: Render the new world state** - covers: FR-3, FR-5
+  - [x] P4.T1.1: Four new enemy silhouettes by kind, spitter globs, ground embers
+  - [x] P4.T1.2: Fire light radius with per-night shrink and dropped-ember pickup feedback
+- [x] **P4.T2: Ammo and reload state machine** - covers: FR-8
+  - [x] P4.T2.1: 12-round magazine, auto-reload, fire lock, movement retained, in-light reload bonus
+  - [x] P4.T2.2: HUD rounds and reload progress
+- [x] **P4.T3: Functional light conditions** - covers: FR-9, AC-8
+  - [x] P4.T3.1: Inside/outside detection from snapshot fire and radius; +2 HP/s after 3 s, +10% fire rate
+  - [x] P4.T3.2: Slow Warmth, Wider Hearth, and Night Eyes conditions applied from the local loadout
+- [x] **P4.T4: Night HUD, dawn overlay, and end overlays** - covers: FR-6, FR-12
+  - [x] P4.T4.1: Night number, timer, fire HP, embers, teammate pips with downed state
+  - [x] P4.T4.2: Private 3-card overlay with stacks, tags, Ready, countdown, and smart auto-pick
+  - [x] P4.T4.3: Victory overlay (nights, kills, seed copy, Restart) and defeat variants
+- [x] **P4.T5: Unit tests for ammo, light conditions, card stat display, and overlay state** - covers: AC-7
+
+**Result:** The client now renders the night HUD, all five enemy silhouettes,
+spitter globs, dropped embers and the light circle; the pistol has a 12-round
+magazine with auto-reload and an inside-light bonus; light conditions drive
+regeneration, fire rate, damage, speed and dash cooldown; and private dawn
+offers plus victory/defeat overlays are wired to the v3 wire. A dawn transition
+resets the magazine and releasing a hidden overlay returns keyboard focus.
+
+**Checkpoint:** `0bda83f`
+
+**Evidence:** [verification/phase-4.md](./verification/phase-4.md)
 
 ## Phase 5: End-to-End Proof, Determinism, and Docs
 
