@@ -14,19 +14,25 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-5 (dash math), NFR-2
 - **Touches:** `shared/src/**`, `content/src/**`, `tests/unit/**`, `package.json`, `bun.lock`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Extend the protocol to version 2** — covers: FR-1
-  - [ ] **P1.T1.1:** Add fire, enemy, and player HP/downed fields to the snapshot with bounds.
-  - [ ] **P1.T1.2:** Add `shot` and `hit` messages plus server `shot`/`hitResult` events.
-  - [ ] **P1.T1.3:** Reject version-1 frames with the existing version error path.
-- [ ] **P1.T2: Add data-driven pistol, Shade, and campsite definitions** — covers: FR-2
-  - [ ] **P1.T2.1:** Add zod schemas and validated exports in `content/`.
-  - [ ] **P1.T2.2:** Fail startup on invalid content and cover it with a test.
-- [ ] **P1.T3: Add shared collision and dash helpers** — covers: FR-3, FR-5
-  - [ ] **P1.T3.1:** Circle-versus-rect resolution and arena clamping.
-  - [ ] **P1.T3.2:** Point-versus-rect projectile blocking and dash distance/cooldown helper.
-- [ ] **P1.T4: Unit tests for codec, content, and geometry** — covers: FR-1, FR-2, FR-3
+- [x] **P1.T1: Extend the protocol to version 2** - covers: FR-1
+  - [x] **P1.T1.1:** Add fire, enemy, and player HP/downed fields to the snapshot with bounds.
+  - [x] **P1.T1.2:** Add `shot` and `hit` messages plus server `shot`/`hitResult` events.
+  - [x] **P1.T1.3:** Reject version-1 frames with the existing version error path.
+- [x] **P1.T2: Add data-driven pistol, Shade, and campsite definitions** - covers: FR-2
+  - [x] **P1.T2.1:** Add zod schemas and validated exports in `content/`.
+  - [x] **P1.T2.2:** Fail startup on invalid content and cover it with a test.
+- [x] **P1.T3: Add shared collision and dash helpers** - covers: FR-3, FR-5
+  - [x] **P1.T3.1:** Circle-versus-rect resolution and arena clamping.
+  - [x] **P1.T3.2:** Point-versus-rect projectile blocking and dash distance/cooldown helper.
+- [x] **P1.T4: Unit tests for codec, content, and geometry** - covers: FR-1, FR-2, FR-3
+
+**Result:** Protocol v2 with `state.hp/downed`, snapshot fire/enemy/player fields, and `shot`/`hit`/`shotEvent`/`hitResult` messages; zod-validated pistol, Shade, and campsite content; shared collision, segment, and dash math; 174 unit tests green.
+
+**Checkpoint:** `4203e03`
+
+**Evidence:** `verification/phase-1.md`
 
 ## Phase 2: Server Fire, Player HP, and Room End
 
