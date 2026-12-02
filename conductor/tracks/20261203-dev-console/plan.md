@@ -14,18 +14,22 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-11, FR-13, NFR-1, NFR-2, NFR-3, NFR-5, AC-1, AC-2, AC-9
 - **Touches:** `server/src/dev.ts`, `server/src/server.ts`, `tests/unit/dev-*.test.ts`, `tests/integration/dev-console.test.ts`, `tests/integration/helpers.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Add the DEV_TOOLS gate and JSON text-frame parser** — covers: FR-1, FR-2
-  - [ ] **P1.T1.1: Read `DEV_TOOLS` once at server creation and branch before the binary frame path**
-  - [ ] **P1.T1.2: Parse JSON text frames with a 4096-byte cap and structured errors**
-- [ ] **P1.T2: Build the allowlisted dispatcher, attribution, and bounded log** — covers: FR-3, FR-11, FR-13
-  - [ ] **P1.T2.1: Reject unjoined senders and unknown verbs**
-  - [ ] **P1.T2.2: Record the last 50 commands with player, timestamp, verb, and result**
-- [ ] **P1.T3: Implement inspection commands** — covers: FR-4
-  - [ ] **P1.T3.1: `help`, `state`, `players`, `enemies`**
-  - [ ] **P1.T3.2: `cards`, `loadout`, `log`**
-- [ ] **P1.T4: Test the gate, parser, and inspection surface** — covers: AC-1, AC-2, AC-9, NFR-1, NFR-2, NFR-3, NFR-5
+- [x] **P1.T1: Add the DEV_TOOLS gate and JSON text-frame parser** — covers: FR-1, FR-2
+  - [x] **P1.T1.1: Read `DEV_TOOLS` once at server creation and branch before the binary frame path**
+  - [x] **P1.T1.2: Parse JSON text frames with a 4096-byte cap and structured errors**
+- [x] **P1.T2: Build the allowlisted dispatcher, attribution, and bounded log** — covers: FR-3, FR-11, FR-13
+  - [x] **P1.T2.1: Reject unjoined senders and unknown verbs**
+  - [x] **P1.T2.2: Record the last 50 commands with player, timestamp, verb, and result**
+- [x] **P1.T3: Implement inspection commands** — covers: FR-4
+  - [x] **P1.T3.1: `help`, `state`, `players`, `enemies`**
+  - [x] **P1.T3.2: `cards`, `loadout`, `log`**
+- [x] **P1.T4: Test the gate, parser, and inspection surface** — covers: AC-1, AC-2, AC-9, NFR-1, NFR-2, NFR-3, NFR-5
+
+**Result:** Gate + JSON dev transport, allowlisted inspection commands, 50-entry attributed log, and 4096-byte cap landed; gate-off behavior unchanged.
+**Checkpoint:** `76ef588`
+**Evidence:** [`verification/phase-1.md`](./verification/phase-1.md)
 
 ## Phase 2: Progression and Time Control
 

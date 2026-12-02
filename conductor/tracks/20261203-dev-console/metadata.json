@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": ["20261202-m1b-night-loop"],
   "created_at": "2026-12-03T05:30:00Z",
-  "updated_at": "2026-12-03T05:50:00Z",
+  "updated_at": "2026-12-03T06:30:00Z",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "chore/20261203-dev-console",
@@ -14,11 +14,11 @@
   "base_sha": "9f5f9613580f41be2f8507d76f642f1665ffd03a",
   "progress": {
     "phases_total": 5,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 20,
-    "tasks_done": 0
+    "tasks_done": 4
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "76ef588",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",
