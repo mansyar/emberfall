@@ -1,0 +1,246 @@
+# Emberfall — Technology Stack
+
+## At a glance
+
+| Layer | Choice |
+|---|---|
+| Language | TypeScript 7.0.2, `strict` |
+| Runtime | Bun 1.4.5 for server, scripts, and tests; evergreen browsers for the client |
+| Client | Vite 8.4.1 + PixiJS 8.23.0; DOM/CSS for menus and overlays |
+| Server | `Bun.serve` with native WebSocket |
+| Shared contract | `@emberfall/shared` workspace package |
+| Content | `@emberfall/content` workspace package, validated by zod 4.6.7 |
+| Data | SQLite via `bun:sqlite` |
+| Typecheck | `bun check -b` (built into Bun) |
+| Lint | `bun lint` (built into Bun) |
+| Format | `bun fmt` (built into Bun) |
+| Unit tests | Vitest 5.1.2 |
+| End-to-end | Playwright 1.65.2, 2–4 real browser clients |
+| CI / CD | GitHub Actions → Coolify deploy webhook |
+| Hosting | Coolify, one Docker container, port 3000 |
+
+## Version pins (checked 2026-12-02)
+
+| Package | Version |
+|---|---|
+| `bun` | 1.4.5 |
+| `typescript` | 7.0.2 |
+| `vite` | 8.4.1 |
+| `pixi.js` | 8.23.0 |
+| `zod` | 4.6.7 |
+| `vitest` | 5.1.2 |
+| `@playwright/test` | 1.65.2 |
+| `@types/bun` | pinned at scaffold |
+
+No Biome, ESLint, or Prettier dependency. Bun covers check, lint, and format.
+
+## Languages and runtimes
+
+- **TypeScript 7.0.2** everywhere, `strict: true`.
+- **Bun 1.4.5** runs the server, scripts, tests, the type checker, the linter, and
+  the formatter. Bun executes TypeScript directly; the server has no build step
+  in development.
+- **Node 26.14.0 LTS** ("Lithium") is current, but not required. The machine has
+  24.22.2, which is fine because Bun is the primary runtime.
+- **Browser target:** last two versions of Chrome, Edge, Firefox, and Safari,
+  with WebGL2 and WebSocket support.
+
+## Frameworks and libraries
+
+- **Vite 8** for the client dev server and production bundle.
+- **PixiJS 8.23.0** for the playfield, sprites, particles, and camera. Pin the
+  exact version; do not float majors.
+- **DOM/CSS** for the lobby, dawn overlay, summary, settings, and HUD text.
+  Pixi owns the world; the DOM owns forms and long text.
+- **zod 4.6.7** for content validation at server boot and protocol payload
+  guards at the edges.
+- **`Bun.serve`** for HTTP and WebSocket on one port. No Express, no Socket.IO.
+- **`bun:sqlite`** for run records. No ORM.
+
+## Package manager and build tooling
+
+- **Bun workspaces.** Four packages: `client/`, `server/`, `shared/`, `content/`.
+  One root lockfile, one install, explicit `@emberfall/*` imports.
+- Root `package.json` exposes: `dev`, `test`, `test:e2e`, `sim`, `build`,
+  `check`, `lint`, `fmt`, `fetch-assets`.
+- `tsconfig.base.json` holds shared compiler options; each package extends it.
+- Vite resolves workspace packages directly. `bun build` produces the server
+  bundle. In production Bun serves the built client and the WebSocket from the
+  same container.
+
+## Type checking
+
+`bun check` is Bun's built-in checker (Bun 1.4.3+). It reads `tsconfig.json`,
+reports TypeScript 7.0.2 rules, and uses every CPU core.
+
+- Primary command: `bun check -b` from the root, which follows workspace project
+  references.
+- No `tsc --noEmit` in the normal workflow. `tsc` is kept only if a package ever
+  needs `.d.ts` output.
+- `bun test --check` and `bun build --check` gate tests and builds on types.
+- `typescript@7.0.2` stays as a dev dependency so the editor's language server
+  matches Bun's bundled checker. `bun -p process.versions.typescript` confirms
+  the version.
+- `@types/bun` provides Bun globals; `tsconfig` must list `"types": ["bun"]`
+  because TypeScript 6+ no longer auto-includes every `@types` package.
+- Caveat: the checker is young and tracks a specific TS version. Pin Bun in CI
+  and treat a Bun upgrade like a TypeScript upgrade.
+
+### Base `tsconfig.json`
+
+```json
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["bun"]
+  }
+}
+```
+
+## Lint and format
+
+- **`bun lint`** uses 1,000+ built-in rules with no configuration. Project
+  overrides live in `bunfig.toml` under `[lint]`; `--fix` applies safe fixes.
+  `--type-aware` turns on rules that use `bun check`, but CI runs `bun check -b`
+  separately, so type-aware lint stays off by default to avoid checking twice.
+- **`bun fmt`** is Prettier-compatible and formats TS/JS, CSS, HTML, JSON, YAML,
+  Markdown, and more. `bun fmt --check` is the CI command; `--staged` formats
+  only staged files; `--changed` formats what differs from the default branch.
+- Both read existing ESLint, Prettier, or oxfmt configs if a project ever needs
+  one, so migrating later is a command change, not a rewrite.
+- Formatting options live in `bunfig.toml` under `[fmt]`.
+
+## Data stores and schemas
+
+- **SQLite** at `./data/emberfall.sqlite` in development, on a Coolify
+  persistent volume in production (`DB_PATH`).
+- Tables: `players`, `runs`, `run_players` (GDD §20.5).
+- Migrations via `PRAGMA user_version`; no migration framework.
+- Writes happen once at run end, never per tick.
+- No Redis, no Postgres, no external cache.
+
+## External services and APIs
+
+- **Coolify** for the container, TLS, and the persistent volume.
+- **GitHub Actions** for typecheck, lint, format check, tests, build, and E2E,
+  running as parallel cached jobs with a < 5 minute PR target.
+- **GitHub** for source and pull requests.
+- **Traefik / Cloudflare** in front of Coolify for TLS and WebSocket keep-alive.
+- **Discord** for voice; the game does not integrate with it.
+
+## Hosting and deployment
+
+- Single Docker image, multi-stage build on `oven/bun:1.4.5`.
+- Build stage: install with a frozen lockfile and `bun run build`. CI already
+  ran typecheck, lint, format, and tests, so the image build stays fast.
+- Runtime stage: copy the client bundle, server bundle, and content; run as a
+  non-root user.
+- One replica. Rooms live in memory, so horizontal scaling is out of scope.
+- Port `3000`; health check `GET /health`; WebSocket at `/ws`.
+- Auto-deploy on `main`, gated by CI. Deploys happen between sessions because a
+  restart drops active runs.
+- Client connects to `wss://<same-host>/ws`; no CORS and no separate API host.
+- WebSocket keep-alive ping every 5 s so Traefik/Cloudflare do not idle-close
+  the socket.
+
+## Test and coverage
+
+- **Unit:** Vitest, colocated under `tests/unit/` and package-level `*.test.ts`.
+- **Coverage:** Vitest v8 provider. Gate: 80% on new code in `shared/` and
+  `server/`; `client/` is excluded and covered by playtests and screenshots.
+- **End-to-end:** Playwright launches 2–4 browser contexts against a local
+  server, creates a room, and asserts shared state.
+- **Balance:** `bun run sim` runs the headless simulation and prints a summary.
+- **CI shape (fast but sufficient):** parallel jobs, cached install, PR budget
+  under 5 minutes.
+  - `static` (check, lint, fmt) and `unit` (Vitest + coverage) run in parallel.
+  - `build` runs alongside them; its artifact feeds `e2e`.
+  - `e2e` runs 2 clients on PRs and 4 clients on `main`; it is skipped when no
+    `client/`, `server/`, `shared/`, or `content/` file changed.
+  - `concurrency` cancels superseded runs; Bun and Playwright caches are restored.
+  - The deploy webhook fires only on `main`, after all required jobs pass.
+
+## Local development environment
+
+- No containers required for day-to-day work.
+- `bun install`, then `bun run dev` starts Vite on `5173` and Bun on `3000`, with
+  Vite proxying `/ws` to Bun.
+- `bun run fetch-assets` copies the needed CC0 subset into `public/assets/`; the
+  subset is committed so builds are offline and fast.
+- SQLite is created on first run; delete `./data/emberfall.sqlite` to reset.
+- No secrets are required locally. Production gets the deploy webhook from
+  GitHub, not the app.
+
+## Constraints
+
+- CC0 assets only (Kenney Tiny Dungeon, Kenney Roguelike/RPG, Tiny Creatures).
+- No database server; SQLite is embedded.
+- No native wrapper in v1; web + PWA only.
+- Desktop-first; mobile is out of scope.
+- Single developer plus a coding agent; tooling must stay legible.
+
+## Rejected alternatives
+
+- **Tauri / Electron:** deferred. PWA install covers v1; a native wrapper adds
+  build and signing work without gameplay value yet.
+- **Colyseus:** an extra room/state layer over a model that is already simple.
+  Native WebSocket plus a hand-written protocol is less magic and easier to
+  debug.
+- **Phaser:** heavier and more opinionated than needed; Pixi gives direct control
+  over the render loop and snapshot interpolation.
+- **Godot:** excellent engine, but web export, binary protocol control, and
+  agent-friendly iteration are weaker for this workflow.
+- **React:** the menus are a handful of screens; DOM plus TypeScript is enough.
+- **Postgres / Redis:** a single replica with embedded SQLite needs neither.
+- **Socket.IO:** native WebSocket is sufficient; no fallback transport needed.
+- **msgpack / protobuf:** a hand-packed binary codec is smaller and has no schema
+  compiler; the message set is small and stable.
+- **ESLint + Prettier + Biome:** Bun 1.4.4 added `bun lint` and `bun fmt`, which
+  replace all three with no dependencies and can read existing configs.
+- **Bun test runner:** Vitest is kept because it shares Vite's transform pipeline
+  and has the coverage provider the project needs.
+
+## Deferred experiments
+
+- **Bun AOT (`bun compile`).** Experimental in Bun 1.4.5. It compiles typed
+  TypeScript to machine code and embeds the runtime, giving faster startup and
+  better typed-code throughput. Emberfall's server is I/O-bound at 20 Hz with a
+  40-enemy cap, so the gain is not needed for v1. AOT also removes the JIT,
+  freezes built-ins, and prevents breakpoints. Revisit at M4 if profiling shows
+  a CPU bottleneck; stable `bun build --compile` already covers single-binary
+  packaging.
+
+## Upgrade and maintenance policy
+
+- Pin exact dependency versions; no floating majors.
+- Upgrade Bun minor versions at milestone boundaries, then run `bun check -b`,
+  `bun lint`, unit, e2e, and the sim before deploying.
+- Treat a Bun upgrade as a TypeScript upgrade: `bun check` tracks a specific TS
+  version, so verify the editor and CI still agree.
+- Review dependency updates monthly; do not auto-merge.
+- Keep `shared/` dependency-free except for TypeScript types.
+- Revisit PixiJS and Vite majors only between milestones.
+
+## Open questions & assumptions
+
+- **Assumption:** Bun's native WebSocket is sufficient for 4 players and 20 Hz
+  snapshots without a compression extension.
+- **Assumption:** WebGL2 is available on all target machines.
+- **Assumption:** `bun lint`'s default rule set is strict enough; add rules in
+  `bunfig.toml` if it is not.
+- **Open:** exact `@types/bun` version, pinned at scaffold.
+- **Open:** whether e2e runs on every PR or only on `main` once the suite is
+  slow.
+- **Open:** whether `bun fmt` import sorting is enabled in `bunfig.toml`.
