@@ -35,7 +35,7 @@ versioned binary codec. `bun run verify` passes on Bun 1.4.5: typecheck, oxlint,
 - **Covers:** FR-3, FR-5, FR-7, AC-5
 - **Touches:** `server/src/**`, `tests/integration/**`, `scripts/smoke.*`
 - **Verification:** `bun run test:integration && bun run smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Bun HTTP server with `/health` and a `/ws` upgrade** — covers: FR-7
 - [ ] **P2.T2: Room manager: code generation, create/join/leave, max 4, roster events** — covers: FR-3
