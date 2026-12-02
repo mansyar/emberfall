@@ -112,21 +112,25 @@ server clears enemies on an ended room and freezes on an empty one.
 - **Goal:** the client renders the arena, interpolated Shades, fire, projectiles, and HUD, and supports aiming, firing, and dashing.
 - **Depends on:** Phase 4
 - **Covers:** FR-5, FR-9, AC-4, AC-5, AC-8
-- **Touches:** `client/src/**`, `client/index.html`, `client/package.json`, `bun.lock`, `tests/unit/**`
+- **Touches:** `client/src/**`, `client/index.html`, `client/package.json`, `bun.lock`, `tests/unit/**`, `server/src/sim/world.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P5.T1: Render obstacles and the fire** — covers: FR-9
-  - [ ] **P5.T1.1:** Static arena geometry from content plus the fire HP bar.
-- [ ] **P5.T2: Render and interpolate Shades** — covers: FR-9
-  - [ ] **P5.T2.1:** Reuse the snapshot timeline with enemy identity and death removal.
-- [ ] **P5.T3: Pistol, projectiles, and dash** — covers: FR-5
-  - [ ] **P5.T3.1:** Local projectiles at 600 px/s, hit detection, shot and hit messages.
-  - [ ] **P5.T3.2:** Dash on Space with collision and cooldown.
-- [ ] **P5.T4: HUD and overlays** — covers: FR-9
-  - [ ] **P5.T4.1:** HP, fire, enemy count, kills, downed marker, ended overlay.
-- [ ] **P5.T5: Hit feedback** — covers: FR-9
-  - [ ] **P5.T5.1:** Hit flash, hit-stop on kill, and a shake that respects the setting.
+- [x] **P5.T1: Render obstacles and the fire** — covers: FR-9
+  - [x] **P5.T1.1:** Static arena geometry from content plus the fire HP bar.
+- [x] **P5.T2: Render and interpolate Shades** — covers: FR-9
+  - [x] **P5.T2.1:** Reuse the snapshot timeline with enemy identity and death removal.
+- [x] **P5.T3: Pistol, projectiles, and dash** — covers: FR-5
+  - [x] **P5.T3.1:** Local projectiles at 600 px/s, hit detection, shot and hit messages.
+  - [x] **P5.T3.2:** Dash on Space with collision and cooldown.
+- [x] **P5.T4: HUD and overlays** — covers: FR-9
+  - [x] **P5.T4.1:** HP, fire, enemy count, kills, downed marker, ended overlay.
+- [x] **P5.T5: Hit feedback** — covers: FR-9
+  - [x] **P5.T5.1:** Hit flash, hit-stop on kill, and a shake that respects the setting.
+
+**Result:** Arena collision, interpolated Shades, pistol projectiles with server hit reports, dash with cooldown, client-owned HP with contact damage, the fire/HP/enemy/kill HUD, roster downed state, defeat overlays, and hit feedback are live. Primary verification fixed the defeat title, fire readout rounding, spawn placement, and contact radius semantics.
+**Checkpoint:** `f5ec9a9`
+**Evidence:** `verification/phase-5.md`
 
 ## Phase 6: End-to-End Proof
 
