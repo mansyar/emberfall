@@ -36,6 +36,8 @@ export interface EmberfallDebug {
   attackEnemy(enemyId: number): boolean;
   /** Takes the local avatar down without ending a teammate's room. */
   down(): void;
+  /** Ignores contact damage for the rest of the run (E2E only). */
+  invulnerable(): void;
 }
 
 declare global {
@@ -50,6 +52,7 @@ export function installDebugHook(game: Game): void {
     enemies: () => game.debugEnemies(),
     attackEnemy: (enemyId) => game.debugAttackEnemy(enemyId),
     down: () => game.debugDown(),
+    invulnerable: () => game.debugInvulnerableOn(),
   };
 }
 

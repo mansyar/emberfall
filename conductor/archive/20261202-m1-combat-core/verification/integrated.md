@@ -84,9 +84,10 @@ Coverage detail: `server/src/sim` 97.15% lines, `server/src/rooms.ts` 95.23%, `s
 - Hit reports are client-computed and server-validated; shot origins are clamped to the tracked avatar,
   but a client that lies about its own position still controls its range. Anti-cheat is intentionally
   out of scope for a private-room game with siblings.
-- Known E2E debt (review N5): the redundant count poll can false-fail against the 5 s spawn ramp; the
-  target-id assertion is the authoritative kill proof. N6: the relayed shot trail is cosmetic and
-  still carries the unclamped origin.
+- Known E2E note: the kill proof uses the target-id assertion rather than a count delta, because the
+  5 s spawn ramp can refill the room. The E2E marks both avatars invulnerable through `?debug=1` so a
+  slow container cannot turn the timed movement/kill proofs into a death test. N6: the relayed shot
+  trail is cosmetic and still carries the unclamped origin.
 - The `?debug=1` bridge is unauthenticated and gives auto-aim at the server's 5/s hit bucket; it is a
   PvE-only convenience with no persisted score, not a production control path.
 - NFR-1's 60 fps target is unmeasured; the snapshot budget (473 bytes) and 20 Hz cadence are verified.

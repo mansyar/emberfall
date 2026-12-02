@@ -34,10 +34,6 @@ async function enemyCount(page: Page): Promise<string> {
   return (await page.locator('#enemy-count').textContent())?.trim() ?? '';
 }
 
-async function numericEnemyCount(page: Page): Promise<number> {
-  return Number((await enemyCount(page)).replace(/\D/g, ''));
-}
-
 /**
  * Polls until a Shade is within `maxDistancePx` of the page's avatar, so the
  * debug shot starts from the real muzzle inside pistol range. The Shades chase
@@ -90,16 +86,20 @@ test('two players share a room, see each other move, kill the same Shade, and se
       'Bram',
     ]);
 
-    // Combat parity: both tabs report the same opening pack and a full fire.
+    // Combat parity: both tabs report the same opening pack and the same fire.
     await expect(aria.locator('#enemy-count')).toHaveText(/^Shades [1-9]\d*$/);
     await expect(bram.locator('#enemy-count')).toHaveText(/^Shades [1-9]\d*$/);
     expect(await enemyCount(bram)).toBe(await enemyCount(aria));
 
-    await expect(aria.locator('#fire-label')).toHaveText('Fire 100/100');
-    await expect(bram.locator('#fire-label')).toHaveText('Fire 100/100');
-    expect(await bram.locator('#fire-label').textContent()).toBe(
-      await aria.locator('#fire-label').textContent(),
-    );
+    const fireAria = (await aria.locator('#fire-label').textContent())?.trim() ?? '';
+    const fireBram = (await bram.locator('#fire-label').textContent())?.trim() ?? '';
+    expect(fireAria).toMatch(/^Fire [1-9]\d*\/100$/);
+    expect(fireBram).toBe(fireAria);
+
+    // E2E only: keep both avatars up so the timed proofs cannot turn into a
+    // death test when the container is slow and three Shades stack contact.
+    await aria.evaluate(() => window.__emberfallDebug?.invulnerable());
+    await bram.evaluate(() => window.__emberfallDebug?.invulnerable());
 
     // Movement proof: Bram's sampled view of Aria must move, not just pixels.
     await expect
@@ -131,8 +131,6 @@ test('two players share a room, see each other move, kill the same Shade, and se
     // validated hits. Ramp-proof check: the target id must be gone from both
     // snapshots, not just the count.
     const targetId = await waitForEnemyNear(aria, ATTACK_RANGE_PX);
-    const beforeCount = await numericEnemyCount(aria);
-    expect(beforeCount).toBeGreaterThan(0);
 
     for (let shot = 0; shot < 3; shot += 1) {
       const accepted = await aria.evaluate(
@@ -145,13 +143,8 @@ test('two players share a room, see each other move, kill the same Shade, and se
       }
     }
 
-    await expect
-      .poll(() => numericEnemyCount(aria), { timeout: 5000 })
-      .toBeLessThanOrEqual(beforeCount - 1);
-    await expect
-      .poll(() => numericEnemyCount(bram), { timeout: 5000 })
-      .toBeLessThanOrEqual(beforeCount - 1);
-
+    // Ramp-proof check: the target id must be gone from both snapshots. A count
+    // delta is not asserted because the 5 s spawn ramp can refill the room.
     for (const page of [aria, bram]) {
       await expect
         .poll(async () => (await debugEnemies(page)).some((enemy) => enemy.id === targetId), {

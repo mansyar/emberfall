@@ -111,6 +111,7 @@ export class Game {
   private nextProjectileUid = 1;
   private health: HealthState = FULL_HEALTH;
   private ended = false;
+  private debugInvulnerable = false;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private hitStopUntilMs = 0;
   private shakeStartedAtMs = 0;
@@ -207,7 +208,7 @@ export class Game {
 
   /** A Shade touched us: damage is ours to apply, but only within reach. */
   handleEnemyContact(message: EnemyContactMessage): void {
-    if (this.ended) {
+    if (this.ended || this.debugInvulnerable) {
       return;
     }
     this.health = applyContact(
@@ -305,6 +306,11 @@ export class Game {
   /** Debug hook: take the local avatar down without ending a teammate's room. */
   debugDown(): void {
     this.health = { hp: 0, downed: true };
+  }
+
+  /** Debug hook: ignore contact damage so the E2E can drive movement and kills. */
+  debugInvulnerableOn(): void {
+    this.debugInvulnerable = true;
   }
 
   /** Another player fired: draw a short amber line unless it is our own shot. */

@@ -169,23 +169,19 @@ Range `a5cf0ac..e500ff8` (code head `c9447f8`; `e500ff8` is plan state). All fou
 integration 61, coverage 97.71% lines, image `935cebaf10a6`, container smoke `/health` 200, two-client
 E2E `1 passed (11.0 s)`.
 
-Residual findings, recorded as debt (not blockers; fix-round budget spent):
+Residual findings at review time, with the CI remediation applied before merge:
 
 ### Medium
 
-**N5 - The redundant count poll can false-fail against the 5 s ramp.**
-`tests/e2e/smoke.spec.ts` samples `beforeCount`, then polls `<= beforeCount - 1`. A Shade spawning
-between the sample and the kill restores the count and the poll fails for its whole 5 s window even
-though the target-id assertion proves the kill. Remove the two count polls and keep the target-id
-assertion; if a cross-tab count proof is wanted, assert snapshot parity instead of a delta.
-*Requirement:* FR-10 / AC-9. *Risk:* CI retries 2 mask it; local and pre-merge runs can flake.
+**N5 - The redundant count poll could false-fail against the 5 s ramp.** Fixed during CI triage: the
+count delta polls were removed, the target-id assertion remains the authoritative kill proof, and the
+E2E now marks both avatars invulnerable through the flag-gated debug hook so a slow container cannot
+turn the timed proofs into a death test. Fire is asserted for parity and a positive value rather than
+an impossible `100/100` after Shades arrive. Six consecutive container runs passed after the change.
 
 ### Low
 
-**N6 - The relayed shot trail carries the unclamped origin.**
-`server.ts` validates `clampShotOrigin(...)` but builds `ShotEventMessage` from `message.x/y`, so
-teammates can see a cosmetic trail from anywhere. Relay the clamped origin (one line) or comment the
-intent.
+**N6 - The relayed shot trail carries the unclamped origin.** Recorded as debt; cosmetic only.
 
 The range-check residual is by design: a client can still misreport its own position, and spec.md
 keeps player movement client-owned with anti-cheat out of M1a scope. The origin clamp closes the
@@ -193,6 +189,5 @@ origin-only exploit; it does not make range authoritative against a lying client
 
 ## Debt (round 3)
 
-- N5: make the container E2E count assertion ramp-proof by removing the delta polls (test-only).
 - N6: relay the clamped shot origin, or document why the raw trail is intentional (cosmetic).
 - `client/` remains excluded from coverage; NFR-1's 60 fps is unmeasured.
