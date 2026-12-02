@@ -67,7 +67,7 @@ This is the combat core only. Waves, nights, upgrades, revive, audio, and the Ga
 
 Night one in the campsite: Aria alone, four Shades closing on the fire (90/100), HP and dash in the HUD, captured at `c9447f8`.
 
-![Night one in the campsite](.conductor/media/20261202-m1-combat-core/night-one.png)
+![Night one in the campsite](https://github.com/user-attachments/assets/80beafc8-f8d6-4c5e-a177-2efb7a077082)
 
 ## Review
 
@@ -100,3 +100,4 @@ git revert --no-edit -m 1 <merge-commit>
 ```
 
 No migrations or persisted data. Reverting removes the combat loop and returns the room to the M0 movement-only state.
+
