@@ -99,10 +99,10 @@ describe('health and static routes', () => {
     expect(body).toHaveProperty('uptimeSeconds');
   });
 
-  it('keeps the Phase 1 root page', async () => {
+  it('serves the Emberfall root page', async () => {
     const response = await fetch(`${harness.origin}/`);
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('Emberfall server is running');
+    expect(await response.text()).toContain('Emberfall');
   });
 
   it('returns 404 for an unknown path', async () => {

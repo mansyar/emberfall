@@ -21,8 +21,10 @@ import {
   type StateMessage,
 } from '@emberfall/shared';
 import type { Server, ServerWebSocket } from 'bun';
+import { statSync } from 'node:fs';
 
 import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
+import { DEFAULT_CLIENT_DIR, isImmutableAsset, resolveStaticPath } from './static.ts';
 
 /** 20 Hz snapshot tick. */
 export const TICK_MS = 50;
@@ -43,6 +45,18 @@ export type GameServer = Server<SocketData>;
 export interface ServerOptions {
   /** 0 lets the OS pick a port, which tests and the smoke script rely on. */
   readonly port?: number;
+  /** Built client directory; overridable so tests can serve a fixture. */
+  readonly clientDir?: string;
+}
+
+/** True when `path` is an existing regular file; a bad segment is just absent. */
+function isFile(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+  } catch {
+    // A path segment that is already a file raises ENOTDIR; treat it as absent.
+    return false;
+  }
 }
 
 /** Encodes and sends one message, dropping it if the socket is already gone. */
@@ -69,6 +83,7 @@ function sendError(socket: Socket, code: string, message: string): void {
 
 export function createServer(options: ServerOptions = {}): GameServer {
   const registry = new RoomRegistry();
+  const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR;
   /** Sockets per room, so leaving a room cannot broadcast to a stale code. */
   const socketsByRoom = new Map<string, Set<Socket>>();
   const startedAtMs = Date.now();
@@ -278,13 +293,38 @@ export function createServer(options: ServerOptions = {}): GameServer {
         return new Response('Expected a WebSocket upgrade.\n', { status: 426 });
       }
 
-      if (pathname === '/') {
-        return new Response('Emberfall server is running.\n', {
-          headers: { 'content-type': 'text/plain; charset=utf-8' },
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return new Response('Method not allowed\n', {
+          status: 405,
+          headers: { allow: 'GET, HEAD' },
         });
       }
 
-      return new Response('Not found\n', { status: 404 });
+      // `/` serves the single-page app entry point.
+      const filePath = resolveStaticPath(clientDir, pathname === '/' ? 'index.html' : pathname);
+      if (filePath === null) {
+        return new Response('Not found\n', { status: 404 });
+      }
+
+      if (!isFile(filePath)) {
+        // `bun run dev` without a build keeps the Phase 1 plain-text root.
+        if (pathname === '/') {
+          return new Response('Emberfall server is running.\n', {
+            headers: { 'content-type': 'text/plain; charset=utf-8' },
+          });
+        }
+        return new Response('Not found\n', { status: 404 });
+      }
+
+      const file = Bun.file(filePath);
+      return new Response(file, {
+        headers: {
+          'content-type': file.type,
+          'cache-control': isImmutableAsset(pathname)
+            ? 'public, max-age=31536000, immutable'
+            : 'no-cache',
+        },
+      });
     },
     websocket: {
       message(socket, raw) {
