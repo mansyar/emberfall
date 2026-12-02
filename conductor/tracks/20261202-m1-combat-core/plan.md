@@ -93,9 +93,9 @@ server clears enemies on an ended room and freezes on an empty one.
 - **Covers:** FR-6, FR-4 (death), AC-2, AC-3
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
-- [ ] **P4.T1: Broadcast accepted shots** — covers: FR-6
+- [ ] **P4.T1: Broadcast accepted shots** - covers: FR-6
   - [ ] **P4.T1.1:** Validate the player and shot sequence, then fan out to the room.
 - [ ] **P4.T2: Validate hit reports** — covers: FR-6
   - [ ] **P4.T2.1:** Live enemy, pistol range, damage cap, and 5/s per-player bucket.
