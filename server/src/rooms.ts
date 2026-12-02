@@ -1,0 +1,184 @@
+/**
+ * In-memory room state for the Emberfall server.
+ *
+ * Rooms are the only durable thing the server owns in M0: a code, the players in
+ * it, and the position each client last reported. Nothing here touches the
+ * network, so it can be tested without sockets.
+ *
+ * Time is always passed in as `nowMs`; this module never reads the clock, which
+ * keeps the sweep deterministic under test.
+ */
+import { MAX_PLAYERS } from '@emberfall/shared';
+
+/** Room codes avoid I, O, 0, and 1 so they cannot be misread aloud. */
+export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export const ROOM_CODE_LENGTH = 4;
+
+/** A display name is trimmed before the check; emoji are allowed. */
+export const MAX_DISPLAY_NAME_LENGTH = 16;
+
+/** An empty room is reaped after ten minutes; the server sweeps once a minute. */
+export const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;
+
+/** Bounded retry so a nearly full code space fails loudly instead of spinning. */
+const ROOM_CODE_ATTEMPTS = 100;
+
+/** One player as the server tracks them. Position is client-owned (GDD §16). */
+export interface RoomPlayer {
+  readonly id: string;
+  readonly displayName: string;
+  x: number;
+  y: number;
+  aim: number;
+}
+
+export interface Room {
+  readonly code: string;
+  /** Insertion order is join order, which is the roster order clients see. */
+  readonly players: Map<string, RoomPlayer>;
+  /** Wall-clock ms when the last player left, or null while someone is present. */
+  emptySinceMs: number | null;
+}
+
+export type JoinRoomResult =
+  | { readonly ok: true; readonly room: Room; readonly player: RoomPlayer }
+  | { readonly ok: false; readonly reason: 'room_not_found' | 'room_full' };
+
+export type JoinValidation =
+  | { readonly ok: true; readonly roomCode: string; readonly displayName: string }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Normalizes a requested room code. An empty string means "create a room", so it
+ * stays empty; anything else is trimmed and uppercased for lookup.
+ */
+export function normalizeRoomCode(roomCode: string): string {
+  return roomCode.trim().toUpperCase();
+}
+
+/** Validates a join request before it reaches the registry. */
+export function validateJoin(roomCode: string, displayName: string): JoinValidation {
+  const name = displayName.trim();
+  if (name.length === 0) {
+    return { ok: false, message: 'A display name is required.' };
+  }
+  if (name.length > MAX_DISPLAY_NAME_LENGTH) {
+    return { ok: false, message: 'Display names are at most 16 characters.' };
+  }
+
+  const code = normalizeRoomCode(roomCode);
+  if (code.length !== 0 && code.length !== ROOM_CODE_LENGTH) {
+    return { ok: false, message: 'Room codes are 4 characters, or empty to create.' };
+  }
+
+  return { ok: true, roomCode: code, displayName: name };
+}
+
+/** Builds an unbiased code: 256 is a multiple of the 32-symbol alphabet. */
+function randomRoomCode(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(ROOM_CODE_LENGTH));
+  let code = '';
+  for (const byte of bytes) {
+    code += ROOM_CODE_ALPHABET.charAt(byte % ROOM_CODE_ALPHABET.length);
+  }
+  return code;
+}
+
+function createPlayer(id: string, displayName: string): RoomPlayer {
+  return { id, displayName, x: 0, y: 0, aim: 0 };
+}
+
+/**
+ * Owns every live room. Rooms stay joinable for {@link EMPTY_ROOM_TTL_MS} after
+ * the last player leaves so a dropped player can rejoin the same code.
+ */
+export class RoomRegistry {
+  private readonly rooms = new Map<string, Room>();
+
+  get roomCount(): number {
+    return this.rooms.size;
+  }
+
+  get playerCount(): number {
+    let total = 0;
+    for (const room of this.rooms.values()) {
+      total += room.players.size;
+    }
+    return total;
+  }
+
+  /** Every room, for the tick loop. */
+  all(): Iterable<Room> {
+    return this.rooms.values();
+  }
+
+  getRoom(code: string): Room | undefined {
+    return this.rooms.get(normalizeRoomCode(code));
+  }
+
+  /** Creates a room with a fresh code and puts the caller in it. */
+  createRoom(
+    displayName: string,
+    playerId: string,
+  ): { readonly room: Room; readonly player: RoomPlayer } {
+    for (let attempt = 0; attempt < ROOM_CODE_ATTEMPTS; attempt += 1) {
+      const code = randomRoomCode();
+      if (this.rooms.has(code)) {
+        continue;
+      }
+
+      const player = createPlayer(playerId, displayName);
+      const room: Room = { code, players: new Map([[playerId, player]]), emptySinceMs: null };
+      this.rooms.set(code, room);
+      return { room, player };
+    }
+
+    throw new Error(`Could not allocate a room code in ${ROOM_CODE_ATTEMPTS} attempts`);
+  }
+
+  joinRoom(code: string, playerId: string, displayName: string): JoinRoomResult {
+    const room = this.rooms.get(normalizeRoomCode(code));
+    if (room === undefined) {
+      return { ok: false, reason: 'room_not_found' };
+    }
+    if (room.players.size >= MAX_PLAYERS) {
+      return { ok: false, reason: 'room_full' };
+    }
+
+    const player = createPlayer(playerId, displayName);
+    room.players.set(playerId, player);
+    room.emptySinceMs = null;
+    return { ok: true, room, player };
+  }
+
+  /** Removes a player. The room itself stays until the sweep reaps it. */
+  leaveRoom(code: string, playerId: string, nowMs: number): Room | undefined {
+    const room = this.rooms.get(normalizeRoomCode(code));
+    if (room === undefined) {
+      return undefined;
+    }
+
+    room.players.delete(playerId);
+    if (room.players.size === 0) {
+      room.emptySinceMs = nowMs;
+    }
+    return room;
+  }
+
+  /** Drops rooms that have been empty for the TTL; returns the removed codes. */
+  sweep(nowMs: number): string[] {
+    const removed: string[] = [];
+    for (const [code, room] of this.rooms) {
+      if (room.emptySinceMs === null) {
+        continue;
+      }
+      if (nowMs - room.emptySinceMs < EMPTY_ROOM_TTL_MS) {
+        continue;
+      }
+      this.rooms.delete(code);
+      removed.push(code);
+    }
+    return removed;
+  }
+}

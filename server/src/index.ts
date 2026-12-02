@@ -1,22 +1,12 @@
 /**
- * M0 server entry point. Serves a placeholder page on `/`; `/health`, `/ws`, and
- * rooms arrive in Phase 2.
+ * Server entry point. All behaviour lives in `createServer` so tests and the
+ * smoke script can boot the same code on an ephemeral port; this file only
+ * starts it for `bun server/src/index.ts`.
  */
-const port = Number(Bun.env.PORT ?? 3000);
+import { createServer } from './server.ts';
 
-const server = Bun.serve({
-  port,
-  fetch(request) {
-    const { pathname } = new URL(request.url);
-
-    if (pathname === '/') {
-      return new Response('Emberfall server is running.\n', {
-        headers: { 'content-type': 'text/plain; charset=utf-8' },
-      });
-    }
-
-    return new Response('Not found\n', { status: 404 });
-  },
-});
-
-console.log(`Emberfall server listening on http://localhost:${server.port}`);
+if (import.meta.main) {
+  const port = Number(Bun.env.PORT ?? 3000);
+  const server = createServer({ port });
+  console.log(`Emberfall server listening on http://localhost:${server.port}`);
+}

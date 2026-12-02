@@ -1,0 +1,320 @@
+/**
+ * The Emberfall game server.
+ *
+ * One Bun HTTP server owns the health endpoint, the `/ws` upgrade, every room,
+ * and the fixed 20 Hz snapshot tick (GDD §16). Membership and the roster are
+ * server-authoritative; the avatar position is client-owned, so a `state`
+ * message only updates the position the server relays in the next snapshot.
+ *
+ * `createServer` is importable so tests and the smoke script can boot the
+ * server on an ephemeral port (0) instead of the development port.
+ */
+import {
+  decodeMessage,
+  encodeMessage,
+  type JoinMessage,
+  type ProtocolMessage,
+  type RosterEntry,
+  type ServerMessage,
+  type SnapshotMessage,
+  type SnapshotPlayer,
+  type StateMessage,
+} from '@emberfall/shared';
+import type { Server, ServerWebSocket } from 'bun';
+
+import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
+
+/** 20 Hz snapshot tick. */
+export const TICK_MS = 50;
+
+/** Rooms are swept for expiry once a minute. */
+export const SWEEP_INTERVAL_MS = 60 * 1000;
+
+/** Per-connection state. Both fields stay null until a validated `join`. */
+interface SocketData {
+  playerId: string | null;
+  roomCode: string | null;
+}
+
+type Socket = ServerWebSocket<SocketData>;
+
+export type GameServer = Server<SocketData>;
+
+export interface ServerOptions {
+  /** 0 lets the OS pick a port, which tests and the smoke script rely on. */
+  readonly port?: number;
+}
+
+/** Encodes and sends one message, dropping it if the socket is already gone. */
+function send(socket: Socket, message: ServerMessage): void {
+  let frame: Uint8Array;
+  try {
+    frame = encodeMessage(message);
+  } catch (error) {
+    console.error(`Could not encode a ${message.type} message:`, error);
+    return;
+  }
+
+  try {
+    socket.send(frame);
+  } catch (error) {
+    // A closed socket must not take the room down with it.
+    console.warn(`Dropped a ${message.type} message for a closed socket:`, error);
+  }
+}
+
+function sendError(socket: Socket, code: string, message: string): void {
+  send(socket, { type: 'error', code, message });
+}
+
+export function createServer(options: ServerOptions = {}): GameServer {
+  const registry = new RoomRegistry();
+  /** Sockets per room, so leaving a room cannot broadcast to a stale code. */
+  const socketsByRoom = new Map<string, Set<Socket>>();
+  const startedAtMs = Date.now();
+  let tick = 0;
+
+  function broadcastSnapshot(room: Room): void {
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+
+    const players: SnapshotPlayer[] = [];
+    for (const player of room.players.values()) {
+      players.push({
+        id: player.id,
+        name: player.displayName,
+        x: player.x,
+        y: player.y,
+        aim: player.aim,
+      });
+    }
+
+    const message: SnapshotMessage = {
+      type: 'snapshot',
+      tick,
+      roomCode: room.code,
+      players,
+    };
+
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage(message);
+    } catch (error) {
+      console.error(`Could not encode the snapshot for room ${room.code}:`, error);
+      return;
+    }
+
+    for (const socket of sockets) {
+      try {
+        socket.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a snapshot for room ${room.code}:`, error);
+      }
+    }
+  }
+
+  function attach(socket: Socket, room: Room, playerId: string): void {
+    socket.data.playerId = playerId;
+    socket.data.roomCode = room.code;
+
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined) {
+      socketsByRoom.set(room.code, new Set([socket]));
+      return;
+    }
+    sockets.add(socket);
+  }
+
+  function sendWelcome(socket: Socket, room: Room, playerId: string): void {
+    const roster: RosterEntry[] = [];
+    for (const player of room.players.values()) {
+      roster.push({ id: player.id, displayName: player.displayName });
+    }
+    send(socket, { type: 'welcome', playerId, roomCode: room.code, roster });
+  }
+
+  function handleJoin(socket: Socket, message: JoinMessage): void {
+    const validation = validateJoin(message.roomCode, message.displayName);
+    if (!validation.ok) {
+      sendError(socket, 'invalid_join', validation.message);
+      return;
+    }
+    if (socket.data.playerId !== null) {
+      sendError(socket, 'invalid_message', 'This connection has already joined a room.');
+      return;
+    }
+
+    const playerId = crypto.randomUUID();
+
+    if (validation.roomCode === '') {
+      const { room } = registry.createRoom(validation.displayName, playerId);
+      attach(socket, room, playerId);
+      sendWelcome(socket, room, playerId);
+      broadcastSnapshot(room);
+      return;
+    }
+
+    const joined = registry.joinRoom(validation.roomCode, playerId, validation.displayName);
+    if (!joined.ok) {
+      sendError(
+        socket,
+        joined.reason,
+        joined.reason === 'room_full'
+          ? 'That room already has four players.'
+          : 'No room has that code.',
+      );
+      return;
+    }
+
+    attach(socket, joined.room, playerId);
+    sendWelcome(socket, joined.room, playerId);
+    broadcastSnapshot(joined.room);
+  }
+
+  function handleState(socket: Socket, message: StateMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      sendError(socket, 'invalid_message', 'Join a room before sending state.');
+      return;
+    }
+    // A stale or forged id must never move somebody else's avatar.
+    if (message.playerId !== playerId) {
+      return;
+    }
+
+    const player = registry.getRoom(roomCode)?.players.get(playerId);
+    if (player === undefined) {
+      return;
+    }
+
+    player.x = message.x;
+    player.y = message.y;
+    player.aim = message.aim;
+  }
+
+  function handleClientMessage(socket: Socket, message: ProtocolMessage): void {
+    switch (message.type) {
+      case 'join':
+        handleJoin(socket, message);
+        return;
+      case 'state':
+        handleState(socket, message);
+        return;
+      case 'ping':
+        send(socket, { type: 'pong', nonce: message.nonce });
+        return;
+      case 'pong':
+        // The server does not probe clients in M0; an echo is harmless.
+        return;
+      default:
+        sendError(socket, 'invalid_message', 'The server does not accept that message.');
+    }
+  }
+
+  function handleFrame(socket: Socket, raw: string | Uint8Array): void {
+    if (typeof raw === 'string') {
+      sendError(socket, 'protocol_error', 'Frames must be binary.');
+      return;
+    }
+
+    const decoded = decodeMessage(raw);
+    if (!decoded.ok) {
+      sendError(socket, 'protocol_error', decoded.error.message);
+      return;
+    }
+
+    try {
+      handleClientMessage(socket, decoded.message);
+    } catch (error) {
+      // A bad frame must never take down the socket or the server.
+      console.error('Unhandled error while handling a client message:', error);
+      sendError(socket, 'server_error', 'The server could not handle that message.');
+    }
+  }
+
+  function handleDisconnect(socket: Socket): void {
+    const { playerId, roomCode } = socket.data;
+    socket.data.playerId = null;
+    socket.data.roomCode = null;
+    if (playerId === null || roomCode === null) {
+      return;
+    }
+
+    const sockets = socketsByRoom.get(roomCode);
+    if (sockets !== undefined) {
+      sockets.delete(socket);
+      if (sockets.size === 0) {
+        socketsByRoom.delete(roomCode);
+      }
+    }
+
+    const room = registry.leaveRoom(roomCode, playerId, Date.now());
+    if (room !== undefined) {
+      broadcastSnapshot(room);
+    }
+  }
+
+  const server = Bun.serve<SocketData>({
+    port: options.port ?? 3000,
+    fetch(request, self) {
+      const { pathname } = new URL(request.url);
+
+      if (pathname === '/health') {
+        return Response.json({
+          status: 'ok',
+          rooms: registry.roomCount,
+          players: registry.playerCount,
+          uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
+        });
+      }
+
+      if (pathname === '/ws') {
+        const upgraded = self.upgrade(request, { data: { playerId: null, roomCode: null } });
+        if (upgraded) {
+          return undefined;
+        }
+        return new Response('Expected a WebSocket upgrade.\n', { status: 426 });
+      }
+
+      if (pathname === '/') {
+        return new Response('Emberfall server is running.\n', {
+          headers: { 'content-type': 'text/plain; charset=utf-8' },
+        });
+      }
+
+      return new Response('Not found\n', { status: 404 });
+    },
+    websocket: {
+      message(socket, raw) {
+        handleFrame(socket, raw);
+      },
+      close(socket) {
+        handleDisconnect(socket);
+      },
+    },
+  });
+
+  const tickTimer = setInterval(() => {
+    tick = (tick + 1) >>> 0;
+    for (const room of registry.all()) {
+      broadcastSnapshot(room);
+    }
+  }, TICK_MS);
+
+  const sweepTimer = setInterval(() => {
+    for (const code of registry.sweep(Date.now())) {
+      socketsByRoom.delete(code);
+    }
+  }, SWEEP_INTERVAL_MS);
+
+  const stop = server.stop.bind(server);
+  server.stop = (closeActiveConnections?: boolean): Promise<void> => {
+    clearInterval(tickTimer);
+    clearInterval(sweepTimer);
+    return stop(closeActiveConnections);
+  };
+
+  return server;
+}
