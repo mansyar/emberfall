@@ -64,10 +64,10 @@
 
 - **Goal:** Shades spawn, path around obstacles toward players or the fire, emit contact hitboxes, die, and respawn.
 - **Depends on:** Phase 2
-- **Covers:** FR-4, FR-7, AC-1, AC-2 (setup)
-- **Touches:** `server/src/sim/**`, `tests/unit/**`, `tests/integration/**`
+- **Covers:** FR-1, FR-4, FR-7, AC-1, AC-2 (setup)
+- **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `client/src/net/connection.ts`, `server/src/sim/**`, `tests/unit/**`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Spawn Shades at weighted edge points** — covers: FR-4
   - [ ] **P3.T1.1:** Cap at six, retry points that overlap obstacles, 8 s respawn.
