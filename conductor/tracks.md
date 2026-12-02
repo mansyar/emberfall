@@ -3,3 +3,4 @@
 Active and completed tracks. Add a row when a track is created; update the status as it moves.
 
 - [x] **Track: M0 Foundation: Rooms, Sync, and Deploy** - [20261202-m0-foundation](./archive/20261202-m0-foundation/index.md) - mvp - high
+- [ ] **Track: M1a: Combat Core** - [20261202-m1-combat-core](./tracks/20261202-m1-combat-core/index.md) - mvp - high

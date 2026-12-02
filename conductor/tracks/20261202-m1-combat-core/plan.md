@@ -1,0 +1,123 @@
+# M1a: Combat Core — Implementation Plan
+
+> **Branch:** `feat/20261202-m1-combat-core`
+> **Base:** `main` @ `edb3ca1`
+>
+> Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
+> Only the primary agent writes this file. Phase subagents report results and the
+> primary records them.
+
+## Phase 1: Protocol v2, Content, and Shared Geometry
+
+- **Goal:** protocol v2, the pistol/Shade/campsite definitions, and shared collision and dash math typecheck and pass unit tests.
+- **Depends on:** none
+- **Covers:** FR-1, FR-2, FR-3, FR-5 (dash math), NFR-2
+- **Touches:** `shared/src/**`, `content/src/**`, `tests/unit/**`, `package.json`, `bun.lock`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P1.T1: Extend the protocol to version 2** — covers: FR-1
+  - [ ] **P1.T1.1:** Add fire, enemy, and player HP/downed fields to the snapshot with bounds.
+  - [ ] **P1.T1.2:** Add `shot` and `hit` messages plus server `shot`/`hitResult` events.
+  - [ ] **P1.T1.3:** Reject version-1 frames with the existing version error path.
+- [ ] **P1.T2: Add data-driven pistol, Shade, and campsite definitions** — covers: FR-2
+  - [ ] **P1.T2.1:** Add zod schemas and validated exports in `content/`.
+  - [ ] **P1.T2.2:** Fail startup on invalid content and cover it with a test.
+- [ ] **P1.T3: Add shared collision and dash helpers** — covers: FR-3, FR-5
+  - [ ] **P1.T3.1:** Circle-versus-rect resolution and arena clamping.
+  - [ ] **P1.T3.2:** Point-versus-rect projectile blocking and dash distance/cooldown helper.
+- [ ] **P1.T4: Unit tests for codec, content, and geometry** — covers: FR-1, FR-2, FR-3
+
+## Phase 2: Server Fire, Player HP, and Room End
+
+- **Goal:** the server owns the fire, player HP/downed state, and an ended room, and exposes them in snapshots while applying arena collision.
+- **Depends on:** Phase 1
+- **Covers:** FR-1, FR-3, FR-7, FR-8, NFR-6
+- **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/integration/**`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** pending
+
+- [ ] **P2.T1: Add the fire entity** — covers: FR-7
+  - [ ] **P2.T1.1:** 100 HP, damage entry point, and snapshot fields.
+- [ ] **P2.T2: Add player HP and downed state** — covers: FR-8
+  - [ ] **P2.T2.1:** Accept HP/downed from the client state with range checks.
+  - [ ] **P2.T2.2:** Retarget enemies away from downed players (hook for Phase 3).
+- [ ] **P2.T3: Extend snapshots to v2** — covers: FR-1
+  - [ ] **P2.T3.1:** Include fire HP, enemy list, and per-player HP/downed.
+- [ ] **P2.T4: Add the ended room state** — covers: FR-7, FR-8
+  - [ ] **P2.T4.1:** End once when fire hits 0 or every player is downed; stop spawning.
+- [ ] **P2.T5: Integration tests for rooms, fire, and downed** — covers: FR-3, FR-7, FR-8
+
+## Phase 3: Shade Simulation
+
+- **Goal:** Shades spawn, path around obstacles toward players or the fire, emit contact hitboxes, die, and respawn.
+- **Depends on:** Phase 2
+- **Covers:** FR-4, FR-7, AC-1, AC-2 (setup)
+- **Touches:** `server/src/sim/**`, `tests/unit/**`, `tests/integration/**`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** pending
+
+- [ ] **P3.T1: Spawn Shades at weighted edge points** — covers: FR-4
+  - [ ] **P3.T1.1:** Cap at six, retry points that overlap obstacles, 8 s respawn.
+- [ ] **P3.T2: Build the 16 px flow field** — covers: FR-4
+  - [ ] **P3.T2.1:** Recompute every 200 ms toward the nearest alive player or the fire.
+- [ ] **P3.T3: Chase and contact hitboxes** — covers: FR-4
+  - [ ] **P3.T3.1:** Move along the field with obstacle collision, emit contact every 500 ms.
+- [ ] **P3.T4: Death, respawn, and fire gnaw** — covers: FR-4, FR-7
+  - [ ] **P3.T4.1:** Remove at 0 HP and apply 4 damage per second within 24 px of the fire.
+- [ ] **P3.T5: Unit and integration tests for pathing and spawning** — covers: FR-4
+
+## Phase 4: Damage Pipeline
+
+- **Goal:** a client hit report is validated, applied to server enemy HP, and broadcast, with kills counted.
+- **Depends on:** Phase 3
+- **Covers:** FR-6, FR-4 (death), AC-2, AC-3
+- **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/integration/**`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** pending
+
+- [ ] **P4.T1: Broadcast accepted shots** — covers: FR-6
+  - [ ] **P4.T1.1:** Validate the player and shot sequence, then fan out to the room.
+- [ ] **P4.T2: Validate hit reports** — covers: FR-6
+  - [ ] **P4.T2.1:** Live enemy, pistol range, damage cap, and 5/s per-player bucket.
+- [ ] **P4.T3: Apply damage, death, and kill count** — covers: FR-4, FR-6
+  - [ ] **P4.T3.1:** Idempotent death, result event, and kill counter in the snapshot.
+- [ ] **P4.T4: Integration tests for accepted and rejected reports** — covers: FR-6
+
+## Phase 5: Client Combat
+
+- **Goal:** the client renders the arena, interpolated Shades, fire, projectiles, and HUD, and supports aiming, firing, and dashing.
+- **Depends on:** Phase 4
+- **Covers:** FR-5, FR-9, AC-4, AC-8
+- **Touches:** `client/src/**`, `client/index.html`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P5.T1: Render obstacles and the fire** — covers: FR-9
+  - [ ] **P5.T1.1:** Static arena geometry from content plus the fire HP bar.
+- [ ] **P5.T2: Render and interpolate Shades** — covers: FR-9
+  - [ ] **P5.T2.1:** Reuse the snapshot timeline with enemy identity and death removal.
+- [ ] **P5.T3: Pistol, projectiles, and dash** — covers: FR-5
+  - [ ] **P5.T3.1:** Local projectiles at 600 px/s, hit detection, shot and hit messages.
+  - [ ] **P5.T3.2:** Dash on Space with collision and cooldown.
+- [ ] **P5.T4: HUD and overlays** — covers: FR-9
+  - [ ] **P5.T4.1:** HP, fire, enemy count, kills, downed marker, ended overlay.
+- [ ] **P5.T5: Hit feedback** — covers: FR-9
+  - [ ] **P5.T5.1:** Hit flash, hit-stop on kill, and a shake that respects the setting.
+
+## Phase 6: End-to-End Proof
+
+- **Goal:** two clients clear combat through the built container, and the evidence and docs record it.
+- **Depends on:** Phase 5
+- **Covers:** FR-10, NFR-1, NFR-3, NFR-4, NFR-6, AC-1, AC-9
+- **Touches:** `tests/**`, `README.md`, `conductor/tracks/20261202-m1-combat-core/verification/**`
+- **Verification:** `bun run verify && bun run test:integration && docker build -t emberfall:test . && bun run smoke:container && bun run test:e2e:smoke`
+- **Status:** pending
+
+- [ ] **P6.T1: Two-client integration combat scenario** — covers: FR-10
+  - [ ] **P6.T1.1:** Join, spawn, hit, kill, fire damage, and room end in one test flow.
+- [ ] **P6.T2: Two-client container E2E** — covers: FR-10
+  - [ ] **P6.T2.1:** Assert the same enemy and fire are visible in both tabs.
+- [ ] **P6.T3: README combat section** — covers: FR-10
+  - [ ] **P6.T3.1:** Controls, pistol, dash, fire, downed, and how to test locally.
+- [ ] **P6.T4: Coverage, snapshot budget, and phase evidence** — covers: NFR-1, NFR-3, NFR-4
