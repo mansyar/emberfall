@@ -17,6 +17,7 @@ import {
   type ProtocolMessage,
   type RosterEntry,
   type ServerMessage,
+  type SnapshotEnemy,
   type SnapshotMessage,
   type SnapshotPlayer,
   type StateMessage,
@@ -31,6 +32,9 @@ import {
   ensurePlayer,
   evaluateEnd,
   removePlayer,
+  startCombat,
+  stepWorld,
+  type EnemyContactEvent,
   type WorldState,
 } from './sim/world.ts';
 import { DEFAULT_CLIENT_DIR, isImmutableAsset, resolveStaticPath } from './static.ts';
@@ -145,7 +149,13 @@ export function createServer(options: ServerOptions = {}): GameServer {
       fireMaxHp: world.fireMaxHp,
       ended: world.ended,
       players,
-      enemies: [],
+      enemies: world.enemies.map((enemy): SnapshotEnemy => ({
+        id: enemy.id,
+        kind: enemy.kind,
+        x: enemy.x,
+        y: enemy.y,
+        hp: enemy.hp,
+      })),
     };
 
     let frame: Uint8Array;
@@ -161,6 +171,32 @@ export function createServer(options: ServerOptions = {}): GameServer {
         socket.send(frame);
       } catch (error) {
         console.warn(`Dropped a snapshot for room ${room.code}:`, error);
+      }
+    }
+  }
+
+  /** Sends each contact hitbox once per room, encoded once. */
+  function broadcastContacts(room: Room, contacts: readonly EnemyContactEvent[]): void {
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+
+    for (const contact of contacts) {
+      let frame: Uint8Array;
+      try {
+        frame = encodeMessage({ type: 'enemyContact', ...contact });
+      } catch (error) {
+        console.error(`Could not encode a contact for room ${room.code}:`, error);
+        continue;
+      }
+
+      for (const socket of sockets) {
+        try {
+          socket.send(frame);
+        } catch (error) {
+          console.warn(`Dropped a contact for room ${room.code}:`, error);
+        }
       }
     }
   }
@@ -202,6 +238,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       const { room } = registry.createRoom(validation.displayName, playerId);
       const world = worldFor(room);
       ensurePlayer(world, playerId);
+      startCombat(world, room.players.values(), Date.now());
       attach(socket, room, playerId);
       sendWelcome(socket, room, playerId);
       broadcastSnapshot(room);
@@ -220,7 +257,9 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
-    ensurePlayer(worldFor(joined.room), playerId);
+    const world = worldFor(joined.room);
+    ensurePlayer(world, playerId);
+    startCombat(world, joined.room.players.values(), Date.now());
     attach(socket, joined.room, playerId);
     sendWelcome(socket, joined.room, playerId);
     broadcastSnapshot(joined.room);
@@ -401,7 +440,15 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
   const tickTimer = setInterval(() => {
     tick = (tick + 1) >>> 0;
+    const nowMs = Date.now();
     for (const room of registry.all()) {
+      const world = worlds.get(room.code);
+      if (world !== undefined) {
+        const contacts = stepWorld(world, room.players.values(), nowMs, TICK_MS);
+        if (contacts.length > 0) {
+          broadcastContacts(room, contacts);
+        }
+      }
       broadcastSnapshot(room);
     }
   }, TICK_MS);

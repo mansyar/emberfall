@@ -165,6 +165,9 @@ export class GameConnection {
       case 'hitResult':
         // Combat feedback is wired up in a later phase.
         return;
+      case 'enemyContact':
+        // Consumed by the local damage pass in Phase 5.
+        return;
       default: {
         const unhandled: never = message;
         throw new Error(`Unhandled server message: ${String(unhandled)}`);

@@ -34,6 +34,7 @@ export const MESSAGE_TAG = {
   hit: 9,
   shotEvent: 10,
   hitResult: 11,
+  enemyContact: 12,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -137,6 +138,16 @@ export interface ShotEventMessage {
   readonly aim: number;
 }
 
+/** Server → client: a Shade's contact hitbox, for the client to resolve locally. */
+export interface EnemyContactMessage {
+  readonly type: 'enemyContact';
+  readonly enemyId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  readonly damage: number;
+}
+
 /** Server → reporting client: the verdict on a hit report. */
 export interface HitResultMessage {
   readonly type: 'hitResult';
@@ -174,6 +185,7 @@ export type ServerMessage =
   | SnapshotMessage
   | ShotEventMessage
   | HitResultMessage
+  | EnemyContactMessage
   | PingMessage
   | PongMessage
   | ErrorMessage;

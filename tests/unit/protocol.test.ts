@@ -10,6 +10,7 @@ import {
   decodeMessage,
   encodeMessage,
   type ErrorMessage,
+  type EnemyContactMessage,
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
@@ -74,6 +75,14 @@ const hitResult: HitResultMessage = {
 };
 const ping: PingMessage = { type: 'ping', nonce: 12345 };
 const pong: PongMessage = { type: 'pong', nonce: 12345 };
+const enemyContact: EnemyContactMessage = {
+  type: 'enemyContact',
+  enemyId: 7,
+  x: 640,
+  y: 360,
+  radius: 16,
+  damage: 10,
+};
 const errorMessage: ErrorMessage = { type: 'error', code: 'room_full', message: 'Room is full' };
 
 const messages: readonly ProtocolMessage[] = [
@@ -85,6 +94,7 @@ const messages: readonly ProtocolMessage[] = [
   hit,
   shotEvent,
   hitResult,
+  enemyContact,
   ping,
   pong,
   errorMessage,
@@ -177,6 +187,25 @@ function rawHitResultFrame(accepted: number, killed: number): Uint8Array {
   view.setUint8(8, accepted);
   view.setFloat32(9, 16, true);
   view.setUint8(13, killed);
+
+  return rawFrame([...body]);
+}
+
+/** Builds an enemyContact frame whose floats bypass the encoder's validation. */
+function rawEnemyContactFrame(values: {
+  readonly x: number;
+  readonly radius: number;
+  readonly damage: number;
+}): Uint8Array {
+  const body = new Uint8Array(2 + 2 + 4 * 4);
+  const view = new DataView(body.buffer);
+  view.setUint8(0, PROTOCOL_VERSION);
+  view.setUint8(1, MESSAGE_TAG.enemyContact);
+  view.setUint16(2, 7, true);
+  view.setFloat32(4, values.x, true);
+  view.setFloat32(8, 360, true);
+  view.setFloat32(12, values.radius, true);
+  view.setFloat32(16, values.damage, true);
 
   return rawFrame([...body]);
 }
@@ -606,5 +635,56 @@ describe('protocol codec', () => {
 
       expect(() => encodeMessage(invalidState)).toThrow();
     });
+  });
+});
+
+describe('enemy contact frames', () => {
+  it('uses tag 12 and an 18-byte payload', () => {
+    const encoded = encodeMessage(enemyContact);
+    const view = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
+
+    expect(encoded.at(5)).toBe(12);
+    expect(view.getUint32(0, true)).toBe(2 + 18);
+  });
+
+  it('round-trips an enemy id, position, radius, and damage', () => {
+    const result = decodeMessage(encodeMessage(enemyContact));
+
+    expect(result).toEqual({ ok: true, message: enemyContact });
+  });
+
+  it('rejects a contact frame that stops early', () => {
+    const encoded = encodeMessage(enemyContact);
+    const result = decodeMessage(encoded.slice(0, encoded.byteLength - 1));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('truncated');
+    }
+  });
+
+  it('rejects a non-finite contact float', () => {
+    const frame = rawEnemyContactFrame({ x: Number.NaN, radius: 16, damage: 10 });
+    const result = decodeMessage(frame);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('invalid_payload');
+    }
+  });
+
+  it('rejects a negative radius or damage on the wire', () => {
+    const radiusFrame = rawEnemyContactFrame({ x: 0, radius: -1, damage: 10 });
+    const damageFrame = rawEnemyContactFrame({ x: 0, radius: 16, damage: -1 });
+
+    expect(decodeMessage(radiusFrame).ok).toBe(false);
+    expect(decodeMessage(damageFrame).ok).toBe(false);
+  });
+
+  it('rejects an invalid contact before encoding', () => {
+    expect(() => encodeMessage({ ...enemyContact, enemyId: 0x10000 })).toThrow();
+    expect(() => encodeMessage({ ...enemyContact, radius: -1 })).toThrow();
+    expect(() => encodeMessage({ ...enemyContact, damage: -1 })).toThrow();
+    expect(() => encodeMessage({ ...enemyContact, x: Number.NaN })).toThrow();
   });
 });

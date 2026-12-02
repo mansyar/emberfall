@@ -157,6 +157,8 @@ function payloadByteLength(message: ProtocolMessage): number {
       return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3;
     case 'hitResult':
       return 4 + 2 + 1 + 4 + 1;
+    case 'enemyContact':
+      return 2 + 4 * 4;
     case 'ping':
     case 'pong':
       return 4;
@@ -292,6 +294,13 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.enemyHp);
       writer.u8(message.killed ? 1 : 0);
       return;
+    case 'enemyContact':
+      writer.u16(message.enemyId);
+      writer.f32(message.x);
+      writer.f32(message.y);
+      writer.f32(message.radius);
+      writer.f32(message.damage);
+      return;
     case 'ping':
     case 'pong':
       writer.u32(message.nonce);
@@ -350,7 +359,7 @@ function assertUint32Fields(message: ProtocolMessage): void {
 }
 
 function assertUint16Fields(message: ProtocolMessage): void {
-  if (message.type === 'hit' || message.type === 'hitResult') {
+  if (message.type === 'hit' || message.type === 'hitResult' || message.type === 'enemyContact') {
     assertUint16(message.enemyId, 'enemyId');
   }
   if (message.type === 'snapshot') {
@@ -381,6 +390,10 @@ function assertHpFields(message: ProtocolMessage): void {
 
 function assertNonNegativeFields(message: ProtocolMessage): void {
   if (message.type === 'hit') {
+    assertNonNegative(message.damage, 'damage');
+  }
+  if (message.type === 'enemyContact') {
+    assertNonNegative(message.radius, 'radius');
     assertNonNegative(message.damage, 'damage');
   }
 }
@@ -424,6 +437,10 @@ function assertFiniteFields(message: ProtocolMessage): void {
     assertFinite(message.x, 'x');
     assertFinite(message.y, 'y');
     assertFinite(message.aim, 'aim');
+  }
+  if (message.type === 'enemyContact') {
+    assertFinite(message.x, 'x');
+    assertFinite(message.y, 'y');
   }
 }
 
@@ -645,6 +662,15 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         accepted: reader.booleanByte('accepted'),
         enemyHp: readHp(reader, 'enemyHp'),
         killed: reader.booleanByte('killed'),
+      };
+    case MESSAGE_TAG.enemyContact:
+      return {
+        type: 'enemyContact',
+        enemyId: reader.u16(),
+        x: reader.f32(),
+        y: reader.f32(),
+        radius: readNonNegative(reader, 'radius'),
+        damage: readNonNegative(reader, 'damage'),
       };
     case MESSAGE_TAG.ping:
       return { type: 'ping', nonce: reader.u32() };

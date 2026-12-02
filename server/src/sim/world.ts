@@ -8,11 +8,37 @@
  * Position remains client-owned (GDD §16). A state report is normalized and run
  * through the shared collision math before the caller stores it.
  */
-import { CAMPSITE } from '@emberfall/content';
-import { MAX_HP, resolveCircleObstacles, type Vec2 } from '@emberfall/shared';
+import { CAMPSITE, SHADE } from '@emberfall/content';
+import { MAX_HP, circleIntersectsRect, resolveCircleObstacles, type Vec2 } from '@emberfall/shared';
+
+import { buildFlowField, sampleDirection } from './flow-field.ts';
 
 /** Matches the client avatar, so both sides resolve the arena identically. */
 export const PLAYER_RADIUS_PX = 6;
+
+/** How often every target's flow field is rebuilt. */
+export const FIELD_INTERVAL_MS = 200;
+
+/** Shades the arena holds at once. The wire cap leaves headroom beyond this. */
+export const MAX_SHADES = 6;
+
+/** Shades present when combat starts. */
+export const INITIAL_SHADES = 3;
+
+/** One ramp spawn every five seconds until the cap. */
+export const SPAWN_INTERVAL_MS = 5000;
+
+/** A fresh spawn never appears closer than this to a living player. */
+export const SPAWN_MIN_PLAYER_DISTANCE_PX = 220;
+
+/** A Shade this close to the fire gnaws it. */
+export const FIRE_DAMAGE_RANGE_PX = 24;
+
+/** Fire damage per second for each Shade in range. */
+export const FIRE_DAMAGE_PER_SECOND = 4;
+
+/** Enemy body plus player body: the contact trigger distance. */
+export const CONTACT_RADIUS_PX = SHADE.radius + PLAYER_RADIUS_PX;
 
 /** Per-player combat state that the server owns. */
 export interface PlayerCombatState {
@@ -21,12 +47,47 @@ export interface PlayerCombatState {
   kills: number;
 }
 
+/** One server-owned enemy. Max HP is content-owned and never leaves the server. */
+export interface EnemyState {
+  id: number;
+  kind: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  nextContactAtMs: number;
+}
+
+/** A contact hitbox for the client to resolve against its own avatar. */
+export interface EnemyContactEvent {
+  readonly enemyId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  readonly damage: number;
+}
+
+/** A player position the simulation may chase, as the room stores it. */
+export interface ChaseablePlayer {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+}
+
 /** Everything the server owns for one room's combat. */
 export interface WorldState {
   fireHp: number;
   fireMaxHp: number;
   ended: boolean;
   players: Map<string, PlayerCombatState>;
+  enemies: EnemyState[];
+  nextEnemyId: number;
+  started: boolean;
+  nextSpawnAtMs: number;
+  pendingRespawns: number[];
+  nextFieldAtMs: number;
+  fields: Map<string, Uint16Array>;
+  random: () => number;
 }
 
 /** The parts of a client `state` report this module needs. */
@@ -48,14 +109,22 @@ function clamp(value: number, min: number, max: number): number {
   return value;
 }
 
-/** A fresh room: a full fire, no players, and the room still running. */
-export function createWorld(): WorldState {
+/** A fresh room: a full fire, no players, no enemies, and the room still running. */
+export function createWorld(random: () => number = Math.random): WorldState {
   const fireHp = CAMPSITE.fire.hp;
   return {
     fireHp,
     fireMaxHp: fireHp,
     ended: false,
     players: new Map(),
+    enemies: [],
+    nextEnemyId: 1,
+    started: false,
+    nextSpawnAtMs: 0,
+    pendingRespawns: [],
+    nextFieldAtMs: 0,
+    fields: new Map(),
+    random,
   };
 }
 
@@ -151,4 +220,281 @@ export function evaluateEnd(world: WorldState, players: Iterable<{ id: string }>
 /** Counts one kill for a player; Phase 4 calls this on an accepted death. */
 export function recordKill(world: WorldState, playerId: string): void {
   ensurePlayer(world, playerId).kills += 1;
+}
+
+function distanceSquared(a: Vec2, b: Vec2): number {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return dx * dx + dy * dy;
+}
+
+function livingPlayers(world: WorldState, players: Iterable<ChaseablePlayer>): ChaseablePlayer[] {
+  const living: ChaseablePlayer[] = [];
+  for (const player of players) {
+    const state = world.players.get(player.id);
+    if (state !== undefined && isTargetable(state)) {
+      living.push(player);
+    }
+  }
+  return living;
+}
+
+function nearestPlayer(
+  enemy: EnemyState,
+  living: readonly ChaseablePlayer[],
+): ChaseablePlayer | null {
+  let nearest: ChaseablePlayer | null = null;
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  for (const player of living) {
+    const distance = distanceSquared(enemy, player);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearest = player;
+    }
+  }
+  return nearest;
+}
+
+function farFromPlayers(point: Vec2, living: readonly ChaseablePlayer[]): boolean {
+  for (const player of living) {
+    if (Math.hypot(point.x - player.x, point.y - player.y) <= SPAWN_MIN_PLAYER_DISTANCE_PX) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function clearOfObstacles(point: Vec2): boolean {
+  for (const obstacle of CAMPSITE.obstacles) {
+    if (circleIntersectsRect(point, SHADE.radius, obstacle)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Spawns one Shade at an edge point more than 220 px from every living player,
+ * then pushes it. Returns null at the cap or when no point is clear.
+ */
+export function spawnShade(
+  world: WorldState,
+  players: Iterable<ChaseablePlayer>,
+  nowMs: number,
+): EnemyState | null {
+  void nowMs;
+  if (world.enemies.length >= MAX_SHADES) {
+    return null;
+  }
+
+  const living = livingPlayers(world, players);
+  const points = CAMPSITE.spawnPoints;
+  const far = points.filter((point) => farFromPlayers(point, living));
+  const candidates = far.length > 0 ? far : points;
+  const open = candidates.filter(clearOfObstacles);
+  if (open.length === 0) {
+    return null;
+  }
+
+  const index = Math.min(open.length - 1, Math.floor(world.random() * open.length));
+  const point = open[index] ?? open[0];
+  if (point === undefined) {
+    return null;
+  }
+
+  const enemy: EnemyState = {
+    id: world.nextEnemyId,
+    kind: SHADE.kind,
+    x: point.x,
+    y: point.y,
+    hp: SHADE.hp,
+    maxHp: SHADE.hp,
+    nextContactAtMs: 0,
+  };
+  world.nextEnemyId += 1;
+  world.enemies.push(enemy);
+  return enemy;
+}
+
+/** Starts the night once: the opening pack, then a ramp every five seconds. */
+export function startCombat(
+  world: WorldState,
+  players: Iterable<ChaseablePlayer>,
+  nowMs: number,
+): void {
+  if (world.started) {
+    return;
+  }
+  world.started = true;
+  for (let spawned = 0; spawned < INITIAL_SHADES; spawned += 1) {
+    spawnShade(world, players, nowMs);
+  }
+  world.nextSpawnAtMs = nowMs + SPAWN_INTERVAL_MS;
+}
+
+/** Removes an enemy and queues its respawn; an unknown id is a no-op. */
+export function killEnemy(world: WorldState, enemyId: number, nowMs: number): boolean {
+  const index = world.enemies.findIndex((enemy) => enemy.id === enemyId);
+  if (index === -1) {
+    return false;
+  }
+  world.enemies.splice(index, 1);
+  world.pendingRespawns.push(nowMs + SHADE.respawnMs);
+  return true;
+}
+
+function rebuildFields(world: WorldState, living: readonly ChaseablePlayer[]): void {
+  const keys = new Set<string>();
+  for (const player of living) {
+    world.fields.set(
+      player.id,
+      buildFlowField(CAMPSITE.obstacles, CAMPSITE.width, CAMPSITE.height, player),
+    );
+    keys.add(player.id);
+  }
+  world.fields.set(
+    'fire',
+    buildFlowField(CAMPSITE.obstacles, CAMPSITE.width, CAMPSITE.height, CAMPSITE.fire),
+  );
+  keys.add('fire');
+
+  for (const key of world.fields.keys()) {
+    if (!keys.has(key)) {
+      world.fields.delete(key);
+    }
+  }
+}
+
+/** Moves every Shade one tick along its target's field, resolving obstacles. */
+function advanceEnemies(world: WorldState, living: readonly ChaseablePlayer[], dtMs: number): void {
+  const stepPx = (SHADE.speed * dtMs) / 1000;
+  for (const enemy of world.enemies) {
+    const target = nearestPlayer(enemy, living);
+    const field = world.fields.get(target?.id ?? 'fire');
+    if (field === undefined) {
+      continue;
+    }
+
+    const fireDistance = Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y);
+    if (fireDistance <= FIRE_DAMAGE_RANGE_PX) {
+      continue;
+    }
+
+    const direction = sampleDirection(field, CAMPSITE.width, CAMPSITE.height, enemy);
+    if (direction.x === 0 && direction.y === 0) {
+      continue;
+    }
+
+    const resolved = resolveCircleObstacles(
+      { x: enemy.x + direction.x * stepPx, y: enemy.y + direction.y * stepPx },
+      enemy,
+      SHADE.radius,
+      CAMPSITE.obstacles,
+      CAMPSITE.width,
+      CAMPSITE.height,
+    );
+    enemy.x = resolved.x;
+    enemy.y = resolved.y;
+  }
+}
+
+/** Applies the per-second gnaw of every Shade standing at the fire. */
+function gnawFire(world: WorldState, dtMs: number): void {
+  const damage = (FIRE_DAMAGE_PER_SECOND * dtMs) / 1000;
+  for (const enemy of world.enemies) {
+    const distance = Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y);
+    if (distance <= FIRE_DAMAGE_RANGE_PX) {
+      damageFire(world, damage);
+    }
+  }
+}
+
+/** Emits one contact hitbox per enemy whose 500 ms cooldown has elapsed. */
+function collectContacts(
+  world: WorldState,
+  living: readonly ChaseablePlayer[],
+  nowMs: number,
+): EnemyContactEvent[] {
+  const contacts: EnemyContactEvent[] = [];
+  for (const enemy of world.enemies) {
+    if (nowMs < enemy.nextContactAtMs) {
+      continue;
+    }
+    const touching = living.some(
+      (player) => distanceSquared(enemy, player) <= CONTACT_RADIUS_PX * CONTACT_RADIUS_PX,
+    );
+    if (!touching) {
+      continue;
+    }
+    contacts.push({
+      enemyId: enemy.id,
+      x: enemy.x,
+      y: enemy.y,
+      radius: CONTACT_RADIUS_PX,
+      damage: SHADE.contactDamage,
+    });
+    enemy.nextContactAtMs = nowMs + SHADE.contactCooldownMs;
+  }
+  return contacts;
+}
+
+/**
+ * One simulation tick: retarget fields, spawn, chase, gnaw, and contact.
+ *
+ * An ended room clears its Shades once and stays quiet. An empty room freezes
+ * so the fire cannot die while nobody is present.
+ */
+export function stepWorld(
+  world: WorldState,
+  players: Iterable<ChaseablePlayer>,
+  nowMs: number,
+  dtMs: number,
+): EnemyContactEvent[] {
+  if (world.ended) {
+    world.enemies = [];
+    world.pendingRespawns = [];
+    return [];
+  }
+
+  const roster = [...players];
+  if (roster.length === 0) {
+    return [];
+  }
+  const living = livingPlayers(world, roster);
+
+  if (nowMs >= world.nextFieldAtMs) {
+    rebuildFields(world, living);
+    world.nextFieldAtMs = nowMs + FIELD_INTERVAL_MS;
+  }
+
+  const remainingRespawns: number[] = [];
+  for (const dueAt of world.pendingRespawns) {
+    if (dueAt > nowMs) {
+      remainingRespawns.push(dueAt);
+    } else if (world.enemies.length < MAX_SHADES) {
+      spawnShade(world, roster, nowMs);
+    } else {
+      remainingRespawns.push(dueAt);
+    }
+  }
+  world.pendingRespawns = remainingRespawns;
+
+  if (world.started && nowMs >= world.nextSpawnAtMs) {
+    if (world.enemies.length < MAX_SHADES) {
+      spawnShade(world, roster, nowMs);
+    }
+    world.nextSpawnAtMs += SPAWN_INTERVAL_MS;
+  }
+
+  advanceEnemies(world, living, dtMs);
+  gnawFire(world, dtMs);
+
+  if (world.fireHp <= 0) {
+    world.ended = true;
+    world.enemies = [];
+    world.pendingRespawns = [];
+    return [];
+  }
+
+  return collectContacts(world, living, nowMs);
 }
