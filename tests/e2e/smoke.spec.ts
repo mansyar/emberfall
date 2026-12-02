@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { createRoom, joinRoom } from './fixtures';
 
-test('two players share a room and see each other move', async ({ browser }) => {
+test('two players share a room, see the same fight, and see each other move', async ({
+  browser,
+}) => {
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -24,6 +26,19 @@ test('two players share a room and see each other move', async ({ browser }) => 
       'Aria',
       'Bram',
     ]);
+
+    // Combat parity: both tabs report the same opening pack and a full fire.
+    await expect(aria.locator('#enemy-count')).toHaveText(/^Shades [1-9]\d*$/);
+    await expect(bram.locator('#enemy-count')).toHaveText(/^Shades [1-9]\d*$/);
+    expect(await bram.locator('#enemy-count').textContent()).toBe(
+      await aria.locator('#enemy-count').textContent(),
+    );
+
+    await expect(aria.locator('#fire-label')).toHaveText('Fire 100/100');
+    await expect(bram.locator('#fire-label')).toHaveText('Fire 100/100');
+    expect(await bram.locator('#fire-label').textContent()).toBe(
+      await aria.locator('#fire-label').textContent(),
+    );
 
     const canvas = bram.locator('.playfield-canvas');
     await bram.waitForTimeout(300);

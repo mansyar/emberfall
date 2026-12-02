@@ -293,6 +293,35 @@ describe('protocol codec', () => {
       expect(decodeMessage(encoded)).toEqual({ ok: true, message: full });
     });
 
+    it('keeps a worst-case four-player, six-Shade snapshot under the frame cap', () => {
+      const longName = 'n'.repeat(MAX_STRING_BYTES);
+      const budget: SnapshotMessage = {
+        ...snapshot,
+        players: Array.from({ length: MAX_PLAYERS }, (_, index) => ({
+          id: `p${index}`,
+          name: longName,
+          x: index * 100,
+          y: index * 100,
+          aim: index,
+          hp: 100,
+          downed: false,
+          kills: 99,
+        })),
+        enemies: Array.from({ length: 6 }, (_, index) => ({
+          id: index + 1,
+          kind: 1,
+          x: index * 10,
+          y: index * 10,
+          hp: 24,
+        })),
+      };
+
+      const encoded = encodeMessage(budget);
+
+      expect(encoded.byteLength).toBeLessThan(MAX_FRAME_BYTES);
+      expect(decodeMessage(encoded)).toEqual({ ok: true, message: budget });
+    });
+
     it('writes a length prefix, then the version and type tag', () => {
       const encoded = encodeMessage(join);
 
