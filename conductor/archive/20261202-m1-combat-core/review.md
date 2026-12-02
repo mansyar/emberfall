@@ -176,8 +176,10 @@ Residual findings at review time, with the CI remediation applied before merge:
 **N5 - The redundant count poll could false-fail against the 5 s ramp.** Fixed during CI triage: the
 count delta polls were removed, the target-id assertion remains the authoritative kill proof, and the
 E2E now marks both avatars invulnerable through the flag-gated debug hook so a slow container cannot
-turn the timed proofs into a death test. Fire is asserted for parity and a positive value rather than
-an impossible `100/100` after Shades arrive. Six consecutive container runs passed after the change.
+turn the timed proofs into a death test. Fire is asserted for parity within 10 HP and a positive value
+rather than an impossible `100/100` after Shades arrive. The movement proof focuses the page and
+clicks the canvas first. Six consecutive local container runs passed, and CI run `46865859777` at
+`4cc37b4` is green (`static` 13 s, `unit` 21 s, `docker` 1 m 30 s including the E2E).
 
 ### Low
 
