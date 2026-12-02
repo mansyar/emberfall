@@ -25,6 +25,7 @@ interface PlayerSummary {
   aim: number;
   hp: number;
   downed: boolean;
+  invulnerable: boolean;
   kills: number;
   embers: number;
   loadout: Record<string, number>;
@@ -178,6 +179,7 @@ describe('executeDevCommand', () => {
       aim: 1.5,
       hp: 77,
       downed: false,
+      invulnerable: false,
       kills: 4,
       embers: 2,
       loadout: { quick_hands: 2 },
@@ -262,6 +264,23 @@ describe('executeDevCommand', () => {
       'clock',
       'pause',
       'timescale',
+      'spawn',
+      'spawnAt',
+      'clear',
+      'boss',
+      'set',
+      'heal',
+      'down',
+      'revive',
+      'hp',
+      'teleport',
+      'invuln',
+      'card',
+      'clearCards',
+      'embers',
+      'collision',
+      'seed',
+      'restart',
     ]);
     for (const command of data.commands) {
       expect(command.usage.length).toBeGreaterThan(0);
@@ -272,7 +291,7 @@ describe('executeDevCommand', () => {
   it('returns a structured error for an unknown or empty verb', () => {
     const { context } = makeContext();
 
-    for (const command of ['bogus', '', 'spawn shade 2']) {
+    for (const command of ['bogus', '', 'fly away']) {
       const result = executeDevCommand(command, context);
       expect(result.ok, command).toBe(false);
       expect(result.error, command).toBe('unknown_command');

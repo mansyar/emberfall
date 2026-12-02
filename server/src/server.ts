@@ -148,6 +148,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       nights: options.nights,
       run: options.run,
       light: options.light,
+      seed: room.code,
     });
     worlds.set(room.code, world);
     return world;
@@ -326,6 +327,30 @@ export function createServer(options: ServerOptions = {}): GameServer {
       const playerId = socket.data.playerId;
       if (playerId !== null) {
         sendLoadout(socket, world, playerId);
+      }
+    }
+  }
+
+  /** Sends one dev-only JSON event to every socket in the room. */
+  function broadcastDevEvent(room: Room, payload: Record<string, unknown>): void {
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+
+    let frame: string;
+    try {
+      frame = JSON.stringify({ type: 'devEvent', ...payload });
+    } catch (error) {
+      console.error(`Could not encode a dev event for room ${room.code}:`, error);
+      return;
+    }
+
+    for (const socket of sockets) {
+      try {
+        socket.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a dev event for room ${room.code}:`, error);
       }
     }
   }
@@ -724,10 +749,30 @@ export function createServer(options: ServerOptions = {}): GameServer {
     sendDevResult(socket, { ...result, requestId });
     recordDevAttempt(playerId, verb, result);
 
-    // A dev transition out of dawn auto-picks any outstanding card, so push the
-    // resulting loadouts to every client just as the normal dawn timeout does.
-    if (result.ok && (verb === 'skip' || verb === 'phase')) {
+    // A dev transition out of dawn auto-picks any outstanding card, and a card
+    // edit changes the private loadout; push both just as the dawn path does.
+    if (
+      result.ok &&
+      (verb === 'skip' || verb === 'phase' || verb === 'card' || verb === 'clearCards')
+    ) {
       sendRoomLoadouts(room, world);
+    }
+
+    if (result.ok && verb === 'restart') {
+      sendRoomLoadouts(room, world);
+      broadcastSnapshot(room);
+    }
+
+    // The invulnerability switch is the one dev edit every client should see,
+    // so it travels as a JSON event alongside the ordinary result.
+    if (result.ok && verb === 'invuln') {
+      const data = result.data as
+        { readonly playerId?: unknown; readonly on?: unknown } | undefined;
+      const targetId = data?.playerId;
+      const on = data?.on;
+      if (typeof targetId === 'string' && typeof on === 'boolean') {
+        broadcastDevEvent(room, { event: 'invulnerable', playerId: targetId, on });
+      }
     }
   }
 
