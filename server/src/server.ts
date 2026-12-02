@@ -25,6 +25,14 @@ import type { Server, ServerWebSocket } from 'bun';
 import { statSync } from 'node:fs';
 
 import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
+import {
+  applyReport,
+  createWorld,
+  ensurePlayer,
+  evaluateEnd,
+  removePlayer,
+  type WorldState,
+} from './sim/world.ts';
 import { DEFAULT_CLIENT_DIR, isImmutableAsset, resolveStaticPath } from './static.ts';
 
 /** 20 Hz snapshot tick. */
@@ -87,8 +95,21 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR;
   /** Sockets per room, so leaving a room cannot broadcast to a stale code. */
   const socketsByRoom = new Map<string, Set<Socket>>();
+  /** Combat state per room, created with the room and dropped by the sweep. */
+  const worlds = new Map<string, WorldState>();
   const startedAtMs = Date.now();
   let tick = 0;
+
+  /** Returns the room's combat state, creating it if the room predates this map. */
+  function worldFor(room: Room): WorldState {
+    const existing = worlds.get(room.code);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const world = createWorld();
+    worlds.set(room.code, world);
+    return world;
+  }
 
   function broadcastSnapshot(room: Room): void {
     const sockets = socketsByRoom.get(room.code);
@@ -96,17 +117,23 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
+    const world = worlds.get(room.code);
+    if (world === undefined) {
+      return;
+    }
+
     const players: SnapshotPlayer[] = [];
     for (const player of room.players.values()) {
+      const combat = ensurePlayer(world, player.id);
       players.push({
         id: player.id,
         name: player.displayName,
         x: player.x,
         y: player.y,
         aim: player.aim,
-        hp: 100,
-        downed: false,
-        kills: 0,
+        hp: combat.hp,
+        downed: combat.downed,
+        kills: combat.kills,
       });
     }
 
@@ -114,9 +141,9 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'snapshot',
       tick,
       roomCode: room.code,
-      fireHp: 100,
-      fireMaxHp: 100,
-      ended: false,
+      fireHp: world.fireHp,
+      fireMaxHp: world.fireMaxHp,
+      ended: world.ended,
       players,
       enemies: [],
     };
@@ -173,6 +200,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
     if (validation.roomCode === '') {
       const { room } = registry.createRoom(validation.displayName, playerId);
+      const world = worldFor(room);
+      ensurePlayer(world, playerId);
       attach(socket, room, playerId);
       sendWelcome(socket, room, playerId);
       broadcastSnapshot(room);
@@ -191,6 +220,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
+    ensurePlayer(worldFor(joined.room), playerId);
     attach(socket, joined.room, playerId);
     sendWelcome(socket, joined.room, playerId);
     broadcastSnapshot(joined.room);
@@ -207,8 +237,9 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
-    const player = registry.getRoom(roomCode)?.players.get(playerId);
-    if (player === undefined) {
+    const room = registry.getRoom(roomCode);
+    const player = room?.players.get(playerId);
+    if (room === undefined || player === undefined) {
       return;
     }
     if (
@@ -220,9 +251,18 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
-    player.x = message.x;
-    player.y = message.y;
+    const world = worlds.get(room.code);
+    if (world === undefined) {
+      return;
+    }
+
+    // The resolved position is what the room stores, so nobody can report a
+    // position inside a wall or outside the arena.
+    const resolved = applyReport(world, player, message);
+    player.x = resolved.x;
+    player.y = resolved.y;
     player.aim = message.aim;
+    evaluateEnd(world, room.players.values());
   }
 
   function handleClientMessage(socket: Socket, message: ProtocolMessage): void {
@@ -283,6 +323,11 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
     const room = registry.leaveRoom(roomCode, playerId, Date.now());
     if (room !== undefined) {
+      const world = worlds.get(room.code);
+      if (world !== undefined) {
+        removePlayer(world, playerId);
+        evaluateEnd(world, room.players.values());
+      }
       broadcastSnapshot(room);
     }
   }
@@ -364,6 +409,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const sweepTimer = setInterval(() => {
     for (const code of registry.sweep(Date.now())) {
       socketsByRoom.delete(code);
+      worlds.delete(code);
     }
   }, SWEEP_INTERVAL_MS);
 

@@ -292,7 +292,7 @@ describe('client state', () => {
       type: 'state',
       playerId: welcome.playerId,
       x: 120.5,
-      y: -8.25,
+      y: 240.25,
       aim: 1.25,
       vx: 150,
       vy: 0,
@@ -304,7 +304,7 @@ describe('client state', () => {
       await client.waitFor(
         (message) =>
           message.type === 'snapshot' &&
-          message.players.some((player) => player.x === 120.5 && player.y === -8.25),
+          message.players.some((player) => player.x === 120.5 && player.y === 240.25),
       ),
     );
     expect(snapshot.players[0]?.aim).toBeCloseTo(1.25, 5);
