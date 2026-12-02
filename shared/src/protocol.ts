@@ -6,10 +6,11 @@
 /**
  * Bump when a frame layout changes; peers on another version are rejected.
  *
- * Tag 12 (`enemyContact`) was added inside v2 as an additive-only message: a v2
- * peer that predates it drops the unknown frame and keeps the room running.
+ * v3 adds night state, carried and dropped embers, enemy projectiles, per-player
+ * tags, and the dawn offer/ready/loadout exchange. A v2 peer is rejected with
+ * `version_mismatch`; the v3 server keeps serving other rooms.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Longest string a frame may carry, in UTF-8 bytes. */
 export const MAX_STRING_BYTES = 64;
@@ -17,14 +18,46 @@ export const MAX_STRING_BYTES = 64;
 /** Rooms cap at four players, so no message may carry more entries. */
 export const MAX_PLAYERS = 4;
 
-/** The arena caps at six Shades; the frame cap leaves room for eight. */
-export const MAX_ENEMIES = 8;
+/** The night loop caps live trash at 40 enemies. */
+export const MAX_ENEMIES = 40;
+
+/** Dropped embers on the ground cap at 24, so the wire count stays one byte. */
+export const MAX_EMBERS = 24;
+
+/** Enemy projectiles in flight cap at 24. */
+export const MAX_PROJECTILES = 24;
 
 /** Largest frame the decoder will accept, in bytes (snapshots target < 2 KB). */
 export const MAX_FRAME_BYTES = 8 * 1024;
 
-/** Player, fire, and enemy health share one wire range. */
-export const MAX_HP = 100;
+/**
+ * Wire HP ceiling. The base player has 100, and Thicker Cloak can add three
+ * 20 HP stacks; 200 leaves headroom without changing the field layout.
+ */
+export const MAX_HP = 200;
+
+/** The unmodified player's max HP; cards raise it, the wire cap must not. */
+export const BASE_MAX_HP = 100;
+
+/** Night phases carried by a snapshot; the number is the wire value. */
+export const NIGHT_PHASE = {
+  night: 0,
+  dawn: 1,
+  victory: 2,
+  defeat: 3,
+} as const;
+
+export type NightPhase = (typeof NIGHT_PHASE)[keyof typeof NIGHT_PHASE];
+
+/** Card tags. Other players only learn the tag of a pick, never the card. */
+export const CARD_TAG = {
+  fire: 1,
+  pierce: 2,
+  support: 3,
+  greed: 4,
+} as const;
+
+export type CardTag = (typeof CARD_TAG)[keyof typeof CARD_TAG];
 
 /** One-byte type tags. They are never sent without the version byte before them. */
 export const MESSAGE_TAG = {
@@ -40,6 +73,10 @@ export const MESSAGE_TAG = {
   shotEvent: 10,
   hitResult: 11,
   enemyContact: 12,
+  pick: 13,
+  ready: 14,
+  offer: 15,
+  loadout: 16,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -88,11 +125,16 @@ export interface SnapshotPlayer {
   readonly hp: number;
   readonly downed: boolean;
   readonly kills: number;
+  /** Embers carried toward the fire, 0..3. */
+  readonly embers: number;
+  /** Last picked card tag (0 none, 1 fire, 2 pierce, 3 support, 4 greed). */
+  readonly tag: number;
 }
 
 /**
- * One enemy inside a server snapshot. Max HP is content-owned, so it never
- * travels; `kind` is the content discriminator (1 = shade).
+ * One enemy inside a server snapshot. `maxHp` is the night/player-scaled value
+ * the server spawned, so the client can draw the HP bar at the right ratio;
+ * `kind` is the content discriminator (1 = shade).
  */
 export interface SnapshotEnemy {
   readonly id: number;
@@ -100,6 +142,22 @@ export interface SnapshotEnemy {
   readonly x: number;
   readonly y: number;
   readonly hp: number;
+  readonly maxHp: number;
+}
+
+/** One ember lying on the ground, waiting to be picked up. */
+export interface SnapshotEmber {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** One enemy projectile in flight (a Spitter glob in M1b). */
+export interface SnapshotProjectile {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
 }
 
 /** Server → client: the room state at a tick. */
@@ -107,11 +165,17 @@ export interface SnapshotMessage {
   readonly type: 'snapshot';
   readonly tick: number;
   readonly roomCode: string;
+  readonly night: number;
+  readonly phase: number;
+  readonly remainingMs: number;
+  readonly lightRadius: number;
   readonly fireHp: number;
   readonly fireMaxHp: number;
   readonly ended: boolean;
   readonly players: readonly SnapshotPlayer[];
+  readonly embers: readonly SnapshotEmber[];
   readonly enemies: readonly SnapshotEnemy[];
+  readonly projectiles: readonly SnapshotProjectile[];
 }
 
 /** Client → server: the pistol fired; the server fans it out to the room. */
@@ -163,6 +227,48 @@ export interface HitResultMessage {
   readonly killed: boolean;
 }
 
+/** One card in a private dawn offer, with the player's current stacks. */
+export interface CardOffer {
+  readonly cardId: string;
+  readonly tag: number;
+  readonly stacks: number;
+}
+
+/** Server → client: this player's private dawn offer. */
+export interface OfferMessage {
+  readonly type: 'offer';
+  readonly cards: readonly CardOffer[];
+  readonly catchUp: number;
+  readonly expiresInMs: number;
+}
+
+/** One owned card and its stack count in a private loadout. */
+export interface LoadoutCard {
+  readonly cardId: string;
+  readonly stacks: number;
+}
+
+/** Server → client: this player's private loadout, after a pick. */
+export interface LoadoutMessage {
+  readonly type: 'loadout';
+  readonly playerId: string;
+  readonly cards: readonly LoadoutCard[];
+}
+
+/** Client → server: choose one card from the private offer. */
+export interface PickMessage {
+  readonly type: 'pick';
+  readonly playerId: string;
+  readonly cardId: string;
+}
+
+/** Client → server: this player is ready to skip the rest of dawn. */
+export interface ReadyMessage {
+  readonly type: 'ready';
+  readonly playerId: string;
+  readonly ready: boolean;
+}
+
 /** Latency and clock probe. */
 export interface PingMessage {
   readonly type: 'ping';
@@ -183,7 +289,14 @@ export interface ErrorMessage {
 }
 
 export type ClientMessage =
-  JoinMessage | StateMessage | ShotMessage | HitMessage | PingMessage | PongMessage;
+  | JoinMessage
+  | StateMessage
+  | ShotMessage
+  | HitMessage
+  | PickMessage
+  | ReadyMessage
+  | PingMessage
+  | PongMessage;
 
 export type ServerMessage =
   | WelcomeMessage
@@ -191,6 +304,8 @@ export type ServerMessage =
   | ShotEventMessage
   | HitResultMessage
   | EnemyContactMessage
+  | OfferMessage
+  | LoadoutMessage
   | PingMessage
   | PongMessage
   | ErrorMessage;

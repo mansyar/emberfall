@@ -3,7 +3,7 @@
  * view of our HP; damage applies locally, and snapshots may only ever confirm
  * damage we already have — never heal or resurrect.
  */
-import { MAX_HP } from '@emberfall/shared';
+import { BASE_MAX_HP } from '@emberfall/shared';
 
 export interface HealthState {
   readonly hp: number;
@@ -18,7 +18,7 @@ export interface ContactPoint {
 }
 
 export const FULL_HEALTH: HealthState = Object.freeze({
-  hp: MAX_HP,
+  hp: BASE_MAX_HP,
   downed: false,
 });
 
@@ -62,11 +62,28 @@ export function applyContact(
 }
 
 /**
- * Adopts the server's view: HP only ratchets down, and a downed state is
- * permanent for the rest of the run.
+ * Adopts the server's view. During the night HP only ratchets down, and a
+ * downed state is permanent until dawn; at dawn the server may revive us, which
+ * is the one time its HP is authoritative upward. Both paths clamp to the
+ * current loadout's max HP.
  */
-export function adoptServerHealth(state: HealthState, hp: number, downed: boolean): HealthState {
-  const serverHp = Math.max(0, hp);
+export function adoptServerHealth(
+  state: HealthState,
+  hp: number,
+  downed: boolean,
+  maxHp: number,
+  allowRevive: boolean,
+): HealthState {
+  const serverHp = Math.max(0, Math.min(hp, wellFormedMax(maxHp)));
+
+  if (allowRevive && !downed) {
+    const revived = serverHp > 0;
+    if (revived === !state.downed && serverHp === state.hp) {
+      return state;
+    }
+    return { hp: serverHp, downed: !revived };
+  }
+
   const nextHp = Math.min(state.hp, serverHp);
   const nextDowned = state.downed || downed || nextHp === 0;
 
@@ -75,4 +92,29 @@ export function adoptServerHealth(state: HealthState, hp: number, downed: boolea
   }
 
   return { hp: nextHp, downed: nextDowned };
+}
+
+/**
+ * Adds one frame of light regeneration, capped at `maxHp`. It never revives:
+ * a downed avatar stays down until dawn.
+ */
+export function stepRegen(
+  state: HealthState,
+  ratePerSecond: number,
+  deltaMs: number,
+  maxHp: number,
+): HealthState {
+  if (state.downed || ratePerSecond <= 0 || deltaMs <= 0) {
+    return state;
+  }
+  const cap = wellFormedMax(maxHp);
+  const hp = Math.min(cap, state.hp + (ratePerSecond * deltaMs) / 1000);
+  if (hp === state.hp) {
+    return state;
+  }
+  return { hp, downed: false };
+}
+
+function wellFormedMax(maxHp: number): number {
+  return Number.isFinite(maxHp) && maxHp > 0 ? maxHp : BASE_MAX_HP;
 }

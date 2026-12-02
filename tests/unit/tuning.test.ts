@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+
+import { SIM } from '@emberfall/content';
+
+import {
+  CARRIED_POINTS_CAP,
+  CINDER_FUSE_MS,
+  CINDER_FUSE_RANGE_PX,
+  ENEMY_HP_PER_NIGHT,
+  ENEMY_HP_PER_PLAYER,
+  FIELD_INTERVAL_MS,
+  FIRE_DAMAGE_RANGE_PX,
+  MAX_CONTACT_EVENTS,
+  NIGHT_ONE_SWARMLINGS,
+  NIGHT_PULSE_MS,
+  PROJECTILE_LIFETIME_MS,
+  PULSE_POINTS_PER_PLAYER,
+  SPAWN_MIN_PLAYER_DISTANCE_PX,
+} from '../../server/src/sim/world.ts';
+
+describe('content-owned sim tuning (F6)', () => {
+  it('keeps the sim aliases equal to the content block', () => {
+    expect(FIELD_INTERVAL_MS).toBe(SIM.fieldIntervalMs);
+    expect(NIGHT_PULSE_MS).toBe(SIM.nightPulseMs);
+    expect(CARRIED_POINTS_CAP).toBe(SIM.carriedPointsCap);
+    expect(SPAWN_MIN_PLAYER_DISTANCE_PX).toBe(SIM.spawnMinPlayerDistancePx);
+    expect(FIRE_DAMAGE_RANGE_PX).toBe(SIM.fireDamageRangePx);
+    expect(CINDER_FUSE_RANGE_PX).toBe(SIM.cinderFuseRangePx);
+    expect(CINDER_FUSE_MS).toBe(SIM.cinderFuseMs);
+    expect(PROJECTILE_LIFETIME_MS).toBe(SIM.projectileLifetimeMs);
+    expect(MAX_CONTACT_EVENTS).toBe(SIM.maxContactEvents);
+    expect(ENEMY_HP_PER_NIGHT).toBe(SIM.enemyHpPerNight);
+    expect(ENEMY_HP_PER_PLAYER).toBe(SIM.enemyHpPerPlayer);
+    expect(PULSE_POINTS_PER_PLAYER).toBe(SIM.pulsePointsPerPlayer);
+    expect(NIGHT_ONE_SWARMLINGS).toBe(SIM.nightOneSwarmlings);
+  });
+
+  it('preserves the shipped values', () => {
+    expect(SIM).toEqual({
+      fieldIntervalMs: 200,
+      nightPulseMs: 5000,
+      carriedPointsCap: 20,
+      spawnMinPlayerDistancePx: 220,
+      fireDamageRangePx: 24,
+      cinderFuseRangePx: 20,
+      cinderFuseMs: 1200,
+      projectileLifetimeMs: 3000,
+      maxContactEvents: 64,
+      enemyHpPerNight: 0.185,
+      enemyHpPerPlayer: 0.5,
+      pulsePointsPerPlayer: 0.25,
+      nightOneSwarmlings: 5,
+    });
+  });
+});

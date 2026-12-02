@@ -399,7 +399,7 @@ describe('the 20 Hz tick', () => {
 
     client.sendRaw(rawStateFrame(welcome.playerId, Number.NaN));
     const error = asError(await client.waitForType('error'));
-    expect(error.code).toBe('protocol_error');
+    expect(error.code).toBe('invalid_payload');
 
     const after = asSnapshot(await client.waitForType('snapshot'));
     expect(after.tick).toBeGreaterThan(before.tick);
@@ -425,10 +425,30 @@ describe('protocol safety', () => {
     client.sendRaw(new Uint8Array([1, 2, 3]));
 
     const error = asError(await client.waitForType('error'));
-    expect(error.code).toBe('protocol_error');
+    expect(error.code).toBe('truncated');
 
     client.send({ type: 'ping', nonce: 7 });
     expect(asPong(await client.waitForType('pong')).nonce).toBe(7);
+  });
+
+  it('answers a v2 frame with version_mismatch, then a v3 client still joins and syncs', async () => {
+    const client = await connect();
+    const body = new Uint8Array([2, MESSAGE_TAG.join]);
+    const frame = new Uint8Array(4 + body.byteLength);
+    new DataView(frame.buffer).setUint32(0, body.byteLength, true);
+    frame.set(body, 4);
+
+    client.sendRaw(frame);
+    const error = asError(await client.waitForType('error'));
+    expect(error.code).toBe('version_mismatch');
+
+    client.send({ type: 'join', roomCode: '', displayName: 'Ada' });
+    const welcome = asWelcome(await client.waitForType('welcome'));
+    expect(welcome.playerId).not.toBe('');
+
+    const snapshot = asSnapshot(await client.waitForType('snapshot'));
+    expect(snapshot.tick).toBeGreaterThanOrEqual(0);
+    expect(snapshot.players.some((player) => player.id === welcome.playerId)).toBe(true);
   });
 
   it('rejects a text frame', async () => {

@@ -1,0 +1,76 @@
+import type { EmberSettings, LightSettings, RunSettings } from './schemas.ts';
+
+/** Run-wide tuning: how long a run is and how dawn heals. */
+export const RUN: RunSettings = {
+  nights: 10,
+  dawnDurationMs: 20000,
+  dawnFireHeal: 15,
+  reviveHpPercent: 0.5,
+};
+
+/** Fire-light tuning: 160 px on night one, 5 px tighter each night. */
+export const LIGHT: LightSettings = {
+  baseRadiusPx: 160,
+  shrinkPerNightPx: 5,
+  regenPerSecond: 2,
+  regenDelayMs: 3000,
+  fireRateBonusPct: 0.1,
+};
+
+/** Simulation tuning (NFR-7): pure numbers the server reads, never formulas. */
+export interface SimSettings {
+  /** How often every target's flow field is rebuilt. */
+  readonly fieldIntervalMs: number;
+  /** Pressure pulses spend the night's threat points on this cadence. */
+  readonly nightPulseMs: number;
+  /** A night's pulse points carry at most this many into the next pulse. */
+  readonly carriedPointsCap: number;
+  /** A fresh spawn never appears closer than this to a living player. */
+  readonly spawnMinPlayerDistancePx: number;
+  /** An enemy this close to the fire gnaws it. */
+  readonly fireDamageRangePx: number;
+  /** A Cinder this close to the fire lights its fuse. */
+  readonly cinderFuseRangePx: number;
+  /** How long a lit Cinder waits before detonating. */
+  readonly cinderFuseMs: number;
+  /** A Spitter glob expires after this long in flight. */
+  readonly projectileLifetimeMs: number;
+  /** Contact hitboxes a single tick may carry. */
+  readonly maxContactEvents: number;
+  /** Enemy HP gains this fraction of its base per night beyond the first. */
+  readonly enemyHpPerNight: number;
+  /** Enemy HP gains this fraction per player beyond the first. */
+  readonly enemyHpPerPlayer: number;
+  /** Pulse points gain this fraction per player beyond the first. */
+  readonly pulsePointsPerPlayer: number;
+  /** Night one's scripted opening: a Shade plus this many Swarmlings. */
+  readonly nightOneSwarmlings: number;
+}
+
+export const SIM: SimSettings = {
+  fieldIntervalMs: 200,
+  nightPulseMs: 5000,
+  carriedPointsCap: 20,
+  spawnMinPlayerDistancePx: 220,
+  fireDamageRangePx: 24,
+  cinderFuseRangePx: 20,
+  cinderFuseMs: 1200,
+  projectileLifetimeMs: 3000,
+  maxContactEvents: 64,
+  enemyHpPerNight: 0.185,
+  enemyHpPerPlayer: 0.5,
+  pulsePointsPerPlayer: 0.25,
+  nightOneSwarmlings: 5,
+};
+
+/** Ember drops, pickup, and deposit tuning. */
+export const EMBER: EmberSettings = {
+  pityKills: 5,
+  pityKillsLowFire: 3,
+  lowFirePercent: 0.5,
+  swarmlingKillWeight: 0.5,
+  pickupRadiusPx: 24,
+  depositRadiusPx: 40,
+  healPerEmber: 5,
+  carryCap: 3,
+};

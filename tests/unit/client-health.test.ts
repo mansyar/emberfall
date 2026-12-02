@@ -1,14 +1,31 @@
 import { describe, expect, it } from 'vitest';
 
+import { LIGHT } from '@emberfall/content';
+import type { PlayerStats } from '@emberfall/shared';
+import { regenRatePerSecond } from '../../client/src/game/conditions.ts';
 import {
   adoptServerHealth,
   applyContact,
   applyDamage,
   FULL_HEALTH,
   isContactHit,
+  stepRegen,
 } from '../../client/src/game/health.ts';
 
 const contact = { x: 100, y: 100, radius: 10, damage: 10 };
+
+const stats: PlayerStats = {
+  maxHp: 120,
+  moveSpeed: 150,
+  damage: 10,
+  fireRatePerSecond: 4,
+  pierce: 0,
+  regenInsidePerSecond: 1,
+  lightRadiusFlat: 0,
+  dashCooldownMs: 1400,
+  outsideLightDamageMultiplier: 1.25,
+  outsideLightSpeedMultiplier: 0.9,
+};
 
 describe('client health', () => {
   it('lands contact only when the bodies touch', () => {
@@ -41,15 +58,39 @@ describe('client health', () => {
     expect(applyContact(FULL_HEALTH, { x: 112, y: 100 }, contact, 6).hp).toBe(90);
   });
 
-  it('lets snapshots confirm damage but never heal', () => {
+  it('ratchets HP down from snapshots during the night, never up', () => {
     const hurt = { hp: 40, downed: false };
-    expect(adoptServerHealth(hurt, 100, false)).toBe(hurt);
-    expect(adoptServerHealth(hurt, 35, false)).toEqual({ hp: 35, downed: false });
+    expect(adoptServerHealth(hurt, 100, false, 100, false)).toBe(hurt);
+    expect(adoptServerHealth(hurt, 35, false, 100, false)).toEqual({ hp: 35, downed: false });
+    expect(adoptServerHealth({ hp: 70, downed: false }, 90, false, 100, false).hp).toBe(70);
   });
 
-  it('adopts a downed snapshot and never resurrects', () => {
-    const downed = adoptServerHealth(FULL_HEALTH, 100, true);
+  it('adopts a downed snapshot and never resurrects during the night', () => {
+    const downed = adoptServerHealth(FULL_HEALTH, 100, true, 100, false);
     expect(downed).toEqual({ hp: 100, downed: true });
-    expect(adoptServerHealth(downed, 100, false)).toBe(downed);
+    expect(adoptServerHealth(downed, 100, false, 100, false)).toBe(downed);
+  });
+
+  it('adopts the server HP and clears downed on a dawn revive, clamped to max HP', () => {
+    const downed = { hp: 0, downed: true };
+    expect(adoptServerHealth(downed, 60, false, 120, true)).toEqual({ hp: 60, downed: false });
+    expect(adoptServerHealth(downed, 200, false, 120, true)).toEqual({ hp: 120, downed: false });
+    expect(adoptServerHealth(downed, 0, false, 120, true)).toEqual({ hp: 0, downed: true });
+  });
+
+  it('regenerates only inside the light and only after the delay', () => {
+    expect(regenRatePerSecond(stats, false, 10_000, 0)).toBe(0);
+    expect(regenRatePerSecond(stats, true, LIGHT.regenDelayMs - 1, 0)).toBe(0);
+    expect(regenRatePerSecond(stats, true, LIGHT.regenDelayMs, 0)).toBe(
+      LIGHT.regenPerSecond + stats.regenInsidePerSecond,
+    );
+  });
+
+  it('caps regeneration at max HP and never revives a downed avatar', () => {
+    const healed = stepRegen({ hp: 119, downed: false }, 3, 1000, 120);
+    expect(healed.hp).toBe(120);
+
+    const downed = { hp: 0, downed: true };
+    expect(stepRegen(downed, 3, 1000, 120)).toBe(downed);
   });
 });

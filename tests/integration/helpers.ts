@@ -74,10 +74,14 @@ function waitForListening(child: ChildProcess, output: { text: string }): Promis
   });
 }
 
-/** Starts the real server on port 0 so suites can run in parallel. */
-export async function startServer(): Promise<RunningServer> {
+/**
+ * Starts the real server on port 0 so suites can run in parallel. `entry`
+ * defaults to the production boot file; the night-loop suite points at a
+ * fixture that passes a shortened night table through the real `createServer`.
+ */
+export async function startServer(entry = 'server/src/index.ts'): Promise<RunningServer> {
   const output = { text: '' };
-  const child = spawn('bun', ['server/src/index.ts'], {
+  const child = spawn('bun', [entry], {
     cwd: process.cwd(),
     env: { ...process.env, PORT: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],

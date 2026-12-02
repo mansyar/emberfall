@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { SHADE, SWARMLING } from '@emberfall/content';
 import { MAX_HP, type ProtocolMessage, type SnapshotMessage } from '@emberfall/shared';
 
 import { TestClient, asSnapshot, asWelcome, startServer, type RunningServer } from './helpers.ts';
@@ -79,7 +80,7 @@ describe('shade snapshots', () => {
     expect(secondSnapshot.ended).toBe(false);
   });
 
-  it('stays quiet before a join, then spawns the opening pack', async () => {
+  it('stays quiet before a join, then spawns the night-one tutorial pack', async () => {
     const client = await connect();
 
     await expect(client.waitForType('snapshot', 300)).rejects.toThrow();
@@ -89,9 +90,12 @@ describe('shade snapshots', () => {
     const snapshot = asSnapshot(await client.waitForType('snapshot'));
 
     expect(snapshot.roomCode).toBe(welcome.roomCode);
-    expect(snapshot.enemies).toHaveLength(3);
-    expect(snapshot.enemies.every((enemy) => enemy.kind === 1)).toBe(true);
-    expect(snapshot.enemies.every((enemy) => enemy.hp === 24)).toBe(true);
+    expect(snapshot.night).toBe(1);
+    expect(snapshot.enemies).toHaveLength(6);
+    expect(snapshot.enemies.filter((enemy) => enemy.kind === SHADE.kind)).toHaveLength(1);
+    expect(snapshot.enemies.filter((enemy) => enemy.kind === SWARMLING.kind)).toHaveLength(5);
+    expect(snapshot.enemies.every((enemy) => enemy.hp <= SHADE.hp)).toBe(true);
+    expect(snapshot.lightRadius).toBe(160);
   });
 
   it('keeps enemies moving after a player reports a position', async () => {

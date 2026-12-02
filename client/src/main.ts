@@ -4,11 +4,13 @@
  * Flow: the lobby asks for a name and an optional room code, opens `/ws`, sends
  * one `join`, and only starts the Pixi game after the server's `welcome`.
  */
-import { CAMPSITE } from '@emberfall/content';
+import { CAMPSITE, EMBER } from '@emberfall/content';
 import {
-  MAX_HP,
+  BASE_MAX_HP,
+  NIGHT_PHASE,
   type ErrorMessage,
   type RosterEntry,
+  type SnapshotMessage,
   type WelcomeMessage,
 } from '@emberfall/shared';
 
@@ -16,8 +18,10 @@ import { installDebugHook, isDebugEnabled, removeDebugHook } from './debug';
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
 import { GameConnection } from './net/connection';
+import { DawnOverlay } from './ui/dawn';
 import { Hud } from './ui/hud';
 import { LobbyForm, type JoinRequest } from './ui/lobby';
+import { VictoryOverlay } from './ui/victory';
 
 function requireElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -41,10 +45,14 @@ const hud = new Hud({
   status: requireElement<HTMLElement>('#hud-status'),
   fireFill: requireElement<HTMLElement>('#fire-fill'),
   fireLabel: requireElement<HTMLElement>('#fire-label'),
+  nightLabel: requireElement<HTMLElement>('#night-label'),
+  nightTimer: requireElement<HTMLElement>('#night-timer'),
   enemyCount: requireElement<HTMLElement>('#enemy-count'),
   hpFill: requireElement<HTMLElement>('#hp-fill'),
   hpLabel: requireElement<HTMLElement>('#hp-label'),
   dashLabel: requireElement<HTMLElement>('#dash-label'),
+  ammoLabel: requireElement<HTMLElement>('#ammo-label'),
+  embersLabel: requireElement<HTMLElement>('#embers-label'),
   killsLabel: requireElement<HTMLElement>('#kills-label'),
   downed: requireElement<HTMLElement>('#downed'),
   ended: requireElement<HTMLElement>('#ended'),
@@ -62,6 +70,27 @@ const lobby = new LobbyForm(
   },
   requestJoin,
 );
+
+const dawn = new DawnOverlay(
+  {
+    container: requireElement<HTMLElement>('#dawn'),
+    timer: requireElement<HTMLElement>('#dawn-timer'),
+    catchUp: requireElement<HTMLElement>('#dawn-catchup'),
+    cards: requireElement<HTMLElement>('#dawn-cards'),
+    ready: requireElement<HTMLButtonElement>('#dawn-ready'),
+  },
+  {
+    onPick: (cardId) => pickCard(cardId),
+    onReady: () => markReady(),
+  },
+);
+
+const victory = new VictoryOverlay({
+  container: requireElement<HTMLElement>('#victory'),
+  summary: requireElement<HTMLElement>('#victory-summary'),
+  seed: requireElement<HTMLElement>('#victory-seed'),
+  copy: requireElement<HTMLButtonElement>('#victory-copy'),
+});
 
 let game: Game | null = null;
 let playerId: string | null = null;
@@ -85,6 +114,7 @@ const connection = new GameConnection({
     }
     game.pushSnapshot(message);
     const health = game.getHealth();
+    const clock = game.getNight();
 
     const roster: RosterEntry[] = message.players.map((player) => ({
       id: player.id,
@@ -97,15 +127,19 @@ const connection = new GameConnection({
         name: player.name,
         hp: player.id === playerId ? health.hp : player.hp,
         downed: player.id === playerId ? health.downed : player.downed,
+        tag: player.tag,
+        embers: player.embers,
       })),
     );
 
-    hud.setFire(message.fireHp, message.fireMaxHp);
-    hud.setSelfHp(health.hp, MAX_HP, health.downed);
-    hud.setEnemyCount(message.enemies.length);
     const localPlayer = message.players.find((player) => player.id === playerId);
+    hud.setFire(message.fireHp, message.fireMaxHp);
+    hud.setNight(clock.night, clock.remainingMs);
+    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+    hud.setEnemyCount(message.enemies.length);
     hud.setKills(localPlayer?.kills ?? 0);
-    hud.setEnded(message.ended, message.fireHp);
+    hud.setEmbers(localPlayer?.embers ?? 0, EMBER.carryCap);
+    applyPhase(clock, message, localPlayer?.kills ?? 0);
   },
   onShotEvent: (message) => game?.handleShotEvent(message),
   onHitResult: (message) => game?.handleHitResult(message),
@@ -115,7 +149,17 @@ const connection = new GameConnection({
     }
     game.handleEnemyContact(message);
     const health = game.getHealth();
-    hud.setSelfHp(health.hp, MAX_HP, health.downed);
+    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+  },
+  onOffer: (message) => dawn.showOffer(message),
+  onLoadout: (message) => {
+    if (game === null) {
+      return;
+    }
+    game.applyLoadout(message.cards);
+    const health = game.getHealth();
+    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+    dawn.enableReady();
   },
   onError: handleError,
   onPong: handlePong,
@@ -126,7 +170,62 @@ reloadButton.addEventListener('click', () => {
   window.location.reload();
 });
 
+requireElement<HTMLButtonElement>('#victory-restart').addEventListener('click', () => {
+  window.location.reload();
+});
+
 hud.setPing(null);
+
+function pickCard(cardId: string): void {
+  if (playerId === null) {
+    return;
+  }
+  connection.sendPick(playerId, cardId);
+}
+
+function markReady(): void {
+  if (playerId === null) {
+    return;
+  }
+  connection.sendReady(playerId, true);
+}
+
+/**
+ * Drives the dawn and end overlays from the authoritative phase. Victory hides
+ * the downed card and never offers a way to keep playing; defeat keeps the two
+ * existing title variants.
+ */
+function applyPhase(
+  clock: { night: number; phase: number; remainingMs: number },
+  message: SnapshotMessage,
+  kills: number,
+): void {
+  if (clock.phase === NIGHT_PHASE.victory) {
+    dawn.hide();
+    hud.setEnded(false, message.fireHp);
+    hud.setDowned(false);
+    victory.show({ night: clock.night, kills, seed: message.roomCode });
+    return;
+  }
+
+  victory.hide();
+
+  if (clock.phase === NIGHT_PHASE.defeat) {
+    dawn.hide();
+    hud.setEnded(true, message.fireHp);
+    return;
+  }
+
+  hud.setEnded(false, message.fireHp);
+
+  if (clock.phase === NIGHT_PHASE.dawn) {
+    dawn.showWaiting();
+    dawn.setTimer(clock.remainingMs);
+    return;
+  }
+
+  dawn.hide();
+}
 
 function requestJoin(request: JoinRequest): void {
   if (joined) {
@@ -155,18 +254,24 @@ function handleWelcome(message: WelcomeMessage): void {
   hud.setRoomCode(message.roomCode);
   hud.setStatus('');
   hud.setFire(CAMPSITE.fire.hp, CAMPSITE.fire.hp);
-  hud.setSelfHp(MAX_HP, MAX_HP, false);
+  hud.setSelfHp(BASE_MAX_HP, BASE_MAX_HP, false);
   hud.setEnemyCount(0);
   hud.setKills(0);
   hud.setDash(0);
+  hud.setNight(1, 0);
+  hud.setEmbers(0, EMBER.carryCap);
   hud.setDowned(false);
   hud.setEnded(false, CAMPSITE.fire.hp);
+  dawn.hide();
+  victory.hide();
   hud.updateRoster(
     message.roster.map((entry) => ({
       id: entry.id,
       name: entry.displayName,
-      hp: MAX_HP,
+      hp: BASE_MAX_HP,
       downed: false,
+      tag: 0,
+      embers: 0,
     })),
   );
 
@@ -184,6 +289,7 @@ function handleWelcome(message: WelcomeMessage): void {
   });
   session.setRoster(message.roster);
   game = session;
+  hud.setAmmo(session.getAmmoStatus(performance.now()));
   if (isDebugEnabled(window.location.search)) {
     installDebugHook(session);
   }
@@ -254,8 +360,10 @@ function sendState(): void {
 
   const local = session.getLocalState();
   const health = session.getHealth();
-  hud.setSelfHp(health.hp, MAX_HP, health.downed);
+  const hp = Math.round(health.hp);
+  hud.setSelfHp(hp, session.getMaxHp(), health.downed);
   hud.setDash(session.getDashCooldownMs(performance.now()));
+  hud.setAmmo(session.getAmmoStatus(performance.now()));
   connection.sendState({
     playerId: id,
     x: local.x,
@@ -263,7 +371,9 @@ function sendState(): void {
     aim: local.aim,
     vx: local.vx,
     vy: local.vy,
-    hp: health.hp,
+    // Rounded up so fractional light regeneration is not ratcheted back down
+    // by the server echo every 50 ms; the client owns HP anyway.
+    hp: Math.ceil(health.hp),
     downed: health.downed,
   });
 }

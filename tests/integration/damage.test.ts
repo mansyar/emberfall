@@ -410,4 +410,49 @@ describe('rejected hit reports', () => {
     const unchanged = later.enemies.find((enemy) => enemy.id === target.id);
     expect(unchanged?.hp).toBe(placedEnemy.hp);
   });
+
+  it('rejects a repeated hit on one body for the same shot sequence (F1)', async () => {
+    const { client, welcome } = await join('Ada');
+    const snapshot = await snapshotWhere(client, (candidate) => candidate.enemies.length > 0);
+    const target = snapshot.enemies[0];
+    if (target === undefined) {
+      throw new Error('The room must have spawned a Shade.');
+    }
+
+    const from = pointTowardCentre(target, 100);
+    reportState(client, welcome.playerId, from.x, from.y);
+
+    client.send({
+      type: 'shot',
+      playerId: welcome.playerId,
+      seq: 1,
+      x: from.x,
+      y: from.y,
+      aim: 0,
+    });
+    client.send({
+      type: 'hit',
+      playerId: welcome.playerId,
+      enemyId: target.id,
+      seq: 1,
+      damage: PISTOL.damage,
+    });
+
+    const first = asHitResult(
+      await client.waitFor((message) => message.type === 'hitResult' && message.seq === 1),
+    );
+    expect(first.accepted).toBe(true);
+
+    client.send({
+      type: 'hit',
+      playerId: welcome.playerId,
+      enemyId: target.id,
+      seq: 1,
+      damage: PISTOL.damage,
+    });
+    const repeat = asHitResult(
+      await client.waitFor((message) => message.type === 'hitResult' && message.seq === 1),
+    );
+    expect(repeat).toMatchObject({ accepted: false, enemyHp: first.enemyHp });
+  });
 });

@@ -13,8 +13,12 @@ import {
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
+  type LoadoutMessage,
+  type OfferMessage,
+  type PickMessage,
   type PingMessage,
   type ProtocolMessage,
+  type ReadyMessage,
   type ShotEventMessage,
   type ShotMessage,
   type SnapshotMessage,
@@ -34,6 +38,8 @@ export interface ConnectionHandlers {
   readonly onShotEvent: (message: ShotEventMessage) => void;
   readonly onHitResult: (message: HitResultMessage) => void;
   readonly onEnemyContact: (message: EnemyContactMessage) => void;
+  readonly onOffer: (message: OfferMessage) => void;
+  readonly onLoadout: (message: LoadoutMessage) => void;
   readonly onError: (message: ErrorMessage) => void;
   readonly onPong: (nonce: number) => void;
   readonly onClose: () => void;
@@ -119,6 +125,16 @@ export class GameConnection {
     this.send(message);
   }
 
+  sendPick(playerId: string, cardId: string): void {
+    const message: PickMessage = { type: 'pick', playerId, cardId };
+    this.send(message);
+  }
+
+  sendReady(playerId: string, ready: boolean): void {
+    const message: ReadyMessage = { type: 'ready', playerId, ready };
+    this.send(message);
+  }
+
   /** Closes without firing `onClose`: the caller already handled the reason. */
   close(): void {
     const socket = this.socket;
@@ -175,6 +191,8 @@ export class GameConnection {
         return;
       case 'join':
       case 'state':
+      case 'pick':
+      case 'ready':
         // Client-only messages; a server must not send them.
         return;
       case 'shot':
@@ -189,6 +207,12 @@ export class GameConnection {
         return;
       case 'enemyContact':
         this.handlers.onEnemyContact(message);
+        return;
+      case 'offer':
+        this.handlers.onOffer(message);
+        return;
+      case 'loadout':
+        this.handlers.onLoadout(message);
         return;
       default: {
         const unhandled: never = message;

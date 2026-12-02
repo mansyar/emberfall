@@ -4,7 +4,7 @@
  * into these visuals once per frame (GDD §18).
  */
 import { Container, Graphics } from 'pixi.js';
-import { SHADE, type Arena } from '@emberfall/content';
+import { BRUTE, CINDER, SPITTER, SWARMLING, type Arena } from '@emberfall/content';
 
 import {
   COLOR_AMBER,
@@ -25,16 +25,31 @@ const FIRE_BAR_HEIGHT_PX = 4;
 const FIRE_BAR_OFFSET_PX = 30;
 const ENEMY_BAR_WIDTH_PX = 20;
 const ENEMY_BAR_HEIGHT_PX = 3;
-const ENEMY_BAR_OFFSET_PX = 16;
 
-/** The static arena: six obstacle walls under a pulsing fire. */
+/**
+ * Fill fraction for an enemy HP bar, or `null` when the bar is hidden. Hidden at
+ * full HP (and for a dead or malformed enemy), so a scaled spawn shows no bar
+ * until the first hit.
+ */
+export function enemyBarRatio(hp: number, maxHp: number): number | null {
+  if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0 || hp <= 0 || hp >= maxHp) {
+    return null;
+  }
+  return Math.min(Math.max(hp / maxHp, 0), 1);
+}
+
+/** The static arena: six obstacle walls, the light circle, and the fire. */
 export interface ArenaVisual {
   readonly container: Container;
   readonly fire: FireVisual;
+  readonly light: LightVisual;
 }
 
 export function createArena(arena: Arena): ArenaVisual {
   const container = new Container();
+
+  const light = new LightVisual(arena.fire.x, arena.fire.y);
+  container.addChild(light.container);
 
   const obstacles = new Graphics();
   for (const obstacle of arena.obstacles) {
@@ -48,7 +63,35 @@ export function createArena(arena: Arena): ArenaVisual {
   const fire = new FireVisual(arena.fire.x, arena.fire.y, arena.fire.hp);
   container.addChild(fire.container);
 
-  return { container, fire };
+  return { container, fire, light };
+}
+
+/**
+ * The safe zone around the fire: a translucent amber disc with a thin rim.
+ * The radius is server-owned and only redrawn when the night shrinks it.
+ */
+export class LightVisual {
+  readonly container = new Container();
+
+  private readonly disc = new Graphics();
+  private radiusPx = -1;
+
+  constructor(x: number, y: number) {
+    this.container.position.set(x, y);
+    this.container.addChild(this.disc);
+  }
+
+  setRadius(radiusPx: number): void {
+    if (radiusPx === this.radiusPx) {
+      return;
+    }
+    this.radiusPx = radiusPx;
+    this.disc.clear();
+    this.disc
+      .circle(0, 0, Math.max(0, radiusPx))
+      .fill({ color: COLOR_FIRE_MID, alpha: 0.08 })
+      .stroke({ width: 1, color: COLOR_FIRE_MID, alpha: 0.4 });
+  }
 }
 
 /**
@@ -117,30 +160,39 @@ export class FireVisual {
 }
 
 /**
- * One Shade body with a damage-only HP bar and an 80 ms white hit flash.
- * Identity is the server id; the game reuses one instance per live Shade.
+ * One trash body. The silhouette and idle motion follow the enemy kind, and the
+ * HP bar is damage-only, scaled by that kind's max HP. Identity is the server
+ * id; the game rebuilds the visual if a reused id changes kind.
  */
 export class EnemyVisual {
   readonly container = new Container();
+  readonly kind: number;
 
   private readonly body = new Graphics();
   private readonly bar = new Graphics();
-  private readonly maxHp: number;
+  private maxHp: number;
+  private readonly radiusPx: number;
   private hp: number;
   private flashUntilMs = 0;
   private flashing = false;
 
-  constructor(maxHp: number) {
+  constructor(kind: number, maxHp: number, radiusPx: number) {
+    this.kind = kind;
     this.maxHp = maxHp;
+    this.radiusPx = radiusPx;
     this.hp = maxHp;
     this.container.addChild(this.body, this.bar);
     this.drawBody(false);
   }
 
-  setState(x: number, y: number, hp: number): void {
+  setState(x: number, y: number, hp: number, maxHp: number): void {
     this.container.position.set(x, y);
     if (hp !== this.hp) {
       this.hp = hp;
+      this.drawBar();
+    }
+    if (maxHp !== this.maxHp) {
+      this.maxHp = maxHp;
       this.drawBar();
     }
   }
@@ -160,33 +212,146 @@ export class EnemyVisual {
       this.flashing = false;
       this.drawBody(false);
     }
+    this.animate(nowMs);
   }
 
   destroy(): void {
     this.container.destroy({ children: true });
   }
 
+  /** Per-kind idle motion, so silhouettes read apart in a crowd. */
+  private animate(nowMs: number): void {
+    if (this.kind === SWARMLING.kind) {
+      this.body.rotation = Math.sin(nowMs / 90) * 0.25;
+      this.body.scale.set(1);
+      return;
+    }
+    if (this.kind === CINDER.kind) {
+      this.body.rotation = 0;
+      this.body.scale.set(1 + Math.sin(nowMs / 110) * 0.08);
+      return;
+    }
+    if (this.kind === SPITTER.kind) {
+      this.body.rotation = Math.sin(nowMs / 700) * 0.08;
+      this.body.scale.set(1);
+      return;
+    }
+    if (this.kind === BRUTE.kind) {
+      this.body.rotation = 0;
+      this.body.scale.set(1 + Math.sin(nowMs / 700) * 0.03);
+      return;
+    }
+    this.body.rotation = 0;
+    this.body.scale.set(1 + Math.sin(nowMs / 420) * 0.05);
+  }
+
   private drawBody(flash: boolean): void {
+    const radius = this.radiusPx;
     this.body.clear();
+    this.body.rotation = 0;
+
+    if (this.kind === SWARMLING.kind) {
+      this.body
+        .poly([0, -radius, radius * 0.72, 0, 0, radius, -radius * 0.72, 0])
+        .fill(flash ? '#ffffff' : COLOR_MUTED_STONE)
+        .stroke({ width: 1, color: COLOR_COLD_HIGHLIGHT });
+      return;
+    }
+    if (this.kind === CINDER.kind) {
+      this.body
+        .poly([0, -radius, radius * 0.9, radius * 0.8, -radius * 0.9, radius * 0.8])
+        .fill(flash ? '#ffffff' : COLOR_FIRE_DEEP)
+        .stroke({ width: 1, color: COLOR_FIRE_MID });
+      return;
+    }
+    if (this.kind === SPITTER.kind) {
+      this.body
+        .rect(-radius * 0.8, -radius * 0.8, radius * 1.6, radius * 1.6)
+        .fill(flash ? '#ffffff' : COLOR_COLD_HIGHLIGHT)
+        .stroke({ width: 1, color: COLOR_DEEP_SHADOW });
+      return;
+    }
+    if (this.kind === BRUTE.kind) {
+      this.body
+        .poly(polygonPoints(6, radius, -Math.PI / 2))
+        .fill(flash ? '#ffffff' : COLOR_DEEP_SHADOW)
+        .stroke({ width: 1.5, color: COLOR_MUTED_STONE });
+      return;
+    }
     this.body
-      .circle(0, 0, SHADE.radius)
+      .circle(0, 0, radius)
       .fill(flash ? '#ffffff' : COLOR_DEEP_SHADOW)
       .stroke({ width: 1, color: COLOR_COLD_HIGHLIGHT });
   }
 
   private drawBar(): void {
     this.bar.clear();
-    if (this.hp <= 0 || this.hp >= this.maxHp) {
+    const ratio = enemyBarRatio(this.hp, this.maxHp);
+    if (ratio === null) {
       return;
     }
-    const ratio = Math.min(Math.max(this.hp / this.maxHp, 0), 1);
     const halfBar = ENEMY_BAR_WIDTH_PX / 2;
-    const barY = -ENEMY_BAR_OFFSET_PX;
+    const barY = -(this.radiusPx + 6);
     this.bar.rect(-halfBar, barY, ENEMY_BAR_WIDTH_PX, ENEMY_BAR_HEIGHT_PX).fill(COLOR_DEEP_SHADOW);
     this.bar
       .rect(-halfBar, barY, ENEMY_BAR_WIDTH_PX * ratio, ENEMY_BAR_HEIGHT_PX)
       .fill(COLOR_FIRE_MID);
   }
+}
+
+/** A ground ember: a 4 px amber diamond waiting for a server-owned pickup. */
+export class EmberVisual {
+  readonly container = new Container();
+
+  private readonly body = new Graphics();
+
+  constructor() {
+    this.body
+      .poly([0, -4, 3, 0, 0, 4, -3, 0])
+      .fill(COLOR_AMBER)
+      .stroke({ width: 1, color: COLOR_FIRE_CORE, alpha: 0.7 });
+    this.container.addChild(this.body);
+  }
+
+  setPosition(x: number, y: number): void {
+    this.container.position.set(x, y);
+  }
+
+  destroy(): void {
+    this.container.destroy({ children: true });
+  }
+}
+
+/** A spitter glob in flight; damage is reported by the server, not here. */
+export class GlobVisual {
+  readonly container = new Container();
+
+  private readonly body = new Graphics();
+
+  constructor(radiusPx: number) {
+    this.body
+      .circle(0, 0, Math.max(2, radiusPx))
+      .fill({ color: COLOR_COLD_HIGHLIGHT, alpha: 0.9 })
+      .stroke({ width: 1, color: COLOR_DEEP_SHADOW });
+    this.container.addChild(this.body);
+  }
+
+  setPosition(x: number, y: number): void {
+    this.container.position.set(x, y);
+  }
+
+  destroy(): void {
+    this.container.destroy({ children: true });
+  }
+}
+
+function polygonPoints(sides: number, radius: number, rotation: number): number[] {
+  const points: number[] = [];
+  for (let index = 0; index < sides; index += 1) {
+    const angle = rotation + (index * Math.PI * 2) / sides;
+    points.push(Math.cos(angle) * radius, Math.sin(angle) * radius);
+  }
+  return points;
 }
 
 /** A 3 px amber bullet with a short trail behind it, oriented along `aim`. */

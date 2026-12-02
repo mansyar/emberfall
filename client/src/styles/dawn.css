@@ -1,0 +1,132 @@
+/* Dawn offer and victory overlays (FR-6, FR-10, FR-13). */
+
+.dawn,
+.victory {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-overlay);
+  pointer-events: auto;
+}
+
+.dawn[hidden],
+.victory[hidden] {
+  display: none;
+}
+
+.dawn-panel,
+.victory-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 720px;
+  padding: var(--space-5);
+  background-color: var(--color-deep-shadow);
+  border: 2px solid var(--color-cool-mid);
+  border-radius: 2px;
+  text-align: center;
+}
+
+.dawn-title,
+.victory-title {
+  color: var(--color-text);
+  font-size: var(--text-xl);
+}
+
+.dawn-timer {
+  color: var(--color-fire-mid);
+  font-size: var(--text-lg);
+}
+
+.dawn-catchup {
+  color: var(--color-player-lime);
+}
+
+.dawn-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.dawn-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 132px;
+  padding: var(--space-3);
+  color: var(--color-text);
+  text-align: left;
+  background-color: var(--color-night);
+  border: 2px solid var(--color-cool-mid);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.dawn-card:hover:not(:disabled),
+.dawn-card:focus-visible {
+  border-color: var(--color-fire-mid);
+}
+
+.dawn-card:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dawn-card-name {
+  color: var(--color-text);
+  font-size: var(--text-md);
+}
+
+.dawn-card-description {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.dawn-card-stack {
+  color: var(--color-cold-highlight);
+  font-size: var(--text-sm);
+}
+
+.dawn-card-tag {
+  padding: 0 var(--space-1);
+  font-size: var(--text-sm);
+  border: 1px solid currentcolor;
+  border-radius: 2px;
+}
+
+.dawn-waiting {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+}
+
+.dawn-ready {
+  min-width: 128px;
+}
+
+.victory-summary {
+  color: var(--color-text);
+  font-size: var(--text-md);
+}
+
+.victory-seed-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.victory-seed {
+  color: var(--color-fire-mid);
+  font-size: var(--text-xl);
+  letter-spacing: 2px;
+  user-select: text;
+}
+
+.victory-actions {
+  display: flex;
+  gap: var(--space-2);
+}

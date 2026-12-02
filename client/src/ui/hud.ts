@@ -6,12 +6,16 @@
 import { MAX_PLAYERS } from '@emberfall/shared';
 
 import { playerColor } from '../game/player-color';
+import { formatClock, tagModifier, tagName } from './tags';
 
 export interface HudRosterEntry {
   readonly id: string;
   readonly name: string;
   readonly hp: number;
   readonly downed: boolean;
+  /** Card tag, visible to everyone; 0 means no cards yet. */
+  readonly tag: number;
+  readonly embers: number;
 }
 
 export interface HudElements {
@@ -22,10 +26,14 @@ export interface HudElements {
   readonly status: HTMLElement;
   readonly fireFill: HTMLElement;
   readonly fireLabel: HTMLElement;
+  readonly nightLabel: HTMLElement;
+  readonly nightTimer: HTMLElement;
   readonly enemyCount: HTMLElement;
   readonly hpFill: HTMLElement;
   readonly hpLabel: HTMLElement;
   readonly dashLabel: HTMLElement;
+  readonly ammoLabel: HTMLElement;
+  readonly embersLabel: HTMLElement;
   readonly killsLabel: HTMLElement;
   readonly downed: HTMLElement;
   readonly ended: HTMLElement;
@@ -51,7 +59,10 @@ export class Hud {
 
   updateRoster(roster: readonly HudRosterEntry[]): void {
     const signature = roster
-      .map((entry) => `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}`)
+      .map(
+        (entry) =>
+          `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}:${entry.tag}:${entry.embers}`,
+      )
       .join('|');
     if (signature === this.rosterSignature) {
       return;
@@ -73,9 +84,26 @@ export class Hud {
 
       const hp = document.createElement('span');
       hp.className = 'hud-roster-hp';
-      hp.textContent = `HP ${entry.hp}`;
+      hp.textContent = `HP ${Math.round(entry.hp)}`;
 
       item.append(dot, name, hp);
+
+      if (entry.tag > 0) {
+        const tag = document.createElement('span');
+        tag.className = `hud-roster-tag ${tagModifier(entry.tag)}`;
+        tag.textContent = tagName(entry.tag);
+        tag.title = `Picked a ${tagName(entry.tag)} card`;
+        item.append(tag);
+      }
+
+      if (entry.embers > 0) {
+        const embers = document.createElement('span');
+        embers.className = 'hud-roster-embers';
+        embers.textContent = `${entry.embers} embers`;
+        embers.title = `Carrying ${entry.embers} embers`;
+        item.append(embers);
+      }
+
       items.push(item);
     }
 
@@ -88,6 +116,15 @@ export class Hud {
     this.elements.fireLabel.textContent = `Fire ${Math.max(0, Math.round(hp))}/${Math.round(maxHp)}`;
   }
 
+  setNight(night: number, remainingMs: number): void {
+    this.elements.nightLabel.textContent = `Night ${night}`;
+    this.elements.nightTimer.textContent = formatClock(remainingMs);
+  }
+
+  setEmbers(carried: number, cap: number): void {
+    this.elements.embersLabel.textContent = `Embers ${carried}/${cap}`;
+  }
+
   setSelfHp(hp: number, maxHp: number, downed: boolean): void {
     this.elements.hpFill.style.setProperty('--meter-fill', barWidth(hp, maxHp));
     this.elements.hpLabel.textContent = `HP ${hp}`;
@@ -95,7 +132,7 @@ export class Hud {
   }
 
   setEnemyCount(count: number): void {
-    this.elements.enemyCount.textContent = `Shades ${count}`;
+    this.elements.enemyCount.textContent = `Enemies ${count}`;
   }
 
   setKills(kills: number): void {
@@ -105,6 +142,19 @@ export class Hud {
   setDash(remainingMs: number): void {
     this.elements.dashLabel.textContent =
       remainingMs <= 0 ? 'Dash ready' : `Dash ${(remainingMs / 1000).toFixed(1)}s`;
+  }
+
+  /** `Ammo 7/12` while loaded, `Reloading 64%` while the magazine refills. */
+  setAmmo(status: {
+    rounds: number;
+    magazineSize: number;
+    reloading: boolean;
+    progress: number;
+  }): void {
+    const percent = Math.round(Math.max(0, Math.min(1, status.progress)) * 100);
+    this.elements.ammoLabel.textContent = status.reloading
+      ? `Reloading ${percent}%`
+      : `Ammo ${status.rounds}/${status.magazineSize}`;
   }
 
   setDowned(downed: boolean): void {

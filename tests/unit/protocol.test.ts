@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  MAX_EMBERS,
   MAX_ENEMIES,
   MAX_FRAME_BYTES,
   MAX_PLAYERS,
+  MAX_PROJECTILES,
   MAX_STRING_BYTES,
   MESSAGE_TAG,
+  NIGHT_PHASE,
   PROTOCOL_VERSION,
   decodeMessage,
   encodeMessage,
@@ -14,9 +17,13 @@ import {
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
+  type LoadoutMessage,
+  type OfferMessage,
+  type PickMessage,
   type PingMessage,
   type PongMessage,
   type ProtocolMessage,
+  type ReadyMessage,
   type ShotEventMessage,
   type ShotMessage,
   type SnapshotMessage,
@@ -49,11 +56,30 @@ const snapshot: SnapshotMessage = {
   type: 'snapshot',
   tick: 42,
   roomCode: 'K7QP',
+  night: 3,
+  phase: NIGHT_PHASE.night,
+  remainingMs: 32000,
+  lightRadius: 150,
   fireHp: 100,
   fireMaxHp: 100,
   ended: false,
-  players: [{ id: 'p1', name: 'Ada', x: 1.5, y: 2.5, aim: 0.5, hp: 90, downed: false, kills: 3 }],
-  enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24 }],
+  players: [
+    {
+      id: 'p1',
+      name: 'Ada',
+      x: 1.5,
+      y: 2.5,
+      aim: 0.5,
+      hp: 90,
+      downed: false,
+      kills: 3,
+      embers: 2,
+      tag: 1,
+    },
+  ],
+  embers: [{ id: 4, x: 700, y: 300 }],
+  enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24, maxHp: 24 }],
+  projectiles: [{ id: 11, x: 500, y: 400, radius: 4 }],
 };
 const shot: ShotMessage = { type: 'shot', playerId: 'p1', seq: 9, x: 1.5, y: 2.5, aim: 0.5 };
 const hit: HitMessage = { type: 'hit', playerId: 'p1', enemyId: 7, seq: 10, damage: 8 };
@@ -83,6 +109,26 @@ const enemyContact: EnemyContactMessage = {
   radius: 16,
   damage: 10,
 };
+const pick: PickMessage = { type: 'pick', playerId: 'p1', cardId: 'sharpened_embers' };
+const ready: ReadyMessage = { type: 'ready', playerId: 'p1', ready: true };
+const offer: OfferMessage = {
+  type: 'offer',
+  cards: [
+    { cardId: 'sharpened_embers', tag: 1, stacks: 2 },
+    { cardId: 'quick_step', tag: 4, stacks: 0 },
+    { cardId: 'thicker_cloak', tag: 3, stacks: 3 },
+  ],
+  catchUp: 1,
+  expiresInMs: 20000,
+};
+const loadout: LoadoutMessage = {
+  type: 'loadout',
+  playerId: 'p1',
+  cards: [
+    { cardId: 'sharpened_embers', stacks: 2 },
+    { cardId: 'wider_hearth', stacks: 1 },
+  ],
+};
 const errorMessage: ErrorMessage = { type: 'error', code: 'room_full', message: 'Room is full' };
 
 const messages: readonly ProtocolMessage[] = [
@@ -95,6 +141,10 @@ const messages: readonly ProtocolMessage[] = [
   shotEvent,
   hitResult,
   enemyContact,
+  pick,
+  ready,
+  offer,
+  loadout,
   ping,
   pong,
   errorMessage,
@@ -106,6 +156,114 @@ function rawFrame(body: readonly number[]): Uint8Array {
   new DataView(frame.buffer).setUint32(0, body.length, true);
   frame.set(body, 4);
   return frame;
+}
+
+/** Minimal little-endian writer for hand-built frames. */
+class RawWriter {
+  private readonly bytes: number[] = [];
+
+  u8(value: number): void {
+    this.bytes.push(value & 0xff);
+  }
+
+  u16(value: number): void {
+    this.u8(value);
+    this.u8(value >>> 8);
+  }
+
+  u32(value: number): void {
+    this.u16(value);
+    this.u16(value >>> 16);
+  }
+
+  f32(value: number): void {
+    const buffer = new Uint8Array(4);
+    new DataView(buffer.buffer).setFloat32(0, value, true);
+    for (const byte of buffer) {
+      this.bytes.push(byte);
+    }
+  }
+
+  string(value: string): void {
+    const encoded = new TextEncoder().encode(value);
+    this.u16(encoded.byteLength);
+    for (const byte of encoded) {
+      this.bytes.push(byte);
+    }
+  }
+
+  frame(): Uint8Array {
+    return rawFrame(this.bytes);
+  }
+}
+
+interface RawSnapshotOptions {
+  readonly night?: number;
+  readonly phase?: number;
+  readonly remainingMs?: number;
+  readonly lightRadius?: number;
+  readonly ended?: number;
+  readonly carriedEmbers?: number;
+  readonly tag?: number;
+  readonly emberCount?: number;
+  readonly enemyCount?: number;
+  readonly projectileCount?: number;
+}
+
+/** Builds a one-player snapshot frame whose ranges bypass the encoder. */
+function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
+  const writer = new RawWriter();
+  writer.u8(PROTOCOL_VERSION);
+  writer.u8(MESSAGE_TAG.snapshot);
+  writer.u32(7);
+  writer.string('K7QP');
+  writer.u16(options.night ?? 1);
+  writer.u8(options.phase ?? 0);
+  writer.u32(options.remainingMs ?? 1000);
+  writer.f32(100);
+  writer.f32(100);
+  writer.f32(options.lightRadius ?? 160);
+  writer.u8(options.ended ?? 0);
+  writer.u8(1);
+  writer.string('p1');
+  writer.f32(0);
+  writer.f32(0);
+  writer.f32(0);
+  writer.f32(100);
+  writer.u8(0);
+  writer.u16(0);
+  writer.u8(options.carriedEmbers ?? 0);
+  writer.u8(options.tag ?? 0);
+  writer.string('Ada');
+
+  const emberCount = options.emberCount ?? 0;
+  writer.u8(emberCount);
+  for (let index = 0; index < emberCount; index += 1) {
+    writer.u16(index);
+    writer.f32(0);
+    writer.f32(0);
+  }
+
+  const enemyCount = options.enemyCount ?? 0;
+  writer.u8(enemyCount);
+  for (let index = 0; index < enemyCount; index += 1) {
+    writer.u16(index);
+    writer.u8(1);
+    writer.f32(0);
+    writer.f32(0);
+    writer.f32(24);
+  }
+
+  const projectileCount = options.projectileCount ?? 0;
+  writer.u8(projectileCount);
+  for (let index = 0; index < projectileCount; index += 1) {
+    writer.u16(index);
+    writer.f32(0);
+    writer.f32(0);
+    writer.f32(4);
+  }
+
+  return writer.frame();
 }
 
 /** Builds a state frame whose floats bypass the encoder's validation. */
@@ -127,31 +285,6 @@ function rawStateFrame(
     offset += 4;
   }
   view.setUint8(offset, values.downed);
-
-  return rawFrame([...body]);
-}
-
-/** Builds a snapshot frame that stops right after its counts. */
-function rawSnapshotHeaderFrame(enemyCount: number, ended: number): Uint8Array {
-  const roomCode = new TextEncoder().encode('K7QP');
-  const body = new Uint8Array(2 + 4 + 2 + roomCode.byteLength + 4 + 4 + 1 + 1 + 1);
-  const view = new DataView(body.buffer);
-  view.setUint8(0, PROTOCOL_VERSION);
-  view.setUint8(1, MESSAGE_TAG.snapshot);
-  view.setUint32(2, 7, true);
-  view.setUint16(6, roomCode.byteLength, true);
-  body.set(roomCode, 8);
-
-  let offset = 8 + roomCode.byteLength;
-  view.setFloat32(offset, 100, true);
-  offset += 4;
-  view.setFloat32(offset, 100, true);
-  offset += 4;
-  view.setUint8(offset, ended);
-  offset += 1;
-  view.setUint8(offset, 0);
-  offset += 1;
-  view.setUint8(offset, enemyCount);
 
   return rawFrame([...body]);
 }
@@ -210,6 +343,22 @@ function rawEnemyContactFrame(values: {
   return rawFrame([...body]);
 }
 
+/** Builds an offer frame with hand-picked card count and payload fields. */
+function rawOfferFrame(cardCount: number, stacks = 0): Uint8Array {
+  const writer = new RawWriter();
+  writer.u8(PROTOCOL_VERSION);
+  writer.u8(MESSAGE_TAG.offer);
+  writer.u8(cardCount);
+  for (let index = 0; index < cardCount; index += 1) {
+    writer.string('sharpened_embers');
+    writer.u8(1);
+    writer.u8(stacks);
+  }
+  writer.u8(0);
+  writer.u32(20000);
+  return writer.frame();
+}
+
 describe('protocol codec', () => {
   describe('round trip', () => {
     for (const message of messages) {
@@ -237,7 +386,7 @@ describe('protocol codec', () => {
       expect(result.message).toEqual(snapshot);
     });
 
-    it('accepts an empty roster, player list, and enemy list', () => {
+    it('accepts an empty roster, player list, enemy list, and ember list', () => {
       const emptyWelcome: WelcomeMessage = {
         type: 'welcome',
         playerId: 'p1',
@@ -248,11 +397,17 @@ describe('protocol codec', () => {
         type: 'snapshot',
         tick: 0,
         roomCode: 'K7QP',
+        night: 1,
+        phase: NIGHT_PHASE.dawn,
+        remainingMs: 0,
+        lightRadius: 160,
         fireHp: 100,
         fireMaxHp: 100,
         ended: false,
         players: [],
+        embers: [],
         enemies: [],
+        projectiles: [],
       };
 
       expect(decodeMessage(encodeMessage(emptyWelcome))).toEqual({
@@ -277,6 +432,13 @@ describe('protocol codec', () => {
           hp: 100,
           downed: false,
           kills: index,
+          embers: 3,
+          tag: 4,
+        })),
+        embers: Array.from({ length: MAX_EMBERS }, (_, index) => ({
+          id: index,
+          x: index * 10,
+          y: index * 10,
         })),
         enemies: Array.from({ length: MAX_ENEMIES }, (_, index) => ({
           id: index,
@@ -284,6 +446,13 @@ describe('protocol codec', () => {
           x: index * 10,
           y: index * 10,
           hp: 24,
+          maxHp: 24,
+        })),
+        projectiles: Array.from({ length: MAX_PROJECTILES }, (_, index) => ({
+          id: index,
+          x: index * 10,
+          y: index * 10,
+          radius: 4,
         })),
       };
 
@@ -293,7 +462,7 @@ describe('protocol codec', () => {
       expect(decodeMessage(encoded)).toEqual({ ok: true, message: full });
     });
 
-    it('keeps a worst-case four-player, six-Shade snapshot under the frame cap', () => {
+    it('keeps a worst-case four-player, forty-enemy snapshot under the frame cap', () => {
       const longName = 'n'.repeat(MAX_STRING_BYTES);
       const budget: SnapshotMessage = {
         ...snapshot,
@@ -306,14 +475,19 @@ describe('protocol codec', () => {
           hp: 100,
           downed: false,
           kills: 99,
+          embers: 3,
+          tag: 4,
         })),
-        enemies: Array.from({ length: 6 }, (_, index) => ({
+        embers: [],
+        enemies: Array.from({ length: MAX_ENEMIES }, (_, index) => ({
           id: index + 1,
-          kind: 1,
+          kind: 5,
           x: index * 10,
           y: index * 10,
           hp: 24,
+          maxHp: 24,
         })),
+        projectiles: [],
       };
 
       const encoded = encodeMessage(budget);
@@ -437,13 +611,21 @@ describe('protocol codec', () => {
     });
 
     it('rejects an enemy count above the cap', () => {
-      const result = decodeMessage(rawSnapshotHeaderFrame(MAX_ENEMIES + 1, 0));
+      const result = decodeMessage(rawSnapshotFrame({ enemyCount: MAX_ENEMIES + 1 }));
 
       expect(result.ok).toBe(false);
       if (result.ok) {
         return;
       }
       expect(result.error.code).toBe('invalid_payload');
+    });
+
+    it('rejects an ember or projectile count above the cap', () => {
+      const embers = decodeMessage(rawSnapshotFrame({ emberCount: MAX_EMBERS + 1 }));
+      const projectiles = decodeMessage(rawSnapshotFrame({ projectileCount: MAX_PROJECTILES + 1 }));
+
+      expect(embers.ok).toBe(false);
+      expect(projectiles.ok).toBe(false);
     });
 
     it('rejects invalid UTF-8 inside a string', () => {
@@ -472,6 +654,19 @@ describe('protocol codec', () => {
   });
 
   describe('version and type validation', () => {
+    it('rejects a v3 server talking to a v2 peer with version_mismatch', () => {
+      const encoded = encodeMessage(join);
+      encoded[4] = 2;
+      const result = decodeMessage(encoded);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) {
+        return;
+      }
+      expect(result.error.code).toBe('version_mismatch');
+      expect(result.error.receivedVersion).toBe(2);
+    });
+
     it('rejects a version mismatch and reports the received version', () => {
       const encoded = encodeMessage(join);
       const nextVersion = PROTOCOL_VERSION + 1;
@@ -540,11 +735,61 @@ describe('protocol codec', () => {
     });
 
     it('rejects an ended byte that is not 0 or 1', () => {
-      const result = decodeMessage(rawSnapshotHeaderFrame(0, 2));
+      const result = decodeMessage(rawSnapshotFrame({ ended: 2 }));
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error.code).toBe('invalid_payload');
+      }
+    });
+
+    it('rejects a night outside 1..10 on the wire', () => {
+      for (const night of [0, 11]) {
+        const result = decodeMessage(rawSnapshotFrame({ night }));
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe('invalid_payload');
+        }
+      }
+    });
+
+    it('rejects a phase outside 0..3 on the wire', () => {
+      const result = decodeMessage(rawSnapshotFrame({ phase: 4 }));
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    });
+
+    it('rejects non-finite or negative light radius on the wire', () => {
+      for (const lightRadius of [Number.NaN, -1]) {
+        const result = decodeMessage(rawSnapshotFrame({ lightRadius }));
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe('invalid_payload');
+        }
+      }
+    });
+
+    it('rejects carried embers above three or an unknown tag', () => {
+      const embers = decodeMessage(rawSnapshotFrame({ carriedEmbers: 4 }));
+      const tag = decodeMessage(rawSnapshotFrame({ tag: 5 }));
+
+      expect(embers.ok).toBe(false);
+      expect(tag.ok).toBe(false);
+    });
+
+    it('rejects an offer with no cards or more than three', () => {
+      for (const cardCount of [0, 4]) {
+        const result = decodeMessage(rawOfferFrame(cardCount));
+
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe('invalid_payload');
+        }
       }
     });
 
@@ -616,10 +861,11 @@ describe('protocol codec', () => {
       expect(() => encodeMessage({ type: 'ping', nonce: 0xffffffff + 1 })).toThrow();
     });
 
-    it('rejects HP outside 0..100', () => {
-      expect(() => encodeMessage({ ...state, hp: 101 })).toThrow();
+    it('accepts HP up to 200 and rejects beyond it', () => {
+      expect(() => encodeMessage({ ...state, hp: 200 })).not.toThrow();
+      expect(() => encodeMessage({ ...state, hp: 201 })).toThrow();
       expect(() => encodeMessage({ ...state, hp: -1 })).toThrow();
-      expect(() => encodeMessage({ ...snapshot, fireHp: 101 })).toThrow();
+      expect(() => encodeMessage({ ...snapshot, fireHp: 201 })).toThrow();
       expect(() => encodeMessage({ ...snapshot, fireMaxHp: -1 })).toThrow();
     });
 
@@ -645,13 +891,24 @@ describe('protocol codec', () => {
     });
 
     it('rejects an enemy id or kind the wire cannot carry', () => {
-      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24 };
+      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24 };
 
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, id: 70000 }] })).toThrow(
         /uint16/,
       );
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, kind: 300 }] })).toThrow(
         /uint8/,
+      );
+    });
+
+    it('rejects a scaled enemy maxHp outside the wire range', () => {
+      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24 };
+
+      expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, maxHp: 0 }] })).toThrow(
+        /positive/,
+      );
+      expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, maxHp: 10_001 }] })).toThrow(
+        /10000/,
       );
     });
 
@@ -665,16 +922,154 @@ describe('protocol codec', () => {
             x: 0,
             y: 0,
             hp: 24,
+            maxHp: 24,
           })),
         }),
       ).toThrow();
     });
 
+    it('rejects an ember or projectile list above the cap', () => {
+      expect(() =>
+        encodeMessage({
+          ...snapshot,
+          embers: Array.from({ length: MAX_EMBERS + 1 }, (_, index) => ({
+            id: index,
+            x: 0,
+            y: 0,
+          })),
+        }),
+      ).toThrow();
+      expect(() =>
+        encodeMessage({
+          ...snapshot,
+          projectiles: Array.from({ length: MAX_PROJECTILES + 1 }, (_, index) => ({
+            id: index,
+            x: 0,
+            y: 0,
+            radius: 4,
+          })),
+        }),
+      ).toThrow();
+    });
+
+    it('rejects a night, phase, carried ember count, or tag outside its range', () => {
+      const [player] = snapshot.players;
+      if (player === undefined) {
+        throw new Error('The snapshot fixture must carry a player.');
+      }
+
+      expect(() => encodeMessage({ ...snapshot, night: 0 })).toThrow();
+      expect(() => encodeMessage({ ...snapshot, night: 11 })).toThrow();
+      expect(() => encodeMessage({ ...snapshot, phase: 4 })).toThrow();
+      expect(() => encodeMessage({ ...snapshot, players: [{ ...player, embers: 4 }] })).toThrow();
+      expect(() => encodeMessage({ ...snapshot, players: [{ ...player, tag: 5 }] })).toThrow();
+    });
+
+    it('rejects a non-positive or non-finite light radius', () => {
+      expect(() => encodeMessage({ ...snapshot, lightRadius: 0 })).toThrow();
+      expect(() => encodeMessage({ ...snapshot, lightRadius: -1 })).toThrow();
+      expect(() => encodeMessage({ ...snapshot, lightRadius: Number.NaN })).toThrow();
+    });
+
+    it('rejects card stacks above 255 and empty card ids', () => {
+      expect(() =>
+        encodeMessage({
+          type: 'loadout',
+          playerId: 'p1',
+          cards: [{ cardId: 'sharpened_embers', stacks: 256 }],
+        }),
+      ).toThrow();
+      expect(() => encodeMessage({ ...pick, cardId: '' })).toThrow();
+      expect(() =>
+        encodeMessage({ type: 'loadout', playerId: 'p1', cards: [{ cardId: '', stacks: 1 }] }),
+      ).toThrow();
+    });
+
+    it('rejects an offer outside one to three cards or a catch-up above three', () => {
+      expect(() => encodeMessage({ ...offer, cards: [] })).toThrow();
+      expect(() =>
+        encodeMessage({
+          ...offer,
+          cards: [
+            ...offer.cards,
+            { cardId: 'quick_hands', tag: 1, stacks: 0 },
+            { cardId: 'night_eyes', tag: 4, stacks: 0 },
+          ],
+        }),
+      ).toThrow();
+      expect(() => encodeMessage({ ...offer, catchUp: 4 })).toThrow();
+      expect(() => encodeMessage({ ...offer, expiresInMs: -1 })).toThrow();
+    });
+
     it('rejects a boolean field that is not a boolean', () => {
       const invalidState = { ...state, downed: 2 } as unknown as StateMessage;
+      const invalidReady = { ...ready, ready: 2 } as unknown as ReadyMessage;
 
       expect(() => encodeMessage(invalidState)).toThrow();
+      expect(() => encodeMessage(invalidReady)).toThrow();
     });
+  });
+});
+
+describe('night loop message tags', () => {
+  it('uses tags 13 through 16 for pick, ready, offer, and loadout', () => {
+    expect(encodeMessage(pick).at(5)).toBe(13);
+    expect(encodeMessage(ready).at(5)).toBe(14);
+    expect(encodeMessage(offer).at(5)).toBe(15);
+    expect(encodeMessage(loadout).at(5)).toBe(16);
+  });
+
+  it('round-trips an offer with catch-up picks and expiry', () => {
+    const result = decodeMessage(encodeMessage(offer));
+
+    expect(result).toEqual({ ok: true, message: offer });
+  });
+
+  it('round-trips a private loadout', () => {
+    const result = decodeMessage(encodeMessage(loadout));
+
+    expect(result).toEqual({ ok: true, message: loadout });
+  });
+
+  it('round-trips a ready toggle', () => {
+    expect(decodeMessage(encodeMessage({ ...ready, ready: false }))).toEqual({
+      ok: true,
+      message: { ...ready, ready: false },
+    });
+  });
+
+  it('rejects an empty card id on the wire', () => {
+    const writer = new RawWriter();
+    writer.u8(PROTOCOL_VERSION);
+    writer.u8(MESSAGE_TAG.pick);
+    writer.string('p1');
+    writer.string('');
+
+    const result = decodeMessage(writer.frame());
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('invalid_payload');
+    }
+  });
+
+  it('rejects an offer tag outside 0..4 on the wire', () => {
+    const writer = new RawWriter();
+    writer.u8(PROTOCOL_VERSION);
+    writer.u8(MESSAGE_TAG.offer);
+    writer.u8(1);
+    writer.string('sharpened_embers');
+    writer.u8(5);
+    writer.u8(0);
+    writer.u8(0);
+    writer.u32(20000);
+
+    const result = decodeMessage(writer.frame());
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('invalid_payload');
+    }
   });
 });
 

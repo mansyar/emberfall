@@ -13,19 +13,25 @@
  * `decodeMessage`, so a server can drop a bad packet and keep the socket open.
  */
 import {
+  MAX_EMBERS,
   MAX_ENEMIES,
   MAX_FRAME_BYTES,
   MAX_HP,
   MAX_PLAYERS,
+  MAX_PROJECTILES,
   MAX_STRING_BYTES,
   MESSAGE_TAG,
   PROTOCOL_VERSION,
+  type CardOffer,
   type DecodeResult,
+  type LoadoutCard,
   type ProtocolErrorCode,
   type ProtocolMessage,
   type RosterEntry,
+  type SnapshotEmber,
   type SnapshotEnemy,
   type SnapshotPlayer,
+  type SnapshotProjectile,
 } from './protocol';
 
 const LENGTH_PREFIX_BYTES = 4;
@@ -34,6 +40,15 @@ const TAG_BYTES = 1;
 const HEADER_BYTES = LENGTH_PREFIX_BYTES + VERSION_BYTES + TAG_BYTES;
 const MAX_UINT32 = 0xffffffff;
 const MAX_UINT16 = 0xffff;
+const MAX_NIGHT = 10;
+const MAX_PHASE = 3;
+const MAX_TAG = 4;
+const MAX_CARRIED_EMBERS = 3;
+const MAX_OFFER_CARDS = 3;
+const MAX_LOADOUT_CARDS = 8;
+const MAX_CATCH_UP = 3;
+/** A scaled enemy max is a float32 in `(0, 10000]`; base HP is far below this. */
+const MAX_ENEMY_MAX_HP = 10_000;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -80,6 +95,20 @@ function assertNonNegative(value: number, field: string): void {
   }
 }
 
+function assertPositive(value: number, field: string): void {
+  assertFinite(value, field);
+  if (value <= 0) {
+    throw new Error(`${field} must be positive, received ${String(value)}`);
+  }
+}
+
+function assertEnemyMaxHp(value: number, field: string): void {
+  assertPositive(value, field);
+  if (value > MAX_ENEMY_MAX_HP) {
+    throw new Error(`${field} must be at most ${MAX_ENEMY_MAX_HP}, received ${String(value)}`);
+  }
+}
+
 function assertUint8(value: number, field: string): void {
   if (!Number.isInteger(value) || value < 0 || value > 0xff) {
     throw new Error(`${field} must be a uint8, received ${String(value)}`);
@@ -104,6 +133,22 @@ function assertBooleanByte(value: boolean, field: string): void {
   }
 }
 
+function assertIntInRange(value: number, min: number, max: number, field: string): void {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(
+      `${field} must be an integer between ${min} and ${max}, received ${String(value)}`,
+    );
+  }
+}
+
+function assertCardId(value: string, field: string): number {
+  const length = stringByteLength(value, field);
+  if (length === 0) {
+    throw new Error(`${field} must not be empty`);
+  }
+  return length;
+}
+
 function assertPlayerCount(count: number): void {
   if (count > MAX_PLAYERS) {
     throw new Error(`Player count ${count} exceeds the room cap of ${MAX_PLAYERS}`);
@@ -113,6 +158,30 @@ function assertPlayerCount(count: number): void {
 function assertEnemyCount(count: number): void {
   if (count > MAX_ENEMIES) {
     throw new Error(`Enemy count ${count} exceeds the cap of ${MAX_ENEMIES}`);
+  }
+}
+
+function assertEmberCount(count: number): void {
+  if (count > MAX_EMBERS) {
+    throw new Error(`Ember count ${count} exceeds the cap of ${MAX_EMBERS}`);
+  }
+}
+
+function assertProjectileCount(count: number): void {
+  if (count > MAX_PROJECTILES) {
+    throw new Error(`Projectile count ${count} exceeds the cap of ${MAX_PROJECTILES}`);
+  }
+}
+
+function assertOfferCardCount(count: number): void {
+  if (count < 1 || count > MAX_OFFER_CARDS) {
+    throw new Error(`An offer carries 1 to ${MAX_OFFER_CARDS} cards, received ${count}`);
+  }
+}
+
+function assertLoadoutCardCount(count: number): void {
+  if (count > MAX_LOADOUT_CARDS) {
+    throw new Error(`A loadout carries at most ${MAX_LOADOUT_CARDS} cards, received ${count}`);
   }
 }
 
@@ -141,18 +210,25 @@ function payloadByteLength(message: ProtocolMessage): number {
     case 'snapshot': {
       assertPlayerCount(message.players.length);
       assertEnemyCount(message.enemies.length);
+      assertEmberCount(message.embers.length);
+      assertProjectileCount(message.projectiles.length);
       let size = 4;
       size += stringByteLength(message.roomCode, 'roomCode') + 2;
-      size += 4 + 4 + 1;
-      size += 1;
+      size += 2 + 1 + 4;
+      size += 4 + 4 + 4;
+      size += 1 + 1;
       for (const player of message.players) {
         size += stringByteLength(player.id, 'player id') + 2;
         size += 4 * 4;
-        size += 1 + 2;
+        size += 1 + 2 + 1 + 1;
         size += stringByteLength(player.name, 'player name') + 2;
       }
       size += 1;
-      size += message.enemies.length * (2 + 1 + 4 * 3);
+      size += message.embers.length * (2 + 4 * 2);
+      size += 1;
+      size += message.enemies.length * (2 + 1 + 4 * 4);
+      size += 1;
+      size += message.projectiles.length * (2 + 4 * 3);
       return size;
     }
     case 'shot':
@@ -165,6 +241,34 @@ function payloadByteLength(message: ProtocolMessage): number {
       return 4 + 2 + 1 + 4 + 1;
     case 'enemyContact':
       return 2 + 4 * 4;
+    case 'pick':
+      return (
+        stringByteLength(message.playerId, 'playerId') +
+        2 +
+        assertCardId(message.cardId, 'cardId') +
+        2
+      );
+    case 'ready':
+      return stringByteLength(message.playerId, 'playerId') + 2 + 1;
+    case 'offer': {
+      assertOfferCardCount(message.cards.length);
+      let size = 1;
+      for (const card of message.cards) {
+        size += assertCardId(card.cardId, 'offer cardId') + 2;
+        size += 1 + 1;
+      }
+      size += 1 + 4;
+      return size;
+    }
+    case 'loadout': {
+      assertLoadoutCardCount(message.cards.length);
+      let size = stringByteLength(message.playerId, 'playerId') + 2 + 1;
+      for (const card of message.cards) {
+        size += assertCardId(card.cardId, 'loadout cardId') + 2;
+        size += 1;
+      }
+      return size;
+    }
     case 'ping':
     case 'pong':
       return 4;
@@ -250,8 +354,12 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
     case 'snapshot':
       writer.u32(message.tick);
       writer.string(message.roomCode);
+      writer.u16(message.night);
+      writer.u8(message.phase);
+      writer.u32(message.remainingMs);
       writer.f32(message.fireHp);
       writer.f32(message.fireMaxHp);
+      writer.f32(message.lightRadius);
       writer.u8(message.ended ? 1 : 0);
       writer.u8(message.players.length);
       for (const player of message.players) {
@@ -262,7 +370,15 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(player.hp);
         writer.u8(player.downed ? 1 : 0);
         writer.u16(player.kills);
+        writer.u8(player.embers);
+        writer.u8(player.tag);
         writer.string(player.name);
+      }
+      writer.u8(message.embers.length);
+      for (const ember of message.embers) {
+        writer.u16(ember.id);
+        writer.f32(ember.x);
+        writer.f32(ember.y);
       }
       writer.u8(message.enemies.length);
       for (const enemy of message.enemies) {
@@ -271,6 +387,14 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(enemy.x);
         writer.f32(enemy.y);
         writer.f32(enemy.hp);
+        writer.f32(enemy.maxHp);
+      }
+      writer.u8(message.projectiles.length);
+      for (const projectile of message.projectiles) {
+        writer.u16(projectile.id);
+        writer.f32(projectile.x);
+        writer.f32(projectile.y);
+        writer.f32(projectile.radius);
       }
       return;
     case 'shot':
@@ -307,6 +431,32 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.radius);
       writer.f32(message.damage);
       return;
+    case 'pick':
+      writer.string(message.playerId);
+      writer.string(message.cardId);
+      return;
+    case 'ready':
+      writer.string(message.playerId);
+      writer.u8(message.ready ? 1 : 0);
+      return;
+    case 'offer':
+      writer.u8(message.cards.length);
+      for (const card of message.cards) {
+        writer.string(card.cardId);
+        writer.u8(card.tag);
+        writer.u8(card.stacks);
+      }
+      writer.u8(message.catchUp);
+      writer.u32(message.expiresInMs);
+      return;
+    case 'loadout':
+      writer.string(message.playerId);
+      writer.u8(message.cards.length);
+      for (const card of message.cards) {
+        writer.string(card.cardId);
+        writer.u8(card.stacks);
+      }
+      return;
     case 'ping':
     case 'pong':
       writer.u32(message.nonce);
@@ -328,6 +478,8 @@ export function encodeMessage(message: ProtocolMessage): Uint8Array {
   assertNonNegativeFields(message);
   assertBooleanFields(message);
   assertFiniteFields(message);
+  assertSnapshotFieldRanges(message);
+  assertOfferAndLoadoutFields(message);
 
   const payloadBytes = payloadByteLength(message);
   const frame = new ArrayBuffer(HEADER_BYTES + payloadBytes);
@@ -350,6 +502,10 @@ export function encodeMessage(message: ProtocolMessage): Uint8Array {
 function assertUint32Fields(message: ProtocolMessage): void {
   if (message.type === 'snapshot') {
     assertUint32(message.tick, 'tick');
+    assertUint32(message.remainingMs, 'remainingMs');
+  }
+  if (message.type === 'offer') {
+    assertUint32(message.expiresInMs, 'expiresInMs');
   }
   if (message.type === 'ping' || message.type === 'pong') {
     assertUint32(message.nonce, 'nonce');
@@ -372,9 +528,15 @@ function assertUint16Fields(message: ProtocolMessage): void {
     for (const player of message.players) {
       assertUint16(player.kills, 'kills');
     }
+    for (const ember of message.embers) {
+      assertUint16(ember.id, 'ember id');
+    }
     for (const enemy of message.enemies) {
       assertUint16(enemy.id, 'enemy id');
       assertUint8(enemy.kind, 'enemy kind');
+    }
+    for (const projectile of message.projectiles) {
+      assertUint16(projectile.id, 'projectile id');
     }
   }
 }
@@ -391,6 +553,7 @@ function assertHpFields(message: ProtocolMessage): void {
     }
     for (const enemy of message.enemies) {
       assertHp(enemy.hp, 'enemy hp');
+      assertEnemyMaxHp(enemy.maxHp, 'enemy maxHp');
     }
   }
   if (message.type === 'hitResult') {
@@ -406,11 +569,19 @@ function assertNonNegativeFields(message: ProtocolMessage): void {
     assertNonNegative(message.radius, 'radius');
     assertNonNegative(message.damage, 'damage');
   }
+  if (message.type === 'snapshot') {
+    for (const projectile of message.projectiles) {
+      assertNonNegative(projectile.radius, 'projectile radius');
+    }
+  }
 }
 
 function assertBooleanFields(message: ProtocolMessage): void {
   if (message.type === 'state') {
     assertBooleanByte(message.downed, 'downed');
+  }
+  if (message.type === 'ready') {
+    assertBooleanByte(message.ready, 'ready');
   }
   if (message.type === 'snapshot') {
     assertBooleanByte(message.ended, 'ended');
@@ -433,14 +604,23 @@ function assertFiniteFields(message: ProtocolMessage): void {
     assertFinite(message.vy, 'vy');
   }
   if (message.type === 'snapshot') {
+    assertPositive(message.lightRadius, 'lightRadius');
     for (const player of message.players) {
       assertFinite(player.x, 'snapshot x');
       assertFinite(player.y, 'snapshot y');
       assertFinite(player.aim, 'snapshot aim');
     }
+    for (const ember of message.embers) {
+      assertFinite(ember.x, 'ember x');
+      assertFinite(ember.y, 'ember y');
+    }
     for (const enemy of message.enemies) {
       assertFinite(enemy.x, 'enemy x');
       assertFinite(enemy.y, 'enemy y');
+    }
+    for (const projectile of message.projectiles) {
+      assertFinite(projectile.x, 'projectile x');
+      assertFinite(projectile.y, 'projectile y');
     }
   }
   if (message.type === 'shot' || message.type === 'shotEvent') {
@@ -451,6 +631,33 @@ function assertFiniteFields(message: ProtocolMessage): void {
   if (message.type === 'enemyContact') {
     assertFinite(message.x, 'x');
     assertFinite(message.y, 'y');
+  }
+}
+
+function assertSnapshotFieldRanges(message: ProtocolMessage): void {
+  if (message.type !== 'snapshot') {
+    return;
+  }
+  assertIntInRange(message.night, 1, MAX_NIGHT, 'night');
+  assertIntInRange(message.phase, 0, MAX_PHASE, 'phase');
+  for (const player of message.players) {
+    assertIntInRange(player.embers, 0, MAX_CARRIED_EMBERS, 'player embers');
+    assertIntInRange(player.tag, 0, MAX_TAG, 'player tag');
+  }
+}
+
+function assertOfferAndLoadoutFields(message: ProtocolMessage): void {
+  if (message.type === 'offer') {
+    assertIntInRange(message.catchUp, 0, MAX_CATCH_UP, 'catchUp');
+    for (const card of message.cards) {
+      assertIntInRange(card.tag, 0, MAX_TAG, 'offer tag');
+      assertUint8(card.stacks, 'offer stacks');
+    }
+  }
+  if (message.type === 'loadout') {
+    for (const card of message.cards) {
+      assertUint8(card.stacks, 'loadout stacks');
+    }
   }
 }
 
@@ -522,6 +729,14 @@ class Reader {
     }
   }
 
+  cardId(field: string): string {
+    const value = this.string();
+    if (value.length === 0) {
+      throw new DecodeError('invalid_payload', `${field} must not be empty`);
+    }
+    return value;
+  }
+
   /** Reads the 0/1 byte used for booleans; anything else is a bad payload. */
   booleanByte(field: string): boolean {
     const value = this.u8();
@@ -529,6 +744,50 @@ class Reader {
       throw new DecodeError('invalid_payload', `${field} must be 0 or 1, received ${value}`);
     }
     return value === 1;
+  }
+
+  night(): number {
+    const value = this.u16();
+    if (value < 1 || value > MAX_NIGHT) {
+      throw new DecodeError(
+        'invalid_payload',
+        `night must be between 1 and ${MAX_NIGHT}, received ${value}`,
+      );
+    }
+    return value;
+  }
+
+  phase(): number {
+    const value = this.u8();
+    if (value > MAX_PHASE) {
+      throw new DecodeError(
+        'invalid_payload',
+        `phase must be between 0 and ${MAX_PHASE}, received ${value}`,
+      );
+    }
+    return value;
+  }
+
+  carriedEmbers(): number {
+    const value = this.u8();
+    if (value > MAX_CARRIED_EMBERS) {
+      throw new DecodeError(
+        'invalid_payload',
+        `carried embers must be between 0 and ${MAX_CARRIED_EMBERS}, received ${value}`,
+      );
+    }
+    return value;
+  }
+
+  tagValue(field: string): number {
+    const value = this.u8();
+    if (value > MAX_TAG) {
+      throw new DecodeError(
+        'invalid_payload',
+        `${field} must be between 0 and ${MAX_TAG}, received ${value}`,
+      );
+    }
+    return value;
   }
 
   playerCount(): number {
@@ -542,12 +801,56 @@ class Reader {
     return count;
   }
 
+  emberCount(): number {
+    const count = this.u8();
+    if (count > MAX_EMBERS) {
+      throw new DecodeError(
+        'invalid_payload',
+        `Ember count ${count} exceeds the cap of ${MAX_EMBERS}`,
+      );
+    }
+    return count;
+  }
+
   enemyCount(): number {
     const count = this.u8();
     if (count > MAX_ENEMIES) {
       throw new DecodeError(
         'invalid_payload',
         `Enemy count ${count} exceeds the cap of ${MAX_ENEMIES}`,
+      );
+    }
+    return count;
+  }
+
+  projectileCount(): number {
+    const count = this.u8();
+    if (count > MAX_PROJECTILES) {
+      throw new DecodeError(
+        'invalid_payload',
+        `Projectile count ${count} exceeds the cap of ${MAX_PROJECTILES}`,
+      );
+    }
+    return count;
+  }
+
+  offerCardCount(): number {
+    const count = this.u8();
+    if (count < 1 || count > MAX_OFFER_CARDS) {
+      throw new DecodeError(
+        'invalid_payload',
+        `An offer carries 1 to ${MAX_OFFER_CARDS} cards, received ${count}`,
+      );
+    }
+    return count;
+  }
+
+  loadoutCardCount(): number {
+    const count = this.u8();
+    if (count > MAX_LOADOUT_CARDS) {
+      throw new DecodeError(
+        'invalid_payload',
+        `A loadout carries at most ${MAX_LOADOUT_CARDS} cards, received ${count}`,
       );
     }
     return count;
@@ -566,6 +869,17 @@ function readHp(reader: Reader, field: string): number {
     throw new DecodeError(
       'invalid_payload',
       `${field} must be between 0 and ${MAX_HP}, received ${value}`,
+    );
+  }
+  return value;
+}
+
+function readEnemyMaxHp(reader: Reader, field: string): number {
+  const value = reader.f32();
+  if (!Number.isFinite(value) || value <= 0 || value > MAX_ENEMY_MAX_HP) {
+    throw new DecodeError(
+      'invalid_payload',
+      `${field} must be in (0, ${MAX_ENEMY_MAX_HP}], received ${value}`,
     );
   }
   return value;
@@ -608,8 +922,12 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
     case MESSAGE_TAG.snapshot: {
       const tick = reader.u32();
       const roomCode = reader.string();
+      const night = reader.night();
+      const phase = reader.phase();
+      const remainingMs = reader.u32();
       const fireHp = readHp(reader, 'fireHp');
       const fireMaxHp = readHp(reader, 'fireMaxHp');
+      const lightRadius = readNonNegative(reader, 'lightRadius');
       const ended = reader.booleanByte('ended');
       const count = reader.playerCount();
       const players: SnapshotPlayer[] = [];
@@ -622,8 +940,15 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           hp: readHp(reader, 'player hp'),
           downed: reader.booleanByte('player downed'),
           kills: reader.u16(),
+          embers: reader.carriedEmbers(),
+          tag: reader.tagValue('player tag'),
           name: reader.string(),
         });
+      }
+      const emberCount = reader.emberCount();
+      const embers: SnapshotEmber[] = [];
+      for (let index = 0; index < emberCount; index += 1) {
+        embers.push({ id: reader.u16(), x: reader.f32(), y: reader.f32() });
       }
       const enemyCount = reader.enemyCount();
       const enemies: SnapshotEnemy[] = [];
@@ -634,9 +959,35 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           x: reader.f32(),
           y: reader.f32(),
           hp: readHp(reader, 'enemy hp'),
+          maxHp: readEnemyMaxHp(reader, 'enemy maxHp'),
         });
       }
-      return { type: 'snapshot', tick, roomCode, fireHp, fireMaxHp, ended, players, enemies };
+      const projectileCount = reader.projectileCount();
+      const projectiles: SnapshotProjectile[] = [];
+      for (let index = 0; index < projectileCount; index += 1) {
+        projectiles.push({
+          id: reader.u16(),
+          x: reader.f32(),
+          y: reader.f32(),
+          radius: readNonNegative(reader, 'projectile radius'),
+        });
+      }
+      return {
+        type: 'snapshot',
+        tick,
+        roomCode,
+        night,
+        phase,
+        remainingMs,
+        lightRadius,
+        fireHp,
+        fireMaxHp,
+        ended,
+        players,
+        embers,
+        enemies,
+        projectiles,
+      };
     }
     case MESSAGE_TAG.shot:
       return {
@@ -682,6 +1033,46 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         radius: readNonNegative(reader, 'radius'),
         damage: readNonNegative(reader, 'damage'),
       };
+    case MESSAGE_TAG.pick:
+      return {
+        type: 'pick',
+        playerId: reader.string(),
+        cardId: reader.cardId('cardId'),
+      };
+    case MESSAGE_TAG.ready:
+      return {
+        type: 'ready',
+        playerId: reader.string(),
+        ready: reader.booleanByte('ready'),
+      };
+    case MESSAGE_TAG.offer: {
+      const cardCount = reader.offerCardCount();
+      const cards: CardOffer[] = [];
+      for (let index = 0; index < cardCount; index += 1) {
+        cards.push({
+          cardId: reader.cardId('offer cardId'),
+          tag: reader.tagValue('offer tag'),
+          stacks: reader.u8(),
+        });
+      }
+      const catchUp = reader.u8();
+      if (catchUp > MAX_CATCH_UP) {
+        throw new DecodeError(
+          'invalid_payload',
+          `catchUp must be between 0 and ${MAX_CATCH_UP}, received ${catchUp}`,
+        );
+      }
+      return { type: 'offer', cards, catchUp, expiresInMs: reader.u32() };
+    }
+    case MESSAGE_TAG.loadout: {
+      const playerId = reader.string();
+      const cardCount = reader.loadoutCardCount();
+      const cards: LoadoutCard[] = [];
+      for (let index = 0; index < cardCount; index += 1) {
+        cards.push({ cardId: reader.cardId('loadout cardId'), stacks: reader.u8() });
+      }
+      return { type: 'loadout', playerId, cards };
+    }
     case MESSAGE_TAG.ping:
       return { type: 'ping', nonce: reader.u32() };
     case MESSAGE_TAG.pong:

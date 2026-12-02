@@ -27,11 +27,23 @@ export interface EmberfallDebugEnemy {
   readonly hp: number;
 }
 
+export interface EmberfallDebugState {
+  readonly night: number;
+  readonly phase: number;
+  readonly remainingMs: number;
+  readonly lightRadiusPx: number;
+  readonly ammoRounds: number;
+  readonly ammoMagazineSize: number;
+  readonly insideLight: boolean;
+}
+
 export interface EmberfallDebug {
   /** Every player in the latest snapshot, remote ones interpolated, plus us. */
   players(): EmberfallDebugPlayer[];
   /** The latest server snapshot's Shades. */
   enemies(): EmberfallDebugEnemy[];
+  /** Read-only night, light, and ammo telemetry for the E2E. */
+  getDebugState(): EmberfallDebugState;
   /** Fires one validated shot from the local muzzle; the caller spaces calls. */
   attackEnemy(enemyId: number): boolean;
   /** Takes the local avatar down without ending a teammate's room. */
@@ -50,6 +62,7 @@ export function installDebugHook(game: Game): void {
   window.__emberfallDebug = {
     players: () => game.debugPlayers(),
     enemies: () => game.debugEnemies(),
+    getDebugState: () => game.getDebugState(),
     attackEnemy: (enemyId) => game.debugAttackEnemy(enemyId),
     down: () => game.debugDown(),
     invulnerable: () => game.debugInvulnerableOn(),

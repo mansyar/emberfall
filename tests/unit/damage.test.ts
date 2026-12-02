@@ -32,7 +32,10 @@ function worldWithShade(overrides: Partial<EnemyState> = {}): {
     y: 300,
     hp: SHADE.hp,
     maxHp: SHADE.hp,
+    behavior: SHADE.behavior,
     nextContactAtMs: 0,
+    nextAttackAtMs: 0,
+    fuseAtMs: 0,
     ...overrides,
   };
   world.enemies = [enemy];
@@ -45,8 +48,25 @@ function hitAt(
   nowMs: number,
   damage = PISTOL.damage,
   from = { x: enemy.x, y: enemy.y },
+  seq?: number,
 ) {
-  return acceptHit(world, SHOOTER, enemy.id, damage, from, nowMs);
+  return acceptHit(world, SHOOTER, enemy.id, damage, from, nowMs, seq);
+}
+
+function shade(id: number, overrides: Partial<EnemyState> = {}): EnemyState {
+  return {
+    id,
+    kind: SHADE.kind,
+    x: 100,
+    y: 300,
+    hp: 1000,
+    maxHp: 1000,
+    behavior: SHADE.behavior,
+    nextContactAtMs: 0,
+    nextAttackAtMs: 0,
+    fuseAtMs: 0,
+    ...overrides,
+  };
 }
 
 describe('registerShot', () => {
@@ -176,13 +196,13 @@ describe('acceptHit', () => {
     });
   });
 
-  it('accepts five hits in a rolling second and rejects the rest', () => {
-    const { world, enemy } = worldWithShade({ hp: 100 });
+  it('accepts the global cap of twenty hits in a rolling second and rejects the rest', () => {
+    const { world, enemy } = worldWithShade({ hp: 1000 });
 
     const accepted: number[] = [];
     let rejected = 0;
-    for (let report = 0; report < 9; report += 1) {
-      const outcome = hitAt(world, enemy, report * 50);
+    for (let report = 0; report < HIT_RATE_LIMIT + 5; report += 1) {
+      const outcome = hitAt(world, enemy, report * 40);
       if (outcome.accepted) {
         accepted.push(outcome.enemyHp);
       } else {
@@ -191,14 +211,15 @@ describe('acceptHit', () => {
       }
     }
 
+    expect(HIT_RATE_LIMIT).toBe(20);
     expect(accepted).toHaveLength(HIT_RATE_LIMIT);
-    expect(rejected).toBe(4);
-    expect(enemy.hp).toBe(100 - HIT_RATE_LIMIT * PISTOL.damage);
+    expect(rejected).toBe(5);
+    expect(enemy.hp).toBe(1000 - HIT_RATE_LIMIT * PISTOL.damage);
     expect(world.hitTimes.get(SHOOTER)).toHaveLength(HIT_RATE_LIMIT);
   });
 
   it('lets the oldest accepted hit fall out of the rolling window', () => {
-    const { world, enemy } = worldWithShade({ hp: 100 });
+    const { world, enemy } = worldWithShade({ hp: 1000 });
 
     for (let report = 0; report < HIT_RATE_LIMIT; report += 1) {
       expect(hitAt(world, enemy, report * 50).accepted).toBe(true);
@@ -233,6 +254,83 @@ describe('acceptHit', () => {
       accepted: false,
       reason: 'no_enemy',
       enemyHp: 0,
+    });
+  });
+});
+
+describe('per-sequence pierce guard (F1)', () => {
+  it('accepts one hit on each of three bodies for a pierce-2 shot, then rejects a fourth', () => {
+    const world = createWorld(createRng(1));
+    ensurePlayer(world, SHOOTER).loadout = { through_and_through: 2 };
+    const enemies = [shade(1), shade(2), shade(3), shade(4)];
+    world.enemies = enemies;
+    const origin = { x: 100, y: 300 };
+
+    expect(registerShot(world, SHOOTER, 1, origin)).toBe(true);
+
+    for (const enemy of enemies.slice(0, 3)) {
+      expect(hitAt(world, enemy, 0, PISTOL.damage, origin, 1)).toEqual({
+        accepted: true,
+        enemyHp: 1000 - PISTOL.damage,
+        killed: false,
+      });
+    }
+
+    const fourth = enemies[3];
+    if (fourth === undefined) {
+      throw new Error('The fixture must provide a fourth enemy.');
+    }
+    expect(hitAt(world, fourth, 10, PISTOL.damage, origin, 1)).toEqual({
+      accepted: false,
+      reason: 'pierce',
+      enemyHp: 1000,
+    });
+
+    const first = enemies[0];
+    if (first === undefined) {
+      throw new Error('The fixture must provide a first enemy.');
+    }
+    expect(hitAt(world, first, 20, PISTOL.damage, origin, 1)).toEqual({
+      accepted: false,
+      reason: 'duplicate',
+      enemyHp: 1000 - PISTOL.damage,
+    });
+
+    // Rejections never consume the global bucket.
+    expect(world.hitTimes.get(SHOOTER)).toHaveLength(3);
+  });
+
+  it('keeps several three-body shots inside one second accepted', () => {
+    const world = createWorld(createRng(1));
+    ensurePlayer(world, SHOOTER).loadout = { through_and_through: 2 };
+    const enemies = [shade(1), shade(2), shade(3)];
+    world.enemies = enemies;
+    const origin = { x: 100, y: 300 };
+
+    for (let seq = 1; seq <= 3; seq += 1) {
+      // Pistol cadence: one three-body shot every 250 ms, reports 5 ms apart.
+      const shotAt = (seq - 1) * 250;
+      expect(registerShot(world, SHOOTER, seq, origin)).toBe(true);
+      for (const [index, enemy] of enemies.entries()) {
+        const outcome = hitAt(world, enemy, shotAt + index * 5, PISTOL.damage, origin, seq);
+        expect(outcome.accepted).toBe(true);
+      }
+    }
+
+    expect(world.hitTimes.get(SHOOTER)).toHaveLength(9);
+  });
+
+  it('still applies the global cap to reports without a sequence', () => {
+    const { world, enemy } = worldWithShade({ hp: 1000 });
+
+    for (let report = 0; report < HIT_RATE_LIMIT; report += 1) {
+      expect(hitAt(world, enemy, 0).accepted).toBe(true);
+    }
+
+    expect(hitAt(world, enemy, 10)).toEqual({
+      accepted: false,
+      reason: 'rate',
+      enemyHp: 1000 - HIT_RATE_LIMIT * PISTOL.damage,
     });
   });
 });

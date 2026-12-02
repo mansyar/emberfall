@@ -5,7 +5,7 @@
  * HP, projectiles, and damage reports; remote positions, enemies, and the fire
  * come from snapshots.
  */
-import { CAMPSITE, PISTOL, SHADE } from '@emberfall/content';
+import { CAMPSITE, CARDS, enemyByKind, PISTOL, SHADE } from '@emberfall/content';
 import type {
   EnemyContactMessage,
   HitMessage,
@@ -13,25 +13,51 @@ import type {
   RosterEntry,
   ShotEventMessage,
   ShotMessage,
+  SnapshotEmber,
   SnapshotEnemy,
   SnapshotMessage,
   SnapshotPlayer,
+  SnapshotProjectile,
 } from '@emberfall/shared';
-import { DASH_SPEED } from '@emberfall/shared';
+import {
+  BASE_MAX_HP,
+  computeStats,
+  DASH_SPEED,
+  isInsideLight,
+  NIGHT_PHASE,
+  type Loadout,
+  type LoadoutCard,
+  type PlayerStats,
+  type StatBase,
+} from '@emberfall/shared';
 import { Application, Container } from 'pixi.js';
 
 import {
   createArena,
+  EmberVisual,
   EnemyVisual,
+  GlobVisual,
   ProjectileVisual,
   ShotTrailVisual,
   type ArenaVisual,
 } from '../render/combat';
 import { createPlayfieldBackground, PlayerVisual } from '../render/playfield';
+import {
+  canFire,
+  cancelReload,
+  consumeRound,
+  createAmmo,
+  reloadDurationMs,
+  reloadProgress,
+  resetAmmo,
+  stepAmmo,
+  type AmmoState,
+} from './ammo';
 import { moveWithCollision } from './collision';
 import { canPlayerAct } from './control';
 import {
   KILL_HIT_STOP_MS,
+  MOVE_SPEED_PX_PER_SEC,
   PISTOL_MUZZLE_OFFSET_PX,
   PLAYER_RADIUS_PX,
   PLAYFIELD_HEIGHT_PX,
@@ -39,9 +65,16 @@ import {
   SHAKE_AMPLITUDE_PX,
   SHAKE_DURATION_MS,
 } from './constants';
+import { regenRatePerSecond, resolveConditions, type ResolvedConditions } from './conditions';
 import { beginDash, dashCooldownRemainingMs, IDLE_DASH, stepDash, type DashState } from './dash';
 import { shakeOffset } from './feedback';
-import { adoptServerHealth, applyContact, FULL_HEALTH, type HealthState } from './health';
+import {
+  adoptServerHealth,
+  applyContact,
+  FULL_HEALTH,
+  stepRegen,
+  type HealthState,
+} from './health';
 import { KeyboardInput } from './input';
 import { SnapshotTimeline } from './interpolation';
 import { directionFromInput, stepMovement, type MovementState } from './movement';
@@ -69,7 +102,18 @@ interface Trail {
   readonly visual: ShotTrailVisual;
 }
 
-const FIRE_INTERVAL_MS = 1000 / PISTOL.fireRatePerSecond;
+interface LocalShot {
+  readonly projectile: Projectile;
+  /** Damage fixed at fire time, so running out of the light cannot buff a bullet. */
+  readonly damage: number;
+  readonly pierce: number;
+}
+
+const BASE_PLAYER_STATS: StatBase = {
+  maxHp: BASE_MAX_HP,
+  moveSpeed: MOVE_SPEED_PX_PER_SEC,
+  weapon: PISTOL,
+};
 
 function centeredState(): MovementState {
   return {
@@ -88,10 +132,14 @@ export class Game {
   private readonly visuals = new Map<string, PlayerVisual>();
   private readonly enemyVisuals = new Map<number, EnemyVisual>();
   private readonly projectileVisuals = new Map<number, ProjectileVisual>();
+  private readonly emberVisuals = new Map<number, EmberVisual>();
+  private readonly globVisuals = new Map<number, GlobVisual>();
   private readonly world = new Container();
   private readonly backgroundLayer = new Container();
   private readonly enemyLayer = new Container();
+  private readonly emberLayer = new Container();
   private readonly playerLayer = new Container();
+  private readonly globLayer = new Container();
   private readonly projectileLayer = new Container();
   private readonly effectLayer = new Container();
   private arena: ArenaVisual | undefined;
@@ -103,10 +151,21 @@ export class Game {
   private firing = false;
   private seq = 0;
   private nextFireAtMs = 0;
+  private ammo: AmmoState = createAmmo(PISTOL.magazineSize);
   private dash: DashState = IDLE_DASH;
-  private projectiles: Projectile[] = [];
+  private projectiles: LocalShot[] = [];
   private latestEnemies: readonly SnapshotEnemy[] = [];
   private latestPlayers: readonly SnapshotPlayer[] = [];
+  private latestEmbers: readonly SnapshotEmber[] = [];
+  private latestGlobs: readonly SnapshotProjectile[] = [];
+  private lightRadiusPx = 0;
+  private night = 0;
+  private phase: number = NIGHT_PHASE.night;
+  private remainingMs = 0;
+  private loadout: Loadout = {};
+  private stats: PlayerStats = computeStats(BASE_PLAYER_STATS, {}, CARDS);
+  private conditions: ResolvedConditions = resolveConditions(this.stats, false, 0);
+  private lastDamageAtMs = Number.NEGATIVE_INFINITY;
   private trails: Trail[] = [];
   private nextProjectileUid = 1;
   private health: HealthState = FULL_HEALTH;
@@ -139,8 +198,10 @@ export class Game {
     this.world.addChild(
       this.backgroundLayer,
       this.arena.container,
+      this.emberLayer,
       this.enemyLayer,
       this.playerLayer,
+      this.globLayer,
       this.projectileLayer,
       this.effectLayer,
     );
@@ -190,12 +251,71 @@ export class Game {
     });
     this.latestEnemies = message.enemies;
     this.latestPlayers = message.players;
+    this.latestEmbers = message.embers;
+    this.latestGlobs = message.projectiles;
+    this.night = message.night;
+    this.remainingMs = message.remainingMs;
+    const wasNight = this.phase === NIGHT_PHASE.night;
+    this.phase = message.phase;
+    if (wasNight && this.phase === NIGHT_PHASE.dawn) {
+      // Dawn ends the night's magazine: the next night always starts loaded, so a
+      // reload cancelled at the phase change can never leave a player at 0 rounds.
+      this.ammo = resetAmmo(this.ammo);
+    } else if (wasNight && this.phase !== NIGHT_PHASE.night) {
+      // Victory or defeat: drop any reload in progress.
+      this.ammo = cancelReload(this.ammo);
+    }
     this.ended = message.ended;
+    this.lightRadiusPx = message.lightRadius;
+    this.applyConditions();
     const local = message.players.find((player) => player.id === this.localPlayerId);
     if (local !== undefined) {
-      this.health = adoptServerHealth(this.health, local.hp, local.downed);
+      const wasDowned = this.health.downed;
+      this.health = adoptServerHealth(
+        this.health,
+        local.hp,
+        local.downed,
+        this.stats.maxHp,
+        this.phase === NIGHT_PHASE.dawn,
+      );
+      if (this.health.downed) {
+        this.ammo = cancelReload(this.ammo);
+      } else if (wasDowned) {
+        // A dawn revive hands back a loaded pistol, not a half-spent magazine.
+        this.ammo = resetAmmo(this.ammo);
+      }
+    }
+    if (message.ended) {
+      this.ammo = cancelReload(this.ammo);
     }
     this.arena?.fire.setHp(message.fireHp, message.fireMaxHp);
+  }
+
+  /**
+   * Replaces the private loadout. Thicker Cloak raises max HP immediately while
+   * current HP is kept (and only clamped down to the new cap), and any light
+   * radius bonus applies at once.
+   */
+  applyLoadout(cards: readonly LoadoutCard[]): void {
+    const loadout: Record<string, number> = {};
+    for (const card of cards) {
+      loadout[card.cardId] = card.stacks;
+    }
+    this.loadout = loadout;
+    this.stats = computeStats(BASE_PLAYER_STATS, this.loadout, CARDS);
+    this.health = {
+      hp: Math.min(this.health.hp, this.stats.maxHp),
+      downed: this.health.downed,
+    };
+    this.applyConditions();
+  }
+
+  getNight(): { night: number; phase: number; remainingMs: number } {
+    return { night: this.night, phase: this.phase, remainingMs: this.remainingMs };
+  }
+
+  getMaxHp(): number {
+    return this.stats.maxHp;
   }
 
   getHealth(): HealthState {
@@ -203,7 +323,46 @@ export class Game {
   }
 
   getDashCooldownMs(nowMs: number): number {
-    return dashCooldownRemainingMs(this.dash, nowMs);
+    return dashCooldownRemainingMs(this.dash, nowMs, this.stats.dashCooldownMs);
+  }
+
+  /** What the ammo line shows: rounds left, or reload progress 0..1. */
+  getAmmoStatus(nowMs: number): {
+    rounds: number;
+    magazineSize: number;
+    reloading: boolean;
+    progress: number;
+  } {
+    return {
+      rounds: this.ammo.rounds,
+      magazineSize: this.ammo.magazineSize,
+      reloading: this.ammo.reloading,
+      progress: reloadProgress(this.ammo, nowMs),
+    };
+  }
+
+  /**
+   * Read-only telemetry for the browser E2E: the server's night clock, the
+   * rendered light radius, and the local magazine. It never changes state.
+   */
+  getDebugState(): {
+    night: number;
+    phase: number;
+    remainingMs: number;
+    lightRadiusPx: number;
+    ammoRounds: number;
+    ammoMagazineSize: number;
+    insideLight: boolean;
+  } {
+    return {
+      night: this.night,
+      phase: this.phase,
+      remainingMs: this.remainingMs,
+      lightRadiusPx: this.effectiveLightRadiusPx(),
+      ammoRounds: this.ammo.rounds,
+      ammoMagazineSize: this.ammo.magazineSize,
+      insideLight: this.isInsideLight(),
+    };
   }
 
   /** A Shade touched us: damage is ours to apply, but only within reach. */
@@ -211,12 +370,16 @@ export class Game {
     if (this.ended || this.debugInvulnerable) {
       return;
     }
-    this.health = applyContact(
+    const next = applyContact(
       this.health,
       { x: this.localState.x, y: this.localState.y },
       message,
       PLAYER_RADIUS_PX,
     );
+    if (next !== this.health) {
+      this.lastDamageAtMs = performance.now();
+    }
+    this.health = next;
   }
 
   getLocalState(): LocalState {
@@ -299,7 +462,7 @@ export class Game {
 
     const seq = this.nextSeq();
     this.callbacks.sendShot({ seq, x: origin.x, y: origin.y, aim });
-    this.callbacks.sendHit({ enemyId, seq, damage: PISTOL.damage });
+    this.callbacks.sendHit({ enemyId, seq, damage: this.conditions.damage });
     return true;
   }
 
@@ -358,12 +521,28 @@ export class Game {
     const movement = blocked
       ? { up: false, down: false, left: false, right: false }
       : this.input.read();
+    const lightRadiusPx = this.effectiveLightRadiusPx();
+    const insideLight = isInsideLight(
+      { x: this.localState.x, y: this.localState.y },
+      CAMPSITE.fire,
+      lightRadiusPx,
+    );
+    const conditions = resolveConditions(this.stats, insideLight, lightRadiusPx);
+    this.conditions = conditions;
+
     if (blocked) {
       if (this.dash.active) {
         this.dash = { ...this.dash, active: false, elapsedMs: 0 };
       }
+      this.ammo = cancelReload(this.ammo);
     } else if (this.input.consumeDash()) {
-      this.dash = beginDash(this.dash, nowMs, directionFromInput(movement), this.aimRad);
+      this.dash = beginDash(
+        this.dash,
+        nowMs,
+        directionFromInput(movement),
+        this.aimRad,
+        conditions.dashCooldownMs,
+      );
     }
 
     const previous = { x: this.localState.x, y: this.localState.y };
@@ -379,7 +558,7 @@ export class Game {
         vy: this.dash.direction.y * DASH_SPEED,
       };
     } else {
-      const stepped = stepMovement(this.localState, movement, deltaMS);
+      const stepped = stepMovement(this.localState, movement, deltaMS, conditions.moveSpeed);
       const resolved = moveWithCollision(
         previous,
         { x: stepped.x, y: stepped.y },
@@ -397,8 +576,14 @@ export class Game {
       }
     }
 
+    this.ammo = stepAmmo(this.ammo, nowMs);
     if (this.firing && !blocked) {
-      this.tryFire(nowMs);
+      this.tryFire(nowMs, conditions);
+    }
+
+    if (this.phase === NIGHT_PHASE.night && !this.ended && !this.health.downed) {
+      const rate = regenRatePerSecond(this.stats, insideLight, nowMs, this.lastDamageAtMs);
+      this.health = stepRegen(this.health, rate, deltaMS, this.stats.maxHp);
     }
 
     if (!this.ended) {
@@ -411,11 +596,29 @@ export class Game {
     return this.seq;
   }
 
-  private tryFire(nowMs: number): void {
-    if (nowMs < this.nextFireAtMs) {
+  /** The light radius the server reported plus any local light bonus. */
+  private effectiveLightRadiusPx(): number {
+    return this.lightRadiusPx + this.stats.lightRadiusFlat;
+  }
+
+  private isInsideLight(): boolean {
+    const position = { x: this.localState.x, y: this.localState.y };
+    return isInsideLight(position, CAMPSITE.fire, this.effectiveLightRadiusPx());
+  }
+
+  private applyConditions(): void {
+    const lightRadiusPx = this.effectiveLightRadiusPx();
+    this.conditions = resolveConditions(this.stats, this.isInsideLight(), lightRadiusPx);
+    this.arena?.light.setRadius(lightRadiusPx);
+  }
+
+  private tryFire(nowMs: number, conditions: ResolvedConditions): void {
+    if (nowMs < this.nextFireAtMs || !canFire(this.ammo, nowMs)) {
       return;
     }
-    this.nextFireAtMs = nowMs + FIRE_INTERVAL_MS;
+    this.nextFireAtMs = nowMs + 1000 / conditions.fireRatePerSecond;
+    const reloadMs = reloadDurationMs(this.isInsideLight());
+    this.ammo = consumeRound(this.ammo, nowMs, reloadMs);
 
     const muzzleX = this.localState.x + Math.cos(this.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
     const muzzleY = this.localState.y + Math.sin(this.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
@@ -430,9 +633,14 @@ export class Game {
       y: muzzleY,
       aim: this.aimRad,
       travelledPx: 0,
+      hits: [],
     };
     this.nextProjectileUid += 1;
-    this.projectiles.push(projectile);
+    this.projectiles.push({
+      projectile,
+      damage: conditions.damage,
+      pierce: this.stats.pierce,
+    });
 
     const visual = new ProjectileVisual(projectile.aim);
     visual.setPosition(projectile.x, projectile.y);
@@ -445,52 +653,59 @@ export class Game {
       id: enemy.id,
       x: enemy.x,
       y: enemy.y,
+      radiusPx: (enemyByKind(enemy.kind) ?? SHADE).radius,
     }));
-    const environment = {
-      obstacles: CAMPSITE.obstacles,
-      targets,
-      targetRadiusPx: SHADE.radius,
-      radiusPx: PISTOL.projectileRadius,
-      speedPxPerSec: PISTOL.projectileSpeed,
-      rangePx: PISTOL.range,
-    };
 
-    const survivors: Projectile[] = [];
-    for (const projectile of this.projectiles) {
-      const step = advanceProjectile(projectile, deltaMS, environment);
-      if (step.hitEnemyId !== null) {
+    const survivors: LocalShot[] = [];
+    for (const shot of this.projectiles) {
+      const environment = {
+        obstacles: CAMPSITE.obstacles,
+        targets,
+        radiusPx: PISTOL.projectileRadius,
+        speedPxPerSec: PISTOL.projectileSpeed,
+        rangePx: PISTOL.range,
+        pierce: shot.pierce,
+      };
+      const step = advanceProjectile(shot.projectile, deltaMS, environment);
+      for (const enemyId of step.hitEnemyIds) {
         this.callbacks.sendHit({
-          enemyId: step.hitEnemyId,
-          seq: projectile.seq,
-          damage: PISTOL.damage,
+          enemyId,
+          seq: shot.projectile.seq,
+          damage: shot.damage,
         });
       }
       if (step.projectile !== null) {
-        survivors.push(step.projectile);
+        survivors.push({ ...shot, projectile: step.projectile });
         continue;
       }
-      const visual = this.projectileVisuals.get(projectile.uid);
+      const visual = this.projectileVisuals.get(shot.projectile.uid);
       if (visual !== undefined) {
         visual.container.removeFromParent();
         visual.destroy();
-        this.projectileVisuals.delete(projectile.uid);
+        this.projectileVisuals.delete(shot.projectile.uid);
       }
     }
     this.projectiles = survivors;
   }
 
-  /** Reuses one visual per Shade id and destroys vanished ones immediately. */
+  /** Reuses one visual per enemy id, rebuilding it when the kind changes. */
   private syncEnemies(nowMs: number): void {
     const present = new Set<number>();
     for (const enemy of this.timeline.sampleEnemies(nowMs)) {
       present.add(enemy.id);
+      const definition = enemyByKind(enemy.kind) ?? SHADE;
       let visual = this.enemyVisuals.get(enemy.id);
+      if (visual !== undefined && visual.kind !== definition.kind) {
+        visual.container.removeFromParent();
+        visual.destroy();
+        visual = undefined;
+      }
       if (visual === undefined) {
-        visual = new EnemyVisual(SHADE.hp);
+        visual = new EnemyVisual(definition.kind, enemy.maxHp, definition.radius);
         this.enemyVisuals.set(enemy.id, visual);
         this.enemyLayer.addChild(visual.container);
       }
-      visual.setState(enemy.x, enemy.y, enemy.hp);
+      visual.setState(enemy.x, enemy.y, enemy.hp, enemy.maxHp);
       visual.update(nowMs);
     }
 
@@ -501,6 +716,54 @@ export class Game {
       visual.container.removeFromParent();
       visual.destroy();
       this.enemyVisuals.delete(id);
+    }
+  }
+
+  /** Dropped embers are decorative here; the server owns pickup and carry. */
+  private syncEmbers(): void {
+    const present = new Set<number>();
+    for (const ember of this.latestEmbers) {
+      present.add(ember.id);
+      let visual = this.emberVisuals.get(ember.id);
+      if (visual === undefined) {
+        visual = new EmberVisual();
+        this.emberVisuals.set(ember.id, visual);
+        this.emberLayer.addChild(visual.container);
+      }
+      visual.setPosition(ember.x, ember.y);
+    }
+
+    for (const [id, visual] of this.emberVisuals) {
+      if (present.has(id)) {
+        continue;
+      }
+      visual.container.removeFromParent();
+      visual.destroy();
+      this.emberVisuals.delete(id);
+    }
+  }
+
+  /** Spitter globs in flight; damage arrives as an `enemyContact`. */
+  private syncGlobs(): void {
+    const present = new Set<number>();
+    for (const glob of this.latestGlobs) {
+      present.add(glob.id);
+      let visual = this.globVisuals.get(glob.id);
+      if (visual === undefined) {
+        visual = new GlobVisual(glob.radius);
+        this.globVisuals.set(glob.id, visual);
+        this.globLayer.addChild(visual.container);
+      }
+      visual.setPosition(glob.x, glob.y);
+    }
+
+    for (const [id, visual] of this.globVisuals) {
+      if (present.has(id)) {
+        continue;
+      }
+      visual.container.removeFromParent();
+      visual.destroy();
+      this.globVisuals.delete(id);
     }
   }
 
@@ -517,8 +780,10 @@ export class Game {
       visual.setAim(player.aim);
     }
 
-    for (const projectile of this.projectiles) {
-      this.projectileVisuals.get(projectile.uid)?.setPosition(projectile.x, projectile.y);
+    for (const shot of this.projectiles) {
+      this.projectileVisuals
+        .get(shot.projectile.uid)
+        ?.setPosition(shot.projectile.x, shot.projectile.y);
     }
 
     const liveTrails: Trail[] = [];
@@ -534,6 +799,8 @@ export class Game {
     this.trails = liveTrails;
 
     this.syncEnemies(nowMs);
+    this.syncEmbers();
+    this.syncGlobs();
     this.arena?.fire.update(nowMs);
 
     const shake = shakeOffset(
