@@ -80,11 +80,19 @@ views. `bun run verify` is green with 93 tests.
 - **Covers:** FR-8, AC-5
 - **Touches:** `Dockerfile`, `.dockerignore`, `scripts/container-smoke.*`
 - **Verification:** `docker build -t emberfall:test . && bun run smoke:container`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Multi-stage Dockerfile with a frozen install, build, and non-root runtime** — covers: FR-8
-- [ ] **P4.T2: `.dockerignore` and copy only the client, server, and content outputs** — covers: FR-8
-- [ ] **P4.T3: Container smoke script: run, wait for `/health`, assert 200, stop** — covers: FR-8
+- [x] **P4.T1: Multi-stage Dockerfile with a frozen install, build, and non-root runtime** — covers: FR-8
+- [x] **P4.T2: `.dockerignore` and copy only the client, server, and content outputs** — covers: FR-8
+- [x] **P4.T3: Container smoke script: run, wait for `/health`, assert 200, stop** — covers: FR-8
+
+**Result:** A multi-stage `oven/bun:1.4.5` image serves the Vite client and the bundled
+server on port 3000 as the non-root `bun` user (uid 1000). Static serving maps `/` to
+`index.html`, serves hashed `/assets/` immutably, rejects traversal, and keeps the dev
+plain-text root when no build exists. `docker build` and `bun run smoke:container` pass;
+the image is 233 MB. The runtime copies both build outputs with `COPY --from=build`.
+**Checkpoint:** `b826667`
+**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-4.md`
 
 ## Phase 5: E2E and CI/CD
 
