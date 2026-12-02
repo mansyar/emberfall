@@ -4,7 +4,13 @@
  * Flow: the lobby asks for a name and an optional room code, opens `/ws`, sends
  * one `join`, and only starts the Pixi game after the server's `welcome`.
  */
-import type { ErrorMessage, RosterEntry, WelcomeMessage } from '@emberfall/shared';
+import { CAMPSITE } from '@emberfall/content';
+import {
+  MAX_HP,
+  type ErrorMessage,
+  type RosterEntry,
+  type WelcomeMessage,
+} from '@emberfall/shared';
 
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
@@ -32,6 +38,16 @@ const hud = new Hud({
   roomCode: requireElement<HTMLElement>('#room-code-display'),
   ping: requireElement<HTMLElement>('#hud-ping'),
   status: requireElement<HTMLElement>('#hud-status'),
+  fireFill: requireElement<HTMLElement>('#fire-fill'),
+  fireLabel: requireElement<HTMLElement>('#fire-label'),
+  enemyCount: requireElement<HTMLElement>('#enemy-count'),
+  hpFill: requireElement<HTMLElement>('#hp-fill'),
+  hpLabel: requireElement<HTMLElement>('#hp-label'),
+  dashLabel: requireElement<HTMLElement>('#dash-label'),
+  killsLabel: requireElement<HTMLElement>('#kills-label'),
+  downed: requireElement<HTMLElement>('#downed'),
+  ended: requireElement<HTMLElement>('#ended'),
+  endedTitle: requireElement<HTMLElement>('#ended-title'),
 });
 
 const lobby = new LobbyForm(
@@ -67,12 +83,38 @@ const connection = new GameConnection({
       return;
     }
     game.pushSnapshot(message);
+    const health = game.getHealth();
+
     const roster: RosterEntry[] = message.players.map((player) => ({
       id: player.id,
       displayName: player.name,
     }));
     game.setRoster(roster);
-    hud.updateRoster(roster);
+    hud.updateRoster(
+      message.players.map((player) => ({
+        id: player.id,
+        name: player.name,
+        hp: player.id === playerId ? health.hp : player.hp,
+        downed: player.id === playerId ? health.downed : player.downed,
+      })),
+    );
+
+    hud.setFire(message.fireHp, message.fireMaxHp);
+    hud.setSelfHp(health.hp, MAX_HP, health.downed);
+    hud.setEnemyCount(message.enemies.length);
+    const localPlayer = message.players.find((player) => player.id === playerId);
+    hud.setKills(localPlayer?.kills ?? 0);
+    hud.setEnded(message.ended, message.fireHp);
+  },
+  onShotEvent: (message) => game?.handleShotEvent(message),
+  onHitResult: (message) => game?.handleHitResult(message),
+  onEnemyContact: (message) => {
+    if (game === null) {
+      return;
+    }
+    game.handleEnemyContact(message);
+    const health = game.getHealth();
+    hud.setSelfHp(health.hp, MAX_HP, health.downed);
   },
   onError: handleError,
   onPong: handlePong,
@@ -111,9 +153,34 @@ function handleWelcome(message: WelcomeMessage): void {
 
   hud.setRoomCode(message.roomCode);
   hud.setStatus('');
-  hud.updateRoster(message.roster);
+  hud.setFire(CAMPSITE.fire.hp, CAMPSITE.fire.hp);
+  hud.setSelfHp(MAX_HP, MAX_HP, false);
+  hud.setEnemyCount(0);
+  hud.setKills(0);
+  hud.setDash(0);
+  hud.setDowned(false);
+  hud.setEnded(false, CAMPSITE.fire.hp);
+  hud.updateRoster(
+    message.roster.map((entry) => ({
+      id: entry.id,
+      name: entry.displayName,
+      hp: MAX_HP,
+      downed: false,
+    })),
+  );
 
-  const session = new Game(message.playerId);
+  const session = new Game(message.playerId, {
+    sendShot: (shot) => {
+      if (playerId !== null) {
+        connection.sendShot({ playerId, ...shot });
+      }
+    },
+    sendHit: (hit) => {
+      if (playerId !== null) {
+        connection.sendHit({ playerId, ...hit });
+      }
+    },
+  });
   session.setRoster(message.roster);
   game = session;
 
@@ -181,6 +248,9 @@ function sendState(): void {
   }
 
   const local = session.getLocalState();
+  const health = session.getHealth();
+  hud.setSelfHp(health.hp, MAX_HP, health.downed);
+  hud.setDash(session.getDashCooldownMs(performance.now()));
   connection.sendState({
     playerId: id,
     x: local.x,
@@ -188,8 +258,8 @@ function sendState(): void {
     aim: local.aim,
     vx: local.vx,
     vy: local.vy,
-    hp: 100,
-    downed: false,
+    hp: health.hp,
+    downed: health.downed,
   });
 }
 

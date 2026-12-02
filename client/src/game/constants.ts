@@ -47,11 +47,24 @@ export const MAX_DISPLAY_NAME_LENGTH = 16;
 /** The four player colors; each id hashes to one stable color (GDD §17.6, D66). */
 export const PLAYER_COLORS = ['#3dd6c4', '#f26d85', '#a98bff', '#b8e36e'] as const;
 
+export const PISTOL_MUZZLE_OFFSET_PX = 8;
+export const SHOT_TRAIL_LENGTH_PX = 64;
+export const SHOT_TRAIL_FADE_MS = 120;
+export const ENEMY_HIT_FLASH_MS = 80;
+export const KILL_HIT_STOP_MS = 40;
+export const SHAKE_DURATION_MS = 120;
+export const SHAKE_AMPLITUDE_PX = 2;
+
 /** Palette tokens drawn on the canvas (GDD §18). */
 export const COLOR_NIGHT = '#0b0a14';
 export const COLOR_DEEP_SHADOW = '#151327';
 export const COLOR_COOL_MID = '#2a2740';
+export const COLOR_MUTED_STONE = '#4a4560';
+export const COLOR_COLD_HIGHLIGHT = '#8e86a8';
 export const COLOR_FIRE_CORE = '#ffe9b0';
+export const COLOR_FIRE_MID = '#ffb347';
+export const COLOR_FIRE_DEEP = '#e8622c';
+export const COLOR_AMBER = '#ffb347';
 export const COLOR_TEXT = '#ffe9b0';
 /** GDD §18 calls for a 1 px white outline on players. */
 export const COLOR_PLAYER_OUTLINE = '#f4f0ff';

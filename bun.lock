@@ -20,6 +20,7 @@
       "name": "@emberfall/client",
       "version": "0.0.0",
       "dependencies": {
+        "@emberfall/content": "workspace:*",
         "@emberfall/shared": "workspace:*",
         "pixi.js": "8.23.0",
       },

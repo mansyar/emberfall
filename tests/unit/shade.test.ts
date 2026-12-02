@@ -4,7 +4,6 @@ import { CAMPSITE, SHADE } from '@emberfall/content';
 import type { Rect } from '@emberfall/shared';
 
 import {
-  CONTACT_RADIUS_PX,
   INITIAL_SHADES,
   MAX_SHADES,
   SPAWN_INTERVAL_MS,
@@ -237,7 +236,7 @@ describe('fire gnaw and contact', () => {
     expect(first).toHaveLength(1);
     expect(first[0]).toMatchObject({
       enemyId: 7,
-      radius: CONTACT_RADIUS_PX,
+      radius: SHADE.radius,
       damage: SHADE.contactDamage,
     });
 
@@ -249,7 +248,7 @@ describe('fire gnaw and contact', () => {
 
     const second = stepWorld(world, [player], 1500, 50);
     expect(second).toHaveLength(1);
-    expect(second[0]).toMatchObject({ enemyId: 7, radius: 16, damage: 10 });
+    expect(second[0]).toMatchObject({ enemyId: 7, radius: 10, damage: 10 });
   });
 });
 

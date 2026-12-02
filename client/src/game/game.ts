@@ -1,18 +1,50 @@
 /**
  * The in-room client: Pixi application, local simulation, and remote avatars.
  *
- * Authority stays where the GDD puts it (§16): this client owns its own position
- * and sends it at 20 Hz; remote positions come from interpolated snapshots.
+ * Authority stays where the GDD puts it (§16): this client owns its own position,
+ * HP, projectiles, and damage reports; remote positions, enemies, and the fire
+ * come from snapshots.
  */
-import type { RosterEntry, SnapshotMessage } from '@emberfall/shared';
+import { CAMPSITE, PISTOL, SHADE } from '@emberfall/content';
+import type {
+  EnemyContactMessage,
+  HitMessage,
+  HitResultMessage,
+  RosterEntry,
+  ShotEventMessage,
+  ShotMessage,
+  SnapshotEnemy,
+  SnapshotMessage,
+} from '@emberfall/shared';
+import { DASH_SPEED } from '@emberfall/shared';
 import { Application, Container } from 'pixi.js';
 
+import {
+  createArena,
+  EnemyVisual,
+  ProjectileVisual,
+  ShotTrailVisual,
+  type ArenaVisual,
+} from '../render/combat';
 import { createPlayfieldBackground, PlayerVisual } from '../render/playfield';
-import { PLAYFIELD_HEIGHT_PX, PLAYFIELD_WIDTH_PX } from './constants';
+import { moveWithCollision } from './collision';
+import {
+  KILL_HIT_STOP_MS,
+  PISTOL_MUZZLE_OFFSET_PX,
+  PLAYER_RADIUS_PX,
+  PLAYFIELD_HEIGHT_PX,
+  PLAYFIELD_WIDTH_PX,
+  SHAKE_AMPLITUDE_PX,
+  SHAKE_DURATION_MS,
+} from './constants';
+import { beginDash, dashCooldownRemainingMs, IDLE_DASH, stepDash, type DashState } from './dash';
+import { shakeOffset } from './feedback';
+import { adoptServerHealth, applyContact, FULL_HEALTH, type HealthState } from './health';
 import { KeyboardInput } from './input';
 import { SnapshotTimeline } from './interpolation';
-import { stepMovement, type MovementState } from './movement';
+import { directionFromInput, stepMovement, type MovementState } from './movement';
 import { playerColor } from './player-color';
+import { advanceProjectile, type Projectile, type ProjectileTarget } from './projectiles';
 
 export interface LocalState {
   readonly x: number;
@@ -22,10 +54,25 @@ export interface LocalState {
   readonly vy: number;
 }
 
+/** A shot without the player id, which `main` fills from the welcome message. */
+export type ShotUpload = Omit<ShotMessage, 'type' | 'playerId'>;
+export type HitUpload = Omit<HitMessage, 'type' | 'playerId'>;
+
+export interface GameCallbacks {
+  readonly sendShot: (shot: ShotUpload) => void;
+  readonly sendHit: (hit: HitUpload) => void;
+}
+
+interface Trail {
+  readonly visual: ShotTrailVisual;
+}
+
+const FIRE_INTERVAL_MS = 1000 / PISTOL.fireRatePerSecond;
+
 function centeredState(): MovementState {
   return {
-    x: PLAYFIELD_WIDTH_PX / 2,
-    y: PLAYFIELD_HEIGHT_PX / 2,
+    x: CAMPSITE.fire.x,
+    y: CAMPSITE.fire.y + 80,
     vx: 0,
     vy: 0,
   };
@@ -33,19 +80,42 @@ function centeredState(): MovementState {
 
 export class Game {
   private readonly localPlayerId: string;
+  private readonly callbacks: GameCallbacks;
   private readonly input = new KeyboardInput(window);
   private readonly timeline = new SnapshotTimeline();
   private readonly visuals = new Map<string, PlayerVisual>();
+  private readonly enemyVisuals = new Map<number, EnemyVisual>();
+  private readonly projectileVisuals = new Map<number, ProjectileVisual>();
+  private readonly world = new Container();
   private readonly backgroundLayer = new Container();
+  private readonly enemyLayer = new Container();
   private readonly playerLayer = new Container();
+  private readonly projectileLayer = new Container();
+  private readonly effectLayer = new Container();
+  private arena: ArenaVisual | undefined;
 
   private app: Application | undefined;
   private localState: MovementState = centeredState();
   private aimRad = 0;
   private pointer: { x: number; y: number } | null = null;
+  private firing = false;
+  private seq = 0;
+  private nextFireAtMs = 0;
+  private dash: DashState = IDLE_DASH;
+  private projectiles: Projectile[] = [];
+  private latestEnemies: readonly SnapshotEnemy[] = [];
+  private trails: Trail[] = [];
+  private nextProjectileUid = 1;
+  private health: HealthState = FULL_HEALTH;
+  private ended = false;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private hitStopUntilMs = 0;
+  private shakeStartedAtMs = 0;
+  private shakeUntilMs = 0;
 
-  constructor(localPlayerId: string) {
+  constructor(localPlayerId: string, callbacks: GameCallbacks) {
     this.localPlayerId = localPlayerId;
+    this.callbacks = callbacks;
   }
 
   async start(host: HTMLElement): Promise<void> {
@@ -61,12 +131,24 @@ export class Game {
     });
 
     this.backgroundLayer.addChild(createPlayfieldBackground());
-    app.stage.addChild(this.backgroundLayer, this.playerLayer);
+    this.arena = createArena(CAMPSITE);
+    this.world.addChild(
+      this.backgroundLayer,
+      this.arena.container,
+      this.enemyLayer,
+      this.playerLayer,
+      this.projectileLayer,
+      this.effectLayer,
+    );
+    app.stage.addChild(this.world);
     app.canvas.classList.add('playfield-canvas');
     host.append(app.canvas);
 
     this.app = app;
     app.canvas.addEventListener('pointermove', this.handlePointerMove);
+    app.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    window.addEventListener('pointerup', this.handlePointerUp);
+    window.addEventListener('blur', this.handleBlur);
     window.addEventListener('resize', this.handleResize);
     this.handleResize();
 
@@ -100,7 +182,36 @@ export class Game {
       tick: message.tick,
       receivedAtMs: performance.now(),
       players: message.players,
+      enemies: message.enemies,
     });
+    this.latestEnemies = message.enemies;
+    this.ended = message.ended;
+    const local = message.players.find((player) => player.id === this.localPlayerId);
+    if (local !== undefined) {
+      this.health = adoptServerHealth(this.health, local.hp, local.downed);
+    }
+    this.arena?.fire.setHp(message.fireHp, message.fireMaxHp);
+  }
+
+  getHealth(): HealthState {
+    return this.health;
+  }
+
+  getDashCooldownMs(nowMs: number): number {
+    return dashCooldownRemainingMs(this.dash, nowMs);
+  }
+
+  /** A Shade touched us: damage is ours to apply, but only within reach. */
+  handleEnemyContact(message: EnemyContactMessage): void {
+    if (this.ended) {
+      return;
+    }
+    this.health = applyContact(
+      this.health,
+      { x: this.localState.x, y: this.localState.y },
+      message,
+      PLAYER_RADIUS_PX,
+    );
   }
 
   getLocalState(): LocalState {
@@ -111,6 +222,33 @@ export class Game {
       vx: this.localState.vx,
       vy: this.localState.vy,
     };
+  }
+
+  /** Another player fired: draw a short amber line unless it is our own shot. */
+  handleShotEvent(message: ShotEventMessage): void {
+    if (message.playerId === this.localPlayerId) {
+      return;
+    }
+    const visual = new ShotTrailVisual(message.x, message.y, message.aim, performance.now());
+    this.effectLayer.addChild(visual.container);
+    this.trails.push({ visual });
+  }
+
+  /** Accepted hits flash the enemy; a kill adds a short hit-stop and a stage shake. */
+  handleHitResult(result: HitResultMessage): void {
+    if (!result.accepted) {
+      return;
+    }
+    const nowMs = performance.now();
+    this.enemyVisuals.get(result.enemyId)?.flash(nowMs);
+
+    if (result.killed) {
+      this.hitStopUntilMs = nowMs + KILL_HIT_STOP_MS;
+      if (!this.reducedMotion) {
+        this.shakeStartedAtMs = nowMs;
+        this.shakeUntilMs = nowMs + SHAKE_DURATION_MS;
+      }
+    }
   }
 
   private ensureVisual(id: string, name: string): PlayerVisual {
@@ -126,10 +264,43 @@ export class Game {
     return visual;
   }
 
-  private update(deltaMS: number): void {
-    this.localState = stepMovement(this.localState, this.input.read(), deltaMS);
+  private simulate(nowMs: number, deltaMS: number): void {
+    const blocked = this.health.downed || this.ended;
+    const movement = blocked
+      ? { up: false, down: false, left: false, right: false }
+      : this.input.read();
+    if (blocked) {
+      if (this.dash.active) {
+        this.dash = { ...this.dash, active: false, elapsedMs: 0 };
+      }
+    } else if (this.input.consumeDash()) {
+      this.dash = beginDash(this.dash, nowMs, directionFromInput(movement), this.aimRad);
+    }
 
-    if (this.pointer !== null) {
+    const previous = { x: this.localState.x, y: this.localState.y };
+    if (blocked) {
+      this.localState = { x: previous.x, y: previous.y, vx: 0, vy: 0 };
+    } else if (this.dash.active) {
+      const stepped = stepDash(this.dash, previous, deltaMS, PLAYER_RADIUS_PX, CAMPSITE);
+      this.dash = stepped.state;
+      this.localState = {
+        x: stepped.position.x,
+        y: stepped.position.y,
+        vx: this.dash.direction.x * DASH_SPEED,
+        vy: this.dash.direction.y * DASH_SPEED,
+      };
+    } else {
+      const stepped = stepMovement(this.localState, movement, deltaMS);
+      const resolved = moveWithCollision(
+        previous,
+        { x: stepped.x, y: stepped.y },
+        PLAYER_RADIUS_PX,
+        CAMPSITE,
+      );
+      this.localState = { x: resolved.x, y: resolved.y, vx: stepped.vx, vy: stepped.vy };
+    }
+
+    if (!this.health.downed && this.pointer !== null) {
       const dx = this.pointer.x - this.localState.x;
       const dy = this.pointer.y - this.localState.y;
       if (dx !== 0 || dy !== 0) {
@@ -137,27 +308,184 @@ export class Game {
       }
     }
 
+    if (this.firing && !blocked) {
+      this.tryFire(nowMs);
+    }
+
+    if (!this.ended) {
+      this.advanceProjectiles(deltaMS);
+    }
+  }
+
+  private tryFire(nowMs: number): void {
+    if (nowMs < this.nextFireAtMs) {
+      return;
+    }
+    this.nextFireAtMs = nowMs + FIRE_INTERVAL_MS;
+
+    const muzzleX = this.localState.x + Math.cos(this.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
+    const muzzleY = this.localState.y + Math.sin(this.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
+    this.seq += 1;
+
+    this.callbacks.sendShot({ seq: this.seq, x: muzzleX, y: muzzleY, aim: this.aimRad });
+
+    const projectile: Projectile = {
+      uid: this.nextProjectileUid,
+      seq: this.seq,
+      x: muzzleX,
+      y: muzzleY,
+      aim: this.aimRad,
+      travelledPx: 0,
+    };
+    this.nextProjectileUid += 1;
+    this.projectiles.push(projectile);
+
+    const visual = new ProjectileVisual(projectile.aim);
+    visual.setPosition(projectile.x, projectile.y);
+    this.projectileVisuals.set(projectile.uid, visual);
+    this.projectileLayer.addChild(visual.container);
+  }
+
+  private advanceProjectiles(deltaMS: number): void {
+    const targets: ProjectileTarget[] = this.latestEnemies.map((enemy) => ({
+      id: enemy.id,
+      x: enemy.x,
+      y: enemy.y,
+    }));
+    const environment = {
+      obstacles: CAMPSITE.obstacles,
+      targets,
+      targetRadiusPx: SHADE.radius,
+      radiusPx: PISTOL.projectileRadius,
+      speedPxPerSec: PISTOL.projectileSpeed,
+      rangePx: PISTOL.range,
+    };
+
+    const survivors: Projectile[] = [];
+    for (const projectile of this.projectiles) {
+      const step = advanceProjectile(projectile, deltaMS, environment);
+      if (step.hitEnemyId !== null) {
+        this.callbacks.sendHit({
+          enemyId: step.hitEnemyId,
+          seq: projectile.seq,
+          damage: PISTOL.damage,
+        });
+      }
+      if (step.projectile !== null) {
+        survivors.push(step.projectile);
+        continue;
+      }
+      const visual = this.projectileVisuals.get(projectile.uid);
+      if (visual !== undefined) {
+        visual.container.removeFromParent();
+        visual.destroy();
+        this.projectileVisuals.delete(projectile.uid);
+      }
+    }
+    this.projectiles = survivors;
+  }
+
+  /** Reuses one visual per Shade id and destroys vanished ones immediately. */
+  private syncEnemies(nowMs: number): void {
+    const present = new Set<number>();
+    for (const enemy of this.timeline.sampleEnemies(nowMs)) {
+      present.add(enemy.id);
+      let visual = this.enemyVisuals.get(enemy.id);
+      if (visual === undefined) {
+        visual = new EnemyVisual(SHADE.hp);
+        this.enemyVisuals.set(enemy.id, visual);
+        this.enemyLayer.addChild(visual.container);
+      }
+      visual.setState(enemy.x, enemy.y, enemy.hp);
+      visual.update(nowMs);
+    }
+
+    for (const [id, visual] of this.enemyVisuals) {
+      if (present.has(id)) {
+        continue;
+      }
+      visual.container.removeFromParent();
+      visual.destroy();
+      this.enemyVisuals.delete(id);
+    }
+  }
+
+  private render(nowMs: number): void {
     const localVisual = this.visuals.get(this.localPlayerId);
     if (localVisual !== undefined) {
       localVisual.setPosition(this.localState.x, this.localState.y);
       localVisual.setAim(this.aimRad);
     }
 
-    for (const player of this.timeline.sample(performance.now(), this.localPlayerId)) {
+    for (const player of this.timeline.sample(nowMs, this.localPlayerId)) {
       const visual = this.ensureVisual(player.id, player.name);
       visual.setPosition(player.x, player.y);
       visual.setAim(player.aim);
     }
+
+    for (const projectile of this.projectiles) {
+      this.projectileVisuals.get(projectile.uid)?.setPosition(projectile.x, projectile.y);
+    }
+
+    const liveTrails: Trail[] = [];
+    for (const trail of this.trails) {
+      trail.visual.update(nowMs);
+      if (trail.visual.expired) {
+        trail.visual.container.removeFromParent();
+        trail.visual.destroy();
+        continue;
+      }
+      liveTrails.push(trail);
+    }
+    this.trails = liveTrails;
+
+    this.syncEnemies(nowMs);
+    this.arena?.fire.update(nowMs);
+
+    const shake = shakeOffset(
+      nowMs,
+      this.shakeStartedAtMs,
+      this.shakeUntilMs - this.shakeStartedAtMs,
+      SHAKE_AMPLITUDE_PX,
+      this.reducedMotion,
+    );
+    this.world.position.set(shake.x, shake.y);
   }
 
   private readonly handleTick = (): void => {
     if (this.app === undefined) {
       return;
     }
-    this.update(this.app.ticker.deltaMS);
+    const nowMs = performance.now();
+    if (nowMs >= this.hitStopUntilMs) {
+      this.simulate(nowMs, this.app.ticker.deltaMS);
+    }
+    this.render(nowMs);
   };
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
+    this.updatePointer(event);
+  };
+
+  private readonly handlePointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0) {
+      return;
+    }
+    this.updatePointer(event);
+    this.firing = true;
+  };
+
+  private readonly handlePointerUp = (event: PointerEvent): void => {
+    if (event.button === 0) {
+      this.firing = false;
+    }
+  };
+
+  private readonly handleBlur = (): void => {
+    this.firing = false;
+  };
+
+  private updatePointer(event: PointerEvent): void {
     const canvas = this.app?.canvas;
     if (canvas === undefined) {
       return;
@@ -172,7 +500,7 @@ export class Game {
       x: ((event.clientX - rect.left) / rect.width) * PLAYFIELD_WIDTH_PX,
       y: ((event.clientY - rect.top) / rect.height) * PLAYFIELD_HEIGHT_PX,
     };
-  };
+  }
 
   /** Integer scale keeps the pixel grid crisp; CSS owns the actual size. */
   private readonly handleResize = (): void => {

@@ -6,18 +6,23 @@ import {
   type InterpolatedPlayer,
   type SnapshotFrame,
 } from '../../client/src/game/interpolation.ts';
-import type { SnapshotPlayer } from '@emberfall/shared';
+import type { SnapshotEnemy, SnapshotPlayer } from '@emberfall/shared';
 
 function player(id: string, x: number, y = 0, aim = 0): SnapshotPlayer {
   return { id, name: id.toUpperCase(), x, y, aim, hp: 100, downed: false, kills: 0 };
+}
+
+function enemy(id: number, x: number, y = 0, hp = 24, kind = 1): SnapshotEnemy {
+  return { id, kind, x, y, hp };
 }
 
 function frame(
   tick: number,
   receivedAtMs: number,
   players: readonly SnapshotPlayer[],
+  enemies: readonly SnapshotEnemy[] = [],
 ): SnapshotFrame {
-  return { tick, receivedAtMs, players };
+  return { tick, receivedAtMs, players, enemies };
 }
 
 function samples(
@@ -153,5 +158,53 @@ describe('snapshot interpolation', () => {
 
     expect(timeline.frameCount).toBe(2);
     expect(samples(timeline, 1200).get('p1')?.x).toBeCloseTo(200);
+  });
+
+  it('interpolates enemy positions on the same 100 ms delay', () => {
+    const timeline = new SnapshotTimeline();
+    timeline.push(frame(1, 1000, [], [enemy(7, 0, 0, 24)]));
+    timeline.push(frame(2, 1100, [], [enemy(7, 100, 10, 16)]));
+
+    const atDelay = timeline.sampleEnemies(1100);
+    const halfway = timeline.sampleEnemies(1150);
+
+    expect(atDelay[0]?.x).toBeCloseTo(0);
+    expect(halfway[0]?.x).toBeCloseTo(50);
+    expect(halfway[0]?.y).toBeCloseTo(5);
+    // HP and kind come from the newer frame, never interpolated.
+    expect(halfway[0]?.hp).toBe(16);
+    expect(halfway[0]?.kind).toBe(1);
+  });
+
+  it('draws an enemy missing from the older frame at its current position', () => {
+    const timeline = new SnapshotTimeline();
+    timeline.push(frame(1, 1000, [], []));
+    timeline.push(frame(2, 1100, [], [enemy(9, 200, 80)]));
+
+    const result = timeline.sampleEnemies(1150);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.x).toBeCloseTo(200);
+    expect(result[0]?.y).toBeCloseTo(80);
+  });
+
+  it('removes an enemy missing from the newer frame', () => {
+    const timeline = new SnapshotTimeline();
+    timeline.push(frame(1, 1000, [], [enemy(4, 10, 10)]));
+    timeline.push(frame(2, 1100, [], []));
+
+    expect(timeline.sampleEnemies(1150)).toEqual([]);
+  });
+
+  it('caps enemy extrapolation at 250 ms', () => {
+    const timeline = new SnapshotTimeline();
+    timeline.push(frame(1, 1000, [], [enemy(3, 0, 0, 24)]));
+    timeline.push(frame(2, 1050, [], [enemy(3, 50, 0, 24)]));
+
+    const capped = timeline.sampleEnemies(1050 + INTERPOLATION_DELAY_MS + MAX_EXTRAPOLATION_MS);
+    const farFuture = timeline.sampleEnemies(60_000);
+
+    expect(capped[0]?.x).toBeCloseTo(300);
+    expect(farFuture[0]?.x).toBeCloseTo(300);
   });
 });

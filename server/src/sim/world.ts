@@ -534,7 +534,7 @@ function collectContacts(
       enemyId: enemy.id,
       x: enemy.x,
       y: enemy.y,
-      radius: CONTACT_RADIUS_PX,
+      radius: SHADE.radius,
       damage: SHADE.contactDamage,
     });
     enemy.nextContactAtMs = nowMs + SHADE.contactCooldownMs;
