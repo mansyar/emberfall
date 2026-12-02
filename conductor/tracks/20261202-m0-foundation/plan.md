@@ -57,13 +57,21 @@ a spawned-process smoke check pass; `bun run verify` is green with 70 tests.
 - **Covers:** FR-4, FR-6
 - **Touches:** `client/src/**`, `client/index.html`, `client/vite.config.ts`, `tests/unit/client*`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Vite + PixiJS boot and DOM lobby (name, create/join, code)** — covers: FR-4
-- [ ] **P3.T2: WebSocket client handshake, roster rendering, and error states** — covers: FR-4
-- [ ] **P3.T3: Playfield, local movement, camera, and name tags** — covers: FR-6
-- [ ] **P3.T4: Remote interpolation at 100 ms with a 250 ms cap, plus clock sync** — covers: FR-6
-- [ ] **P3.T5: Unit tests for input, movement, and interpolation math** — covers: FR-6
+- [x] **P3.T1: Vite + PixiJS boot and DOM lobby (name, create/join, code)** — covers: FR-4
+- [x] **P3.T2: WebSocket client handshake, roster rendering, and error states** — covers: FR-4
+- [x] **P3.T3: Playfield, local movement, camera, and name tags** — covers: FR-6
+- [x] **P3.T4: Remote interpolation at 100 ms with a 250 ms cap, plus clock sync** — covers: FR-6
+- [x] **P3.T5: Unit tests for input, movement, and interpolation math** — covers: FR-6
+
+**Result:** The client boots PixiJS into a 1280×720 playfield, creates or joins a room
+through the DOM lobby, renders the roster and HUD, simulates its own avatar at 150 px/s,
+and interpolates remote avatars at 100 ms with a 250 ms extrapolation cap. Two real
+browser tabs shared room `MFMR` with no console errors, and movement appeared in both
+views. `bun run verify` is green with 93 tests.
+**Checkpoint:** `e110adb`
+**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-3.md`
 
 ## Phase 4: Container
 
