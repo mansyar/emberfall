@@ -13,7 +13,9 @@
  * `decodeMessage`, so a server can drop a bad packet and keep the socket open.
  */
 import {
+  MAX_ENEMIES,
   MAX_FRAME_BYTES,
+  MAX_HP,
   MAX_PLAYERS,
   MAX_STRING_BYTES,
   MESSAGE_TAG,
@@ -22,6 +24,7 @@ import {
   type ProtocolErrorCode,
   type ProtocolMessage,
   type RosterEntry,
+  type SnapshotEnemy,
   type SnapshotPlayer,
 } from './protocol';
 
@@ -30,6 +33,7 @@ const VERSION_BYTES = 1;
 const TAG_BYTES = 1;
 const HEADER_BYTES = LENGTH_PREFIX_BYTES + VERSION_BYTES + TAG_BYTES;
 const MAX_UINT32 = 0xffffffff;
+const MAX_UINT16 = 0xffff;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -62,15 +66,47 @@ function assertFinite(value: number, field: string): void {
   }
 }
 
+function assertHp(value: number, field: string): void {
+  assertFinite(value, field);
+  if (value < 0 || value > MAX_HP) {
+    throw new Error(`${field} must be between 0 and ${MAX_HP}, received ${String(value)}`);
+  }
+}
+
+function assertNonNegative(value: number, field: string): void {
+  assertFinite(value, field);
+  if (value < 0) {
+    throw new Error(`${field} must not be negative, received ${String(value)}`);
+  }
+}
+
+function assertUint16(value: number, field: string): void {
+  if (!Number.isInteger(value) || value < 0 || value > MAX_UINT16) {
+    throw new Error(`${field} must be a uint16, received ${String(value)}`);
+  }
+}
+
 function assertUint32(value: number, field: string): void {
   if (!Number.isInteger(value) || value < 0 || value > MAX_UINT32) {
     throw new Error(`${field} must be a uint32, received ${String(value)}`);
   }
 }
 
+function assertBooleanByte(value: boolean, field: string): void {
+  if (value !== true && value !== false) {
+    throw new Error(`${field} must be a boolean, received ${String(value)}`);
+  }
+}
+
 function assertPlayerCount(count: number): void {
   if (count > MAX_PLAYERS) {
     throw new Error(`Player count ${count} exceeds the room cap of ${MAX_PLAYERS}`);
+  }
+}
+
+function assertEnemyCount(count: number): void {
+  if (count > MAX_ENEMIES) {
+    throw new Error(`Enemy count ${count} exceeds the cap of ${MAX_ENEMIES}`);
   }
 }
 
@@ -95,19 +131,32 @@ function payloadByteLength(message: ProtocolMessage): number {
       return size;
     }
     case 'state':
-      return stringByteLength(message.playerId, 'playerId') + 2 + 4 * 5;
+      return stringByteLength(message.playerId, 'playerId') + 2 + 4 * 6 + 1;
     case 'snapshot': {
       assertPlayerCount(message.players.length);
+      assertEnemyCount(message.enemies.length);
       let size = 4;
       size += stringByteLength(message.roomCode, 'roomCode') + 2;
+      size += 4 + 4 + 1;
       size += 1;
       for (const player of message.players) {
         size += stringByteLength(player.id, 'player id') + 2;
-        size += 4 * 3;
+        size += 4 * 4;
+        size += 1 + 2;
         size += stringByteLength(player.name, 'player name') + 2;
       }
+      size += 1;
+      size += message.enemies.length * (2 + 1 + 4 * 3);
       return size;
     }
+    case 'shot':
+      return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3;
+    case 'hit':
+      return stringByteLength(message.playerId, 'playerId') + 2 + 2 + 4 + 4;
+    case 'shotEvent':
+      return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3;
+    case 'hitResult':
+      return 4 + 2 + 1 + 4 + 1;
     case 'ping':
     case 'pong':
       return 4;
@@ -187,18 +236,61 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.aim);
       writer.f32(message.vx);
       writer.f32(message.vy);
+      writer.f32(message.hp);
+      writer.u8(message.downed ? 1 : 0);
       return;
     case 'snapshot':
       writer.u32(message.tick);
       writer.string(message.roomCode);
+      writer.f32(message.fireHp);
+      writer.f32(message.fireMaxHp);
+      writer.u8(message.ended ? 1 : 0);
       writer.u8(message.players.length);
       for (const player of message.players) {
         writer.string(player.id);
         writer.f32(player.x);
         writer.f32(player.y);
         writer.f32(player.aim);
+        writer.f32(player.hp);
+        writer.u8(player.downed ? 1 : 0);
+        writer.u16(player.kills);
         writer.string(player.name);
       }
+      writer.u8(message.enemies.length);
+      for (const enemy of message.enemies) {
+        writer.u16(enemy.id);
+        writer.u8(enemy.kind);
+        writer.f32(enemy.x);
+        writer.f32(enemy.y);
+        writer.f32(enemy.hp);
+      }
+      return;
+    case 'shot':
+      writer.string(message.playerId);
+      writer.u32(message.seq);
+      writer.f32(message.x);
+      writer.f32(message.y);
+      writer.f32(message.aim);
+      return;
+    case 'hit':
+      writer.string(message.playerId);
+      writer.u16(message.enemyId);
+      writer.u32(message.seq);
+      writer.f32(message.damage);
+      return;
+    case 'shotEvent':
+      writer.string(message.playerId);
+      writer.u32(message.seq);
+      writer.f32(message.x);
+      writer.f32(message.y);
+      writer.f32(message.aim);
+      return;
+    case 'hitResult':
+      writer.u32(message.seq);
+      writer.u16(message.enemyId);
+      writer.u8(message.accepted ? 1 : 0);
+      writer.f32(message.enemyHp);
+      writer.u8(message.killed ? 1 : 0);
       return;
     case 'ping':
     case 'pong':
@@ -216,6 +308,10 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
 /** Encodes one message into a self-describing frame. Throws on invalid input. */
 export function encodeMessage(message: ProtocolMessage): Uint8Array {
   assertUint32Fields(message);
+  assertUint16Fields(message);
+  assertHpFields(message);
+  assertNonNegativeFields(message);
+  assertBooleanFields(message);
   assertFiniteFields(message);
 
   const payloadBytes = payloadByteLength(message);
@@ -243,6 +339,66 @@ function assertUint32Fields(message: ProtocolMessage): void {
   if (message.type === 'ping' || message.type === 'pong') {
     assertUint32(message.nonce, 'nonce');
   }
+  if (
+    message.type === 'shot' ||
+    message.type === 'hit' ||
+    message.type === 'shotEvent' ||
+    message.type === 'hitResult'
+  ) {
+    assertUint32(message.seq, 'seq');
+  }
+}
+
+function assertUint16Fields(message: ProtocolMessage): void {
+  if (message.type === 'hit' || message.type === 'hitResult') {
+    assertUint16(message.enemyId, 'enemyId');
+  }
+  if (message.type === 'snapshot') {
+    for (const player of message.players) {
+      assertUint16(player.kills, 'kills');
+    }
+  }
+}
+
+function assertHpFields(message: ProtocolMessage): void {
+  if (message.type === 'state') {
+    assertHp(message.hp, 'hp');
+  }
+  if (message.type === 'snapshot') {
+    assertHp(message.fireHp, 'fireHp');
+    assertHp(message.fireMaxHp, 'fireMaxHp');
+    for (const player of message.players) {
+      assertHp(player.hp, 'player hp');
+    }
+    for (const enemy of message.enemies) {
+      assertHp(enemy.hp, 'enemy hp');
+    }
+  }
+  if (message.type === 'hitResult') {
+    assertHp(message.enemyHp, 'enemyHp');
+  }
+}
+
+function assertNonNegativeFields(message: ProtocolMessage): void {
+  if (message.type === 'hit') {
+    assertNonNegative(message.damage, 'damage');
+  }
+}
+
+function assertBooleanFields(message: ProtocolMessage): void {
+  if (message.type === 'state') {
+    assertBooleanByte(message.downed, 'downed');
+  }
+  if (message.type === 'snapshot') {
+    assertBooleanByte(message.ended, 'ended');
+    for (const player of message.players) {
+      assertBooleanByte(player.downed, 'player downed');
+    }
+  }
+  if (message.type === 'hitResult') {
+    assertBooleanByte(message.accepted, 'accepted');
+    assertBooleanByte(message.killed, 'killed');
+  }
 }
 
 function assertFiniteFields(message: ProtocolMessage): void {
@@ -259,6 +415,15 @@ function assertFiniteFields(message: ProtocolMessage): void {
       assertFinite(player.y, 'snapshot y');
       assertFinite(player.aim, 'snapshot aim');
     }
+    for (const enemy of message.enemies) {
+      assertFinite(enemy.x, 'enemy x');
+      assertFinite(enemy.y, 'enemy y');
+    }
+  }
+  if (message.type === 'shot' || message.type === 'shotEvent') {
+    assertFinite(message.x, 'x');
+    assertFinite(message.y, 'y');
+    assertFinite(message.aim, 'aim');
   }
 }
 
@@ -330,6 +495,15 @@ class Reader {
     }
   }
 
+  /** Reads the 0/1 byte used for booleans; anything else is a bad payload. */
+  booleanByte(field: string): boolean {
+    const value = this.u8();
+    if (value > 1) {
+      throw new DecodeError('invalid_payload', `${field} must be 0 or 1, received ${value}`);
+    }
+    return value === 1;
+  }
+
   playerCount(): number {
     const count = this.u8();
     if (count > MAX_PLAYERS) {
@@ -341,11 +515,41 @@ class Reader {
     return count;
   }
 
+  enemyCount(): number {
+    const count = this.u8();
+    if (count > MAX_ENEMIES) {
+      throw new DecodeError(
+        'invalid_payload',
+        `Enemy count ${count} exceeds the cap of ${MAX_ENEMIES}`,
+      );
+    }
+    return count;
+  }
+
   private ensure(length: number): void {
     if (this.offset + length > this.end) {
       throw new DecodeError('truncated', 'Frame ended before the message did');
     }
   }
+}
+
+function readHp(reader: Reader, field: string): number {
+  const value = reader.f32();
+  if (value < 0 || value > MAX_HP) {
+    throw new DecodeError(
+      'invalid_payload',
+      `${field} must be between 0 and ${MAX_HP}, received ${value}`,
+    );
+  }
+  return value;
+}
+
+function readNonNegative(reader: Reader, field: string): number {
+  const value = reader.f32();
+  if (value < 0) {
+    throw new DecodeError('invalid_payload', `${field} must not be negative, received ${value}`);
+  }
+  return value;
 }
 
 function readPayload(reader: Reader, tag: number): ProtocolMessage {
@@ -371,10 +575,15 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         aim: reader.f32(),
         vx: reader.f32(),
         vy: reader.f32(),
+        hp: readHp(reader, 'hp'),
+        downed: reader.booleanByte('downed'),
       };
     case MESSAGE_TAG.snapshot: {
       const tick = reader.u32();
       const roomCode = reader.string();
+      const fireHp = readHp(reader, 'fireHp');
+      const fireMaxHp = readHp(reader, 'fireMaxHp');
+      const ended = reader.booleanByte('ended');
       const count = reader.playerCount();
       const players: SnapshotPlayer[] = [];
       for (let index = 0; index < count; index += 1) {
@@ -383,11 +592,60 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           x: reader.f32(),
           y: reader.f32(),
           aim: reader.f32(),
+          hp: readHp(reader, 'player hp'),
+          downed: reader.booleanByte('player downed'),
+          kills: reader.u16(),
           name: reader.string(),
         });
       }
-      return { type: 'snapshot', tick, roomCode, players };
+      const enemyCount = reader.enemyCount();
+      const enemies: SnapshotEnemy[] = [];
+      for (let index = 0; index < enemyCount; index += 1) {
+        enemies.push({
+          id: reader.u16(),
+          kind: reader.u8(),
+          x: reader.f32(),
+          y: reader.f32(),
+          hp: readHp(reader, 'enemy hp'),
+        });
+      }
+      return { type: 'snapshot', tick, roomCode, fireHp, fireMaxHp, ended, players, enemies };
     }
+    case MESSAGE_TAG.shot:
+      return {
+        type: 'shot',
+        playerId: reader.string(),
+        seq: reader.u32(),
+        x: reader.f32(),
+        y: reader.f32(),
+        aim: reader.f32(),
+      };
+    case MESSAGE_TAG.hit:
+      return {
+        type: 'hit',
+        playerId: reader.string(),
+        enemyId: reader.u16(),
+        seq: reader.u32(),
+        damage: readNonNegative(reader, 'damage'),
+      };
+    case MESSAGE_TAG.shotEvent:
+      return {
+        type: 'shotEvent',
+        playerId: reader.string(),
+        seq: reader.u32(),
+        x: reader.f32(),
+        y: reader.f32(),
+        aim: reader.f32(),
+      };
+    case MESSAGE_TAG.hitResult:
+      return {
+        type: 'hitResult',
+        seq: reader.u32(),
+        enemyId: reader.u16(),
+        accepted: reader.booleanByte('accepted'),
+        enemyHp: readHp(reader, 'enemyHp'),
+        killed: reader.booleanByte('killed'),
+      };
     case MESSAGE_TAG.ping:
       return { type: 'ping', nonce: reader.u32() };
     case MESSAGE_TAG.pong:

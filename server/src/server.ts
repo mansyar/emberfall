@@ -104,6 +104,9 @@ export function createServer(options: ServerOptions = {}): GameServer {
         x: player.x,
         y: player.y,
         aim: player.aim,
+        hp: 100,
+        downed: false,
+        kills: 0,
       });
     }
 
@@ -111,7 +114,11 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'snapshot',
       tick,
       roomCode: room.code,
+      fireHp: 100,
+      fireMaxHp: 100,
+      ended: false,
       players,
+      enemies: [],
     };
 
     let frame: Uint8Array;

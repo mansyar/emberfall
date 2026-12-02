@@ -188,6 +188,8 @@ function sendState(): void {
     aim: local.aim,
     vx: local.vx,
     vy: local.vy,
+    hp: 100,
+    downed: false,
   });
 }
 

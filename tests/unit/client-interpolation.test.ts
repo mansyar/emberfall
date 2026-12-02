@@ -9,7 +9,7 @@ import {
 import type { SnapshotPlayer } from '@emberfall/shared';
 
 function player(id: string, x: number, y = 0, aim = 0): SnapshotPlayer {
-  return { id, name: id.toUpperCase(), x, y, aim };
+  return { id, name: id.toUpperCase(), x, y, aim, hp: 100, downed: false, kills: 0 };
 }
 
 function frame(

@@ -157,6 +157,14 @@ export class GameConnection {
       case 'state':
         // Client-only messages; a server must not send them.
         return;
+      case 'shot':
+      case 'hit':
+        // Client-only messages; a server must not send them.
+        return;
+      case 'shotEvent':
+      case 'hitResult':
+        // Combat feedback is wired up in a later phase.
+        return;
       default: {
         const unhandled: never = message;
         throw new Error(`Unhandled server message: ${String(unhandled)}`);

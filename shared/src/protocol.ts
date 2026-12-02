@@ -4,7 +4,7 @@
  */
 
 /** Bump when a frame layout changes; peers on another version are rejected. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Longest string a frame may carry, in UTF-8 bytes. */
 export const MAX_STRING_BYTES = 64;
@@ -12,8 +12,14 @@ export const MAX_STRING_BYTES = 64;
 /** Rooms cap at four players, so no message may carry more entries. */
 export const MAX_PLAYERS = 4;
 
+/** The arena caps at six Shades; the frame cap leaves room for eight. */
+export const MAX_ENEMIES = 8;
+
 /** Largest frame the decoder will accept, in bytes (snapshots target < 2 KB). */
 export const MAX_FRAME_BYTES = 8 * 1024;
+
+/** Player, fire, and enemy health share one wire range. */
+export const MAX_HP = 100;
 
 /** One-byte type tags. They are never sent without the version byte before them. */
 export const MESSAGE_TAG = {
@@ -24,6 +30,10 @@ export const MESSAGE_TAG = {
   ping: 5,
   pong: 6,
   error: 7,
+  shot: 8,
+  hit: 9,
+  shotEvent: 10,
+  hitResult: 11,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -58,6 +68,8 @@ export interface StateMessage {
   readonly aim: number;
   readonly vx: number;
   readonly vy: number;
+  readonly hp: number;
+  readonly downed: boolean;
 }
 
 /** One player inside a server snapshot. */
@@ -67,6 +79,21 @@ export interface SnapshotPlayer {
   readonly x: number;
   readonly y: number;
   readonly aim: number;
+  readonly hp: number;
+  readonly downed: boolean;
+  readonly kills: number;
+}
+
+/**
+ * One enemy inside a server snapshot. Max HP is content-owned, so it never
+ * travels; `kind` is the content discriminator (1 = shade).
+ */
+export interface SnapshotEnemy {
+  readonly id: number;
+  readonly kind: number;
+  readonly x: number;
+  readonly y: number;
+  readonly hp: number;
 }
 
 /** Server → client: the room state at a tick. */
@@ -74,7 +101,50 @@ export interface SnapshotMessage {
   readonly type: 'snapshot';
   readonly tick: number;
   readonly roomCode: string;
+  readonly fireHp: number;
+  readonly fireMaxHp: number;
+  readonly ended: boolean;
   readonly players: readonly SnapshotPlayer[];
+  readonly enemies: readonly SnapshotEnemy[];
+}
+
+/** Client → server: the pistol fired; the server fans it out to the room. */
+export interface ShotMessage {
+  readonly type: 'shot';
+  readonly playerId: string;
+  readonly seq: number;
+  readonly x: number;
+  readonly y: number;
+  readonly aim: number;
+}
+
+/** Client → server: a locally detected projectile hit, for server validation. */
+export interface HitMessage {
+  readonly type: 'hit';
+  readonly playerId: string;
+  readonly enemyId: number;
+  readonly seq: number;
+  readonly damage: number;
+}
+
+/** Server → other clients: a validated shot, so trails appear everywhere. */
+export interface ShotEventMessage {
+  readonly type: 'shotEvent';
+  readonly playerId: string;
+  readonly seq: number;
+  readonly x: number;
+  readonly y: number;
+  readonly aim: number;
+}
+
+/** Server → reporting client: the verdict on a hit report. */
+export interface HitResultMessage {
+  readonly type: 'hitResult';
+  readonly seq: number;
+  readonly enemyId: number;
+  readonly accepted: boolean;
+  readonly enemyHp: number;
+  readonly killed: boolean;
 }
 
 /** Latency and clock probe. */
@@ -96,10 +166,17 @@ export interface ErrorMessage {
   readonly message: string;
 }
 
-export type ClientMessage = JoinMessage | StateMessage | PingMessage | PongMessage;
+export type ClientMessage =
+  JoinMessage | StateMessage | ShotMessage | HitMessage | PingMessage | PongMessage;
 
 export type ServerMessage =
-  WelcomeMessage | SnapshotMessage | PingMessage | PongMessage | ErrorMessage;
+  | WelcomeMessage
+  | SnapshotMessage
+  | ShotEventMessage
+  | HitResultMessage
+  | PingMessage
+  | PongMessage
+  | ErrorMessage;
 
 export type ProtocolMessage = ClientMessage | ServerMessage;
 
