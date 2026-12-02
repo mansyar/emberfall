@@ -12,7 +12,7 @@
 | Content | `@emberfall/content` workspace package, validated by zod 4.6.7 |
 | Data | SQLite via `bun:sqlite` |
 | Typecheck | `bun check -b` (built into Bun) |
-| Lint | `bun lint` (built into Bun) |
+| Lint | `oxlint` 1.96.0 via the `lint` script |
 | Format | `bun fmt` (built into Bun) |
 | Unit tests | Vitest 5.1.2 |
 | End-to-end | Playwright 1.65.2, 2–4 real browser clients |
@@ -29,17 +29,18 @@
 | `pixi.js` | 8.23.0 |
 | `zod` | 4.6.7 |
 | `vitest` | 5.1.2 |
+| `oxlint` | 1.96.0 |
 | `@playwright/test` | 1.65.2 |
 | `@types/bun` | pinned at scaffold |
 
-No Biome, ESLint, or Prettier dependency. Bun covers check, lint, and format.
+No Biome, ESLint, or Prettier dependency. Bun covers check and format; oxlint covers lint.
 
 ## Languages and runtimes
 
 - **TypeScript 7.0.2** everywhere, `strict: true`.
-- **Bun 1.4.5** runs the server, scripts, tests, the type checker, the linter, and
-  the formatter. Bun executes TypeScript directly; the server has no build step
-  in development.
+- **Bun 1.4.5** runs the server, scripts, tests, the type checker, and the
+  formatter. **oxlint 1.96.0** is the linter. Bun executes TypeScript directly;
+  the server has no build step in development.
 - **Node 26.14.0 LTS** ("Lithium") is current, but not required. The machine has
   24.22.2, which is fine because Bun is the primary runtime.
 - **Browser target:** last two versions of Chrome, Edge, Firefox, and Safari,
@@ -111,16 +112,18 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 
 ## Lint and format
 
-- **`bun lint`** uses 1,000+ built-in rules with no configuration. Project
-  overrides live in `bunfig.toml` under `[lint]`; `--fix` applies safe fixes.
-  `--type-aware` turns on rules that use `bun check`, but CI runs `bun check -b`
-  separately, so type-aware lint stays off by default to avoid checking twice.
-- **`bun fmt`** is Prettier-compatible and formats TS/JS, CSS, HTML, JSON, YAML,
-  Markdown, and more. `bun fmt --check` is the CI command; `--staged` formats
-  only staged files; `--changed` formats what differs from the default branch.
-- Both read existing ESLint, Prettier, or oxfmt configs if a project ever needs
-  one, so migrating later is a command change, not a rewrite.
+- **`bun lint`** runs the root `lint` script, which invokes **oxlint 1.96.0**.
+  oxlint is Rust-fast, zero-config, and has no type-aware rules; `bun check -b`
+  covers types separately. Add project rules in `.oxlintrc.json` if the defaults
+  are too loose.
+- **`bun fmt`** is Bun's built-in Prettier-compatible formatter for TS/JS, CSS,
+  HTML, JSON, YAML, Markdown, and more. `bun fmt --check` is the CI command;
+  `--staged` formats only staged files; `--changed` formats what differs from the
+  default branch.
 - Formatting options live in `bunfig.toml` under `[fmt]`.
+- *Corrected 2026-12-02:* Bun 1.4.5 (and 1.4.4) ships `bun check` and `bun fmt`
+  but **no `bun lint`**. Phase 1 added `oxlint` as the single lint dependency;
+  the earlier "built into Bun" note was wrong.
 
 ## Data stores and schemas
 
@@ -214,8 +217,9 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 - **Socket.IO:** native WebSocket is sufficient; no fallback transport needed.
 - **msgpack / protobuf:** a hand-packed binary codec is smaller and has no schema
   compiler; the message set is small and stable.
-- **ESLint + Prettier + Biome:** Bun 1.4.4 added `bun lint` and `bun fmt`, which
-  replace all three with no dependencies and can read existing configs.
+- **ESLint + Prettier + Biome:** rejected. Bun ships `bun fmt` and `bun check`
+  but no linter, so oxlint is the one lint dependency; neither Prettier nor a
+  formatting plugin is needed.
 - **Bun test runner:** Vitest is kept because it shares Vite's transform pipeline
   and has the coverage provider the project needs.
 
@@ -245,7 +249,7 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 - **Assumption:** Bun's native WebSocket is sufficient for 4 players and 20 Hz
   snapshots without a compression extension.
 - **Assumption:** WebGL2 is available on all target machines.
-- **Assumption:** `bun lint`'s default rule set is strict enough; add rules in
-  `bunfig.toml` if it is not.
+- **Assumption:** oxlint's default rule set is strict enough; add rules in
+  `.oxlintrc.json` if it is not.
 - **Open:** exact `@types/bun` version, pinned at scaffold.
 - **Open:** whether `bun fmt` import sorting is enabled in `bunfig.toml`.
