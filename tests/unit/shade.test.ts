@@ -1,17 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { CAMPSITE, SHADE } from '@emberfall/content';
-import type { Rect } from '@emberfall/shared';
+import { CAMPSITE, SHADE, SWARMLING } from '@emberfall/content';
+import { NIGHT_PHASE, type Rect } from '@emberfall/shared';
 
 import {
-  INITIAL_SHADES,
-  MAX_SHADES,
-  SPAWN_INTERVAL_MS,
-  SPAWN_RETRY_MS,
+  NIGHT_ONE_SWARMLINGS,
   createWorld,
   ensurePlayer,
   killEnemy,
-  spawnShade,
+  spawnEnemy,
   startCombat,
   stepWorld,
   type ChaseablePlayer,
@@ -31,12 +28,23 @@ function worldWith(
   for (const player of players) {
     ensurePlayer(world, player.id);
   }
-  startCombat(world, players, 0);
+  startCombat(world, players);
   return world;
 }
 
 function shade(id: number, x: number, y: number): EnemyState {
-  return { id, kind: SHADE.kind, x, y, hp: SHADE.hp, maxHp: SHADE.hp, nextContactAtMs: 0 };
+  return {
+    id,
+    kind: SHADE.kind,
+    x,
+    y,
+    hp: SHADE.hp,
+    maxHp: SHADE.hp,
+    behavior: SHADE.behavior,
+    nextContactAtMs: 0,
+    nextAttackAtMs: 0,
+    fuseAtMs: 0,
+  };
 }
 
 /** Steps `count` ticks of `dtMs`, returning the contacts of the last tick. */
@@ -65,92 +73,64 @@ function strictlyOverlaps(enemy: EnemyState, rect: Rect): boolean {
 }
 
 describe('startCombat', () => {
-  it('spawns the opening pack once and schedules the first ramp', () => {
+  it('opens night one once with a Shade and five Swarmlings', () => {
     const world = createWorld(() => 0);
     const players = [makePlayer()];
     ensurePlayer(world, 'p1');
 
-    startCombat(world, players, 1000);
+    startCombat(world, players);
 
     expect(world.started).toBe(true);
-    expect(world.enemies).toHaveLength(INITIAL_SHADES);
-    expect(world.nextSpawnAtMs).toBe(1000 + SPAWN_INTERVAL_MS);
+    expect(world.night).toBe(1);
+    expect(world.enemies).toHaveLength(1 + NIGHT_ONE_SWARMLINGS);
+    expect(world.enemies.filter((enemy) => enemy.kind === SHADE.kind)).toHaveLength(1);
+    expect(world.enemies.filter((enemy) => enemy.kind === SWARMLING.kind)).toHaveLength(
+      NIGHT_ONE_SWARMLINGS,
+    );
 
-    startCombat(world, players, 2000);
-    expect(world.enemies).toHaveLength(INITIAL_SHADES);
+    startCombat(world, players);
+    expect(world.enemies).toHaveLength(1 + NIGHT_ONE_SWARMLINGS);
   });
 
-  it('spawns every Shade at a legal content point', () => {
+  it('does not start while the room is empty', () => {
+    const world = createWorld(() => 0);
+
+    startCombat(world, []);
+
+    expect(world.started).toBe(false);
+    expect(world.enemies).toEqual([]);
+  });
+
+  it('spawns every tutorial enemy at a legal content point', () => {
     const world = worldWith([makePlayer()]);
 
     for (const enemy of world.enemies) {
-      expect(enemy.kind).toBe(SHADE.kind);
-      expect(enemy.hp).toBe(SHADE.hp);
-      expect(enemy.maxHp).toBe(SHADE.hp);
       expect(enemy.nextContactAtMs).toBe(0);
+      expect(enemy.nextAttackAtMs).toBe(0);
+      expect(enemy.fuseAtMs).toBe(0);
       const matchesSpawnPoint = CAMPSITE.spawnPoints.some(
         (point) => point.x === enemy.x && point.y === enemy.y,
       );
       expect(matchesSpawnPoint).toBe(true);
     }
   });
+
+  it('scales tutorial HP by the roster at spawn time', () => {
+    const players = [makePlayer('p1'), makePlayer('p2', 400, 200)];
+    const world = createWorld(() => 0);
+    for (const player of players) {
+      ensurePlayer(world, player.id);
+    }
+
+    startCombat(world, players);
+
+    const openingShade = world.enemies.find((enemy) => enemy.kind === SHADE.kind);
+    expect(openingShade?.hp).toBeCloseTo(SHADE.hp * 1.5, 6);
+    expect(openingShade?.maxHp).toBe(openingShade?.hp);
+  });
 });
 
-describe('waves and respawns', () => {
-  it('ramps one Shade every five seconds up to the cap of six', () => {
-    const world = worldWith([makePlayer()]);
-
-    expect(world.enemies).toHaveLength(INITIAL_SHADES);
-    stepWorld(world, [makePlayer()], 5000, 0);
-    expect(world.enemies).toHaveLength(INITIAL_SHADES + 1);
-    stepWorld(world, [makePlayer()], 10_000, 0);
-    expect(world.enemies).toHaveLength(INITIAL_SHADES + 2);
-    stepWorld(world, [makePlayer()], 15_000, 0);
-    expect(world.enemies).toHaveLength(MAX_SHADES);
-    stepWorld(world, [makePlayer()], 20_000, 0);
-    expect(world.enemies).toHaveLength(MAX_SHADES);
-    expect(spawnShade(world, [makePlayer()], 25_000)).toBeNull();
-  });
-
-  it('respawns a killed Shade eight seconds after its death', () => {
-    const world = worldWith([makePlayer()]);
-    world.nextSpawnAtMs = Number.POSITIVE_INFINITY;
-    const victim = world.enemies[0];
-    if (victim === undefined) {
-      throw new Error('The opening pack must not be empty.');
-    }
-
-    expect(killEnemy(world, victim.id, 1000)).toBe(true);
-    expect(killEnemy(world, victim.id, 1000)).toBe(false);
-    expect(world.enemies).toHaveLength(INITIAL_SHADES - 1);
-    expect(world.pendingRespawns).toEqual([1000 + SHADE.respawnMs]);
-
-    stepWorld(world, [makePlayer()], 8999, 50);
-    expect(world.enemies).toHaveLength(INITIAL_SHADES - 1);
-
-    stepWorld(world, [makePlayer()], 9000, 50);
-    expect(world.enemies).toHaveLength(INITIAL_SHADES);
-    expect(world.pendingRespawns).toEqual([]);
-  });
-
-  it('retries a due respawn that cannot spawn instead of dropping it', () => {
-    const world = worldWith([makePlayer()]);
-    world.nextSpawnAtMs = Number.POSITIVE_INFINITY;
-    while (world.enemies.length < MAX_SHADES) {
-      expect(spawnShade(world, [makePlayer()], 0)).not.toBeNull();
-    }
-    world.pendingRespawns = [1000];
-
-    stepWorld(world, [makePlayer()], 2000, 0);
-    expect(world.enemies).toHaveLength(MAX_SHADES);
-    expect(world.pendingRespawns).toEqual([2000 + SPAWN_RETRY_MS]);
-
-    world.enemies.pop();
-    stepWorld(world, [makePlayer()], 3000, 0);
-    expect(world.enemies).toHaveLength(MAX_SHADES);
-    expect(world.pendingRespawns).toEqual([]);
-  });
-
+describe('spawning and death', () => {
   it('keeps spawns more than 220 px from a nearby living player', () => {
     const point = CAMPSITE.spawnPoints[0];
     if (point === undefined) {
@@ -164,10 +144,37 @@ describe('waves and respawns', () => {
       expect(distance).toBeGreaterThan(220);
     }
   });
+
+  it('never respawns a killed enemy within the night', () => {
+    const world = worldWith([makePlayer()]);
+    const victim = world.enemies[0];
+    if (victim === undefined) {
+      throw new Error('The opening pack must not be empty.');
+    }
+
+    expect(killEnemy(world, victim.id)).toBe(true);
+    expect(killEnemy(world, victim.id)).toBe(false);
+
+    run(world, [makePlayer()], 0, 20);
+    expect(world.enemies.some((enemy) => enemy.id === victim.id)).toBe(false);
+  });
+
+  it('spawns one kind through spawnEnemy at the current night scale', () => {
+    const world = worldWith([makePlayer()]);
+    world.night = 3;
+
+    const enemy = spawnEnemy(world, SWARMLING.kind, [makePlayer()]);
+
+    if (enemy === null) {
+      throw new Error('A clear spawn point must exist.');
+    }
+    expect(enemy.kind).toBe(SWARMLING.kind);
+    expect(enemy.hp).toBeCloseTo(SWARMLING.hp * (1 + 0.185 * 2), 6);
+  });
 });
 
 describe('targeting and movement', () => {
-  it('targets the fire when every player is downed', () => {
+  it('ends the run when every player is downed instead of winding down slowly', () => {
     const player = makePlayer('p1', 900, 600);
     const world = worldWith([player]);
     const state = ensurePlayer(world, 'p1');
@@ -175,11 +182,12 @@ describe('targeting and movement', () => {
     state.downed = true;
     world.enemies = [shade(1, 640, 600)];
 
-    run(world, [player], 0, 20);
+    const contacts = stepWorld(world, [player], 50, 50);
 
-    const enemy = world.enemies[0];
-    expect(enemy?.x).toBeCloseTo(640, 5);
-    expect(enemy?.y).toBeLessThan(580);
+    expect(contacts).toEqual([]);
+    expect(world.ended).toBe(true);
+    expect(world.phase).toBe(NIGHT_PHASE.defeat);
+    expect(world.enemies).toEqual([]);
   });
 
   it('closes the distance to an open-arena target within one second', () => {
@@ -227,14 +235,14 @@ describe('targeting and movement', () => {
 });
 
 describe('fire gnaw and contact', () => {
-  it('deals four fire damage per second while adjacent, then clears at zero', () => {
+  it('deals its per-kind fire damage per second while adjacent, then clears at zero', () => {
     const player = makePlayer('p1', CAMPSITE.fire.x, CAMPSITE.fire.y);
     const world = worldWith([player]);
     world.enemies = [shade(1, CAMPSITE.fire.x, CAMPSITE.fire.y + 20)];
 
     run(world, [player], 0, 20);
 
-    expect(world.fireHp).toBeCloseTo(96, 5);
+    expect(world.fireHp).toBeCloseTo(100 - SHADE.fireDamage, 5);
     expect(world.ended).toBe(false);
 
     world.fireHp = 0.1;
@@ -280,7 +288,6 @@ describe('ended and empty rooms', () => {
     world.ended = true;
     expect(stepWorld(world, [player], 1000, 50)).toEqual([]);
     expect(world.enemies).toEqual([]);
-    expect(world.pendingRespawns).toEqual([]);
 
     expect(stepWorld(world, [player], 50_000, 50)).toEqual([]);
     expect(world.enemies).toEqual([]);

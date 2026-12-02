@@ -29,7 +29,7 @@ import {
   type SnapshotPlayer,
   type StateMessage,
 } from '@emberfall/shared';
-import { LIGHT } from '@emberfall/content';
+import type { LightSettings, Night, RunSettings } from '@emberfall/content';
 import type { Server, ServerWebSocket } from 'bun';
 import { statSync } from 'node:fs';
 
@@ -71,6 +71,12 @@ export interface ServerOptions {
   readonly port?: number;
   /** Built client directory; overridable so tests can serve a fixture. */
   readonly clientDir?: string;
+  /** Night table override; integration tests use short nights and dawns. */
+  readonly nights?: readonly Night[];
+  /** Run tuning override, paired with a short night table. */
+  readonly run?: RunSettings;
+  /** Light tuning override, paired with a short night table. */
+  readonly light?: LightSettings;
 }
 
 /** True when `path` is an existing regular file; a bad segment is just absent. */
@@ -121,7 +127,11 @@ export function createServer(options: ServerOptions = {}): GameServer {
     if (existing !== undefined) {
       return existing;
     }
-    const world = createWorld(createRng(seedFromString(room.code)));
+    const world = createWorld(createRng(seedFromString(room.code)), {
+      nights: options.nights,
+      run: options.run,
+      light: options.light,
+    });
     worlds.set(room.code, world);
     return world;
   }
@@ -158,10 +168,15 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'snapshot',
       tick,
       roomCode: room.code,
-      night: 1,
-      phase: NIGHT_PHASE.night,
-      remainingMs: 0,
-      lightRadius: LIGHT.baseRadiusPx,
+      night: world.night,
+      phase: world.phase,
+      remainingMs:
+        world.phase === NIGHT_PHASE.night
+          ? Math.max(0, Math.ceil(world.nightRemainingMs))
+          : world.phase === NIGHT_PHASE.dawn
+            ? Math.max(0, Math.ceil(world.dawnRemainingMs))
+            : 0,
+      lightRadius: world.lightRadius,
       fireHp: world.fireHp,
       fireMaxHp: world.fireMaxHp,
       ended: world.ended,
@@ -174,7 +189,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
         y: enemy.y,
         hp: enemy.hp,
       })),
-      projectiles: [],
+      projectiles: world.projectiles.map((projectile) => ({
+        id: projectile.id,
+        x: projectile.x,
+        y: projectile.y,
+        radius: projectile.radius,
+      })),
     };
 
     let frame: Uint8Array;
@@ -257,7 +277,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       const { room } = registry.createRoom(validation.displayName, playerId);
       const world = worldFor(room);
       ensurePlayer(world, playerId);
-      startCombat(world, room.players.values(), Date.now());
+      startCombat(world, room.players.values());
       attach(socket, room, playerId);
       sendWelcome(socket, room, playerId);
       broadcastSnapshot(room);
@@ -278,7 +298,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
     const world = worldFor(joined.room);
     ensurePlayer(world, playerId);
-    startCombat(world, joined.room.players.values(), Date.now());
+    startCombat(world, joined.room.players.values());
     attach(socket, joined.room, playerId);
     sendWelcome(socket, joined.room, playerId);
     broadcastSnapshot(joined.room);

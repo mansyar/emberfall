@@ -1,15 +1,44 @@
 /**
  * Server-owned combat state for one room.
  *
- * The fire and every player's health live here. Like `shared/src/geometry.ts`
- * this module is pure: no sockets, no clock, and no Bun APIs, so it can be
- * tested directly and reused by later phases.
+ * The fire, the night clock, and every player's health live here. Like
+ * `shared/src/geometry.ts` this module is pure: no sockets, no clock, and no Bun
+ * APIs, so it can be tested directly and reused by later phases.
  *
  * Position remains client-owned (GDD §16). A state report is normalized and run
  * through the shared collision math before the caller stores it.
+ *
+ * Tick order while the night phase runs: advance the clock, spend pulses and
+ * drain the spawn queue, move enemies, apply fire damage, move projectiles,
+ * collect contacts, then check for defeat. A tick that ends the night returns no
+ * contacts, matching the M1a rule that a dead fire kills the hitbox list.
  */
-import { CAMPSITE, PISTOL, SHADE } from '@emberfall/content';
-import { MAX_HP, circleIntersectsRect, resolveCircleObstacles, type Vec2 } from '@emberfall/shared';
+import {
+  CAMPSITE,
+  ENEMIES,
+  LIGHT,
+  NIGHTS,
+  PISTOL,
+  RUN,
+  SHADE,
+  SWARMLING,
+  enemyByKind,
+  type Enemy,
+  type EnemyBehavior,
+  type LightSettings,
+  type Night,
+  type RunSettings,
+} from '@emberfall/content';
+import {
+  MAX_ENEMIES,
+  MAX_HP,
+  MAX_PROJECTILES,
+  NIGHT_PHASE,
+  circleIntersectsRect,
+  lightRadiusForNight,
+  resolveCircleObstacles,
+  type Vec2,
+} from '@emberfall/shared';
 
 import { buildFlowField, sampleDirection } from './flow-field.ts';
 
@@ -19,29 +48,44 @@ export const PLAYER_RADIUS_PX = 6;
 /** How often every target's flow field is rebuilt. */
 export const FIELD_INTERVAL_MS = 200;
 
-/** Shades the arena holds at once. The wire cap leaves headroom beyond this. */
-export const MAX_SHADES = 6;
+/** Pressure pulses spend the night's threat points on this cadence. */
+export const NIGHT_PULSE_MS = 5000;
 
-/** Shades present when combat starts. */
-export const INITIAL_SHADES = 3;
-
-/** One ramp spawn every five seconds until the cap. */
-export const SPAWN_INTERVAL_MS = 5000;
+/** A night's pulse points carry at most this many points into the next pulse. */
+export const CARRIED_POINTS_CAP = 20;
 
 /** A fresh spawn never appears closer than this to a living player. */
 export const SPAWN_MIN_PLAYER_DISTANCE_PX = 220;
 
-/** A Shade this close to the fire gnaws it. */
+/** An enemy this close to the fire gnaws it. */
 export const FIRE_DAMAGE_RANGE_PX = 24;
 
-/** Fire damage per second for each Shade in range. */
-export const FIRE_DAMAGE_PER_SECOND = 4;
+/** A Cinder this close to the fire lights its fuse. */
+export const CINDER_FUSE_RANGE_PX = 20;
+
+/** How long a lit Cinder waits before detonating. */
+export const CINDER_FUSE_MS = 1200;
+
+/** A Spitter glob expires after this long in flight. */
+export const PROJECTILE_LIFETIME_MS = 3000;
+
+/** Contact hitboxes a single tick may carry; the client never needs more. */
+export const MAX_CONTACT_EVENTS = 64;
+
+/** Enemy HP gains this fraction of its base per night beyond the first. */
+export const ENEMY_HP_PER_NIGHT = 0.185;
+
+/** Enemy HP gains this fraction per player beyond the first. */
+export const ENEMY_HP_PER_PLAYER = 0.5;
+
+/** Pulse points gain this fraction per player beyond the first. */
+export const PULSE_POINTS_PER_PLAYER = 0.25;
+
+/** Night one's scripted opening: a Shade plus this many Swarmlings. */
+export const NIGHT_ONE_SWARMLINGS = 5;
 
 /** Accepted hit reports a player may make in one rolling window. */
 export const HIT_RATE_LIMIT = 5;
-
-/** Delay before a due respawn that found no clear point tries again. */
-export const SPAWN_RETRY_MS = 1000;
 
 /** The rolling window for {@link HIT_RATE_LIMIT}. */
 export const HIT_RATE_WINDOW_MS = 1000;
@@ -62,9 +106,6 @@ export const SHOT_ORIGIN_TOLERANCE_PX = 64;
  */
 export const HIT_RANGE_TOLERANCE_PX = PISTOL.projectileRadius + SHADE.radius;
 
-/** Enemy body plus player body: the contact trigger distance. */
-export const CONTACT_RADIUS_PX = SHADE.radius + PLAYER_RADIUS_PX;
-
 /** Per-player combat state that the server owns. */
 export interface PlayerCombatState {
   hp: number;
@@ -80,7 +121,25 @@ export interface EnemyState {
   y: number;
   hp: number;
   maxHp: number;
+  behavior: EnemyBehavior;
   nextContactAtMs: number;
+  nextAttackAtMs: number;
+  /** Non-zero once a charger has lit its fuse; it detonates when this passes. */
+  fuseAtMs: number;
+}
+
+/** One server-owned enemy projectile in flight. */
+export interface ProjectileState {
+  id: number;
+  kind: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  damage: number;
+  expiresAtMs: number;
+  sourceEnemyId: number;
 }
 
 /** A contact hitbox for the client to resolve against its own avatar. */
@@ -107,6 +166,13 @@ export interface ChaseablePlayer {
   readonly y: number;
 }
 
+/** Optional content overrides, so tests can run short nights. */
+export interface WorldOptions {
+  readonly nights?: readonly Night[];
+  readonly run?: RunSettings;
+  readonly light?: LightSettings;
+}
+
 /** Everything the server owns for one room's combat. */
 export interface WorldState {
   fireHp: number;
@@ -116,8 +182,6 @@ export interface WorldState {
   enemies: EnemyState[];
   nextEnemyId: number;
   started: boolean;
-  nextSpawnAtMs: number;
-  pendingRespawns: number[];
   nextFieldAtMs: number;
   fields: Map<string, Uint16Array>;
   /** Last accepted shot sequence per player, so a replayed shot is ignored. */
@@ -127,6 +191,32 @@ export interface WorldState {
   /** Accepted hit timestamps per player for the rolling rate bucket. */
   hitTimes: Map<string, number[]>;
   random: () => number;
+
+  /** Current night, 1..10. */
+  night: number;
+  /** One of {@link NIGHT_PHASE}: night, dawn, victory, or defeat. */
+  phase: number;
+  /** Time left in the running night, in milliseconds. */
+  nightRemainingMs: number;
+  /** Time left in dawn, in milliseconds. */
+  dawnRemainingMs: number;
+  /** Time until the next pressure pulse, in milliseconds. */
+  pulseRemainingMs: number;
+  /** Threat points a pulse could not spend, carried to the next pulse. */
+  carriedPoints: number;
+  /** Enemy kinds waiting for room under {@link MAX_ENEMIES}. */
+  spawnQueue: number[];
+  projectiles: ProjectileState[];
+  nextProjectileId: number;
+  /** Radius of the fire's light on the current night, in pixels. */
+  lightRadius: number;
+
+  /** Night table this run follows. */
+  readonly nights: readonly Night[];
+  /** Run tuning this room was created with. */
+  readonly run: RunSettings;
+  /** Light tuning this room was created with. */
+  readonly light: LightSettings;
 }
 
 /** The parts of a client `state` report this module needs. */
@@ -149,13 +239,17 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * A fresh room: a full fire, no players, no enemies, and the room still running.
+ * A fresh room: a full fire, no players, and night one ready to start.
  *
  * The random source is required so a room is reproducible from its seed; there
  * is deliberately no unseeded default (TypeScript style guide §4).
  */
-export function createWorld(random: () => number): WorldState {
+export function createWorld(random: () => number, options: WorldOptions = {}): WorldState {
+  const nights = options.nights ?? NIGHTS;
+  const run = options.run ?? RUN;
+  const light = options.light ?? LIGHT;
   const fireHp = CAMPSITE.fire.hp;
+
   return {
     fireHp,
     fireMaxHp: fireHp,
@@ -164,14 +258,25 @@ export function createWorld(random: () => number): WorldState {
     enemies: [],
     nextEnemyId: 1,
     started: false,
-    nextSpawnAtMs: 0,
-    pendingRespawns: [],
     nextFieldAtMs: 0,
     fields: new Map(),
     shotSeq: new Map(),
     shotOrigins: new Map(),
     hitTimes: new Map(),
     random,
+    night: 1,
+    phase: NIGHT_PHASE.night,
+    nightRemainingMs: nights[0]?.durationMs ?? 0,
+    dawnRemainingMs: 0,
+    pulseRemainingMs: NIGHT_PULSE_MS,
+    carriedPoints: 0,
+    spawnQueue: [],
+    projectiles: [],
+    nextProjectileId: 1,
+    lightRadius: lightRadiusForNight(light.baseRadiusPx, light.shrinkPerNightPx, 1),
+    nights,
+    run,
+    light,
   };
 }
 
@@ -217,9 +322,20 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
   );
 }
 
+/** Clears the run's live entities and records a defeat exactly once. */
+function endRun(world: WorldState): void {
+  world.ended = true;
+  world.phase = NIGHT_PHASE.defeat;
+  world.enemies = [];
+  world.spawnQueue = [];
+  world.projectiles = [];
+  world.nightRemainingMs = 0;
+  world.dawnRemainingMs = 0;
+}
+
 /**
- * Applies damage to the fire, clamped at zero, and ends the room when the fire
- * goes out. Returns the damage actually applied.
+ * Applies damage to the fire, clamped at zero. A dead fire ends the run with
+ * defeat immediately. Returns the damage actually applied.
  */
 export function damageFire(world: WorldState, amount: number): number {
   if (!Number.isFinite(amount) || amount <= 0) {
@@ -230,27 +346,32 @@ export function damageFire(world: WorldState, amount: number): number {
   world.fireHp -= applied;
   if (world.fireHp <= 0) {
     world.fireHp = 0;
-    world.ended = true;
+    endRun(world);
   }
   return applied;
 }
 
-/** Phase 3 retarget hook: Shades ignore a downed or empty player. */
+/** True while a player can be chased and hit. */
 export function isTargetable(state: PlayerCombatState): boolean {
   return !state.downed && state.hp > 0;
 }
 
 /**
- * Ends the room once when the fire is out or every player is not targetable.
- * An empty room stays open so a dropped player can rejoin until the sweep.
+ * Ends the run with defeat when the fire is out or every roster player is
+ * downed. Never reopens an ended or dawn room; an empty roster leaves the room
+ * open so a dropped player can rejoin until the sweep.
  */
 export function evaluateEnd(world: WorldState, players: Iterable<{ id: string }>): void {
-  if (world.ended) {
+  if (world.ended || world.phase !== NIGHT_PHASE.night) {
     return;
   }
+  checkDefeat(world, players);
+}
+
+function checkDefeat(world: WorldState, players: Iterable<{ id: string }>): boolean {
   if (world.fireHp <= 0) {
-    world.ended = true;
-    return;
+    endRun(world);
+    return true;
   }
 
   let sawPlayer = false;
@@ -258,13 +379,15 @@ export function evaluateEnd(world: WorldState, players: Iterable<{ id: string }>
     sawPlayer = true;
     const state = world.players.get(id);
     if (state !== undefined && isTargetable(state)) {
-      return;
+      return false;
     }
   }
 
   if (sawPlayer) {
-    world.ended = true;
+    endRun(world);
+    return true;
   }
+  return false;
 }
 
 /** Counts one kill for a player; Phase 4 calls this on an accepted death. */
@@ -354,7 +477,8 @@ function findEnemy(world: WorldState, enemyId: number): EnemyState | undefined {
  *    is measured from the reporter's position.
  *
  * An accepted hit clamps at 0 HP and removes the enemy through
- * {@link killEnemy}, which is idempotent, then counts one kill.
+ * {@link killEnemy}, which is idempotent, then counts one kill. A Cinder killed
+ * before its fuse expires never detonates: the enemy is simply gone.
  */
 export function acceptHit(
   world: WorldState,
@@ -400,7 +524,7 @@ export function acceptHit(
   const killed = enemy.hp <= 0;
   if (killed) {
     enemy.hp = 0;
-    killEnemy(world, enemyId, nowMs);
+    killEnemy(world, enemyId);
     recordKill(world, playerId);
   }
 
@@ -414,7 +538,7 @@ function distanceSquared(a: Vec2, b: Vec2): number {
   return dx * dx + dy * dy;
 }
 
-function livingPlayers(world: WorldState, players: Iterable<ChaseablePlayer>): ChaseablePlayer[] {
+function livingPlayers(world: WorldState, players: readonly ChaseablePlayer[]): ChaseablePlayer[] {
   const living: ChaseablePlayer[] = [];
   for (const player of players) {
     const state = world.players.get(player.id);
@@ -450,9 +574,9 @@ function farFromPlayers(point: Vec2, living: readonly ChaseablePlayer[]): boolea
   return true;
 }
 
-function clearOfObstacles(point: Vec2): boolean {
+function clearOfObstacles(point: Vec2, radius: number): boolean {
   for (const obstacle of CAMPSITE.obstacles) {
-    if (circleIntersectsRect(point, SHADE.radius, obstacle)) {
+    if (circleIntersectsRect(point, radius, obstacle)) {
       return false;
     }
   }
@@ -460,72 +584,114 @@ function clearOfObstacles(point: Vec2): boolean {
 }
 
 /**
- * Spawns one Shade at an edge point more than 220 px from every living player,
- * then pushes it. Returns null at the cap or when no point is clear.
+ * Picks one of the eight campsite points, preferring points more than 220 px
+ * from every living player and clear for this kind's body. Falls back to any
+ * clear point, then to null. The random draw keeps a seed reproducible.
  */
-export function spawnShade(
+function chooseSpawnPoint(
   world: WorldState,
-  players: Iterable<ChaseablePlayer>,
-  nowMs: number,
-): EnemyState | null {
-  void nowMs;
-  if (world.enemies.length >= MAX_SHADES) {
-    return null;
-  }
-
-  const living = livingPlayers(world, players);
-  const points = CAMPSITE.spawnPoints;
-  const far = points.filter((point) => farFromPlayers(point, living));
-  const candidates = far.length > 0 ? far : points;
-  const open = candidates.filter(clearOfObstacles);
+  radius: number,
+  living: readonly ChaseablePlayer[],
+): Vec2 | null {
+  const far = CAMPSITE.spawnPoints.filter((point) => farFromPlayers(point, living));
+  const farClear = far.filter((point) => clearOfObstacles(point, radius));
+  const anyClear = CAMPSITE.spawnPoints.filter((point) => clearOfObstacles(point, radius));
+  const open = farClear.length > 0 ? farClear : anyClear;
   if (open.length === 0) {
     return null;
   }
 
   const index = Math.min(open.length - 1, Math.floor(world.random() * open.length));
-  const point = open[index] ?? open[0];
-  if (point === undefined) {
+  return open[index] ?? null;
+}
+
+/**
+ * Spawns one enemy of `kind` at a legal point, scaled for the current night and
+ * roster size. Returns null at the cap or when no clear point exists.
+ *
+ * Callers that loop must pass an array: a Map iterator would be consumed by the
+ * first spawn.
+ */
+export function spawnEnemy(
+  world: WorldState,
+  kind: number,
+  players: Iterable<ChaseablePlayer>,
+): EnemyState | null {
+  const config = enemyByKind(kind);
+  if (config === undefined || world.enemies.length >= MAX_ENEMIES) {
     return null;
   }
 
+  const roster = [...players];
+  const living = livingPlayers(world, roster);
+  const point = chooseSpawnPoint(world, config.radius, living);
+  if (point === null) {
+    return null;
+  }
+
+  const playerScale = 1 + ENEMY_HP_PER_PLAYER * Math.max(0, roster.length - 1);
+  const nightScale = 1 + ENEMY_HP_PER_NIGHT * (world.night - 1);
+  const hp = config.hp * nightScale * playerScale;
+
   const enemy: EnemyState = {
     id: world.nextEnemyId,
-    kind: SHADE.kind,
+    kind: config.kind,
     x: point.x,
     y: point.y,
-    hp: SHADE.hp,
-    maxHp: SHADE.hp,
+    hp,
+    maxHp: hp,
+    behavior: config.behavior,
     nextContactAtMs: 0,
+    nextAttackAtMs: 0,
+    fuseAtMs: 0,
   };
   world.nextEnemyId += 1;
   world.enemies.push(enemy);
   return enemy;
 }
 
-/** Starts the night once: the opening pack, then a ramp every five seconds. */
-export function startCombat(
-  world: WorldState,
-  players: Iterable<ChaseablePlayer>,
-  nowMs: number,
-): void {
-  if (world.started) {
+/**
+ * Starts night one once a room has at least one player: the scripted opening
+ * pack (one Shade and five Swarmlings) and the first pressure pulse scheduled.
+ * A room with no players stays unstarted so its clock cannot run.
+ */
+export function startCombat(world: WorldState, players: Iterable<ChaseablePlayer>): void {
+  if (world.started || world.ended) {
     return;
   }
-  world.started = true;
-  for (let spawned = 0; spawned < INITIAL_SHADES; spawned += 1) {
-    spawnShade(world, players, nowMs);
+  const roster = [...players];
+  if (roster.length === 0) {
+    return;
   }
-  world.nextSpawnAtMs = nowMs + SPAWN_INTERVAL_MS;
+
+  world.started = true;
+  world.night = 1;
+  world.phase = NIGHT_PHASE.night;
+  world.nightRemainingMs = world.nights[0]?.durationMs ?? 0;
+  world.dawnRemainingMs = 0;
+  world.pulseRemainingMs = NIGHT_PULSE_MS;
+  world.carriedPoints = 0;
+  world.lightRadius = lightRadiusForNight(
+    world.light.baseRadiusPx,
+    world.light.shrinkPerNightPx,
+    1,
+  );
+
+  // The familiar Shade leads so the first enemy every client draws is a shade;
+  // night one then spends no pulse points on its tutorial swarm.
+  spawnEnemy(world, SHADE.kind, roster);
+  for (let spawned = 0; spawned < NIGHT_ONE_SWARMLINGS; spawned += 1) {
+    spawnEnemy(world, SWARMLING.kind, roster);
+  }
 }
 
-/** Removes an enemy and queues its respawn; an unknown id is a no-op. */
-export function killEnemy(world: WorldState, enemyId: number, nowMs: number): boolean {
+/** Removes an enemy; deaths are final for the night and an unknown id is a no-op. */
+export function killEnemy(world: WorldState, enemyId: number): boolean {
   const index = world.enemies.findIndex((enemy) => enemy.id === enemyId);
   if (index === -1) {
     return false;
   }
   world.enemies.splice(index, 1);
-  world.pendingRespawns.push(nowMs + SHADE.respawnMs);
   return true;
 }
 
@@ -551,84 +717,446 @@ function rebuildFields(world: WorldState, living: readonly ChaseablePlayer[]): v
   }
 }
 
-/** Moves every Shade one tick along its target's field, resolving obstacles. */
-function advanceEnemies(world: WorldState, living: readonly ChaseablePlayer[], dtMs: number): void {
-  const stepPx = (SHADE.speed * dtMs) / 1000;
-  for (const enemy of world.enemies) {
-    const target = nearestPlayer(enemy, living);
-    const field = world.fields.get(target?.id ?? 'fire');
-    if (field === undefined) {
-      continue;
-    }
+/** Moves an enemy one tick along a flow field toward the named target. */
+function moveAlongField(
+  world: WorldState,
+  enemy: EnemyState,
+  radius: number,
+  speed: number,
+  fieldKey: string,
+  dtMs: number,
+): void {
+  const field = world.fields.get(fieldKey);
+  if (field === undefined) {
+    return;
+  }
 
-    const fireDistance = Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y);
-    if (fireDistance <= FIRE_DAMAGE_RANGE_PX) {
-      continue;
-    }
+  const direction = sampleDirection(field, CAMPSITE.width, CAMPSITE.height, enemy);
+  if (direction.x === 0 && direction.y === 0) {
+    return;
+  }
 
-    const direction = sampleDirection(field, CAMPSITE.width, CAMPSITE.height, enemy);
-    if (direction.x === 0 && direction.y === 0) {
-      continue;
-    }
+  const stepPx = (speed * dtMs) / 1000;
+  const resolved = resolveCircleObstacles(
+    { x: enemy.x + direction.x * stepPx, y: enemy.y + direction.y * stepPx },
+    enemy,
+    radius,
+    CAMPSITE.obstacles,
+    CAMPSITE.width,
+    CAMPSITE.height,
+  );
+  enemy.x = resolved.x;
+  enemy.y = resolved.y;
+}
 
-    const resolved = resolveCircleObstacles(
-      { x: enemy.x + direction.x * stepPx, y: enemy.y + direction.y * stepPx },
-      enemy,
-      SHADE.radius,
-      CAMPSITE.obstacles,
-      CAMPSITE.width,
-      CAMPSITE.height,
-    );
-    enemy.x = resolved.x;
-    enemy.y = resolved.y;
+/** Moves an enemy directly away from `target`, resolving obstacles. */
+function moveAwayFrom(
+  world: WorldState,
+  enemy: EnemyState,
+  target: Vec2,
+  radius: number,
+  speed: number,
+  dtMs: number,
+): void {
+  const dx = enemy.x - target.x;
+  const dy = enemy.y - target.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) {
+    return;
+  }
+
+  const stepPx = (speed * dtMs) / 1000;
+  const resolved = resolveCircleObstacles(
+    { x: enemy.x + (dx / length) * stepPx, y: enemy.y + (dy / length) * stepPx },
+    enemy,
+    radius,
+    CAMPSITE.obstacles,
+    CAMPSITE.width,
+    CAMPSITE.height,
+  );
+  enemy.x = resolved.x;
+  enemy.y = resolved.y;
+}
+
+function pushContact(contacts: EnemyContactEvent[], event: EnemyContactEvent): void {
+  if (contacts.length < MAX_CONTACT_EVENTS) {
+    contacts.push(event);
   }
 }
 
-/** Applies the per-second gnaw of every Shade standing at the fire. */
+/** Chase behaviour: nearest player, or the fire for kinds that gnaw it. */
+function advanceChaser(
+  world: WorldState,
+  enemy: EnemyState,
+  config: Enemy,
+  living: readonly ChaseablePlayer[],
+  dtMs: number,
+): void {
+  const target = nearestPlayer(enemy, living);
+  const fieldKey = target?.id ?? (config.fireDamage > 0 ? 'fire' : undefined);
+  if (fieldKey === undefined) {
+    return;
+  }
+
+  // An enemy already at the fire holds its ground and gnaws instead of walking
+  // through the flames.
+  if (Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y) <= FIRE_DAMAGE_RANGE_PX) {
+    return;
+  }
+
+  moveAlongField(world, enemy, config.radius, config.speed, fieldKey, dtMs);
+}
+
+/** Charger behaviour: run at the fire, light a fuse, and detonate. */
+function advanceCharger(
+  world: WorldState,
+  enemy: EnemyState,
+  config: Enemy,
+  nowMs: number,
+  dtMs: number,
+  contacts: EnemyContactEvent[],
+): void {
+  if (enemy.fuseAtMs > 0) {
+    if (nowMs < enemy.fuseAtMs) {
+      return;
+    }
+
+    damageFire(world, config.fireDamage);
+    pushContact(contacts, {
+      enemyId: enemy.id,
+      x: enemy.x,
+      y: enemy.y,
+      radius: config.detonateRadiusPx ?? config.radius,
+      damage: config.fireDamage,
+    });
+    killEnemy(world, enemy.id);
+    return;
+  }
+
+  if (Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y) <= CINDER_FUSE_RANGE_PX) {
+    enemy.fuseAtMs = nowMs + CINDER_FUSE_MS;
+    return;
+  }
+
+  moveAlongField(world, enemy, config.radius, config.speed, 'fire', dtMs);
+}
+
+/** Ranged behaviour: hold the band around `attackRangePx` and lob globs. */
+function advanceRanged(
+  world: WorldState,
+  enemy: EnemyState,
+  config: Enemy,
+  living: readonly ChaseablePlayer[],
+  nowMs: number,
+  dtMs: number,
+): void {
+  const target = nearestPlayer(enemy, living);
+  if (target === null) {
+    return;
+  }
+
+  const range = config.attackRangePx ?? 0;
+  const distance = Math.hypot(target.x - enemy.x, target.y - enemy.y);
+
+  if (distance > range * 1.15) {
+    moveAlongField(world, enemy, config.radius, config.speed, target.id, dtMs);
+  } else if (distance < range * 0.85) {
+    moveAwayFrom(world, enemy, target, config.radius, config.speed, dtMs);
+  }
+
+  if (distance <= range && nowMs >= enemy.nextAttackAtMs) {
+    fireProjectile(world, enemy, config, target, nowMs);
+    enemy.nextAttackAtMs = nowMs + (config.attackCooldownMs ?? 0);
+  }
+}
+
+/** Adds one glob aimed at `target`; the wire caps projectiles at 24. */
+function fireProjectile(
+  world: WorldState,
+  enemy: EnemyState,
+  config: Enemy,
+  target: Vec2,
+  nowMs: number,
+): void {
+  if (world.projectiles.length >= MAX_PROJECTILES) {
+    return;
+  }
+
+  const dx = target.x - enemy.x;
+  const dy = target.y - enemy.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) {
+    return;
+  }
+
+  const speed = config.projectileSpeed ?? 0;
+  world.projectiles.push({
+    id: world.nextProjectileId,
+    kind: enemy.kind,
+    x: enemy.x,
+    y: enemy.y,
+    vx: (dx / length) * speed,
+    vy: (dy / length) * speed,
+    radius: config.projectileRadius ?? 0,
+    damage: config.projectileDamage ?? 0,
+    expiresAtMs: nowMs + PROJECTILE_LIFETIME_MS,
+    sourceEnemyId: enemy.id,
+  });
+  world.nextProjectileId += 1;
+}
+
+/** Moves every enemy one tick according to its content behaviour. */
+function advanceEnemies(
+  world: WorldState,
+  living: readonly ChaseablePlayer[],
+  nowMs: number,
+  dtMs: number,
+  contacts: EnemyContactEvent[],
+): void {
+  // A snapshot avoids skipping a neighbour when a detonation removes an entry.
+  const snapshot = world.enemies.slice();
+  for (const enemy of snapshot) {
+    if (world.ended) {
+      return;
+    }
+    const config = enemyByKind(enemy.kind);
+    if (config === undefined) {
+      continue;
+    }
+
+    switch (config.behavior) {
+      case 'charger':
+        advanceCharger(world, enemy, config, nowMs, dtMs, contacts);
+        break;
+      case 'ranged':
+        advanceRanged(world, enemy, config, living, nowMs, dtMs);
+        break;
+      case 'chase':
+        advanceChaser(world, enemy, config, living, dtMs);
+        break;
+    }
+  }
+}
+
+/**
+ * Applies the per-second gnaw of every non-charger with fire damage standing at
+ * the fire. Swarmlings and Spitters ignore the fire; a Cinder's damage comes
+ * only from its detonation.
+ */
 function gnawFire(world: WorldState, dtMs: number): void {
-  const damage = (FIRE_DAMAGE_PER_SECOND * dtMs) / 1000;
   for (const enemy of world.enemies) {
+    const config = enemyByKind(enemy.kind);
+    if (config === undefined || config.behavior === 'charger' || config.fireDamage <= 0) {
+      continue;
+    }
     const distance = Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y);
     if (distance <= FIRE_DAMAGE_RANGE_PX) {
-      damageFire(world, damage);
+      damageFire(world, (config.fireDamage * dtMs) / 1000);
     }
   }
 }
 
-/** Emits one contact hitbox per enemy whose 500 ms cooldown has elapsed. */
+/**
+ * Moves every glob, dropping it on a wall, an obstacle, expiry, or a living
+ * player. A player hit emits a contact with the glob's radius and damage; the
+ * server never touches client-owned HP.
+ */
+function stepProjectiles(
+  world: WorldState,
+  living: readonly ChaseablePlayer[],
+  nowMs: number,
+  dtMs: number,
+  contacts: EnemyContactEvent[],
+): void {
+  const survivors: ProjectileState[] = [];
+
+  for (const projectile of world.projectiles) {
+    if (nowMs >= projectile.expiresAtMs) {
+      continue;
+    }
+
+    const x = projectile.x + (projectile.vx * dtMs) / 1000;
+    const y = projectile.y + (projectile.vy * dtMs) / 1000;
+
+    if (x < 0 || y < 0 || x > CAMPSITE.width || y > CAMPSITE.height) {
+      continue;
+    }
+
+    let blocked = false;
+    for (const obstacle of CAMPSITE.obstacles) {
+      if (circleIntersectsRect({ x, y }, projectile.radius, obstacle)) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) {
+      continue;
+    }
+
+    projectile.x = x;
+    projectile.y = y;
+
+    const hit = living.some(
+      (player) => Math.hypot(player.x - x, player.y - y) <= projectile.radius + PLAYER_RADIUS_PX,
+    );
+    if (hit) {
+      pushContact(contacts, {
+        enemyId: projectile.sourceEnemyId,
+        x,
+        y,
+        radius: projectile.radius,
+        damage: projectile.damage,
+      });
+      continue;
+    }
+
+    survivors.push(projectile);
+  }
+
+  world.projectiles = survivors;
+}
+
+/** Emits one contact hitbox per enemy whose per-kind cooldown has elapsed. */
 function collectContacts(
   world: WorldState,
   living: readonly ChaseablePlayer[],
   nowMs: number,
 ): EnemyContactEvent[] {
   const contacts: EnemyContactEvent[] = [];
+
   for (const enemy of world.enemies) {
     if (nowMs < enemy.nextContactAtMs) {
       continue;
     }
-    const touching = living.some(
-      (player) => distanceSquared(enemy, player) <= CONTACT_RADIUS_PX * CONTACT_RADIUS_PX,
-    );
+    const config = enemyByKind(enemy.kind);
+    if (config === undefined) {
+      continue;
+    }
+
+    const trigger = config.radius + PLAYER_RADIUS_PX;
+    const touching = living.some((player) => distanceSquared(enemy, player) <= trigger * trigger);
     if (!touching) {
       continue;
     }
-    contacts.push({
+
+    pushContact(contacts, {
       enemyId: enemy.id,
       x: enemy.x,
       y: enemy.y,
-      radius: SHADE.radius,
-      damage: SHADE.contactDamage,
+      radius: config.radius,
+      damage: config.contactDamage,
     });
-    enemy.nextContactAtMs = nowMs + SHADE.contactCooldownMs;
+    enemy.nextContactAtMs = nowMs + config.contactCooldownMs;
   }
+
   return contacts;
 }
 
 /**
- * One simulation tick: retarget fields, spawn, chase, gnaw, and contact.
+ * Spends one night's pulse budget: the night's points plus any carried points,
+ * scaled by roster size. Every pick is a uniformly random affordable kind whose
+ * `firstNight` has arrived; the rest carries to the next pulse.
  *
- * An ended room clears its Shades once and stays quiet. An empty room freezes
- * so the fire cannot die while nobody is present.
+ * Exported so the allocator can be tested without waiting for a tick.
+ */
+export function spendPulse(world: WorldState, players: Iterable<ChaseablePlayer>): void {
+  const playerCount = Math.max(1, [...players].length);
+  const table = world.nights[world.night - 1];
+  const pulsePoints = table?.pulsePoints ?? 0;
+  let budget =
+    world.carriedPoints +
+    Math.floor(pulsePoints * (1 + PULSE_POINTS_PER_PLAYER * (playerCount - 1)));
+
+  const eligible = ENEMIES.filter((enemy) => enemy.firstNight <= world.night);
+  while (budget > 0) {
+    const affordable = eligible.filter((enemy) => enemy.cost <= budget);
+    if (affordable.length === 0) {
+      break;
+    }
+
+    const index = Math.min(affordable.length - 1, Math.floor(world.random() * affordable.length));
+    const choice = affordable[index];
+    if (choice === undefined) {
+      break;
+    }
+    budget -= choice.cost;
+    world.spawnQueue.push(choice.kind);
+  }
+
+  world.carriedPoints = capCarriedPoints(budget);
+}
+
+/** Caps the points one night may carry; the cap keeps the next pulse sane. */
+export function capCarriedPoints(points: number): number {
+  return Math.min(CARRIED_POINTS_CAP, Math.max(0, points));
+}
+
+/** Spawns queued kinds while capacity and clear points remain. */
+function drainSpawnQueue(world: WorldState, roster: readonly ChaseablePlayer[]): void {
+  while (world.spawnQueue.length > 0 && world.enemies.length < MAX_ENEMIES) {
+    const kind = world.spawnQueue[0];
+    if (kind === undefined) {
+      return;
+    }
+    if (spawnEnemy(world, kind, roster) === null) {
+      return;
+    }
+    world.spawnQueue.shift();
+  }
+}
+
+/**
+ * Ends the night: clears the field, heals the fire, revives every downed player
+ * at the run's revive percentage, tightens the light, and enters dawn.
+ */
+export function endNight(world: WorldState): void {
+  world.enemies = [];
+  world.spawnQueue = [];
+  world.projectiles = [];
+  world.pulseRemainingMs = 0;
+  world.nightRemainingMs = 0;
+
+  world.fireHp = Math.min(world.fireMaxHp, world.fireHp + world.run.dawnFireHeal);
+
+  const reviveHp = Math.floor(MAX_HP * world.run.reviveHpPercent);
+  for (const state of world.players.values()) {
+    if (state.downed) {
+      state.downed = false;
+      state.hp = reviveHp;
+    }
+  }
+
+  world.lightRadius = Math.max(40, world.lightRadius - world.light.shrinkPerNightPx);
+  world.phase = NIGHT_PHASE.dawn;
+  world.dawnRemainingMs = world.run.dawnDurationMs;
+}
+
+/**
+ * Leaves dawn for the next night, or ends the run in victory after the last one.
+ */
+export function startNextNight(world: WorldState): void {
+  if (world.night >= world.nights.length) {
+    world.phase = NIGHT_PHASE.victory;
+    world.ended = true;
+    world.enemies = [];
+    world.spawnQueue = [];
+    world.projectiles = [];
+    world.nightRemainingMs = 0;
+    world.dawnRemainingMs = 0;
+    return;
+  }
+
+  world.night += 1;
+  world.phase = NIGHT_PHASE.night;
+  world.nightRemainingMs = world.nights[world.night - 1]?.durationMs ?? 0;
+  world.dawnRemainingMs = 0;
+  world.pulseRemainingMs = NIGHT_PULSE_MS;
+  world.carriedPoints = 0;
+}
+
+/**
+ * One simulation tick. An ended room clears its field once and stays quiet; an
+ * empty roster or an unstarted room freezes every clock.
  */
 export function stepWorld(
   world: WorldState,
@@ -638,49 +1166,68 @@ export function stepWorld(
 ): EnemyContactEvent[] {
   if (world.ended) {
     world.enemies = [];
-    world.pendingRespawns = [];
+    world.spawnQueue = [];
+    world.projectiles = [];
     return [];
   }
 
   const roster = [...players];
-  if (roster.length === 0) {
+  if (roster.length === 0 || !world.started) {
     return [];
   }
+
+  if (world.phase === NIGHT_PHASE.dawn) {
+    world.dawnRemainingMs -= dtMs;
+    if (world.dawnRemainingMs <= 0) {
+      startNextNight(world);
+    }
+    return [];
+  }
+
+  if (world.phase !== NIGHT_PHASE.night) {
+    return [];
+  }
+
+  world.nightRemainingMs -= dtMs;
+  if (world.nightRemainingMs <= 0) {
+    endNight(world);
+    return [];
+  }
+
   const living = livingPlayers(world, roster);
+
+  world.pulseRemainingMs -= dtMs;
+  while (world.pulseRemainingMs <= 0) {
+    spendPulse(world, roster);
+    world.pulseRemainingMs += NIGHT_PULSE_MS;
+  }
+  drainSpawnQueue(world, roster);
 
   if (nowMs >= world.nextFieldAtMs) {
     rebuildFields(world, living);
     world.nextFieldAtMs = nowMs + FIELD_INTERVAL_MS;
   }
 
-  const remainingRespawns: number[] = [];
-  for (const dueAt of world.pendingRespawns) {
-    if (dueAt > nowMs) {
-      remainingRespawns.push(dueAt);
-      continue;
-    }
-    if (spawnShade(world, roster, nowMs) === null) {
-      remainingRespawns.push(nowMs + SPAWN_RETRY_MS);
-    }
-  }
-  world.pendingRespawns = remainingRespawns;
-
-  if (world.started && nowMs >= world.nextSpawnAtMs) {
-    if (world.enemies.length < MAX_SHADES) {
-      spawnShade(world, roster, nowMs);
-    }
-    world.nextSpawnAtMs += SPAWN_INTERVAL_MS;
-  }
-
-  advanceEnemies(world, living, dtMs);
-  gnawFire(world, dtMs);
-
-  if (world.fireHp <= 0) {
-    world.ended = true;
-    world.enemies = [];
-    world.pendingRespawns = [];
+  const contacts: EnemyContactEvent[] = [];
+  advanceEnemies(world, living, nowMs, dtMs, contacts);
+  if (world.ended) {
     return [];
   }
 
-  return collectContacts(world, living, nowMs);
+  gnawFire(world, dtMs);
+  if (world.fireHp <= 0) {
+    endRun(world);
+    return [];
+  }
+
+  stepProjectiles(world, living, nowMs, dtMs, contacts);
+  for (const contact of collectContacts(world, living, nowMs)) {
+    pushContact(contacts, contact);
+  }
+
+  if (checkDefeat(world, roster)) {
+    return [];
+  }
+
+  return contacts.slice(0, MAX_CONTACT_EVENTS);
 }

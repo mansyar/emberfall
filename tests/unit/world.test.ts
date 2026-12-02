@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { MAX_HP, createRng } from '@emberfall/shared';
+import { MAX_HP, NIGHT_PHASE, createRng } from '@emberfall/shared';
 
 import {
   PLAYER_RADIUS_PX,
@@ -47,6 +47,21 @@ describe('createWorld', () => {
     expect(world.fireMaxHp).toBe(100);
     expect(world.ended).toBe(false);
     expect(world.players.size).toBe(0);
+    expect(world.night).toBe(1);
+    expect(world.phase).toBe(NIGHT_PHASE.night);
+    expect(world.lightRadius).toBe(160);
+    expect(world.started).toBe(false);
+    expect(world.spawnQueue).toEqual([]);
+    expect(world.projectiles).toEqual([]);
+  });
+
+  it('accepts a short night table for tests', () => {
+    const world = createWorld(createRng(1), {
+      nights: [{ night: 1, durationMs: 250, pulsePoints: 0 }],
+      run: { nights: 1, dawnDurationMs: 100, dawnFireHeal: 15, reviveHpPercent: 0.5 },
+    });
+
+    expect(world.nightRemainingMs).toBe(250);
   });
 });
 
@@ -307,7 +322,7 @@ describe('simulation determinism', () => {
   function fought(seed: number): WorldState {
     const world = createWorld(createRng(seed));
     ensurePlayer(world, 'p1');
-    startCombat(world, players, 0);
+    startCombat(world, players);
     let nowMs = 0;
     for (let step = 0; step < 40; step += 1) {
       nowMs += 50;

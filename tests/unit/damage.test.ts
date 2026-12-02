@@ -32,7 +32,10 @@ function worldWithShade(overrides: Partial<EnemyState> = {}): {
     y: 300,
     hp: SHADE.hp,
     maxHp: SHADE.hp,
+    behavior: SHADE.behavior,
     nextContactAtMs: 0,
+    nextAttackAtMs: 0,
+    fuseAtMs: 0,
     ...overrides,
   };
   world.enemies = [enemy];
