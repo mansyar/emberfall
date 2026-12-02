@@ -165,7 +165,7 @@ bytes against an 8192-byte cap; README documents combat and the M1a limits.
 - **Covers:** FR-2, FR-4, FR-6, FR-8, FR-10, NFR-1, NFR-2, AC-4, AC-6, AC-9
 - **Touches:** `shared/src/**`, `server/src/**`, `client/src/**`, `content/src/**`, `tests/**`, `README.md`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:coverage && docker build -t emberfall:test . && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **R1.T1: Seeded simulation RNG (F1)** — covers: FR-4
   - [ ] **R1.T1.1:** `shared/src/rng.ts` with `createRng(seed)` and `seedFromString(value)`; required random source in `createWorld`; server seeds from the room code.
