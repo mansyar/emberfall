@@ -84,6 +84,13 @@ Details:
   bearer token.
 - `.env.example` documents `PORT`, both Coolify secrets, and `E2E_BASE_URL`.
 
+## PR CI
+
+Draft PR #1: <https://github.com/mansyar/emberfall/pull/1>.
+Run 46824753078: `static` 16 s, `unit` 15 s (102 tests and coverage), `docker` 1 m 17 s
+(image build, `/health`, two-client E2E), `deploy` skipped on the PR. The PR published no
+image and triggered no deploy.
+
 ## Acceptance criteria
 
 | ID | Status | Evidence |
