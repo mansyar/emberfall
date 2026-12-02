@@ -13,12 +13,12 @@
   "base_branch": "main",
   "base_sha": "7cf68e6",
   "progress": {
-    "phases_total": 6,
-    "phases_verified": 6,
-    "tasks_total": 25,
-    "tasks_done": 25
+    "phases_total": 7,
+    "phases_verified": 7,
+    "tasks_total": 31,
+    "tasks_done": 31
   },
-  "last_checkpoint": "c7059b8",
+  "last_checkpoint": "5011757",
   "review_verdict": "BLOCK",
   "review_rounds": 1,
   "doc_sync": "pending",
