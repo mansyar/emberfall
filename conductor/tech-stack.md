@@ -31,7 +31,8 @@
 | `vitest` | 5.1.2 |
 | `oxlint` | 1.96.0 |
 | `@playwright/test` | 1.65.2 |
-| `@types/bun` | pinned at scaffold |
+| `@vitest/coverage-v8` | 5.1.2 |
+| `@types/bun` | 1.4.5 |
 
 No Biome, ESLint, or Prettier dependency. Bun covers check and format; oxlint covers lint.
 
@@ -251,5 +252,4 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 - **Assumption:** WebGL2 is available on all target machines.
 - **Assumption:** oxlint's default rule set is strict enough; add rules in
   `.oxlintrc.json` if it is not.
-- **Open:** exact `@types/bun` version, pinned at scaffold.
 - **Open:** whether `bun fmt` import sorting is enabled in `bunfig.toml`.
