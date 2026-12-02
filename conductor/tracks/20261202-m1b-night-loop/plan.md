@@ -14,7 +14,7 @@
 - **Covers:** FR-1 (data), FR-3 (definitions), FR-7 (definitions), FR-13 (seed math), FR-14
 - **Touches:** `shared/src/**`, `content/src/**`, `client/src/net/connection.ts`, `server/src/server.ts`, `tests/unit/**`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Bump to protocol v3 with night, ember, projectile, loadout, and pick messages** — covers: FR-1, FR-14
   - [ ] P1.T1.1: Add night phase/timer, carried and dropped embers, enemy projectiles, and per-player tags to snapshots
