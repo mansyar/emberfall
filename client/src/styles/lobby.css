@@ -1,0 +1,84 @@
+/**
+ * Lobby screen: a centered panel over the night background.
+ */
+.lobby {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--space-8);
+}
+
+.lobby[hidden] {
+  display: none;
+}
+
+.lobby-panel {
+  width: 100%;
+  max-width: 360px;
+  padding: var(--space-6);
+  background-color: var(--color-deep-shadow);
+  border: 1px solid var(--color-cool-mid);
+  border-radius: 4px;
+}
+
+.lobby-title {
+  font-size: var(--text-xl);
+  letter-spacing: 2px;
+}
+
+.lobby-subtitle {
+  margin-bottom: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lobby-field {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+}
+
+.lobby-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lobby-optional {
+  color: var(--color-text-muted);
+}
+
+.lobby-input {
+  min-height: 32px;
+  padding: var(--space-2);
+  background-color: var(--color-night);
+  border: 1px solid var(--color-cool-mid);
+  border-radius: 2px;
+}
+
+.lobby-input:hover {
+  border-color: var(--color-cold-highlight);
+}
+
+.lobby-input--code {
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+
+.lobby-hint {
+  margin-bottom: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.lobby-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.lobby-error {
+  min-height: var(--space-6);
+  margin-top: var(--space-3);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+}

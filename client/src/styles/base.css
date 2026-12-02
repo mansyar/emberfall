@@ -1,0 +1,80 @@
+/**
+ * Base reset, typography, and shared controls.
+ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--color-night);
+  color: var(--color-text);
+  font-family: var(--font-ui);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  overflow: hidden;
+}
+
+p,
+h1,
+h2 {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-fire-mid);
+  outline-offset: 2px;
+}
+
+.app {
+  min-height: 100vh;
+}
+
+.button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: var(--space-2) var(--space-4);
+  background-color: var(--color-deep-shadow);
+  border: 1px solid var(--color-cool-mid);
+  border-radius: 2px;
+  color: var(--color-text);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--color-fire-mid);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.button--primary {
+  background-color: var(--color-fire-deep);
+  border-color: var(--color-fire-mid);
+  color: var(--color-night);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}
