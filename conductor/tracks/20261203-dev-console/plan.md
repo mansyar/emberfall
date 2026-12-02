@@ -36,17 +36,26 @@
 - **Goal:** commands can jump nights, force dawn, set the clock, pause, and change server time scale.
 - **Depends on:** Phase 1
 - **Covers:** FR-5, NFR-4, AC-3
-- **Touches:** `server/src/dev.ts`, `server/src/sim/world.ts`, `tests/unit/dev-progression.test.ts`, `tests/integration/dev-console.test.ts`
+- **Touches:** `server/src/dev.ts`, `server/src/sim/world.ts`, `server/src/server.ts`, `tests/unit/dev-progression.test.ts`, `tests/unit/dev-inspect.test.ts`, `tests/integration/dev-console.test.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Implement night, skip, phase, and clock commands** — covers: FR-5
-  - [ ] **P2.T1.1: `night <1-10>`, `skip`, and `phase <night|dawn>` use the real transition functions**
-  - [ ] **P2.T1.2: `clock <seconds>` sets the current phase timer within valid bounds**
-- [ ] **P2.T2: Implement pause and timescale** — covers: FR-5, NFR-4
-  - [ ] **P2.T2.1: `pause <on|off>` freezes world stepping while snapshots continue**
-  - [ ] **P2.T2.2: `timescale <0.25-4>` scales the server tick deterministically**
-- [ ] **P2.T3: Cover transitions, ended rooms, and pause/timescale interactions** — covers: AC-3
+- [x] **P2.T1: Implement night, skip, phase, and clock commands** - covers: FR-5
+  - [x] **P2.T1.1: `night <1-10>`, `skip`, and `phase <night|dawn>` use the real transition functions**
+  - [x] **P2.T1.2: `clock <seconds>` sets the current phase timer within valid bounds**
+- [x] **P2.T2: Implement pause and timescale** - covers: FR-5, NFR-4
+  - [x] **P2.T2.1: `pause <on|off>` freezes world stepping while snapshots continue**
+  - [x] **P2.T2.2: `timescale <0.25-4>` scales the server tick deterministically**
+- [x] **P2.T3: Cover transitions, ended rooms, and pause/timescale interactions** - covers: AC-3
+
+**Result:** `night`, `skip`, `phase`, `clock`, `pause`, and `timescale` are live
+with strict argument validation; paused worlds keep broadcasting snapshots, and
+a dev transition out of dawn now pushes the auto-picked loadouts. Verified with
+549 unit/integration tests plus 77 integration tests.
+
+**Checkpoint:** `dac8ecb`
+
+**Evidence:** `conductor/tracks/20261203-dev-console/verification/phase-2.md`
 
 ## Phase 3: Entity, Player, Loadout, and World Edits
 
