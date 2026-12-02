@@ -5,42 +5,42 @@
 | Track | `20261202-m1-combat-core` |
 | Type | mvp |
 | Branch | `feat/20261202-m1-combat-core` |
-| Range | `edb3ca1..918ebe8` |
+| Range | `edb3ca1..e500ff8` |
 | Date | 2026-12-02 |
 | Verdict | **PASS WITH FINDINGS** |
 
 ## Summary
 
-The protocol, simulation, and client combat are well-separated by authority and unusually well
-tested: the codec has a length/version/non-finite case for every branch, the sim takes `nowMs` and
-`dtMs` rather than reading the clock, hit validation is ordered and documented, and the integration
-suite drives the real socket loop. Two problems block the merge: production spawns are seeded with
-`Math.random`, and the container E2E's movement proof is a false positive because the fire pulses and
-Shades walk. The container E2E also never exercises FR-10's kill clause, encode range checks miss the
-new enemy fields, and AC-6's downed marker has no test.
+Round 3 confirms N1–N4 are fixed: the shot origin is anchored to the server-tracked avatar (forged
+far origins rejected, real muzzle accepted), the debug bridge is gated behind `?debug=1`, leaving
+clears every per-player map, and the E2E wait/kill flow is real. Two residual issues are recorded as
+debt rather than blockers: the N4 count assertion can still false-fail against the 5 s spawn ramp
+(the target-id assertion is the real proof), and the relayed shot trail still forwards the unclamped
+origin (cosmetic). All round-1 and round-2 blockers are closed; the container E2E passes against the
+built image.
 
 ## Verification
 
 | Check | Result |
 |---|---|
-| `bun run verify` | pass — 61 files, 278 tests, both builds, ~7 s |
-| `bun run test:integration` | pass — 59 tests |
-| `bun run test:coverage` | pass — 97.58% lines / 93.01% branches |
-| container smoke / E2E | not run by reviewer (Docker excluded); recorded in integrated evidence |
+| `bun run verify` | pass — 67 files, 309 tests, both builds, 84 formatted |
+| `bun run test:integration` | pass — 61 tests |
+| `bun run test:coverage` | pass — 97.71% lines / 93.33% branches |
+| container smoke / E2E | primary re-run: image `935cebaf10a6`, `/health` 200, `1 passed (11.0 s)` |
 
 ## Requirements
 
 | ID | Status | Note |
 |---|---|---|
 | FR-1, FR-3, FR-4, FR-5, FR-6, FR-7 | covered | — |
-| FR-2 | partial | startup-failure path untested (F8) |
-| FR-8 | partial | client stop-moving untested (F5) |
+| FR-2 | covered | startup-failure path now tested |
+| FR-8 | covered | client control gate tested |
 | FR-9 | partial | no automated render assertion; browser evidence only |
-| FR-10 | partial | container E2E movement is a false positive (F2) and never kills (F3) |
+| FR-10 | covered | container E2E kills a real Shade and asserts the id is gone on both tabs |
 | NFR-1 | partial | snapshot budget proven; 60 fps unmeasured |
-| NFR-2 | partial | enemy id/kind encode range unchecked (F4) |
+| NFR-2 | covered | enemy id/kind encode ranges checked |
 | NFR-3, NFR-4, NFR-5, NFR-6 | covered | — |
-| AC-6 | partial | downed control gate and marker untested (F5) |
+| AC-6 | covered | downed control gate and overlays tested; E2E marker |
 | AC-1..AC-5, AC-7..AC-9 | covered | AC-9 still passes after fixes |
 
 ## Findings
@@ -119,10 +119,10 @@ and documented.
 
 ## Doc sync
 
-- README should name the fire fallback in the Shade chase sentence.
-- `PROTOCOL_VERSION` needs a comment that tag 12 is additive-only.
-- `verification/integrated.md` should promote AC-6's honest status after the fix and mark 60 fps
-  unverified.
+- README covers the fire fallback, combat controls, and M1a limits.
+- `PROTOCOL_VERSION` carries the tag-12 additive note.
+- `verification/integrated.md` is refreshed to the post-fix head and records AC-6 as passing, N5/N6 as
+  debt, and 60 fps as unverified.
 
 ## History
 
@@ -130,6 +130,7 @@ and documented.
 |---|---|---|---|---|---|
 | 1 | BLOCK | 0 | 1 | 4 | 3 |
 | 2 | PASS WITH FINDINGS | 0 | 0 | 2 | 2 |
+| 3 | PASS WITH FINDINGS | 0 | 0 | 1 | 1 |
 
 ## Round 2 - delta re-review of F1-F8
 
@@ -160,3 +161,38 @@ is absent from `debugEnemies()`, which is ramp-proof and stronger.
 
 Round-1 partials FR-2, FR-8, FR-10, NFR-2, and AC-6 are now covered. FR-9 (render evidence) and
 NFR-1's 60 fps remain partial by design and are recorded as known limits.
+
+## Round 3 - delta re-review of N1-N4
+
+Range `a5cf0ac..e500ff8` (code head `c9447f8`; `e500ff8` is plan state). All four findings are
+`fixed` with code and tests. Primary re-run at the code head: `verify` 67 files / 309 tests,
+integration 61, coverage 97.71% lines, image `935cebaf10a6`, container smoke `/health` 200, two-client
+E2E `1 passed (11.0 s)`.
+
+Residual findings, recorded as debt (not blockers; fix-round budget spent):
+
+### Medium
+
+**N5 - The redundant count poll can false-fail against the 5 s ramp.**
+`tests/e2e/smoke.spec.ts` samples `beforeCount`, then polls `<= beforeCount - 1`. A Shade spawning
+between the sample and the kill restores the count and the poll fails for its whole 5 s window even
+though the target-id assertion proves the kill. Remove the two count polls and keep the target-id
+assertion; if a cross-tab count proof is wanted, assert snapshot parity instead of a delta.
+*Requirement:* FR-10 / AC-9. *Risk:* CI retries 2 mask it; local and pre-merge runs can flake.
+
+### Low
+
+**N6 - The relayed shot trail carries the unclamped origin.**
+`server.ts` validates `clampShotOrigin(...)` but builds `ShotEventMessage` from `message.x/y`, so
+teammates can see a cosmetic trail from anywhere. Relay the clamped origin (one line) or comment the
+intent.
+
+The range-check residual is by design: a client can still misreport its own position, and spec.md
+keeps player movement client-owned with anti-cheat out of M1a scope. The origin clamp closes the
+origin-only exploit; it does not make range authoritative against a lying client.
+
+## Debt (round 3)
+
+- N5: make the container E2E count assertion ramp-proof by removing the delta polls (test-only).
+- N6: relay the clamped shot origin, or document why the raw trail is intentional (cosmetic).
+- `client/` remains excluded from coverage; NFR-1's 60 fps is unmeasured.
