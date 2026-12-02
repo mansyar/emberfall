@@ -41,7 +41,7 @@
 - **Covers:** FR-1, FR-3, FR-7, FR-8, NFR-6
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Add the fire entity** — covers: FR-7
   - [ ] **P2.T1.1:** 100 HP, damage entry point, and snapshot fields.
