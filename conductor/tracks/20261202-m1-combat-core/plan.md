@@ -137,14 +137,23 @@ server clears enemies on an ended room and freezes on an empty one.
 - **Goal:** two clients clear combat through the built container, and the evidence and docs record it.
 - **Depends on:** Phase 5
 - **Covers:** FR-10, NFR-1, NFR-3, NFR-4, NFR-6, AC-1, AC-9
-- **Touches:** `tests/**`, `README.md`, `conductor/tracks/20261202-m1-combat-core/verification/**`
+- **Touches:** `tests/**`, `README.md`, `vitest.config.ts`, `conductor/tracks/20261202-m1-combat-core/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && docker build -t emberfall:test . && bun run smoke:container && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P6.T1: Two-client integration combat scenario** — covers: FR-10
-  - [ ] **P6.T1.1:** Join, spawn, hit, kill, fire damage, and room end in one test flow.
-- [ ] **P6.T2: Two-client container E2E** — covers: FR-10
-  - [ ] **P6.T2.1:** Assert the same enemy and fire are visible in both tabs.
-- [ ] **P6.T3: README combat section** — covers: FR-10
-  - [ ] **P6.T3.1:** Controls, pistol, dash, fire, downed, and how to test locally.
-- [ ] **P6.T4: Coverage, snapshot budget, and phase evidence** — covers: NFR-1, NFR-3, NFR-4
+- [x] **P6.T1: Two-client integration combat scenario** — covers: FR-10
+  - [x] **P6.T1.1:** Join, spawn, hit, kill, fire damage, and room end in one test flow.
+- [x] **P6.T2: Two-client container E2E** — covers: FR-10
+  - [x] **P6.T2.1:** Assert the same enemy and fire are visible in both tabs.
+- [x] **P6.T3: README combat section** — covers: FR-10
+  - [x] **P6.T3.1:** Controls, pistol, dash, fire, downed, and how to test locally.
+- [x] **P6.T4: Coverage, snapshot budget, and phase evidence** — covers: NFR-1, NFR-3, NFR-4
+
+**Result:** Two-client integration flow proves shared enemies/fire, three-hit kill, kill credit, and
+the all-downed end; the container Playwright smoke proves `Shades n` and `Fire 100/100` parity plus
+remote movement; coverage now gates `server/src/sim/**` at 97.58% lines; a worst-case snapshot is 473
+bytes against an 8192-byte cap; README documents combat and the M1a limits.
+
+**Checkpoint:** `3ae3d97`
+
+**Evidence:** [phase-6.md](./verification/phase-6.md)
