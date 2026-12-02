@@ -26,7 +26,7 @@ Working tree clean apart from untracked `.conductor/`.
 | Container image | `docker build -t emberfall:test .` | exit 0 — `sha256:935cebaf10a6…`, multi-stage image on `oven/bun:1.4.5`, non-root `bun` runtime |
 | Container smoke | `bun run smoke:container` | `container-smoke: ok — /health 200 and the client served on host port 32782` |
 | Two-client E2E | `bun run test:e2e:smoke` | exit 0. `1 passed (11.0 s)` — flag-gated debug bridge, coordinate movement, three-hit kill with target-id absence on both tabs, downed teammate |
-| CI | GitHub Actions on the PR | pass — run `46865859777` at `4cc37b4`: `static` 13 s, `unit` 21 s, `docker` 1 m 30 s including the container E2E; `deploy` skipped on the PR |
+| CI | GitHub Actions on the PR | pass - run `46865859777` at `4cc37b4`: `static` 13 s, `unit` 21 s, `docker` 1 m 30 s including the container E2E; `deploy` skipped on the PR. Final head `87ebe58` (fire-parser fix) also passed: run `46866736509` |
 
 Coverage detail: `server/src/sim` 97.15% lines, `server/src/rooms.ts` 95.23%, `shared/src` 98.43%.
 `client/` remains excluded by design.

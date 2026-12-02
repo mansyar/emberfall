@@ -179,7 +179,7 @@ E2E now marks both avatars invulnerable through the flag-gated debug hook so a s
 turn the timed proofs into a death test. Fire is asserted for parity within 10 HP and a positive value
 rather than an impossible `100/100` after Shades arrive. The movement proof focuses the page and
 clicks the canvas first. Six consecutive local container runs passed, and CI run `46865859777` at
-`4cc37b4` is green (`static` 13 s, `unit` 21 s, `docker` 1 m 30 s including the E2E).
+`4cc37b4` is green (`static` 13 s, `unit` 21 s, `docker` 1 m 30 s including the E2E), and the final fire-parser fix passes on run `46866736509` at `87ebe58`.
 
 ### Low
 
