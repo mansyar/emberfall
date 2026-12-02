@@ -35,6 +35,7 @@ import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
 import {
   acceptHit,
   applyReport,
+  clampShotOrigin,
   createWorld,
   ensurePlayer,
   evaluateEnd,
@@ -334,7 +335,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
     if (world === undefined || world.ended) {
       return;
     }
-    if (!registerShot(world, playerId, message.seq, { x: message.x, y: message.y })) {
+    const player = room.players.get(playerId);
+    if (player === undefined) {
+      return;
+    }
+    const origin = clampShotOrigin({ x: message.x, y: message.y }, { x: player.x, y: player.y });
+    if (!registerShot(world, playerId, message.seq, origin)) {
       return;
     }
 

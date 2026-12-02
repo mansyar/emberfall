@@ -180,7 +180,7 @@ describe('accepted hit reports', () => {
     expect(killer?.kills).toBe(1);
   });
 
-  it('accepts a hit measured from the shot origin while the avatar is far away (F7)', async () => {
+  it('rejects a forged shot origin far from the server-tracked avatar (N1)', async () => {
     const { client, welcome } = await join('Ada');
     const snapshot = await snapshotWhere(client, (candidate) => candidate.enemies.length > 0);
     const target = snapshot.enemies[0];
@@ -188,13 +188,25 @@ describe('accepted hit reports', () => {
       throw new Error('The room must have spawned a Shade.');
     }
 
-    const far = pointAtDistance(target, PISTOL.range + 80);
+    const far = pointAtDistance(target, PISTOL.range + 180);
     reportState(client, welcome.playerId, far.x, far.y);
-    await snapshotWhere(client, (candidate) => {
+    const placed = await snapshotWhere(client, (candidate) => {
       const player = candidate.players.find((entry) => entry.id === welcome.playerId);
-      return player !== undefined && Math.hypot(player.x - far.x, player.y - far.y) < 1;
+      const enemy = candidate.enemies.find((entry) => entry.id === target.id);
+      return (
+        player !== undefined &&
+        enemy !== undefined &&
+        Math.hypot(player.x - far.x, player.y - far.y) < 1 &&
+        Math.hypot(enemy.x - player.x, enemy.y - player.y) > PISTOL.range
+      );
     });
+    const placedEnemy = placed.enemies.find((enemy) => enemy.id === target.id);
+    if (placedEnemy === undefined) {
+      throw new Error('The target vanished before the hit report.');
+    }
 
+    // The client claims a muzzle 100 px from the Shade; the server anchors the
+    // origin to the avatar and measures range from there.
     const origin = pointTowardCentre(target, 100);
     client.send({
       type: 'shot',
@@ -203,6 +215,55 @@ describe('accepted hit reports', () => {
       x: origin.x,
       y: origin.y,
       aim: 0,
+    });
+    client.send({
+      type: 'hit',
+      playerId: welcome.playerId,
+      enemyId: target.id,
+      seq: 1,
+      damage: PISTOL.damage,
+    });
+
+    const result = asHitResult(
+      await client.waitFor((message) => message.type === 'hitResult' && message.seq === 1),
+    );
+    expect(result.accepted).toBe(false);
+    expect(result.enemyHp).toBe(placedEnemy.hp);
+
+    const later = await snapshotWhere(client, (candidate) => candidate.tick > placed.tick);
+    const unchanged = later.enemies.find((enemy) => enemy.id === target.id);
+    expect(unchanged?.hp).toBe(placedEnemy.hp);
+  });
+
+  it('accepts a hit fired from the real 8 px muzzle inside pistol range (N1)', async () => {
+    const { client, welcome } = await join('Ada');
+    const snapshot = await snapshotWhere(client, (candidate) => candidate.enemies.length > 0);
+    const target = snapshot.enemies[0];
+    if (target === undefined) {
+      throw new Error('The room must have spawned a Shade.');
+    }
+
+    const avatar = pointAtDistance(target, PISTOL.range - 40);
+    reportState(client, welcome.playerId, avatar.x, avatar.y);
+    await snapshotWhere(client, (candidate) => {
+      const player = candidate.players.find((entry) => entry.id === welcome.playerId);
+      return player !== undefined && Math.hypot(player.x - avatar.x, player.y - avatar.y) < 1;
+    });
+
+    const dx = target.x - avatar.x;
+    const dy = target.y - avatar.y;
+    const distance = Math.hypot(dx, dy);
+    const origin = {
+      x: avatar.x + (dx / distance) * 8,
+      y: avatar.y + (dy / distance) * 8,
+    };
+    client.send({
+      type: 'shot',
+      playerId: welcome.playerId,
+      seq: 1,
+      x: origin.x,
+      y: origin.y,
+      aim: Math.atan2(dy, dx),
     });
     client.send({
       type: 'hit',

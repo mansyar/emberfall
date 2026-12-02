@@ -82,7 +82,7 @@ bun build (server)      ✓ 111 modules, 116.42 KB
 ## Notes
 
 - The High finding is closed: `server/src/sim` contains no `Math.random`, enforced by a source-scan test, and rooms replay from `seedFromString(room.code)`.
-- `window.__emberfallDebug` exists only while a game is joined; it is test scaffolding, not a production control path.
+- `window.__emberfallDebug` exists only while a game is joined and only when the page opts in with `?debug=1` (R2.T2); the hook ships in the bundle but is inert without the flag.
 - The E2E rewrite could not be executed here. The container image must be rebuilt for `bun run test:e2e:smoke`; the primary should run it before merging.
 - Coverage stays above the 80% gate (97.69% lines) with no threshold changes.
 
@@ -109,7 +109,6 @@ Diff audit: `75e7048..fc06f99` is 21 files, +745/−69, limited to the brief's T
 expansion, no protocol version bump, no threshold change. All ten commits are agent-authored and
 reported; the squash guard is satisfied.
 
-E2E flake note: the count assertion expects exactly one fewer Shade within 5 s. The opening ramp is
-5 s, and the kill happens ~2 s after join, so a ramp spawn cannot land inside the assertion window in
-the observed run (9.3 s test). If it ever flakes in CI, assert `>= beforeCount - 1` rather than
-loosening the kill proof.
+E2E flake note: the count assertion observed safe in the R1 run, and R2.T4 made the kill proof
+ramp-proof by asserting the dead Shade's id is absent from `debugEnemies()` on both tabs after
+polling the count to `<= beforeCount - 1`.

@@ -34,7 +34,35 @@ async function enemyCount(page: Page): Promise<string> {
   return (await page.locator('#enemy-count').textContent())?.trim() ?? '';
 }
 
+async function numericEnemyCount(page: Page): Promise<number> {
+  return Number((await enemyCount(page)).replace(/\D/g, ''));
+}
+
+/**
+ * Polls until a Shade is within `maxDistancePx` of the page's avatar, so the
+ * debug shot starts from the real muzzle inside pistol range. The Shades chase
+ * players, so no teleport is needed; 75 attempts at 200 ms is the 15 s ceiling.
+ */
+async function waitForEnemyNear(page: Page, maxDistancePx: number): Promise<number> {
+  for (let attempt = 0; attempt < 75; attempt += 1) {
+    const self = (await debugPlayers(page)).find((player) => player.self);
+    if (self !== undefined) {
+      const enemy = (await debugEnemies(page)).find(
+        (candidate) => Math.hypot(candidate.x - self.x, candidate.y - self.y) <= maxDistancePx,
+      );
+      if (enemy !== undefined) {
+        return enemy.id;
+      }
+    }
+    await page.waitForTimeout(200);
+  }
+  throw new Error(`No Shade came within ${maxDistancePx} px of the avatar.`);
+}
+
 const MISSING = Number.NEGATIVE_INFINITY;
+
+/** Comfortably inside pistol range, so the debug muzzle shot is accepted. */
+const ATTACK_RANGE_PX = 450;
 
 test('two players share a room, see each other move, kill the same Shade, and see a downed teammate', async ({
   browser,
@@ -99,18 +127,17 @@ test('two players share a room, see each other move, kill the same Shade, and se
       })
       .toBeGreaterThanOrEqual(ariaStart + 30);
 
-    // Kill proof: three real validated shots remove one Shade on both tabs.
-    const target = (await debugEnemies(aria))[0];
-    if (target === undefined) {
-      throw new Error('The room must show a Shade to attack.');
-    }
-    const beforeCount = Number((await enemyCount(aria)).replace(/\D/g, ''));
+    // Kill proof: wait for a Shade inside pistol range, then land three real
+    // validated hits. Ramp-proof check: the target id must be gone from both
+    // snapshots, not just the count.
+    const targetId = await waitForEnemyNear(aria, ATTACK_RANGE_PX);
+    const beforeCount = await numericEnemyCount(aria);
     expect(beforeCount).toBeGreaterThan(0);
 
     for (let shot = 0; shot < 3; shot += 1) {
       const accepted = await aria.evaluate(
         (enemyId) => window.__emberfallDebug?.attackEnemy(enemyId) ?? false,
-        target.id,
+        targetId,
       );
       expect(accepted).toBe(true);
       if (shot < 2) {
@@ -118,9 +145,20 @@ test('two players share a room, see each other move, kill the same Shade, and se
       }
     }
 
-    const expected = `Shades ${beforeCount - 1}`;
-    await expect(aria.locator('#enemy-count')).toHaveText(expected, { timeout: 5000 });
-    await expect(bram.locator('#enemy-count')).toHaveText(expected, { timeout: 5000 });
+    await expect
+      .poll(() => numericEnemyCount(aria), { timeout: 5000 })
+      .toBeLessThanOrEqual(beforeCount - 1);
+    await expect
+      .poll(() => numericEnemyCount(bram), { timeout: 5000 })
+      .toBeLessThanOrEqual(beforeCount - 1);
+
+    for (const page of [aria, bram]) {
+      await expect
+        .poll(async () => (await debugEnemies(page)).some((enemy) => enemy.id === targetId), {
+          timeout: 5000,
+        })
+        .toBe(false);
+    }
 
     // Downed proof: Aria goes down without ending Bram's room.
     await aria.evaluate(() => window.__emberfallDebug?.down());

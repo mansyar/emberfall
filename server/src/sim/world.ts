@@ -50,6 +50,12 @@ export const HIT_RATE_WINDOW_MS = 1000;
 export const SHOT_ORIGIN_HISTORY = 16;
 
 /**
+ * How far a reported shot origin may sit from the server-tracked avatar: the
+ * 8 px muzzle plus about 50 ms of dash movement.
+ */
+export const SHOT_ORIGIN_TOLERANCE_PX = 64;
+
+/**
  * Projectile and enemy radii a hit may span beyond pistol range. The client
  * fires from its muzzle and expires at `PISTOL.range` there; a range check from
  * the shot origin needs this tolerance to accept the same shots.
@@ -181,9 +187,12 @@ export function ensurePlayer(world: WorldState, playerId: string): PlayerCombatS
   return state;
 }
 
-/** Drops a player's combat state; an unknown id is a no-op. */
+/** Drops a player's combat state and every map keyed by that player. */
 export function removePlayer(world: WorldState, playerId: string): void {
   world.players.delete(playerId);
+  world.shotSeq.delete(playerId);
+  world.shotOrigins.delete(playerId);
+  world.hitTimes.delete(playerId);
 }
 
 /**
@@ -261,6 +270,21 @@ export function evaluateEnd(world: WorldState, players: Iterable<{ id: string }>
 /** Counts one kill for a player; Phase 4 calls this on an accepted death. */
 export function recordKill(world: WorldState, playerId: string): void {
   ensurePlayer(world, playerId).kills += 1;
+}
+
+/**
+ * Anchors a client-reported shot origin to the server-tracked avatar. A muzzle
+ * beside the avatar is kept so the range check stays accurate; a forged or
+ * unusable origin falls back to the avatar itself.
+ */
+export function clampShotOrigin(origin: Vec2, avatar: Vec2): Vec2 {
+  if (!Number.isFinite(origin.x) || !Number.isFinite(origin.y)) {
+    return avatar;
+  }
+  if (Math.hypot(origin.x - avatar.x, origin.y - avatar.y) > SHOT_ORIGIN_TOLERANCE_PX) {
+    return avatar;
+  }
+  return origin;
 }
 
 /**

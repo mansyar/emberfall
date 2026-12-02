@@ -88,6 +88,28 @@ describe('removePlayer', () => {
     expect(fresh).toEqual({ hp: MAX_HP, downed: false, kills: 0 });
   });
 
+  it('clears the shot and hit maps with the combat state', () => {
+    const world = createWorld(createRng(1));
+    ensurePlayer(world, 'p1');
+    ensurePlayer(world, 'p2');
+    world.shotSeq.set('p1', 4);
+    world.shotSeq.set('p2', 7);
+    world.shotOrigins.set('p1', new Map([[4, { x: 10, y: 20 }]]));
+    world.shotOrigins.set('p2', new Map([[7, { x: 30, y: 40 }]]));
+    world.hitTimes.set('p1', [100]);
+    world.hitTimes.set('p2', [200]);
+
+    removePlayer(world, 'p1');
+
+    expect(world.players.has('p1')).toBe(false);
+    expect(world.shotSeq.has('p1')).toBe(false);
+    expect(world.shotOrigins.has('p1')).toBe(false);
+    expect(world.hitTimes.has('p1')).toBe(false);
+    expect(world.shotSeq.get('p2')).toBe(7);
+    expect(world.shotOrigins.get('p2')?.get(7)).toEqual({ x: 30, y: 40 });
+    expect(world.hitTimes.get('p2')).toEqual([200]);
+  });
+
   it('ignores an unknown player', () => {
     const world = createWorld(createRng(1));
     expect(() => removePlayer(world, 'ghost')).not.toThrow();

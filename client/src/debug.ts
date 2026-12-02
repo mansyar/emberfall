@@ -1,10 +1,15 @@
 /**
  * Test-only bridge for the browser E2E suite. It exposes the live game on
- * `window.__emberfallDebug` while a room is joined and removes it on disconnect.
- * Nothing here changes authority: shots and hits still go through the server,
- * which validates sequence, range, and damage.
+ * `window.__emberfallDebug` while a room is joined with `?debug=1` and removes
+ * it on disconnect. Nothing here changes authority: shots and hits still go
+ * through the server, which validates sequence, range, and damage.
  */
 import type { Game } from './game/game';
+
+/** True only when the page URL explicitly opts in with `?debug=1`. */
+export function isDebugEnabled(search: string): boolean {
+  return new URLSearchParams(search).get('debug') === '1';
+}
 
 export interface EmberfallDebugPlayer {
   readonly id: string;
@@ -27,7 +32,7 @@ export interface EmberfallDebug {
   players(): EmberfallDebugPlayer[];
   /** The latest server snapshot's Shades. */
   enemies(): EmberfallDebugEnemy[];
-  /** Fires one shot and its hit from 100 px away; the caller spaces calls. */
+  /** Fires one validated shot from the local muzzle; the caller spaces calls. */
   attackEnemy(enemyId: number): boolean;
   /** Takes the local avatar down without ending a teammate's room. */
   down(): void;

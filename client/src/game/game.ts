@@ -272,12 +272,12 @@ export class Game {
   }
 
   /**
-   * Debug hook: reports one shot and its hit from 100 px away. The server still
-   * checks sequence, damage, and range; the caller spaces calls to stay inside
-   * the accepted hit rate.
+   * Debug hook: reports one shot and its hit from the local muzzle. The server
+   * still checks sequence, damage, and range; the caller spaces calls to stay
+   * inside the accepted hit rate.
    */
   debugAttackEnemy(enemyId: number): boolean {
-    if (this.ended) {
+    if (!canPlayerAct({ downed: this.health.downed, ended: this.ended })) {
       return false;
     }
     const enemy = this.latestEnemies.find((candidate) => candidate.id === enemyId);
@@ -285,8 +285,17 @@ export class Game {
       return false;
     }
 
-    const origin = { x: enemy.x - 100, y: enemy.y };
-    const aim = Math.atan2(enemy.y - origin.y, enemy.x - origin.x);
+    const dx = enemy.x - this.localState.x;
+    const dy = enemy.y - this.localState.y;
+    const aim = dx === 0 && dy === 0 ? this.aimRad : Math.atan2(dy, dx);
+    const origin = {
+      x: this.localState.x + Math.cos(aim) * PISTOL_MUZZLE_OFFSET_PX,
+      y: this.localState.y + Math.sin(aim) * PISTOL_MUZZLE_OFFSET_PX,
+    };
+    if (Math.hypot(enemy.x - origin.x, enemy.y - origin.y) > PISTOL.range) {
+      return false;
+    }
+
     const seq = this.nextSeq();
     this.callbacks.sendShot({ seq, x: origin.x, y: origin.y, aim });
     this.callbacks.sendHit({ enemyId, seq, damage: PISTOL.damage });

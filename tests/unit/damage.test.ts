@@ -6,7 +6,9 @@ import { createRng } from '@emberfall/shared';
 import {
   HIT_RATE_LIMIT,
   HIT_RATE_WINDOW_MS,
+  SHOT_ORIGIN_TOLERANCE_PX,
   acceptHit,
+  clampShotOrigin,
   createWorld,
   ensurePlayer,
   registerShot,
@@ -80,6 +82,26 @@ describe('registerShot', () => {
     expect(registerShot(world, 'p2', 2)).toBe(true);
     expect(world.shotSeq.get('p1')).toBe(10);
     expect(world.shotSeq.get('p2')).toBe(2);
+  });
+});
+
+describe('clampShotOrigin', () => {
+  const avatar = { x: 100, y: 100 };
+
+  it('keeps an origin inside the tolerance', () => {
+    const inside = { x: avatar.x + 40, y: avatar.y };
+
+    expect(clampShotOrigin(inside, avatar)).toEqual(inside);
+    expect(SHOT_ORIGIN_TOLERANCE_PX).toBe(64);
+  });
+
+  it('falls back to the avatar just outside the tolerance', () => {
+    expect(clampShotOrigin({ x: avatar.x + 65, y: avatar.y }, avatar)).toEqual(avatar);
+  });
+
+  it('falls back to the avatar for a non-finite coordinate', () => {
+    expect(clampShotOrigin({ x: Number.NaN, y: avatar.y }, avatar)).toEqual(avatar);
+    expect(clampShotOrigin({ x: avatar.x, y: Number.POSITIVE_INFINITY }, avatar)).toEqual(avatar);
   });
 });
 
