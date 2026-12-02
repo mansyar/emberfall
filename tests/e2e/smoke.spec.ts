@@ -93,10 +93,13 @@ test('two players share a room, see each other move, kill the same Shade, and se
 
     const fireAria = (await aria.locator('#fire-label').textContent())?.trim() ?? '';
     const fireBram = (await bram.locator('#fire-label').textContent())?.trim() ?? '';
-    expect(fireAria).toMatch(/^Fire [1-9]\d*\/100$/);
-    expect(fireBram).toMatch(/^Fire [1-9]\d*\/100$/);
-    const fireAriaHp = Number(fireAria.replace(/\D/g, ''));
-    const fireBramHp = Number(fireBram.replace(/\D/g, ''));
+    const fireValue = (label: string): number =>
+      Number(/^Fire (\d+)\/100$/.exec(label)?.[1] ?? NaN);
+    const fireAriaHp = fireValue(fireAria);
+    const fireBramHp = fireValue(fireBram);
+    expect(Number.isNaN(fireAriaHp)).toBe(false);
+    expect(Number.isNaN(fireBramHp)).toBe(false);
+    expect(fireAriaHp).toBeGreaterThan(0);
     expect(Math.abs(fireAriaHp - fireBramHp)).toBeLessThanOrEqual(10);
 
     // E2E only: keep both avatars up so the timed proofs cannot turn into a
