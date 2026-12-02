@@ -5,4 +5,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: M0 Foundation: Rooms, Sync, and Deploy** - [20261202-m0-foundation](./archive/20261202-m0-foundation/index.md) - mvp - high
 - [x] **Track: M1a: Combat Core** - [20261202-m1-combat-core](./archive/20261202-m1-combat-core/index.md) - mvp - high
 - [x] **Track: M1b: Night Loop** - [20261202-m1b-night-loop](./archive/20261202-m1b-night-loop/index.md) - mvp - high
-- [ ] **Track: Dev Console** - [20261203-dev-console](./tracks/20261203-dev-console/index.md) - chore - high
+- [~] **Track: Dev Console** - [20261203-dev-console](./tracks/20261203-dev-console/index.md) - chore - high
