@@ -139,7 +139,7 @@ server clears enemies on an ended room and freezes on an empty one.
 - **Covers:** FR-10, NFR-1, NFR-3, NFR-4, NFR-6, AC-1, AC-9
 - **Touches:** `tests/**`, `README.md`, `conductor/tracks/20261202-m1-combat-core/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && docker build -t emberfall:test . && bun run smoke:container && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P6.T1: Two-client integration combat scenario** — covers: FR-10
   - [ ] **P6.T1.1:** Join, spawn, hit, kill, fire damage, and room end in one test flow.
