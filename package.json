@@ -1,0 +1,33 @@
+{
+  "name": "emberfall",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "client",
+    "server",
+    "shared",
+    "content"
+  ],
+  "scripts": {
+    "dev": "bun run scripts/dev.ts",
+    "build": "bun run build:client && bun run build:server",
+    "build:client": "vite build --config client/vite.config.ts",
+    "build:server": "bun build server/src/index.ts --outdir server/dist --target bun --minify",
+    "check": "bun check -b --no-script",
+    "fmt": "bun fmt --no-script",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
+    "verify": "bun check -b && bun lint && bun fmt --check && bun run test && bun run build"
+  },
+  "devDependencies": {
+    "@emberfall/shared": "workspace:*",
+    "@types/bun": "1.4.4",
+    "oxlint": "^1.96.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}
