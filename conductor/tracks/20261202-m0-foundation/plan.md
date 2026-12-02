@@ -77,10 +77,10 @@ views. `bun run verify` is green with 93 tests.
 
 - **Goal:** `docker build` produces an image that runs and serves the client, WebSocket, and `/health` on port 3000.
 - **Depends on:** Phase 3
-- **Covers:** FR-8, AC-6
+- **Covers:** FR-8, AC-5
 - **Touches:** `Dockerfile`, `.dockerignore`, `scripts/container-smoke.*`
 - **Verification:** `docker build -t emberfall:test . && bun run smoke:container`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Multi-stage Dockerfile with a frozen install, build, and non-root runtime** — covers: FR-8
 - [ ] **P4.T2: `.dockerignore` and copy only the client, server, and content outputs** — covers: FR-8
@@ -90,7 +90,7 @@ views. `bun run verify` is green with 93 tests.
 
 - **Goal:** the 2-client Playwright smoke passes against the container; PR CI builds and runs it; `main` pushes GHCR tags and triggers Coolify only when secrets exist.
 - **Depends on:** Phase 4
-- **Covers:** FR-5, FR-6, FR-8, FR-9, AC-2, AC-7, AC-8
+- **Covers:** FR-5, FR-6, FR-8, FR-9, AC-2, AC-6, AC-7, AC-8
 - **Touches:** `playwright.config.ts`, `tests/e2e/**`, `.github/workflows/ci.yml`, `.env.example`
 - **Verification:** `docker build -t emberfall:test . && bun run test:e2e:smoke`
 - **Status:** pending
