@@ -73,7 +73,7 @@ about balance or feel. The sibling Blaze playtest remains the human exit check.
 | FR-8 | 12-round magazine, 1.2 s auto-reload when empty, fire blocked, movement/dash continue, in-light reload 20% faster, HUD progress | `client/src/game/ammo.ts`; `client/src/game/game.ts`; `tests/unit/client-ammo.test.ts`; HUD `Ammo 12/12` in the E2E | PASS |
 | FR-9 | 160 px light, 5 px shrink per night, inside-light regen after 3 s, +10% fire rate, card conditions, client render | `shared/src/light.ts`; `client/src/game/conditions.ts`; `tests/unit/light.test.ts`; `tests/unit/client-conditions.test.ts`; E2E `lightRadiusPx > 0` / `insideLight` | PASS |
 | FR-10 | Immediate defeat at fire 0 or team wipe; night-10 victory with nights/kills/seed copy/Restart; no endless | `server/src/sim/world.ts`; `tests/integration/full-run.test.ts` drives ten nights to `phase === victory`; `client/src/ui/victory.ts`; `tests/e2e/smoke.spec.ts` downed proof | PASS |
-| FR-11 | Late join at night N banks `min(3, floor(N/2))`; joining during dawn joins that dawn | `server/src/sim/loadout.ts`; `server/src/sim/world.ts` `grantCatchUp`/`beginDawnOffer`; `tests/integration/dawn-cards.test.ts` | PASS |
+| FR-11 | Late join at night N banks `min(3, floor(N/2))`; joining during dawn joins that dawn | `server/src/sim/loadout.ts`; `server/src/sim/world.ts` `grantCatchUp`/`beginDawnOffer`; `tests/unit/night.test.ts:290,310`; `tests/integration/dawn-cards.test.ts:138` (night 2) | PASS (unit); PARTIAL (integration) |
 | FR-12 | Night/fire/timer HUD, own HP/ammo/dash/embers, teammate pips, private dawn overlay with countdown and Ready | `client/index.html`; `client/src/ui/hud.ts`; `client/src/ui/dawn.ts`; `tests/e2e/smoke.spec.ts`; manual playtest night 1→4 | PASS |
 | FR-13 | Spawns and offers derive from the room-code seed; same code reproduces offers and spawns; seed on victory | `shared/src/seeding.ts`; `server/src/sim/world.ts`; `tests/unit/determinism.test.ts`; victory overlay seed copy | PASS |
 | FR-14 | Protocol v3 adds night/embers/projectiles/loadouts/offers; v2 rejected while v3 serves | `shared/src/protocol.ts`; `shared/src/codec.ts`; `tests/unit/protocol.test.ts`; `tests/integration/rooms.test.ts` v2 rejection | PASS |
@@ -105,7 +105,7 @@ about balance or feel. The sibling Blaze playtest remains the human exit check.
 | AC-8 | `tests/unit/client-conditions.test.ts` no outside regen, 3 s delay inside, +10% fire rate; `light.test.ts` | PASS |
 | AC-9 | `tests/integration/full-run.test.ts` ten nights to victory; E2E defeat overlay; victory overlay seed/Restart | PASS |
 | AC-10 | Night-4 catch-up bank and dawn-join are unit tests: `tests/unit/night.test.ts:290` (bank) and `:310` (dawn join). `tests/integration/dawn-cards.test.ts:138` covers the night-2 integration case only (catch-up pick, not night 4). | PASS (unit); PARTIAL (integration — night 2, not night 4) |
-| AC-11 | `tests/unit/protocol.test.ts` v2 → `version_mismatch`; `tests/integration/rooms.test.ts` v3 keeps serving | PASS |
+| AC-11 | `tests/integration/rooms.test.ts:430-455` real v2 frame → `version_mismatch`, then a v3 join/sync; `tests/unit/protocol.test.ts` v2 → `version_mismatch`; `tests/integration/rooms.test.ts` v3 keeps serving | PASS |
 | AC-12 | This integrated run: verify, integration, coverage, container smoke, two-client E2E all exit 0; PR CI result recorded on the PR | PASS locally; CI pending |
 | AC-13 | `tests/unit/determinism.test.ts`: same seed → same offers, picks, queue, spawn ids/kinds/coordinates, stepped movement | PASS |
 
