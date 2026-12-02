@@ -47,6 +47,8 @@ const MAX_CARRIED_EMBERS = 3;
 const MAX_OFFER_CARDS = 3;
 const MAX_LOADOUT_CARDS = 8;
 const MAX_CATCH_UP = 3;
+/** A scaled enemy max is a float32 in `(0, 10000]`; base HP is far below this. */
+const MAX_ENEMY_MAX_HP = 10_000;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -97,6 +99,13 @@ function assertPositive(value: number, field: string): void {
   assertFinite(value, field);
   if (value <= 0) {
     throw new Error(`${field} must be positive, received ${String(value)}`);
+  }
+}
+
+function assertEnemyMaxHp(value: number, field: string): void {
+  assertPositive(value, field);
+  if (value > MAX_ENEMY_MAX_HP) {
+    throw new Error(`${field} must be at most ${MAX_ENEMY_MAX_HP}, received ${String(value)}`);
   }
 }
 
@@ -217,7 +226,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       size += 1;
       size += message.embers.length * (2 + 4 * 2);
       size += 1;
-      size += message.enemies.length * (2 + 1 + 4 * 3);
+      size += message.enemies.length * (2 + 1 + 4 * 4);
       size += 1;
       size += message.projectiles.length * (2 + 4 * 3);
       return size;
@@ -378,6 +387,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(enemy.x);
         writer.f32(enemy.y);
         writer.f32(enemy.hp);
+        writer.f32(enemy.maxHp);
       }
       writer.u8(message.projectiles.length);
       for (const projectile of message.projectiles) {
@@ -543,6 +553,7 @@ function assertHpFields(message: ProtocolMessage): void {
     }
     for (const enemy of message.enemies) {
       assertHp(enemy.hp, 'enemy hp');
+      assertEnemyMaxHp(enemy.maxHp, 'enemy maxHp');
     }
   }
   if (message.type === 'hitResult') {
@@ -863,6 +874,17 @@ function readHp(reader: Reader, field: string): number {
   return value;
 }
 
+function readEnemyMaxHp(reader: Reader, field: string): number {
+  const value = reader.f32();
+  if (!Number.isFinite(value) || value <= 0 || value > MAX_ENEMY_MAX_HP) {
+    throw new DecodeError(
+      'invalid_payload',
+      `${field} must be in (0, ${MAX_ENEMY_MAX_HP}], received ${value}`,
+    );
+  }
+  return value;
+}
+
 function readNonNegative(reader: Reader, field: string): number {
   const value = reader.f32();
   if (value < 0) {
@@ -937,6 +959,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           x: reader.f32(),
           y: reader.f32(),
           hp: readHp(reader, 'enemy hp'),
+          maxHp: readEnemyMaxHp(reader, 'enemy maxHp'),
         });
       }
       const projectileCount = reader.projectileCount();

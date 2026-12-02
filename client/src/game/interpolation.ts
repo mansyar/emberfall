@@ -35,6 +35,8 @@ export interface InterpolatedEnemy {
   readonly x: number;
   readonly y: number;
   readonly hp: number;
+  /** The server's scaled max, used for the HP bar ratio. */
+  readonly maxHp: number;
 }
 
 /** A few seconds of frames; snapshots arrive at 20 Hz. */
@@ -71,7 +73,14 @@ function findEnemy(enemies: readonly SnapshotEnemy[], id: number): SnapshotEnemy
 function projectEnemies(enemies: readonly SnapshotEnemy[] | undefined): InterpolatedEnemy[] {
   const result: InterpolatedEnemy[] = [];
   for (const enemy of enemies ?? []) {
-    result.push({ id: enemy.id, kind: enemy.kind, x: enemy.x, y: enemy.y, hp: enemy.hp });
+    result.push({
+      id: enemy.id,
+      kind: enemy.kind,
+      x: enemy.x,
+      y: enemy.y,
+      hp: enemy.hp,
+      maxHp: enemy.maxHp,
+    });
   }
   return result;
 }
@@ -176,6 +185,7 @@ function interpolateEnemies(
         x: current.x,
         y: current.y,
         hp: current.hp,
+        maxHp: current.maxHp,
       });
       continue;
     }
@@ -185,6 +195,7 @@ function interpolateEnemies(
       x: lerp(prior.x, current.x, alpha),
       y: lerp(prior.y, current.y, alpha),
       hp: current.hp,
+      maxHp: current.maxHp,
     });
   }
 
@@ -210,6 +221,7 @@ function extrapolateEnemies(
         x: current.x,
         y: current.y,
         hp: current.hp,
+        maxHp: current.maxHp,
       });
       continue;
     }
@@ -219,6 +231,7 @@ function extrapolateEnemies(
       x: current.x + (current.x - prior.x) * ratio,
       y: current.y + (current.y - prior.y) * ratio,
       hp: current.hp,
+      maxHp: current.maxHp,
     });
   }
 

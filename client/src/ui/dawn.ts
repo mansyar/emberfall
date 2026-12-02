@@ -28,16 +28,19 @@ export class DawnOverlay {
   private picking = false;
   private readyAvailable = false;
   private readySent = false;
+  /** Element focused before a real open, restored when the modal hides. */
+  private previousFocus: HTMLElement | null = null;
 
   constructor(elements: DawnElements, callbacks: DawnCallbacks) {
     this.elements = elements;
     this.callbacks = callbacks;
     elements.ready.addEventListener('click', this.handleReady);
+    elements.container.addEventListener('keydown', this.handleKeydown);
   }
 
   /** Dawn started but the private offer has not arrived yet. */
   showWaiting(): void {
-    this.elements.container.hidden = false;
+    this.open();
     if (this.offer === null) {
       this.renderWaiting();
     }
@@ -48,7 +51,7 @@ export class DawnOverlay {
   showOffer(offer: OfferMessage): void {
     this.offer = offer;
     this.picking = false;
-    this.elements.container.hidden = false;
+    this.open();
     this.renderCards();
     this.elements.catchUp.hidden = offer.catchUp <= 0;
     this.elements.catchUp.textContent = offer.catchUp > 0 ? `+${offer.catchUp} catch-up picks` : '';
@@ -70,8 +73,10 @@ export class DawnOverlay {
   }
 
   hide(): void {
+    const hadFocus = this.elements.container.contains(document.activeElement);
     this.elements.container.hidden = true;
     this.blurInside();
+    this.restoreFocus(hadFocus);
     this.offer = null;
     this.picking = false;
     this.readyAvailable = false;
@@ -165,6 +170,58 @@ export class DawnOverlay {
       active.blur();
     }
   }
+
+  /** Marks the first visible moment so `hide` only restores a real open. */
+  private open(): void {
+    if (this.elements.container.hidden) {
+      const active = document.activeElement;
+      this.previousFocus = active instanceof HTMLElement ? active : null;
+    }
+    this.elements.container.hidden = false;
+  }
+
+  private restoreFocus(hadFocus: boolean): void {
+    const previous = this.previousFocus;
+    this.previousFocus = null;
+    if (!hadFocus || previous === null || !previous.isConnected) {
+      return;
+    }
+    previous.focus({ preventScroll: true });
+  }
+
+  /** Tabbable controls currently inside the panel, in DOM order. */
+  private focusable(): HTMLElement[] {
+    const selector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return [...this.elements.container.querySelectorAll<HTMLElement>(selector)];
+  }
+
+  private readonly handleKeydown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Tab') {
+      return;
+    }
+    const focusable = this.focusable();
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (first === undefined || last === undefined) {
+      event.preventDefault();
+      return;
+    }
+
+    const active = document.activeElement;
+    const inside = active instanceof HTMLElement && this.elements.container.contains(active);
+    if (event.shiftKey) {
+      if (!inside || active === first) {
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!inside || active === last) {
+      event.preventDefault();
+      first.focus({ preventScroll: true });
+    }
+  };
 
   private readonly handleReady = (): void => {
     if (this.readySent || !this.readyAvailable) {

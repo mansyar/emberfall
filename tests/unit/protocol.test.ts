@@ -78,7 +78,7 @@ const snapshot: SnapshotMessage = {
     },
   ],
   embers: [{ id: 4, x: 700, y: 300 }],
-  enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24 }],
+  enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24, maxHp: 24 }],
   projectiles: [{ id: 11, x: 500, y: 400, radius: 4 }],
 };
 const shot: ShotMessage = { type: 'shot', playerId: 'p1', seq: 9, x: 1.5, y: 2.5, aim: 0.5 };
@@ -446,6 +446,7 @@ describe('protocol codec', () => {
           x: index * 10,
           y: index * 10,
           hp: 24,
+          maxHp: 24,
         })),
         projectiles: Array.from({ length: MAX_PROJECTILES }, (_, index) => ({
           id: index,
@@ -484,6 +485,7 @@ describe('protocol codec', () => {
           x: index * 10,
           y: index * 10,
           hp: 24,
+          maxHp: 24,
         })),
         projectiles: [],
       };
@@ -889,13 +891,24 @@ describe('protocol codec', () => {
     });
 
     it('rejects an enemy id or kind the wire cannot carry', () => {
-      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24 };
+      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24 };
 
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, id: 70000 }] })).toThrow(
         /uint16/,
       );
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, kind: 300 }] })).toThrow(
         /uint8/,
+      );
+    });
+
+    it('rejects a scaled enemy maxHp outside the wire range', () => {
+      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24 };
+
+      expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, maxHp: 0 }] })).toThrow(
+        /positive/,
+      );
+      expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, maxHp: 10_001 }] })).toThrow(
+        /10000/,
       );
     });
 
@@ -909,6 +922,7 @@ describe('protocol codec', () => {
             x: 0,
             y: 0,
             hp: 24,
+            maxHp: 24,
           })),
         }),
       ).toThrow();

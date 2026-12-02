@@ -49,19 +49,20 @@ function budgetSnapshot(): SnapshotMessage {
       x: (index * 17) % 1280,
       y: (index * 29) % 720,
       hp: 6 + index,
+      maxHp: 60 + index,
     })),
     projectiles: [],
   };
 }
 
 describe('snapshot budget (NFR-1)', () => {
-  it('encodes the four-player, forty-enemy snapshot in 1004 bytes and under the 8192 cap', () => {
+  it('encodes the four-player, forty-enemy snapshot in 1164 bytes and under the 8192 cap', () => {
     const snapshot = budgetSnapshot();
     const encoded = encodeMessage(snapshot);
 
-    // 6-byte header + 998-byte payload: 4 tick, 6 room code, 7 night clock,
-    // 12 fire/light, 2 counts, 4x91 player, 1 ember count, 601 enemies.
-    expect(encoded.byteLength).toBe(1004);
+    // 6-byte header + 1158-byte payload: 4 tick, 6 room code, 7 night clock,
+    // 12 fire/light, 2 counts, 4x91 player, 1 ember count, 641 enemies.
+    expect(encoded.byteLength).toBe(1164);
     expect(MAX_FRAME_BYTES).toBe(8192);
     expect(encoded.byteLength).toBeLessThan(MAX_FRAME_BYTES);
     expect(decodeMessage(encoded)).toEqual({ ok: true, message: snapshot });

@@ -26,6 +26,18 @@ const FIRE_BAR_OFFSET_PX = 30;
 const ENEMY_BAR_WIDTH_PX = 20;
 const ENEMY_BAR_HEIGHT_PX = 3;
 
+/**
+ * Fill fraction for an enemy HP bar, or `null` when the bar is hidden. Hidden at
+ * full HP (and for a dead or malformed enemy), so a scaled spawn shows no bar
+ * until the first hit.
+ */
+export function enemyBarRatio(hp: number, maxHp: number): number | null {
+  if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0 || hp <= 0 || hp >= maxHp) {
+    return null;
+  }
+  return Math.min(Math.max(hp / maxHp, 0), 1);
+}
+
 /** The static arena: six obstacle walls, the light circle, and the fire. */
 export interface ArenaVisual {
   readonly container: Container;
@@ -158,7 +170,7 @@ export class EnemyVisual {
 
   private readonly body = new Graphics();
   private readonly bar = new Graphics();
-  private readonly maxHp: number;
+  private maxHp: number;
   private readonly radiusPx: number;
   private hp: number;
   private flashUntilMs = 0;
@@ -173,10 +185,14 @@ export class EnemyVisual {
     this.drawBody(false);
   }
 
-  setState(x: number, y: number, hp: number): void {
+  setState(x: number, y: number, hp: number, maxHp: number): void {
     this.container.position.set(x, y);
     if (hp !== this.hp) {
       this.hp = hp;
+      this.drawBar();
+    }
+    if (maxHp !== this.maxHp) {
+      this.maxHp = maxHp;
       this.drawBar();
     }
   }
@@ -270,10 +286,10 @@ export class EnemyVisual {
 
   private drawBar(): void {
     this.bar.clear();
-    if (this.hp <= 0 || this.hp >= this.maxHp) {
+    const ratio = enemyBarRatio(this.hp, this.maxHp);
+    if (ratio === null) {
       return;
     }
-    const ratio = Math.min(Math.max(this.hp / this.maxHp, 0), 1);
     const halfBar = ENEMY_BAR_WIDTH_PX / 2;
     const barY = -(this.radiusPx + 6);
     this.bar.rect(-halfBar, barY, ENEMY_BAR_WIDTH_PX, ENEMY_BAR_HEIGHT_PX).fill(COLOR_DEEP_SHADOW);

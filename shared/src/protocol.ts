@@ -132,8 +132,9 @@ export interface SnapshotPlayer {
 }
 
 /**
- * One enemy inside a server snapshot. Max HP is content-owned, so it never
- * travels; `kind` is the content discriminator (1 = shade).
+ * One enemy inside a server snapshot. `maxHp` is the night/player-scaled value
+ * the server spawned, so the client can draw the HP bar at the right ratio;
+ * `kind` is the content discriminator (1 = shade).
  */
 export interface SnapshotEnemy {
   readonly id: number;
@@ -141,6 +142,7 @@ export interface SnapshotEnemy {
   readonly x: number;
   readonly y: number;
   readonly hp: number;
+  readonly maxHp: number;
 }
 
 /** One ember lying on the ground, waiting to be picked up. */

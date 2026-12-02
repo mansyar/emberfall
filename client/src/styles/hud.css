@@ -36,10 +36,15 @@
   font-size: var(--text-sm);
 }
 
+/* FR-12: the team roster and its pips sit bottom centre, clear of the room
+   code (top right), hint (bottom left), and ping (bottom right). */
 .hud-roster {
   position: absolute;
-  top: var(--space-4);
-  left: var(--space-4);
+  bottom: calc(var(--space-4) + var(--space-8));
+  left: 50%;
+  max-width: calc(100% - 2 * var(--space-8));
+  text-align: center;
+  transform: translateX(-50%);
 }
 
 .hud-roster-title {
@@ -52,8 +57,10 @@
 }
 
 .hud-roster-list {
-  display: grid;
-  gap: var(--space-1);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -63,7 +70,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 170px;
+  white-space: nowrap;
 }
 
 .hud-roster-item--downed {

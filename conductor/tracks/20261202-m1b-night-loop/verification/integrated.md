@@ -7,7 +7,7 @@
 | Base | `1f3be70` (`main`) |
 | Head | `e8d3931` (plan state; code checkpoint `7cb34c1`) |
 | Date | 2026-12-03 |
-| Result | PASS — every automated layer green at the head; manual playtest recorded |
+| Result | PASS for the automated layers at `e8d3931`; manual playtest **PARTIAL** for balance/feel (see below) |
 
 ## How to read this
 
@@ -17,7 +17,8 @@ limits.
 
 ## Integrated run at `e8d3931`
 
-Working tree clean apart from untracked `.conductor/`.
+Working tree clean apart from untracked `.conductor/`. This snapshot predates Phase R1; the current
+gate run, counts, and review fixes are recorded in `phase-R1.md`.
 
 | Layer | Command | Result |
 |---|---|---|
@@ -33,7 +34,7 @@ Coverage detail: `server/src/sim` **92.89%** lines (`embers.ts` 100%, `flow-fiel
 `loadout.ts` 95.89%, `world.ts` 91.03%), `server/src/rooms.ts` 95.23%, `shared/src` 98.41%.
 `client/` remains excluded by design.
 
-## Manual two-player playtest (exit proof)
+## Manual two-player playtest (progression/UI proof; PARTIAL for balance/feel)
 
 A two-player browser session ran against the real dev server and client at
 `http://localhost:5173/?debug=1`:
@@ -52,8 +53,9 @@ A two-player browser session ran against the real dev server and client at
 Debug invulnerability and debug auto-targeting were used to keep the two avatars alive and to clear
 waves without a human aiming, because this operator drives the browser, not a mouse. The session
 therefore proves the night clock, dawn overlay, private offers, picks/stacks, Ready skip, HUD, and
-night progression end to end; it is **not** a balance/feel assessment. A real sibling Blaze playtest
-for feel remains the human exit check.
+night progression end to end; it is **not** a balance/feel assessment. **Status: PARTIAL** — this
+playtest proves progression, HUD, offers, picks/stacks, and the Ready skip only; it says nothing
+about balance or feel. The sibling Blaze playtest remains the human exit check.
 
 ## Requirement trace
 
@@ -86,7 +88,7 @@ for feel remains the human exit check.
 | NFR-4 | `verify` < 60 s, PR CI < 5 min, no PR deploy | Local verify **19.1 s**; PR CI shape unchanged, deploy gated to `main`; CI result recorded on the PR | PASS locally, CI pending at this gate |
 | NFR-5 | 1280×720, keyboard + mouse, readable with 4 players/40 enemies | Fixed 1280×720 playfield, WASD/arrows + mouse aim, HUD counters; E2E and manual playtest | PASS |
 | NFR-6 | M0/M1a behavior intact | 481 unit tests include the M0 room and M1a combat suites; integration 65; E2E still joins/moves/kills/downs | PASS |
-| NFR-7 | Night table, enemy stats, card values are data-only | `content/src/nights.ts`, `content/src/enemies.ts`, `content/src/cards.ts`; no tuning constants in the sim | PASS |
+| NFR-7 | Night table, enemy stats, card values, and sim tuning are data-only | `content/src/nights.ts`, `content/src/enemies.ts`, `content/src/cards.ts`, `content/src/tuning.ts` (`SIM`); the sim imports the block and keeps no literal tuning values | PASS |
 | NFR-8 | Server authoritative for phase, embers, upgrades | `server/src/sim/world.ts` owns night, embers, loadouts; invalid picks refused in `tests/unit/loadout-offers.test.ts` and `tests/integration/dawn-cards.test.ts` | PASS |
 
 ### Acceptance criteria
@@ -102,7 +104,7 @@ for feel remains the human exit check.
 | AC-7 | `tests/unit/client-ammo.test.ts` 12 rounds, 1.2 s reload, fire block, 960 ms in light; E2E `Ammo 12/12` | PASS |
 | AC-8 | `tests/unit/client-conditions.test.ts` no outside regen, 3 s delay inside, +10% fire rate; `light.test.ts` | PASS |
 | AC-9 | `tests/integration/full-run.test.ts` ten nights to victory; E2E defeat overlay; victory overlay seed/Restart | PASS |
-| AC-10 | `tests/integration/dawn-cards.test.ts` night-4 catch-up bank and dawn join | PASS |
+| AC-10 | Night-4 catch-up bank and dawn-join are unit tests: `tests/unit/night.test.ts:290` (bank) and `:310` (dawn join). `tests/integration/dawn-cards.test.ts:138` covers the night-2 integration case only (catch-up pick, not night 4). | PASS (unit); PARTIAL (integration — night 2, not night 4) |
 | AC-11 | `tests/unit/protocol.test.ts` v2 → `version_mismatch`; `tests/integration/rooms.test.ts` v3 keeps serving | PASS |
 | AC-12 | This integrated run: verify, integration, coverage, container smoke, two-client E2E all exit 0; PR CI result recorded on the PR | PASS locally; CI pending |
 | AC-13 | `tests/unit/determinism.test.ts`: same seed → same offers, picks, queue, spawn ids/kinds/coordinates, stepped movement | PASS |
@@ -111,7 +113,8 @@ for feel remains the human exit check.
 
 - No bosses, no stoke/flare, no revive action, no presets, no endless, no meta-progression, no audio,
   no PWA. Boss nights 5 and 7 are trash-only pressure nights.
-- 60 fps (NFR-1) is not measured; the snapshot budget (1004/8192 bytes) and the 20 Hz cadence are.
+- 60 fps (NFR-1) is not measured; the snapshot budget (1004/8192 bytes at this snapshot; R1 adds
+  `maxHp`, making it 1164/8192) and the 20 Hz cadence are.
 - The manual playtest used debug invulnerability/auto-targeting for progression and UI; sibling
   balance/feel remains a human exercise.
 - Hit reports stay client-computed and server-validated; a client can still lie about its own position,

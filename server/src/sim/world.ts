@@ -23,6 +23,7 @@ import {
   PISTOL,
   RUN,
   SHADE,
+  SIM,
   SWARMLING,
   enemyByKind,
   type Enemy,
@@ -65,47 +66,30 @@ export { BASE_PLAYER_MAX_HP };
 /** Matches the client avatar, so both sides resolve the arena identically. */
 export const PLAYER_RADIUS_PX = 6;
 
-/** How often every target's flow field is rebuilt. */
-export const FIELD_INTERVAL_MS = 200;
+/**
+ * Content-owned simulation tuning, aliased here so the sim reads one source of
+ * truth while existing imports keep working (NFR-7, ADR-002).
+ */
+export const FIELD_INTERVAL_MS = SIM.fieldIntervalMs;
+export const NIGHT_PULSE_MS = SIM.nightPulseMs;
+export const CARRIED_POINTS_CAP = SIM.carriedPointsCap;
+export const SPAWN_MIN_PLAYER_DISTANCE_PX = SIM.spawnMinPlayerDistancePx;
+export const FIRE_DAMAGE_RANGE_PX = SIM.fireDamageRangePx;
+export const CINDER_FUSE_RANGE_PX = SIM.cinderFuseRangePx;
+export const CINDER_FUSE_MS = SIM.cinderFuseMs;
+export const PROJECTILE_LIFETIME_MS = SIM.projectileLifetimeMs;
+export const MAX_CONTACT_EVENTS = SIM.maxContactEvents;
+export const ENEMY_HP_PER_NIGHT = SIM.enemyHpPerNight;
+export const ENEMY_HP_PER_PLAYER = SIM.enemyHpPerPlayer;
+export const PULSE_POINTS_PER_PLAYER = SIM.pulsePointsPerPlayer;
+export const NIGHT_ONE_SWARMLINGS = SIM.nightOneSwarmlings;
 
-/** Pressure pulses spend the night's threat points on this cadence. */
-export const NIGHT_PULSE_MS = 5000;
-
-/** A night's pulse points carry at most this many points into the next pulse. */
-export const CARRIED_POINTS_CAP = 20;
-
-/** A fresh spawn never appears closer than this to a living player. */
-export const SPAWN_MIN_PLAYER_DISTANCE_PX = 220;
-
-/** An enemy this close to the fire gnaws it. */
-export const FIRE_DAMAGE_RANGE_PX = 24;
-
-/** A Cinder this close to the fire lights its fuse. */
-export const CINDER_FUSE_RANGE_PX = 20;
-
-/** How long a lit Cinder waits before detonating. */
-export const CINDER_FUSE_MS = 1200;
-
-/** A Spitter glob expires after this long in flight. */
-export const PROJECTILE_LIFETIME_MS = 3000;
-
-/** Contact hitboxes a single tick may carry; the client never needs more. */
-export const MAX_CONTACT_EVENTS = 64;
-
-/** Enemy HP gains this fraction of its base per night beyond the first. */
-export const ENEMY_HP_PER_NIGHT = 0.185;
-
-/** Enemy HP gains this fraction per player beyond the first. */
-export const ENEMY_HP_PER_PLAYER = 0.5;
-
-/** Pulse points gain this fraction per player beyond the first. */
-export const PULSE_POINTS_PER_PLAYER = 0.25;
-
-/** Night one's scripted opening: a Shade plus this many Swarmlings. */
-export const NIGHT_ONE_SWARMLINGS = 5;
-
-/** Accepted hit reports a player may make in one rolling window. */
-export const HIT_RATE_LIMIT = 5;
+/**
+ * Accepted hit reports a player may make in one rolling window. Max cadence
+ * (pistol at 5.02 shots/s with pierce 2) yields about 15.1 hits/s, so twenty
+ * leaves headroom without removing the global guard entirely.
+ */
+export const HIT_RATE_LIMIT = 20;
 
 /** The rolling window for {@link HIT_RATE_LIMIT}. */
 export const HIT_RATE_WINDOW_MS = 1000;
@@ -188,7 +172,8 @@ export interface EnemyContactEvent {
 }
 
 /** Why a hit report was refused; the client only learns accepted or not. */
-export type HitRejection = 'rate' | 'no_enemy' | 'damage' | 'range' | 'downed';
+export type HitRejection =
+  'rate' | 'duplicate' | 'pierce' | 'no_enemy' | 'damage' | 'range' | 'downed';
 
 /** The verdict on one hit report. A rejection never changes enemy HP. */
 export type HitOutcome =
@@ -224,6 +209,8 @@ export interface WorldState {
   shotSeq: Map<string, number>;
   /** Recent accepted shot origins per player, keyed by sequence, oldest first. */
   shotOrigins: Map<string, Map<number, Vec2>>;
+  /** Enemy ids already damaged per shot sequence, bounded like shot origins. */
+  hitBodies: Map<string, Map<number, Set<number>>>;
   /** Accepted hit timestamps per player for the rolling rate bucket. */
   hitTimes: Map<string, number[]>;
   random: () => number;
@@ -303,6 +290,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     fields: new Map(),
     shotSeq: new Map(),
     shotOrigins: new Map(),
+    hitBodies: new Map(),
     hitTimes: new Map(),
     random,
     night: 1,
@@ -353,6 +341,7 @@ export function removePlayer(world: WorldState, playerId: string): void {
   world.players.delete(playerId);
   world.shotSeq.delete(playerId);
   world.shotOrigins.delete(playerId);
+  world.hitBodies.delete(playerId);
   world.hitTimes.delete(playerId);
 }
 
@@ -588,6 +577,31 @@ function rememberShotOrigin(world: WorldState, playerId: string, seq: number, or
       break;
     }
     origins.delete(oldest.value);
+    // Keep the per-sequence body set bounded with the origin it belongs to.
+    world.hitBodies.get(playerId)?.delete(oldest.value);
+  }
+}
+
+/** Records one damaged body for a shot sequence, capped like shot origins. */
+function rememberHitBody(world: WorldState, playerId: string, seq: number, enemyId: number): void {
+  let sequences = world.hitBodies.get(playerId);
+  if (sequences === undefined) {
+    sequences = new Map();
+    world.hitBodies.set(playerId, sequences);
+  }
+  let bodies = sequences.get(seq);
+  if (bodies === undefined) {
+    bodies = new Set();
+    sequences.set(seq, bodies);
+  }
+  bodies.add(enemyId);
+
+  while (sequences.size > SHOT_ORIGIN_HISTORY) {
+    const oldest = sequences.keys().next();
+    if (oldest.done) {
+      break;
+    }
+    sequences.delete(oldest.value);
   }
 }
 
@@ -599,18 +613,24 @@ function findEnemy(world: WorldState, enemyId: number): EnemyState | undefined {
  * Validates one hit report and applies it when accepted. Checks run in a fixed
  * order so a refusal is deterministic and never mutates HP:
  *
- * 1. `rate` — the per-player bucket admits at most {@link HIT_RATE_LIMIT}
+ * 1. `downed` — the shooter must exist and be targetable.
+ * 2. `duplicate` — a shot sequence may damage one body only once.
+ * 3. `pierce` — a shot sequence may touch at most `stats.pierce + 1` distinct
+ *    bodies, so a piercing shot is not mistaken for a rate-limit abuse.
+ * 4. `rate` — the per-player bucket admits at most {@link HIT_RATE_LIMIT}
  *    accepted hits per {@link HIT_RATE_WINDOW_MS}; only accepted hits count.
- * 2. `downed` — the shooter must exist and be targetable.
- * 3. `no_enemy` — the id must still name a live enemy.
- * 4. `damage` — finite, positive, and no more than the shooter's loadout
+ * 5. `no_enemy` — the id must still name a live enemy.
+ * 6. `damage` — finite, positive, and no more than the shooter's loadout
  *    ceiling: `stats.damage * stats.outsideLightDamageMultiplier`. Night Eyes
  *    is trusted outside the light, so the outside-light multiplier is the cap
  *    rather than a penalty the server re-checks; the client owns its own
  *    distance to the fire.
- * 5. `range` — the hit must be within pistol range plus the collision radii of
+ * 7. `range` — the hit must be within pistol range plus the collision radii of
  *    the accepted shot origin for its sequence; a hit without a matching shot
  *    is measured from the reporter's position.
+ *
+ * A hit without a sequence keeps the global bucket only: older callers stay
+ * valid, and omitting `seq` cannot bypass the global cap.
  *
  * An accepted hit clamps at 0 HP and removes the enemy through
  * {@link killEnemy}, which is idempotent, then counts one kill and awards ember
@@ -626,26 +646,38 @@ export function acceptHit(
   nowMs: number,
   seq?: number,
 ): HitOutcome {
+  const enemy = findEnemy(world, enemyId);
+  const enemyHp = enemy?.hp ?? 0;
+  const shooter = world.players.get(playerId);
+  if (shooter === undefined || !isTargetable(shooter)) {
+    return { accepted: false, reason: 'downed', enemyHp };
+  }
+
+  const stats = statsFor(shooter.loadout, CARDS);
+  const maxDamage = stats.damage * stats.outsideLightDamageMultiplier;
+
+  if (seq !== undefined) {
+    const bodies = world.hitBodies.get(playerId)?.get(seq);
+    if (bodies?.has(enemyId) === true) {
+      return { accepted: false, reason: 'duplicate', enemyHp };
+    }
+    if (bodies !== undefined && bodies.size >= stats.pierce + 1) {
+      return { accepted: false, reason: 'pierce', enemyHp };
+    }
+  }
+
   const cutoffMs = nowMs - HIT_RATE_WINDOW_MS;
   const recent = (world.hitTimes.get(playerId) ?? []).filter((atMs) => atMs > cutoffMs);
   world.hitTimes.set(playerId, recent);
 
   if (recent.length >= HIT_RATE_LIMIT) {
-    return { accepted: false, reason: 'rate', enemyHp: findEnemy(world, enemyId)?.hp ?? 0 };
+    return { accepted: false, reason: 'rate', enemyHp };
   }
 
-  const shooter = world.players.get(playerId);
-  if (shooter === undefined || !isTargetable(shooter)) {
-    return { accepted: false, reason: 'downed', enemyHp: findEnemy(world, enemyId)?.hp ?? 0 };
-  }
-
-  const enemy = findEnemy(world, enemyId);
   if (enemy === undefined) {
     return { accepted: false, reason: 'no_enemy', enemyHp: 0 };
   }
 
-  const stats = statsFor(shooter.loadout, CARDS);
-  const maxDamage = stats.damage * stats.outsideLightDamageMultiplier;
   if (!Number.isFinite(damage) || damage <= 0 || damage > maxDamage + 1e-6) {
     return { accepted: false, reason: 'damage', enemyHp: enemy.hp };
   }
@@ -669,6 +701,9 @@ export function acceptHit(
     awardEmberDrop(world, shooter, enemy.kind, lastPosition);
   }
 
+  if (seq !== undefined) {
+    rememberHitBody(world, playerId, seq, enemyId);
+  }
   recent.push(nowMs);
   return { accepted: true, enemyHp: enemy.hp, killed };
 }

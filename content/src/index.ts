@@ -15,7 +15,7 @@ import { EMBER, LIGHT, RUN } from './tuning.ts';
 import { PISTOL as PISTOL_CONTENT } from './weapons.ts';
 
 export * from './schemas.ts';
-export { EMBER, LIGHT, RUN } from './tuning.ts';
+export { EMBER, LIGHT, RUN, SIM } from './tuning.ts';
 
 function firstById<T extends { readonly id: string }>(items: readonly T[], id: string): T {
   const match = items.find((item) => item.id === id);

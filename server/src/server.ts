@@ -203,6 +203,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         x: enemy.x,
         y: enemy.y,
         hp: enemy.hp,
+        maxHp: enemy.maxHp,
       })),
       projectiles: world.projectiles.map((projectile) => ({
         id: projectile.id,
@@ -629,7 +630,9 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
     const decoded = decodeMessage(raw);
     if (!decoded.ok) {
-      sendError(socket, 'protocol_error', decoded.error.message);
+      // Surface the codec's own code (`version_mismatch`, `invalid_payload`, …)
+      // so peers can tell a stale protocol from a malformed frame.
+      sendError(socket, decoded.error.code, decoded.error.message);
       return;
     }
 

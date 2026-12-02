@@ -701,11 +701,11 @@ export class Game {
         visual = undefined;
       }
       if (visual === undefined) {
-        visual = new EnemyVisual(definition.kind, definition.hp, definition.radius);
+        visual = new EnemyVisual(definition.kind, enemy.maxHp, definition.radius);
         this.enemyVisuals.set(enemy.id, visual);
         this.enemyLayer.addChild(visual.container);
       }
-      visual.setState(enemy.x, enemy.y, enemy.hp);
+      visual.setState(enemy.x, enemy.y, enemy.hp, enemy.maxHp);
       visual.update(nowMs);
     }
 
