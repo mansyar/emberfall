@@ -14,12 +14,19 @@
 - **Covers:** FR-1, FR-2, AC-1, AC-3, AC-4
 - **Touches:** `package.json`, `bunfig.toml`, `tsconfig.base.json`, `client/`, `server/`, `shared/`, `content/`, `tests/unit/protocol*`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Bun workspace, root scripts, and shared tsconfig** — covers: FR-1
-- [ ] **P1.T2: Minimal client and server entry points so the production build succeeds** — covers: FR-1
-- [ ] **P1.T3: Protocol message types, version, binary codec, and validation** — covers: FR-2
-- [ ] **P1.T4: Codec unit tests: round-trip, malformed frames, version mismatch** — covers: FR-2
+- [x] **P1.T1: Bun workspace, root scripts, and shared tsconfig** — covers: FR-1
+- [x] **P1.T2: Minimal client and server entry points so the production build succeeds** — covers: FR-1
+- [x] **P1.T3: Protocol message types, version, binary codec, and validation** — covers: FR-2
+- [x] **P1.T4: Codec unit tests: round-trip, malformed frames, version mismatch** — covers: FR-2
+
+**Result:** Four-package Bun workspace with a minimal Vite client, a Bun server, and a
+versioned binary codec. `bun run verify` passes on Bun 1.4.5: typecheck, oxlint, format,
+26 codec tests, and both builds. `bun run dev` serves the client on 5173 and the server on
+3000.
+**Checkpoint:** `2140a28`
+**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-1.md`
 
 ## Phase 2: Rooms and Health
 
