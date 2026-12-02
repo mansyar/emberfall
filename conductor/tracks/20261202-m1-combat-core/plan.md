@@ -165,29 +165,29 @@ bytes against an 8192-byte cap; README documents combat and the M1a limits.
 - **Covers:** FR-2, FR-4, FR-6, FR-8, FR-10, NFR-1, NFR-2, AC-4, AC-6, AC-9
 - **Touches:** `shared/src/**`, `server/src/**`, `client/src/**`, `content/src/**`, `tests/**`, `README.md`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:coverage && docker build -t emberfall:test . && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R1.T1: Seeded simulation RNG (F1)** — covers: FR-4
-  - [ ] **R1.T1.1:** `shared/src/rng.ts` with `createRng(seed)` and `seedFromString(value)`; required random source in `createWorld`; server seeds from the room code.
-  - [ ] **R1.T1.2:** Same-seed worlds spawn identically; no `Math.random` under `server/src/sim`.
-- [ ] **R1.T2: Snapshot encode range checks (F4)** — covers: NFR-2
-  - [ ] **R1.T2.1:** Reject out-of-range `SnapshotEnemy.id` and `kind` on encode.
-- [ ] **R1.T3: Shot-origin hit range (F7)** — covers: FR-6
-  - [ ] **R1.T3.1:** Validate range from the accepted shot origin with a collision-radius tolerance; fall back to the avatar when no shot is recorded.
-- [ ] **R1.T4: Respawn retention (F6)** — covers: FR-4
-  - [ ] **R1.T4.1:** Keep a due respawn when the spawn attempt fails and retry shortly.
-- [ ] **R1.T5: Content load path (F8)** — covers: FR-2
-  - [ ] **R1.T5.1:** `loadContent(raw)` rejects invalid data on the startup path.
-- [ ] **R1.T6: Downed control gate and marker (F5)** — covers: FR-8, AC-6
-  - [ ] **R1.T6.1:** Pure `canAct` predicate with unit tests; two-client debug downed check.
-- [ ] **R1.T7: Honest container E2E (F2, F3)** — covers: FR-10, AC-4
-  - [ ] **R1.T7.1:** Assert remote coordinates through a debug hook instead of a canvas diff.
-  - [ ] **R1.T7.2:** Deterministic target hook fires three real 8-damage reports; both tabs lose the enemy.
-- [ ] **R1.T8: Docs and evidence (NFR-1)** — covers: NFR-1, AC-9
-  - [ ] **R1.T8.1:** README fire fallback, additive-tag comment, integrated AC-6/60 fps honesty, phase evidence.
+- [x] **R1.T1: Seeded simulation RNG (F1)** — covers: FR-4
+  - [x] **R1.T1.1:** `shared/src/rng.ts` with `createRng(seed)` and `seedFromString(value)`; required random source in `createWorld`; server seeds from the room code.
+  - [x] **R1.T1.2:** Same-seed worlds spawn identically; no `Math.random` under `server/src/sim`.
+- [x] **R1.T2: Snapshot encode range checks (F4)** — covers: NFR-2
+  - [x] **R1.T2.1:** Reject out-of-range `SnapshotEnemy.id` and `kind` on encode.
+- [x] **R1.T3: Shot-origin hit range (F7)** — covers: FR-6
+  - [x] **R1.T3.1:** Validate range from the accepted shot origin with a collision-radius tolerance; fall back to the avatar when no shot is recorded.
+- [x] **R1.T4: Respawn retention (F6)** — covers: FR-4
+  - [x] **R1.T4.1:** Keep a due respawn when the spawn attempt fails and retry shortly.
+- [x] **R1.T5: Content load path (F8)** — covers: FR-2
+  - [x] **R1.T5.1:** `loadContent(raw)` rejects invalid data on the startup path.
+- [x] **R1.T6: Downed control gate and marker (F5)** — covers: FR-8, AC-6
+  - [x] **R1.T6.1:** Pure `canAct` predicate with unit tests; two-client debug downed check.
+- [x] **R1.T7: Honest container E2E (F2, F3)** — covers: FR-10, AC-4
+  - [x] **R1.T7.1:** Assert remote coordinates through a debug hook instead of a canvas diff.
+  - [x] **R1.T7.2:** Deterministic target hook fires three real 8-damage reports; both tabs lose the enemy.
+- [x] **R1.T8: Docs and evidence (NFR-1)** — covers: NFR-1, AC-9
+  - [x] **R1.T8.1:** README fire fallback, additive-tag comment, integrated AC-6/60 fps honesty, phase evidence.
 
-**Result:** Pending.
+**Result:** All eight review findings fixed with tests: seeded room RNG, snapshot id/kind checks, shot-origin hit range, respawn retry, validated content loader, one control gate plus debug hook, honest container E2E, and docs/evidence. `bun run verify` 302 tests, integration 60, coverage 97.69% lines, container smoke and two-client E2E green.
 
-**Checkpoint:** Pending.
+**Checkpoint:** `4cad89b`
 
 **Evidence:** [phase-R1.md](./verification/phase-R1.md)
