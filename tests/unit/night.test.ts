@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import { CAMPSITE, LIGHT, SHADE, SWARMLING, type Night } from '@emberfall/content';
-import { MAX_HP, NIGHT_PHASE } from '@emberfall/shared';
+import { NIGHT_PHASE } from '@emberfall/shared';
 
 import {
   NIGHT_ONE_SWARMLINGS,
+  allPlayersReady,
+  beginDawnOffer,
   createWorld,
   endNight,
   ensurePlayer,
+  grantCatchUp,
+  pickCard,
+  setPlayerReady,
   startCombat,
   stepWorld,
   type ChaseablePlayer,
@@ -139,7 +144,26 @@ describe('dawn', () => {
     expect(world.projectiles).toEqual([]);
     expect(world.fireHp).toBe(100);
     expect(world.lightRadius).toBe(LIGHT.baseRadiusPx - LIGHT.shrinkPerNightPx);
-    expect(world.players.get('p2')).toEqual({ hp: MAX_HP / 2, downed: false, kills: 0 });
+    expect(world.players.get('p2')).toMatchObject({
+      hp: 50,
+      downed: false,
+      kills: 0,
+      picksRemaining: 1,
+    });
+  });
+
+  it('revives at half of the loadout max HP', () => {
+    const players = [player()];
+    const world = started(players);
+    const state = ensurePlayer(world, 'p1');
+    state.loadout = { thicker_cloak: 1 };
+    state.hp = 0;
+    state.downed = true;
+
+    endNight(world);
+
+    expect(state.downed).toBe(false);
+    expect(state.hp).toBe(60);
   });
 
   it('heals without overhealing and never shrinks below 40 px', () => {
@@ -194,6 +218,141 @@ describe('dawn', () => {
     stepWorld(world, [], 60_000, 30_000);
     expect(world.dawnRemainingMs).toBe(500);
     expect(world.phase).toBe(NIGHT_PHASE.dawn);
+  });
+});
+
+describe('dawn offers and picks', () => {
+  function totalStacks(world: WorldState, playerId: string): number {
+    const state = world.players.get(playerId);
+    if (state === undefined) {
+      return 0;
+    }
+    return Object.values(state.loadout).reduce((sum, stacks) => sum + stacks, 0);
+  }
+
+  it('owes every player one pick when the night ends', () => {
+    const players = [player('p1'), player('p2', 400, 300)];
+    const world = started(players);
+
+    endNight(world);
+
+    for (const entry of players) {
+      const state = world.players.get(entry.id);
+      expect(state?.picksRemaining).toBe(1);
+      expect(state?.offer).toEqual([]);
+      expect(state?.ready).toBe(false);
+    }
+    expect(world.offersIssued).toBe(false);
+  });
+
+  it('builds a three-card offer only during dawn', () => {
+    const world = started([player()]);
+    beginDawnOffer(world, 'p1');
+    expect(world.players.get('p1')?.offer).toEqual([]);
+
+    endNight(world);
+    beginDawnOffer(world, 'p1');
+
+    expect(world.players.get('p1')?.offer).toHaveLength(3);
+  });
+
+  it('applies a valid pick and clears the offer', () => {
+    const world = started([player()]);
+    endNight(world);
+    beginDawnOffer(world, 'p1');
+    const offer = world.players.get('p1')?.offer ?? [];
+
+    const picked = offer[0] ?? '';
+
+    expect(pickCard(world, 'p1', picked)).toBe(true);
+    expect(world.players.get('p1')).toMatchObject({
+      loadout: { [picked]: 1 },
+      picksRemaining: 0,
+      offer: [],
+    });
+    expect(pickCard(world, 'p1', picked)).toBe(false);
+  });
+
+  it('rejects a card outside the offer and picks outside dawn', () => {
+    const world = started([player()]);
+    expect(pickCard(world, 'p1', 'night_eyes')).toBe(false);
+
+    endNight(world);
+    beginDawnOffer(world, 'p1');
+    const offer = world.players.get('p1')?.offer ?? [];
+    const outside = ['sharpened_embers', 'quick_hands', 'thicker_cloak', 'night_eyes'].find(
+      (cardId) => !offer.includes(cardId),
+    );
+
+    expect(pickCard(world, 'p1', outside ?? 'mystery')).toBe(false);
+  });
+
+  it('banks one catch-up pick per two nights joined late', () => {
+    const world = started([player()]);
+    world.night = 4;
+    ensurePlayer(world, 'late');
+
+    expect(grantCatchUp(world, 'late')).toBe(2);
+    expect(world.players.get('late')?.bankedPicks).toBe(2);
+
+    endNight(world);
+
+    expect(world.players.get('late')).toMatchObject({ picksRemaining: 3, bankedPicks: 0 });
+  });
+
+  it('awards nothing before the run starts', () => {
+    const world = makeWorld();
+    ensurePlayer(world, 'p1');
+
+    expect(grantCatchUp(world, 'p1')).toBe(0);
+  });
+
+  it('issues the offer immediately to a dawn joiner', () => {
+    const world = started([player()]);
+    world.night = 4;
+    world.phase = NIGHT_PHASE.dawn;
+    world.dawnRemainingMs = 500;
+    ensurePlayer(world, 'late');
+
+    expect(grantCatchUp(world, 'late')).toBe(2);
+    expect(world.players.get('late')).toMatchObject({ picksRemaining: 3, ready: false });
+    expect(world.players.get('late')?.offer).toHaveLength(3);
+  });
+
+  it('auto-picks the remaining offers on ready', () => {
+    const world = started([player()]);
+    endNight(world);
+    const state = world.players.get('p1');
+    expect(state).toBeDefined();
+    if (state === undefined) {
+      return;
+    }
+    state.picksRemaining = 2;
+    beginDawnOffer(world, 'p1');
+
+    setPlayerReady(world, 'p1', true);
+
+    expect(state.picksRemaining).toBe(0);
+    expect(state.ready).toBe(true);
+    expect(totalStacks(world, 'p1')).toBe(2);
+    expect(allPlayersReady(world, [player()])).toBe(true);
+  });
+
+  it('auto-picks every pending offer at the dawn timeout', () => {
+    const players = [player('p1'), player('p2', 400, 300)];
+    const world = started(players);
+    endNight(world);
+    for (const entry of players) {
+      beginDawnOffer(world, entry.id);
+    }
+    world.dawnRemainingMs = 10;
+
+    stepWorld(world, players, 10, 10);
+
+    expect(world.phase).toBe(NIGHT_PHASE.night);
+    expect(world.night).toBe(2);
+    expect(totalStacks(world, 'p1')).toBe(1);
+    expect(totalStacks(world, 'p2')).toBe(1);
   });
 });
 

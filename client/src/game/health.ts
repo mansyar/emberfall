@@ -3,7 +3,7 @@
  * view of our HP; damage applies locally, and snapshots may only ever confirm
  * damage we already have — never heal or resurrect.
  */
-import { MAX_HP } from '@emberfall/shared';
+import { BASE_MAX_HP } from '@emberfall/shared';
 
 export interface HealthState {
   readonly hp: number;
@@ -18,7 +18,7 @@ export interface ContactPoint {
 }
 
 export const FULL_HEALTH: HealthState = Object.freeze({
-  hp: MAX_HP,
+  hp: BASE_MAX_HP,
   downed: false,
 });
 

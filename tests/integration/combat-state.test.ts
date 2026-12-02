@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { MAX_HP, type ProtocolMessage, type SnapshotMessage } from '@emberfall/shared';
+import { BASE_MAX_HP, type ProtocolMessage, type SnapshotMessage } from '@emberfall/shared';
 
 import { TestClient, asSnapshot, asWelcome, startServer, type RunningServer } from './helpers.ts';
 
@@ -33,7 +33,7 @@ function reportState(
     aim: 0,
     vx: 0,
     vy: 0,
-    hp: overrides.hp ?? MAX_HP,
+    hp: overrides.hp ?? BASE_MAX_HP,
     downed: overrides.downed ?? false,
   });
 }
@@ -134,7 +134,7 @@ describe('fire and room end', () => {
     expect(snapshot.fireHp).toBe(100);
     expect(snapshot.fireMaxHp).toBe(100);
     expect(snapshot.ended).toBe(false);
-    expect(snapshot.players[0]).toMatchObject({ hp: MAX_HP, downed: false, kills: 0 });
+    expect(snapshot.players[0]).toMatchObject({ hp: BASE_MAX_HP, downed: false, kills: 0 });
   });
 
   it('ends once when every player is downed and stays ended', async () => {

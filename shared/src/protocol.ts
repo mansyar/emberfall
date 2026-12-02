@@ -30,8 +30,14 @@ export const MAX_PROJECTILES = 24;
 /** Largest frame the decoder will accept, in bytes (snapshots target < 2 KB). */
 export const MAX_FRAME_BYTES = 8 * 1024;
 
-/** Player, fire, and enemy health share one wire range. */
-export const MAX_HP = 100;
+/**
+ * Wire HP ceiling. The base player has 100, and Thicker Cloak can add three
+ * 20 HP stacks; 200 leaves headroom without changing the field layout.
+ */
+export const MAX_HP = 200;
+
+/** The unmodified player's max HP; cards raise it, the wire cap must not. */
+export const BASE_MAX_HP = 100;
 
 /** Night phases carried by a snapshot; the number is the wire value. */
 export const NIGHT_PHASE = {

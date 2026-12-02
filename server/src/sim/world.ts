@@ -15,6 +15,8 @@
  */
 import {
   CAMPSITE,
+  CARDS,
+  EMBER,
   ENEMIES,
   LIGHT,
   NIGHTS,
@@ -30,6 +32,7 @@ import {
   type RunSettings,
 } from '@emberfall/content';
 import {
+  MAX_EMBERS,
   MAX_ENEMIES,
   MAX_HP,
   MAX_PROJECTILES,
@@ -40,7 +43,24 @@ import {
   type Vec2,
 } from '@emberfall/shared';
 
+import {
+  awardKillEmbers,
+  depositEmbers,
+  emberWeightForKill,
+  pickupEmbers,
+  type GroundEmber,
+} from './embers.ts';
 import { buildFlowField, sampleDirection } from './flow-field.ts';
+import {
+  autoPickCard,
+  buildOffer,
+  pickFromOffer,
+  statsFor,
+  BASE_PLAYER_MAX_HP,
+  CATCH_UP_PICKS_CAP,
+} from './loadout.ts';
+
+export { BASE_PLAYER_MAX_HP };
 
 /** Matches the client avatar, so both sides resolve the arena identically. */
 export const PLAYER_RADIUS_PX = 6;
@@ -111,6 +131,22 @@ export interface PlayerCombatState {
   hp: number;
   downed: boolean;
   kills: number;
+  /** Embers currently carried, never above `EMBER.carryCap`. */
+  embers: number;
+  /** Weighted kills since the last dropped ember. */
+  emberPity: number;
+  /** Owned dawn cards: card id to stack count. */
+  loadout: Record<string, number>;
+  /** Tag of the most recent pick, or 0. This is all other players learn. */
+  tag: number;
+  /** The private dawn offer, empty when no offer is outstanding. */
+  offer: string[];
+  /** Dawn picks still owed to this player. */
+  picksRemaining: number;
+  /** Picks saved from earlier nights and spent at the next dawn. */
+  bankedPicks: number;
+  /** Whether the player has finished dawn. */
+  ready: boolean;
 }
 
 /** One server-owned enemy. Max HP is content-owned and never leaves the server. */
@@ -210,6 +246,11 @@ export interface WorldState {
   nextProjectileId: number;
   /** Radius of the fire's light on the current night, in pixels. */
   lightRadius: number;
+  /** Embers lying on the ground, capped at {@link MAX_EMBERS}. */
+  droppedEmbers: GroundEmber[];
+  nextEmberId: number;
+  /** Whether the current dawn's private offers have been sent. */
+  offersIssued: boolean;
 
   /** Night table this run follows. */
   readonly nights: readonly Night[];
@@ -274,6 +315,9 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     projectiles: [],
     nextProjectileId: 1,
     lightRadius: lightRadiusForNight(light.baseRadiusPx, light.shrinkPerNightPx, 1),
+    droppedEmbers: [],
+    nextEmberId: 1,
+    offersIssued: false,
     nights,
     run,
     light,
@@ -287,7 +331,19 @@ export function ensurePlayer(world: WorldState, playerId: string): PlayerCombatS
     return existing;
   }
 
-  const state: PlayerCombatState = { hp: MAX_HP, downed: false, kills: 0 };
+  const state: PlayerCombatState = {
+    hp: BASE_PLAYER_MAX_HP,
+    downed: false,
+    kills: 0,
+    embers: 0,
+    emberPity: 0,
+    loadout: {},
+    tag: 0,
+    offer: [],
+    picksRemaining: 0,
+    bankedPicks: 0,
+    ready: false,
+  };
   world.players.set(playerId, state);
   return state;
 }
@@ -301,18 +357,21 @@ export function removePlayer(world: WorldState, playerId: string): void {
 }
 
 /**
- * Normalizes a reported HP/downed pair and resolves the reported position
- * against the campsite. The caller writes the returned position to the room.
+ * Normalizes a reported HP/downed pair, resolves the reported position against
+ * the campsite, and applies ember pickup/deposit rules. A report that downs the
+ * player drops the carry; a report that stays downed does not drop again. The
+ * caller writes the returned position to the room.
  */
 export function applyReport(world: WorldState, previous: Vec2, report: StateReport): Vec2 {
   const state = ensurePlayer(world, report.playerId);
+  const wasDowned = state.downed;
 
   const hp = Number.isFinite(report.hp) ? clamp(report.hp, 0, MAX_HP) : 0;
   const downed = report.downed || hp <= 0;
   state.hp = downed ? 0 : hp;
   state.downed = downed;
 
-  return resolveCircleObstacles(
+  const position = resolveCircleObstacles(
     { x: report.x, y: report.y },
     previous,
     PLAYER_RADIUS_PX,
@@ -320,6 +379,79 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
     CAMPSITE.width,
     CAMPSITE.height,
   );
+
+  if (downed) {
+    if (!wasDowned) {
+      dropCarriedEmbers(world, state, position);
+    }
+    return position;
+  }
+
+  const pickup = pickupEmbers(
+    state.embers,
+    position,
+    world.droppedEmbers,
+    EMBER.pickupRadiusPx,
+    EMBER.carryCap,
+  );
+  if (pickup.taken.length > 0) {
+    const taken = new Set(pickup.taken);
+    world.droppedEmbers = world.droppedEmbers.filter((ember) => !taken.has(ember.id));
+  }
+  state.embers = pickup.carried;
+
+  const deposit = depositEmbers(
+    state.embers,
+    position,
+    CAMPSITE.fire,
+    EMBER.depositRadiusPx,
+    EMBER.healPerEmber,
+    world.fireHp,
+    world.fireMaxHp,
+  );
+  state.embers = deposit.carried;
+  world.fireHp = deposit.fireHp;
+
+  return position;
+}
+
+/** Scatters every carried ember at the player's last legal position. */
+function dropCarriedEmbers(world: WorldState, state: PlayerCombatState, position: Vec2): void {
+  for (let index = 0; index < state.embers; index += 1) {
+    if (world.droppedEmbers.length >= MAX_EMBERS) {
+      break;
+    }
+    world.droppedEmbers.push({ id: world.nextEmberId, x: position.x, y: position.y });
+    world.nextEmberId += 1;
+  }
+  state.embers = 0;
+}
+
+/**
+ * Awards pity for one kill and spawns a ground ember per threshold crossed. The
+ * pity is consumed even when the ground cap refuses the ember.
+ */
+function awardEmberDrop(
+  world: WorldState,
+  state: PlayerCombatState,
+  kind: number,
+  position: Vec2,
+): void {
+  const award = awardKillEmbers(
+    state.emberPity,
+    emberWeightForKill(kind),
+    world.fireHp,
+    world.fireMaxHp,
+  );
+  state.emberPity = award.pity;
+
+  for (let drop = 0; drop < award.drops; drop += 1) {
+    if (world.droppedEmbers.length >= MAX_EMBERS) {
+      break;
+    }
+    world.droppedEmbers.push({ id: world.nextEmberId, x: position.x, y: position.y });
+    world.nextEmberId += 1;
+  }
 }
 
 /** Clears the run's live entities and records a defeat exactly once. */
@@ -352,7 +484,7 @@ export function damageFire(world: WorldState, amount: number): number {
 }
 
 /** True while a player can be chased and hit. */
-export function isTargetable(state: PlayerCombatState): boolean {
+export function isTargetable(state: { readonly hp: number; readonly downed: boolean }): boolean {
   return !state.downed && state.hp > 0;
 }
 
@@ -471,14 +603,19 @@ function findEnemy(world: WorldState, enemyId: number): EnemyState | undefined {
  *    accepted hits per {@link HIT_RATE_WINDOW_MS}; only accepted hits count.
  * 2. `downed` — the shooter must exist and be targetable.
  * 3. `no_enemy` — the id must still name a live enemy.
- * 4. `damage` — finite, positive, and no more than one pistol round.
+ * 4. `damage` — finite, positive, and no more than the shooter's loadout
+ *    ceiling: `stats.damage * stats.outsideLightDamageMultiplier`. Night Eyes
+ *    is trusted outside the light, so the outside-light multiplier is the cap
+ *    rather than a penalty the server re-checks; the client owns its own
+ *    distance to the fire.
  * 5. `range` — the hit must be within pistol range plus the collision radii of
  *    the accepted shot origin for its sequence; a hit without a matching shot
  *    is measured from the reporter's position.
  *
  * An accepted hit clamps at 0 HP and removes the enemy through
- * {@link killEnemy}, which is idempotent, then counts one kill. A Cinder killed
- * before its fuse expires never detonates: the enemy is simply gone.
+ * {@link killEnemy}, which is idempotent, then counts one kill and awards ember
+ * pity at the enemy's last position. A Cinder killed before its fuse expires
+ * never detonates: the enemy is simply gone.
  */
 export function acceptHit(
   world: WorldState,
@@ -507,7 +644,9 @@ export function acceptHit(
     return { accepted: false, reason: 'no_enemy', enemyHp: 0 };
   }
 
-  if (!Number.isFinite(damage) || damage <= 0 || damage > PISTOL.damage) {
+  const stats = statsFor(shooter.loadout, CARDS);
+  const maxDamage = stats.damage * stats.outsideLightDamageMultiplier;
+  if (!Number.isFinite(damage) || damage <= 0 || damage > maxDamage + 1e-6) {
     return { accepted: false, reason: 'damage', enemyHp: enemy.hp };
   }
 
@@ -523,9 +662,11 @@ export function acceptHit(
   enemy.hp -= Math.min(damage, enemy.hp);
   const killed = enemy.hp <= 0;
   if (killed) {
+    const lastPosition = { x: enemy.x, y: enemy.y };
     enemy.hp = 0;
     killEnemy(world, enemyId);
     recordKill(world, playerId);
+    awardEmberDrop(world, shooter, enemy.kind, lastPosition);
   }
 
   recent.push(nowMs);
@@ -1107,7 +1248,8 @@ function drainSpawnQueue(world: WorldState, roster: readonly ChaseablePlayer[]):
 
 /**
  * Ends the night: clears the field, heals the fire, revives every downed player
- * at the run's revive percentage, tightens the light, and enters dawn.
+ * at the run's revive percentage, tightens the light, and enters dawn. Every
+ * player is then owed this dawn's pick plus any banked catch-up picks.
  */
 export function endNight(world: WorldState): void {
   world.enemies = [];
@@ -1118,17 +1260,169 @@ export function endNight(world: WorldState): void {
 
   world.fireHp = Math.min(world.fireMaxHp, world.fireHp + world.run.dawnFireHeal);
 
-  const reviveHp = Math.floor(MAX_HP * world.run.reviveHpPercent);
   for (const state of world.players.values()) {
     if (state.downed) {
       state.downed = false;
-      state.hp = reviveHp;
+      state.hp = Math.floor(statsFor(state.loadout, CARDS).maxHp * world.run.reviveHpPercent);
     }
+
+    state.picksRemaining = 1 + state.bankedPicks;
+    state.bankedPicks = 0;
+    state.ready = false;
+    state.offer = [];
   }
 
   world.lightRadius = Math.max(40, world.lightRadius - world.light.shrinkPerNightPx);
   world.phase = NIGHT_PHASE.dawn;
   world.dawnRemainingMs = world.run.dawnDurationMs;
+  world.offersIssued = false;
+}
+
+/**
+ * Issues one player's private dawn offer. No offer is issued outside dawn, when
+ * no picks remain, or when every card is already maxed (which zeroes the picks
+ * so the player is not stuck waiting).
+ */
+export function beginDawnOffer(world: WorldState, playerId: string): void {
+  const state = world.players.get(playerId);
+  if (state === undefined) {
+    return;
+  }
+
+  if (world.phase !== NIGHT_PHASE.dawn || state.picksRemaining <= 0) {
+    state.offer = [];
+    return;
+  }
+
+  state.offer = [...buildOffer(CARDS, state.loadout, world.random)];
+  if (state.offer.length === 0) {
+    state.picksRemaining = 0;
+  }
+}
+
+/** Applies one offered card, decrementing picks and clearing the offer. */
+function takeOfferedCard(state: PlayerCombatState, cardId: string): boolean {
+  const result = pickFromOffer(CARDS, state.loadout, state.offer, cardId);
+  if (!result.ok) {
+    return false;
+  }
+
+  state.loadout = result.loadout;
+  state.tag = result.tag;
+  state.picksRemaining -= 1;
+  state.offer = [];
+  return true;
+}
+
+/**
+ * Validates and applies an explicit dawn pick. Only the current offer is legal,
+ * and only during dawn.
+ */
+export function pickCard(world: WorldState, playerId: string, cardId: string): boolean {
+  if (world.phase !== NIGHT_PHASE.dawn) {
+    return false;
+  }
+
+  const state = world.players.get(playerId);
+  if (state === undefined || state.picksRemaining <= 0) {
+    return false;
+  }
+
+  return takeOfferedCard(state, cardId);
+}
+
+/**
+ * Marks a player ready for the next night. Readying auto-picks every remaining
+ * offer first; un-readying only clears the flag.
+ */
+export function setPlayerReady(world: WorldState, playerId: string, ready: boolean): void {
+  if (world.phase !== NIGHT_PHASE.dawn) {
+    return;
+  }
+
+  const state = world.players.get(playerId);
+  if (state === undefined) {
+    return;
+  }
+
+  if (!ready) {
+    state.ready = false;
+    return;
+  }
+
+  while (state.picksRemaining > 0) {
+    if (state.offer.length === 0) {
+      beginDawnOffer(world, playerId);
+    }
+    const cardId = autoPickCard(CARDS, state.loadout, state.offer);
+    if (cardId === null || !takeOfferedCard(state, cardId)) {
+      break;
+    }
+  }
+  state.ready = true;
+}
+
+/** True only when every roster player has readied. */
+export function allPlayersReady(world: WorldState, roster: Iterable<{ id: string }>): boolean {
+  let sawPlayer = false;
+  for (const player of roster) {
+    sawPlayer = true;
+    if (world.players.get(player.id)?.ready !== true) {
+      return false;
+    }
+  }
+  return sawPlayer;
+}
+
+/**
+ * Auto-picks every outstanding offer for the whole roster. The dawn timeout
+ * calls this before the next night so a pick is never lost to the clock.
+ */
+export function autoPickPending(world: WorldState, roster: Iterable<{ id: string }>): void {
+  for (const player of roster) {
+    const state = world.players.get(player.id);
+    if (state === undefined) {
+      continue;
+    }
+
+    while (state.picksRemaining > 0) {
+      if (state.offer.length === 0) {
+        beginDawnOffer(world, player.id);
+      }
+      const cardId = autoPickCard(CARDS, state.loadout, state.offer);
+      if (cardId === null || !takeOfferedCard(state, cardId)) {
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * Grants a late joiner catch-up picks: one per two nights survived, capped at
+ * three. Joining during a night banks them for the next dawn; joining during
+ * dawn also adds the normal pick and issues the offer immediately.
+ */
+export function grantCatchUp(world: WorldState, playerId: string): number {
+  const state = ensurePlayer(world, playerId);
+  if (!world.started) {
+    return 0;
+  }
+
+  const awarded = Math.min(CATCH_UP_PICKS_CAP, Math.floor(world.night / 2));
+
+  if (world.phase === NIGHT_PHASE.dawn) {
+    state.picksRemaining += 1 + awarded;
+    state.ready = false;
+    beginDawnOffer(world, playerId);
+    return awarded;
+  }
+
+  if (world.phase === NIGHT_PHASE.night) {
+    state.bankedPicks = Math.min(CATCH_UP_PICKS_CAP, state.bankedPicks + awarded);
+    return awarded;
+  }
+
+  return 0;
 }
 
 /**
@@ -1179,6 +1473,7 @@ export function stepWorld(
   if (world.phase === NIGHT_PHASE.dawn) {
     world.dawnRemainingMs -= dtMs;
     if (world.dawnRemainingMs <= 0) {
+      autoPickPending(world, roster);
       startNextNight(world);
     }
     return [];

@@ -859,10 +859,11 @@ describe('protocol codec', () => {
       expect(() => encodeMessage({ type: 'ping', nonce: 0xffffffff + 1 })).toThrow();
     });
 
-    it('rejects HP outside 0..100', () => {
-      expect(() => encodeMessage({ ...state, hp: 101 })).toThrow();
+    it('accepts HP up to 200 and rejects beyond it', () => {
+      expect(() => encodeMessage({ ...state, hp: 200 })).not.toThrow();
+      expect(() => encodeMessage({ ...state, hp: 201 })).toThrow();
       expect(() => encodeMessage({ ...state, hp: -1 })).toThrow();
-      expect(() => encodeMessage({ ...snapshot, fireHp: 101 })).toThrow();
+      expect(() => encodeMessage({ ...snapshot, fireHp: 201 })).toThrow();
       expect(() => encodeMessage({ ...snapshot, fireMaxHp: -1 })).toThrow();
     });
 

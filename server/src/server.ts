@@ -16,33 +16,44 @@ import {
   decodeMessage,
   encodeMessage,
   seedFromString,
+  type CardOffer,
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
+  type PickMessage,
   type ProtocolMessage,
+  type ReadyMessage,
   type RosterEntry,
   type ServerMessage,
   type ShotEventMessage,
   type ShotMessage,
+  type SnapshotEmber,
   type SnapshotEnemy,
   type SnapshotMessage,
   type SnapshotPlayer,
   type StateMessage,
 } from '@emberfall/shared';
-import type { LightSettings, Night, RunSettings } from '@emberfall/content';
+import { cardById, type LightSettings, type Night, type RunSettings } from '@emberfall/content';
 import type { Server, ServerWebSocket } from 'bun';
 import { statSync } from 'node:fs';
 
 import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
+import { loadoutCards } from './sim/loadout.ts';
 import {
   acceptHit,
+  allPlayersReady,
   applyReport,
+  autoPickPending,
+  beginDawnOffer,
   clampShotOrigin,
   createWorld,
   ensurePlayer,
   evaluateEnd,
+  grantCatchUp,
+  pickCard,
   registerShot,
   removePlayer,
+  setPlayerReady,
   startCombat,
   stepWorld,
   type EnemyContactEvent,
@@ -159,8 +170,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
         hp: combat.hp,
         downed: combat.downed,
         kills: combat.kills,
-        embers: 0,
-        tag: 0,
+        embers: combat.embers,
+        tag: combat.tag,
       });
     }
 
@@ -181,7 +192,11 @@ export function createServer(options: ServerOptions = {}): GameServer {
       fireMaxHp: world.fireMaxHp,
       ended: world.ended,
       players,
-      embers: [],
+      embers: world.droppedEmbers.map((ember): SnapshotEmber => ({
+        id: ember.id,
+        x: ember.x,
+        y: ember.y,
+      })),
       enemies: world.enemies.map((enemy): SnapshotEnemy => ({
         id: enemy.id,
         kind: enemy.kind,
@@ -260,6 +275,54 @@ export function createServer(options: ServerOptions = {}): GameServer {
     send(socket, { type: 'welcome', playerId, roomCode: room.code, roster });
   }
 
+  /** Sends one player's private loadout; never broadcast. */
+  function sendLoadout(socket: Socket, world: WorldState, playerId: string): void {
+    const state = world.players.get(playerId);
+    if (state === undefined) {
+      return;
+    }
+    send(socket, {
+      type: 'loadout',
+      playerId,
+      cards: loadoutCards(state.loadout),
+    });
+  }
+
+  /** Sends one player's private offer when one is outstanding. */
+  function sendOffer(socket: Socket, world: WorldState, playerId: string): void {
+    const state = world.players.get(playerId);
+    if (state === undefined || state.offer.length === 0) {
+      return;
+    }
+
+    const cards: CardOffer[] = state.offer.map((cardId) => ({
+      cardId,
+      tag: cardById(cardId)?.tag ?? 0,
+      stacks: state.loadout[cardId] ?? 0,
+    }));
+
+    send(socket, {
+      type: 'offer',
+      cards,
+      catchUp: Math.max(0, state.picksRemaining - 1),
+      expiresInMs: Math.max(0, Math.ceil(world.dawnRemainingMs)),
+    });
+  }
+
+  /** Sends every player in the room their own loadout. */
+  function sendRoomLoadouts(room: Room, world: WorldState): void {
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined) {
+      return;
+    }
+    for (const socket of sockets) {
+      const playerId = socket.data.playerId;
+      if (playerId !== null) {
+        sendLoadout(socket, world, playerId);
+      }
+    }
+  }
+
   function handleJoin(socket: Socket, message: JoinMessage): void {
     const validation = validateJoin(message.roomCode, message.displayName);
     if (!validation.ok) {
@@ -280,6 +343,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       startCombat(world, room.players.values());
       attach(socket, room, playerId);
       sendWelcome(socket, room, playerId);
+      sendLoadout(socket, world, playerId);
       broadcastSnapshot(room);
       return;
     }
@@ -298,9 +362,15 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
     const world = worldFor(joined.room);
     ensurePlayer(world, playerId);
+    grantCatchUp(world, playerId);
     startCombat(world, joined.room.players.values());
     attach(socket, joined.room, playerId);
     sendWelcome(socket, joined.room, playerId);
+    sendLoadout(socket, world, playerId);
+    if (world.phase === NIGHT_PHASE.dawn) {
+      beginDawnOffer(world, playerId);
+      sendOffer(socket, world, playerId);
+    }
     broadcastSnapshot(joined.room);
   }
 
@@ -465,6 +535,61 @@ export function createServer(options: ServerOptions = {}): GameServer {
     send(socket, result);
   }
 
+  /** Applies one private dawn pick and answers with the new loadout. */
+  function handlePick(socket: Socket, message: PickMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      sendError(socket, 'invalid_message', 'Join a room before picking a card.');
+      return;
+    }
+    if (message.playerId !== playerId) {
+      sendError(socket, 'invalid_message', 'That pick belongs to another player.');
+      return;
+    }
+
+    const room = registry.getRoom(roomCode);
+    const world = room === undefined ? undefined : worlds.get(roomCode);
+    if (room === undefined || world === undefined) {
+      sendError(socket, 'invalid_message', 'That pick has no room to land in.');
+      return;
+    }
+
+    if (world.phase !== NIGHT_PHASE.dawn || !pickCard(world, playerId, message.cardId)) {
+      sendError(socket, 'invalid_message', 'That card is not in this dawn offer.');
+      return;
+    }
+
+    sendLoadout(socket, world, playerId);
+    if ((world.players.get(playerId)?.picksRemaining ?? 0) > 0) {
+      beginDawnOffer(world, playerId);
+      sendOffer(socket, world, playerId);
+    }
+  }
+
+  /** Marks a player ready; when the whole room is ready, dawn ends next tick. */
+  function handleReady(socket: Socket, message: ReadyMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      sendError(socket, 'invalid_message', 'Join a room before readying up.');
+      return;
+    }
+    if (message.playerId !== playerId) {
+      sendError(socket, 'invalid_message', 'That ready flag belongs to another player.');
+      return;
+    }
+
+    const room = registry.getRoom(roomCode);
+    const world = room === undefined ? undefined : worlds.get(roomCode);
+    if (room === undefined || world === undefined) {
+      return;
+    }
+
+    setPlayerReady(world, playerId, message.ready);
+    if (message.ready && allPlayersReady(world, room.players.values())) {
+      world.dawnRemainingMs = 0;
+    }
+  }
+
   function handleClientMessage(socket: Socket, message: ProtocolMessage): void {
     switch (message.type) {
       case 'join':
@@ -478,6 +603,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
         return;
       case 'hit':
         handleHit(socket, message);
+        return;
+      case 'pick':
+        handlePick(socket, message);
+        return;
+      case 'ready':
+        handleReady(socket, message);
         return;
       case 'ping':
         send(socket, { type: 'pong', nonce: message.nonce });
@@ -611,9 +742,31 @@ export function createServer(options: ServerOptions = {}): GameServer {
     for (const room of registry.all()) {
       const world = worlds.get(room.code);
       if (world !== undefined) {
+        // Resolve any pending picks just before dawn closes so the timeout pick
+        // is recorded in the loadout the player keeps into the next night.
+        if (world.phase === NIGHT_PHASE.dawn && world.dawnRemainingMs <= TICK_MS) {
+          autoPickPending(world, room.players.values());
+          sendRoomLoadouts(room, world);
+        }
+
         const contacts = stepWorld(world, room.players.values(), nowMs, TICK_MS);
         if (contacts.length > 0) {
           broadcastContacts(room, contacts);
+        }
+
+        // A new dawn sends one private offer per socket, never a broadcast.
+        if (world.phase === NIGHT_PHASE.dawn && !world.offersIssued) {
+          const sockets = socketsByRoom.get(room.code);
+          if (sockets !== undefined) {
+            for (const socket of sockets) {
+              const playerId = socket.data.playerId;
+              if (playerId !== null) {
+                beginDawnOffer(world, playerId);
+                sendOffer(socket, world, playerId);
+              }
+            }
+          }
+          world.offersIssued = true;
         }
       }
       broadcastSnapshot(room);

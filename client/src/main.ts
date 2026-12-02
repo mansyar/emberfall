@@ -6,7 +6,7 @@
  */
 import { CAMPSITE } from '@emberfall/content';
 import {
-  MAX_HP,
+  BASE_MAX_HP,
   type ErrorMessage,
   type RosterEntry,
   type WelcomeMessage,
@@ -101,7 +101,7 @@ const connection = new GameConnection({
     );
 
     hud.setFire(message.fireHp, message.fireMaxHp);
-    hud.setSelfHp(health.hp, MAX_HP, health.downed);
+    hud.setSelfHp(health.hp, BASE_MAX_HP, health.downed);
     hud.setEnemyCount(message.enemies.length);
     const localPlayer = message.players.find((player) => player.id === playerId);
     hud.setKills(localPlayer?.kills ?? 0);
@@ -115,7 +115,7 @@ const connection = new GameConnection({
     }
     game.handleEnemyContact(message);
     const health = game.getHealth();
-    hud.setSelfHp(health.hp, MAX_HP, health.downed);
+    hud.setSelfHp(health.hp, BASE_MAX_HP, health.downed);
   },
   onError: handleError,
   onPong: handlePong,
@@ -155,7 +155,7 @@ function handleWelcome(message: WelcomeMessage): void {
   hud.setRoomCode(message.roomCode);
   hud.setStatus('');
   hud.setFire(CAMPSITE.fire.hp, CAMPSITE.fire.hp);
-  hud.setSelfHp(MAX_HP, MAX_HP, false);
+  hud.setSelfHp(BASE_MAX_HP, BASE_MAX_HP, false);
   hud.setEnemyCount(0);
   hud.setKills(0);
   hud.setDash(0);
@@ -165,7 +165,7 @@ function handleWelcome(message: WelcomeMessage): void {
     message.roster.map((entry) => ({
       id: entry.id,
       name: entry.displayName,
-      hp: MAX_HP,
+      hp: BASE_MAX_HP,
       downed: false,
     })),
   );
@@ -254,7 +254,7 @@ function sendState(): void {
 
   const local = session.getLocalState();
   const health = session.getHealth();
-  hud.setSelfHp(health.hp, MAX_HP, health.downed);
+  hud.setSelfHp(health.hp, BASE_MAX_HP, health.downed);
   hud.setDash(session.getDashCooldownMs(performance.now()));
   connection.sendState({
     playerId: id,

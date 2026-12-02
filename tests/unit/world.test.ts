@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_HP, NIGHT_PHASE, createRng } from '@emberfall/shared';
 
 import {
+  BASE_PLAYER_MAX_HP,
   PLAYER_RADIUS_PX,
   applyReport,
   createWorld,
@@ -39,6 +40,22 @@ function downPlayer(world: WorldState, playerId: string): PlayerCombatState {
   return state;
 }
 
+function freshPlayer(): PlayerCombatState {
+  return {
+    hp: BASE_PLAYER_MAX_HP,
+    downed: false,
+    kills: 0,
+    embers: 0,
+    emberPity: 0,
+    loadout: {},
+    tag: 0,
+    offer: [],
+    picksRemaining: 0,
+    bankedPicks: 0,
+    ready: false,
+  };
+}
+
 describe('createWorld', () => {
   it('starts with a full fire, no players, and the room running', () => {
     const world = createWorld(createRng(1));
@@ -70,7 +87,7 @@ describe('ensurePlayer', () => {
     const world = createWorld(createRng(1));
 
     const first = ensurePlayer(world, 'p1');
-    expect(first).toEqual({ hp: MAX_HP, downed: false, kills: 0 });
+    expect(first).toEqual(freshPlayer());
 
     first.hp = 30;
     const second = ensurePlayer(world, 'p1');
@@ -100,7 +117,7 @@ describe('removePlayer', () => {
     expect(world.players.has('p1')).toBe(false);
 
     const fresh = ensurePlayer(world, 'p1');
-    expect(fresh).toEqual({ hp: MAX_HP, downed: false, kills: 0 });
+    expect(fresh).toEqual(freshPlayer());
   });
 
   it('clears the shot and hit maps with the combat state', () => {
@@ -138,7 +155,7 @@ describe('applyReport', () => {
     const position = applyReport(world, { x: 640, y: 300 }, report({ hp: 60 }));
 
     expect(position).toEqual({ x: 640, y: 300 });
-    expect(world.players.get('p1')).toEqual({ hp: 60, downed: false, kills: 0 });
+    expect(world.players.get('p1')).toEqual({ ...freshPlayer(), hp: 60 });
   });
 
   it('turns a 0 HP report into downed and forces HP to 0', () => {
@@ -289,9 +306,9 @@ describe('evaluateEnd', () => {
 
 describe('isTargetable', () => {
   it('accepts only an awake player with positive HP', () => {
-    expect(isTargetable({ hp: 10, downed: false, kills: 0 })).toBe(true);
-    expect(isTargetable({ hp: 0, downed: false, kills: 0 })).toBe(false);
-    expect(isTargetable({ hp: 10, downed: true, kills: 0 })).toBe(false);
+    expect(isTargetable({ hp: 10, downed: false })).toBe(true);
+    expect(isTargetable({ hp: 0, downed: false })).toBe(false);
+    expect(isTargetable({ hp: 10, downed: true })).toBe(false);
   });
 });
 
@@ -312,7 +329,7 @@ describe('recordKill', () => {
 
     recordKill(world, 'late');
 
-    expect(world.players.get('late')).toEqual({ hp: MAX_HP, downed: false, kills: 1 });
+    expect(world.players.get('late')).toEqual({ ...freshPlayer(), kills: 1 });
   });
 });
 
