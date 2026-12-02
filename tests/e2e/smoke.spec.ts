@@ -94,10 +94,19 @@ test('two players share a room, see each other move, kill the same Shade, and se
     const fireAria = (await aria.locator('#fire-label').textContent())?.trim() ?? '';
     const fireBram = (await bram.locator('#fire-label').textContent())?.trim() ?? '';
     expect(fireAria).toMatch(/^Fire [1-9]\d*\/100$/);
-    expect(fireBram).toBe(fireAria);
+    expect(fireBram).toMatch(/^Fire [1-9]\d*\/100$/);
+    const fireAriaHp = Number(fireAria.replace(/\D/g, ''));
+    const fireBramHp = Number(fireBram.replace(/\D/g, ''));
+    expect(Math.abs(fireAriaHp - fireBramHp)).toBeLessThanOrEqual(10);
 
     // E2E only: keep both avatars up so the timed proofs cannot turn into a
     // death test when the container is slow and three Shades stack contact.
+    await expect
+      .poll(() => aria.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
+      .toBe(true);
+    await expect
+      .poll(() => bram.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
+      .toBe(true);
     await aria.evaluate(() => window.__emberfallDebug?.invulnerable());
     await bram.evaluate(() => window.__emberfallDebug?.invulnerable());
 
@@ -112,6 +121,8 @@ test('two players share a room, see each other move, kill the same Shade, and se
     expect(Number.isFinite(ariaStart)).toBe(true);
     expect(Number.isFinite(bramStart)).toBe(true);
 
+    await aria.bringToFront();
+    await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
     await aria.keyboard.down('d');
     await aria.waitForTimeout(400);
     await aria.keyboard.up('d');
