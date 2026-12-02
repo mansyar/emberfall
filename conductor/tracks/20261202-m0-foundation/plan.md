@@ -35,13 +35,20 @@ versioned binary codec. `bun run verify` passes on Bun 1.4.5: typecheck, oxlint,
 - **Covers:** FR-3, FR-5, FR-7, AC-5
 - **Touches:** `server/src/**`, `tests/integration/**`, `scripts/smoke.*`
 - **Verification:** `bun run test:integration && bun run smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Bun HTTP server with `/health` and a `/ws` upgrade** — covers: FR-7
-- [ ] **P2.T2: Room manager: code generation, create/join/leave, max 4, roster events** — covers: FR-3
-- [ ] **P2.T3: 20 Hz tick loop and snapshot broadcast** — covers: FR-5
-- [ ] **P2.T4: Integration tests for join, full room, leave, and health** — covers: FR-3, FR-7
-- [ ] **P2.T5: `smoke` script: boot, curl `/health`, exit non-zero on failure** — covers: FR-7
+- [x] **P2.T1: Bun HTTP server with `/health` and a `/ws` upgrade** — covers: FR-7
+- [x] **P2.T2: Room manager: code generation, create/join/leave, max 4, roster events** — covers: FR-3
+- [x] **P2.T3: 20 Hz tick loop and snapshot broadcast** — covers: FR-5
+- [x] **P2.T4: Integration tests for join, full room, leave, and health** — covers: FR-3, FR-7
+- [x] **P2.T5: `smoke` script: boot, curl `/health`, exit non-zero on failure** — covers: FR-7
+
+**Result:** The server owns rooms with unambiguous 4-symbol codes, a 4-player cap, a
+10-minute empty-room TTL, immediate roster snapshots on join/leave, a 20 Hz snapshot
+tick, ping/pong, and `GET /health` JSON. A real-socket integration suite (44 tests) and
+a spawned-process smoke check pass; `bun run verify` is green with 70 tests.
+**Checkpoint:** `2fd818c`
+**Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-2.md`
 
 ## Phase 3: Client Lobby, Playfield, and Sync
 
