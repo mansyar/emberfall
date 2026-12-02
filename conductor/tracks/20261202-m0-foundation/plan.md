@@ -136,3 +136,19 @@ deploy secrets, and M0 limits. A fresh clone at `c7059b8` passed a frozen instal
 Phase 6 evidence records the CI run, the container checks, and the AC matrix.
 **Checkpoint:** `c7059b8`
 **Evidence:** `conductor/tracks/20261202-m0-foundation/verification/phase-6.md`
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1-F6.
+- **Depends on:** Phase 6
+- **Covers:** F1, F2, F3, F4, F5, F6
+- **Touches:** `shared/src/codec.ts`, `server/src/server.ts`, `client/package.json`, `server/package.json`, `package.json`, `bun.lock`, `tests/unit/protocol.test.ts`, `tests/integration/rooms.test.ts`, `tests/integration/helpers.ts`, `.github/workflows/ci.yml`, `conductor/tracks/20261202-m0-foundation/verification/integrated.md`
+- **Verification:** `bun run verify && bun run test:coverage && bun run test:integration`
+- **Status:** pending
+
+- [ ] **R1.T1: Reject non-finite floats and guard state (F1)** — covers: F1
+- [ ] **R1.T2: Widen the E2E trigger filter (F2)** — covers: F2
+- [ ] **R1.T3: Tighten the 20 Hz cadence test (F3)** — covers: F3
+- [ ] **R1.T4: Cap WebSocket payloads (F4)** — covers: F4
+- [ ] **R1.T5: Declare the shared workspace dependency (F5)** — covers: F5
+- [ ] **R1.T6: Re-key the integrated FR trace (F6)** — covers: F6
