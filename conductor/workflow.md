@@ -107,6 +107,51 @@ bun run verify
 
 `verify` = `bun check -b` → `bun lint` → `bun fmt --check` → `bun run test` → `bun run build`. **E2E is deliberately excluded** so the inner loop stays under a minute.
 
+### Dev Console
+
+The Dev Console (`20261203-dev-console`, `conductor/tracks/20261203-dev-console/spec.md`)
+is the supported way to reach late-run states for bosses, cards, balance checks,
+and targeted playtests. It is server-authoritative: commands call the real world
+functions, so the resulting state is the state normal play would produce.
+
+Use it once that track is merged. Until then, treat this section as the contract
+and the track as the source of truth.
+
+```bash
+# Local only: enable the server gate
+$env:DEV_TOOLS="1"          # PowerShell
+# DEV_TOOLS=1 bun run dev   # bash
+bun run dev
+
+# Open the client with the dev surface enabled
+http://localhost:5173/?dev=1
+```
+
+- Press backtick to open the overlay, or call
+  `window.__emberfallDebug.dev("state")` in the browser console.
+- Core verbs: `help`, `state`, `players`, `enemies`, `cards`, `loadout`,
+  `night <1-10>`, `skip`, `phase <night|dawn>`, `clock <seconds>`,
+  `pause <on|off>`, `timescale <0.25-4>`, `spawn <kind> <count>`,
+  `spawnAt <kind> <x> <y>`, `clear`, `boss <warden|gaunt>`,
+  `set <player|enemy|fire> <id|-> <field> <value>`, `heal`, `down`, `revive`,
+  `hp <n>`, `teleport <x> <y>`, `invuln <on|off>`, `card <id>`, `clearCards`,
+  `embers <n>`, `collision <on|off>`, `seed <code>`, `restart [seed]`, `log`.
+- The binary protocol and `PROTOCOL_VERSION` do not change; dev commands use
+  JSON text frames on the existing `/ws` and exist only when `DEV_TOOLS=1`.
+
+**Rules**
+
+- Never set `DEV_TOOLS` in production, Coolify, or a public deployment. It is a
+  local/self-hosted testing tool; with the flag unset the handlers do not exist.
+- Never use dev commands to declare a product requirement met. Normal E2E and
+  acceptance proofs must still pass without cheats; only dev-specific tests may
+  use them.
+- No `eval`, dynamic import, shell, or filesystem command exists. Do not add one.
+- Commands are attributed and logged (last 50) so a later agent can see what a
+  playtest actually did.
+- Prefer `night`/`skip` plus `spawn`/`card` for boss and build testing instead of
+  replaying the full run.
+
 ## Phase & Task Workflow
 
 Implementation is executed one phase at a time by a phase subagent. The primary agent owns `plan.md`, `metadata.json`, the registry, and review artifacts.
@@ -117,7 +162,7 @@ Implementation is executed one phase at a time by a phase subagent. The primary 
 2. Work through the phase's tasks in order.
 3. **Test-first for `shared/` and `server/` logic.** Write or update the failing test before the implementation. For `client/` rendering and UI, add or update tests alongside the behavior change; pixel output is verified by screenshots and playtests.
 4. Implement the smallest change that satisfies the task.
-5. Run the targeted checks for the task. Run E2E only when the phase changes the wire (protocol, rooms, sync).
+5. Run the targeted checks for the task. Run E2E only when the phase changes the wire (protocol, rooms, sync). For late-run, boss, or card-build checks, use the [Dev Console](#dev-console) once it is merged instead of replaying the full progression.
 6. Commit the task with a conventional commit message.
 7. Report the task's status and commit SHA to the primary agent.
 

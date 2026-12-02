@@ -90,7 +90,7 @@
 - **Goal:** prove the console works for two clients, prove production stays gated, and document it.
 - **Depends on:** Phase 4
 - **Covers:** FR-13, NFR-3, NFR-6, NFR-8, AC-10, AC-11
-- **Touches:** `tests/e2e/**`, `tests/integration/dev-console.test.ts`, `README.md`, `vitest.config.ts`
+- **Touches:** `tests/e2e/**`, `tests/integration/dev-console.test.ts`, `README.md`, `conductor/workflow.md`, `vitest.config.ts`
 - **Verification:** `bun run verify && bun run test:integration`
 - **Status:** pending
 
@@ -99,6 +99,6 @@
 - [ ] **P5.T2: Add the production-gate regression** — covers: AC-1, AC-11
   - [ ] **P5.T2.1: Without `DEV_TOOLS`, text frames are rejected and no dev effect occurs**
 - [ ] **P5.T3: Document the console** — covers: NFR-8
-  - [ ] **P5.T3.1: README section with local enablement, safety notes, and commands**
+  - [ ] **P5.T3.1: README section with local enablement, safety notes, and commands; keep the workflow Dev Console section current**
 - [ ] **P5.T4: Coverage and final verification** — covers: NFR-6, AC-11
   - [ ] **P5.T4.1: Add dev modules to coverage scope and pass the 80% gate**
