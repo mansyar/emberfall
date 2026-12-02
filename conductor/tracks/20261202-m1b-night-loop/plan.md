@@ -68,20 +68,27 @@
 - **Covers:** FR-5, FR-6, FR-7, FR-11, AC-2, AC-5, AC-6, AC-10
 - **Touches:** `shared/src/protocol.ts`, `server/src/sim/**`, `server/src/server.ts`, `tests/unit/**`, `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Ember drops, pickup, carry cap, deposit, and downed drop** — covers: FR-5
-  - [ ] P3.T1.1: Pity counter with low-fire threshold and swarmling half-count
-  - [ ] P3.T1.2: 24 px pickup, 40 px auto-deposit for +5 HP, drop on downed
-- [ ] **P3.T2: Dawn transition** — covers: FR-6
-  - [ ] P3.T2.1: Clear trash, heal fire +15, revive downed at 50%, shrink light 5 px
-  - [ ] P3.T2.2: 20 s dawn with all-ready skip, then next night or victory
-- [ ] **P3.T3: Offers, picks, stacking, and catch-up** — covers: FR-7, FR-11
-  - [ ] P3.T3.1: D19 offer algorithm: valid pool, tag guarantee, duplicate fallback
-  - [ ] P3.T3.2: Server-side pick validation, max stacks, private loadout broadcast, tag-only visibility
-  - [ ] P3.T3.3: Smart auto-pick on timeout; banked catch-up picks offered at the next dawn
-- [ ] **P3.T4: Apply loadout stats to movement, damage, HP caps, dash, and light** — covers: FR-7, FR-9
-- [ ] **P3.T5: Unit and integration tests for embers, dawn, offers, stacking, and catch-up** — covers: AC-2, AC-5, AC-6, AC-10
+- [x] **P3.T1: Ember drops, pickup, carry cap, deposit, and downed drop** - covers: FR-5
+  - [x] P3.T1.1: Pity counter with low-fire threshold and swarmling half-count
+  - [x] P3.T1.2: 24 px pickup, 40 px auto-deposit for +5 HP, drop on downed
+- [x] **P3.T2: Dawn transition** - covers: FR-6
+  - [x] P3.T2.1: Clear trash, heal fire +15, revive downed at 50%, shrink light 5 px
+  - [x] P3.T2.2: 20 s dawn with all-ready skip, then next night or victory
+- [x] **P3.T3: Offers, picks, stacking, and catch-up** - covers: FR-7, FR-11
+  - [x] P3.T3.1: D19 offer algorithm: valid pool, tag guarantee, duplicate fallback
+  - [x] P3.T3.2: Server-side pick validation, max stacks, private loadout broadcast, tag-only visibility
+  - [x] P3.T3.3: Smart auto-pick on timeout; banked catch-up picks offered at the next dawn
+- [x] **P3.T4: Server-side loadout stats for damage caps and HP; client movement/dash/light applied in Phase 4** - covers: FR-7, FR-9
+- [x] **P3.T5: Unit and integration tests for embers, dawn, offers, stacking, and catch-up** - covers: AC-2, AC-5, AC-6, AC-10
+
+**Result:** Embers drop on pity and are carried/deposited or lost on down; dawn heals,
+revives at half the loadout max HP, shrinks the light, and owes picks; offers are
+private, validated, stack-capped, tag-guaranteed, auto-picked on timeout, and catch-up
+banked for late joiners. Server hit caps use the loadout damage ceiling.
+**Checkpoint:** `9037886`
+**Evidence:** `conductor/tracks/20261202-m1b-night-loop/verification/phase-3.md`
 
 ## Phase 4: Client Night HUD, Dawn Cards, Reload, and Light
 
