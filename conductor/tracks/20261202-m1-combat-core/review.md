@@ -5,9 +5,9 @@
 | Track | `20261202-m1-combat-core` |
 | Type | mvp |
 | Branch | `feat/20261202-m1-combat-core` |
-| Range | `edb3ca1..9f23d31` |
+| Range | `edb3ca1..918ebe8` |
 | Date | 2026-12-02 |
-| Verdict | **BLOCK** |
+| Verdict | **PASS WITH FINDINGS** |
 
 ## Summary
 
@@ -129,3 +129,34 @@ and documented.
 | Round | Verdict | Critical | High | Medium | Low |
 |---|---|---|---|---|---|
 | 1 | BLOCK | 0 | 1 | 4 | 3 |
+| 2 | PASS WITH FINDINGS | 0 | 0 | 2 | 2 |
+
+## Round 2 - delta re-review of F1-F8
+
+Range `75e7048..4cad89b`. All eight round-1 findings are `fixed` with real code and tests. The
+container E2E ran on the rebuilt image: `1 passed (11.2 s)`, `/health` 200, image `67118ba5d61c`.
+Round-2 checks: 302 tests, 60 integration, 97.69% lines.
+
+New findings created by the R1 fixes:
+
+### Medium
+
+**N1 - The shot-origin fix makes range advisory.** `server.ts:337` stores the client's `{x,y}` and
+`world.ts:366-372` measures from it, so any client can claim a muzzle beside a Shade and hit from any
+distance. *Fix:* clamp the recorded origin to 64 px of the server-tracked avatar, falling back to the
+avatar; prove a forged far origin cannot land a hit.
+
+**N2 - The debug bridge ships in the production bundle.** `main.ts:187` installs
+`window.__emberfallDebug` on every welcome. *Fix:* require `?debug=1` (the E2E passes it), and route
+`attackEnemy` through `canPlayerAct`. *Doc:* `phase-R1.md:85` overstates its isolation.
+
+### Low
+
+**N3 - `removePlayer` leaves shot/hit maps behind.** Delete `shotSeq`, `shotOrigins`, `hitTimes` with
+the player.
+
+**N4 - The E2E kill count can race the 5 s ramp.** Poll `<= beforeCount - 1` and assert the target id
+is absent from `debugEnemies()`, which is ramp-proof and stronger.
+
+Round-1 partials FR-2, FR-8, FR-10, NFR-2, and AC-6 are now covered. FR-9 (render evidence) and
+NFR-1's 60 fps remain partial by design and are recorded as known limits.

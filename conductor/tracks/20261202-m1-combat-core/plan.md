@@ -191,3 +191,29 @@ bytes against an 8192-byte cap; README documents combat and the M1a limits.
 **Checkpoint:** `4cad89b`
 
 **Evidence:** [phase-R1.md](./verification/phase-R1.md)
+## Phase R2: Round-2 Review Fixes
+
+- **Goal:** close N1-N4 from the delta re-review without weakening the F1-F8 fixes.
+- **Depends on:** Phase R1
+- **Covers:** FR-6, FR-8, FR-10, NFR-2, AC-6, AC-9
+- **Touches:** `shared/src/**`, `server/src/**`, `client/src/**`, `tests/**`, `conductor/tracks/20261202-m1-combat-core/verification/**`
+- **Verification:** `bun run verify && bun run test:integration && bun run test:coverage && docker build -t emberfall:test . && bun run smoke:container && bun run test:e2e:smoke`
+- **Status:** in_progress
+
+- [ ] **R2.T1: Clamp the shot origin to the tracked avatar (N1)** - covers: FR-6
+  - [ ] **R2.T1.1:** `SHOT_ORIGIN_TOLERANCE_PX = 64`; `clampShotOrigin` returns the avatar for a missing, non-finite, or farther origin; `handleShot` uses it.
+  - [ ] **R2.T1.2:** Unit and integration cases: a forged origin 500 px from the avatar cannot land a hit; a real 8 px muzzle origin does.
+- [ ] **R2.T2: Opt-in debug bridge (N2)** - covers: FR-8, AC-6
+  - [ ] **R2.T2.1:** `isDebugEnabled(search)` accepts only `debug=1`; `main.ts` installs only then; `debugAttackEnemy` uses `canPlayerAct`; E2E fixtures navigate with `?debug=1`.
+  - [ ] **R2.T2.2:** Unit test the gate; E2E proves the hook exists with the flag.
+- [ ] **R2.T3: Clear per-player maps on leave (N3)** - covers: NFR-2
+  - [ ] **R2.T3.1:** `removePlayer` deletes `shotSeq`, `shotOrigins`, and `hitTimes`; unit test asserts all maps are clean.
+- [ ] **R2.T4: Ramp-proof E2E kill proof (N4)** - covers: FR-10, AC-9
+  - [ ] **R2.T4.1:** Wait for an enemy within pistol range of the avatar, attack with the real origin, poll `<= beforeCount - 1`, and assert the target id is gone from `debugEnemies()` on both tabs.
+  - [ ] **R2.T4.2:** Correct the `phase-R1.md` debug-hook and flake claims; record this phase's evidence.
+
+**Result:** Pending.
+
+**Checkpoint:** Pending.
+
+**Evidence:** [phase-R2.md](./verification/phase-R2.md)
