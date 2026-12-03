@@ -71,23 +71,27 @@
 - **Covers:** FR-4, FR-5, AC-4, AC-5
 - **Touches:** `client/src/render/world.ts`, `client/src/render/fire.ts`, `client/src/render/light.ts`, `client/src/render/playfield.ts`, `client/src/render/combat.ts`, `client/src/game/game.ts`, `tests/unit/art-world.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Build the campsite ground and edge** — covers: FR-5
-  - [ ] **P3.T1.1:** Replace the flat background with deterministic Tiny Town ground variation and a readable arena edge.
-  - [ ] **P3.T1.2:** Add a night color treatment that keeps the 14-color palette and does not wash out ground detail.
-- [ ] **P3.T2: Place props against the obstacle rectangles** — covers: FR-5
-  - [ ] **P3.T2.1:** Render trees, rocks, fences, and dungeon props at the existing obstacle positions with correct depth sorting.
-  - [ ] **P3.T2.2:** Add non-colliding ground decals for paths, grass, and ash without implying false collision.
-- [ ] **P3.T3: Build the composite campfire** — covers: FR-4
-  - [ ] **P3.T3.1:** Compose the stone ring, authored logs, layered flame sprites, embers, and smoke.
-  - [ ] **P3.T3.2:** Add healthy, low, and dying states driven by `fireHp`; keep the light radius tied to server state.
-- [ ] **P3.T4: Add light and vignette** — covers: FR-4
-  - [ ] **P3.T4.1:** Add the additive warm light disc and the outside-light vignette.
-  - [ ] **P3.T4.2:** Ensure enemies and telegraphs stay readable outside the light.
-- [ ] **P3.T5: Prove world readability and fire states** — covers: AC-4, AC-5
-  - [ ] **P3.T5.1:** Unit-test fire-state selection, light scaling, and prop placement helpers.
-  - [ ] **P3.T5.2:** Capture healthy, low, and dying fire screenshots for the evidence file.
+- [x] **P3.T1: Build the campsite ground and edge** - covers: FR-5
+  - [x] **P3.T1.1:** Replace the flat background with deterministic Tiny Town ground variation and a readable arena edge.
+  - [x] **P3.T1.2:** Add a night color treatment that keeps the 14-color palette and does not wash out ground detail.
+- [x] **P3.T2: Place props against the obstacle rectangles** - covers: FR-5
+  - [x] **P3.T2.1:** Render trees, rocks, fences, and dungeon props at the existing obstacle positions with correct depth sorting.
+  - [x] **P3.T2.2:** Add non-colliding ground decals for paths, grass, and ash without implying false collision.
+- [x] **P3.T3: Build the composite campfire** - covers: FR-4
+  - [x] **P3.T3.1:** Compose the stone ring, authored logs, layered flame sprites, embers, and smoke.
+  - [x] **P3.T3.2:** Add healthy, low, and dying states driven by `fireHp`; keep the light radius tied to server state.
+- [x] **P3.T4: Add light and vignette** - covers: FR-4
+  - [x] **P3.T4.1:** Add the additive warm light disc and the outside-light vignette.
+  - [x] **P3.T4.2:** Ensure enemies and telegraphs stay readable outside the light.
+- [x] **P3.T5: Prove world readability and fire states** - covers: AC-4, AC-5
+  - [x] **P3.T5.1:** Unit-test fire-state selection, light scaling, and prop placement helpers.
+  - [x] **P3.T5.2:** Capture healthy, low, and dying fire screenshots for the evidence file.
+
+**Result:** The campsite is a single deterministic night scene: one offscreen 80x45 ground canvas with grass/dirt/path/ash, a tiled edge, a 0.40 night overlay, 30 feet-sorted props and a visible obstacle base, and a vector-ringed campfire with rescaled Particle Pack flames, smoke, and embers for healthy/low/dying/out. `?art=off` still renders the old grid, shapes, and shape fire with no errors. Visual QA caught and fixed opaque tile props, minecart/log tiles, and an oversized 87-112 px fire plume.
+**Checkpoint:** 8245893
+**Evidence:** `conductor/tracks/20261203-art-identity/verification/phase-3.md`
 
 ## Phase 4: Actors and Combat Art
 
