@@ -1,0 +1,157 @@
+# Art Identity: CC0 Sprites, Tiles, and Lighting — Implementation Plan
+
+> **Branch:** `feat/20261203-art-identity`
+> **Base:** `main` @ `572f6d57883456c3737994533443927d122b49ac`
+>
+> Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
+> Only the primary agent writes this file. Phase subagents report results and the
+> primary records them.
+
+## Phase 1: Asset Pipeline and Fallback
+
+- **Goal:** A pinned CC0 art subset loads through a manifest, and `?art=off` restores the shape renderer.
+- **Depends on:** none
+- **Covers:** FR-1, FR-10, NFR-4, NFR-5, NFR-6, AC-9, AC-12
+- **Touches:** `client/public/art/**`, `scripts/fetch-assets.ts`, `package.json`, `client/src/render/assets.ts`, `tests/unit/art-manifest.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P1.T1: Pin the CC0 subset and write the manifest** — covers: FR-1
+  - [ ] **P1.T1.1:** Select the Tiny Town ground/tree/fence tiles, Tiny Dungeon props and survivor, five Tiny Creatures enemies, Particle Pack effect textures, Pixel UI 9-slice pieces, and the pixel font.
+  - [ ] **P1.T1.2:** Write `client/public/art/manifest.json` with source pack, source URL, license, checksum, dimensions, and sprite id for every file.
+- [ ] **P1.T2: Add the fetch, checksum, and license pipeline** — covers: FR-1
+  - [ ] **P1.T2.1:** Add `scripts/fetch-assets.ts` to download pinned sources to a temporary directory, extract the selected files, and verify checksums.
+  - [ ] **P1.T2.2:** Add `bun run fetch-assets` and `bun run fetch-assets:check`; write `client/public/art/LICENSES.md`.
+- [ ] **P1.T3: Add the runtime loader and art toggle** — covers: FR-1, FR-10
+  - [ ] **P1.T3.1:** Add `client/src/render/assets.ts` with manifest loading, deterministic preload, and a typed sprite lookup.
+  - [ ] **P1.T3.2:** Add `?art=off` selection and a per-asset fallback that keeps the shape renderer usable when a texture is missing.
+- [ ] **P1.T4: Prove the manifest and fallback** — covers: AC-9, AC-12
+  - [ ] **P1.T4.1:** Unit-test manifest validation, checksum rejection, missing-texture fallback, and art-on/art-off selection.
+  - [ ] **P1.T4.2:** Record the asset count and committed byte size in the phase evidence.
+
+## Phase 2: Motion and VFX Foundation
+
+- **Goal:** The motion-lab language and pooled effects run on every actor without changing simulation.
+- **Depends on:** Phase 1
+- **Covers:** FR-6, FR-7, FR-11, AC-6, AC-10
+- **Touches:** `client/src/render/motion.ts`, `client/src/render/vfx.ts`, `client/src/render/particles.ts`, `client/src/game/game.ts`, `tests/unit/art-motion.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P2.T1: Add the pure motion math** — covers: FR-6
+  - [ ] **P2.T1.1:** Implement 2-frame step cadence, 1 px idle bob, movement lean, and down-beat dust timing as pure functions.
+  - [ ] **P2.T1.2:** Implement reduced-motion variants that keep hit feedback but remove bob, lean, and sway.
+- [ ] **P2.T2: Add the VFX and particle pools** — covers: FR-7
+  - [ ] **P2.T2.1:** Add pooled one-shot sprites and a bounded particle emitter with deterministic seeds.
+  - [ ] **P2.T2.2:** Add trauma-based shake and the existing shake-slider hook; keep allocations out of the frame loop.
+- [ ] **P2.T3: Apply motion to the local and remote players** — covers: FR-6
+  - [ ] **P2.T3.1:** Apply step, bob, lean, shadow, and dust to player visuals without moving logical positions.
+  - [ ] **P2.T3.2:** Apply the same language to remote players using interpolated positions.
+- [ ] **P2.T4: Add dash, spawn, hit, and death feedback** — covers: FR-6, FR-7
+  - [ ] **P2.T4.1:** Add dash afterimages and dust; add spawn puff, hit flash, and death poof.
+  - [ ] **P2.T4.2:** Wire the feedback to existing client events without changing hit authority.
+- [ ] **P2.T5: Prove motion and reduced-motion behavior** — covers: FR-11, AC-6, AC-10
+  - [ ] **P2.T5.1:** Unit-test cadence, phase offsets, reduced-motion output, pool bounds, and particle caps.
+  - [ ] **P2.T5.2:** Capture a short motion clip and record it in the phase evidence.
+
+## Phase 3: World and Fire
+
+- **Goal:** The campsite and campfire read as a finished place at every fire HP state.
+- **Depends on:** Phase 2
+- **Covers:** FR-4, FR-5, AC-4, AC-5
+- **Touches:** `client/src/render/world.ts`, `client/src/render/fire.ts`, `client/src/render/light.ts`, `client/src/render/playfield.ts`, `client/src/game/game.ts`, `tests/unit/art-world.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P3.T1: Build the campsite ground and edge** — covers: FR-5
+  - [ ] **P3.T1.1:** Replace the flat background with deterministic Tiny Town ground variation and a readable arena edge.
+  - [ ] **P3.T1.2:** Add a night color treatment that keeps the 14-color palette and does not wash out ground detail.
+- [ ] **P3.T2: Place props against the obstacle rectangles** — covers: FR-5
+  - [ ] **P3.T2.1:** Render trees, rocks, fences, and dungeon props at the existing obstacle positions with correct depth sorting.
+  - [ ] **P3.T2.2:** Add non-colliding ground decals for paths, grass, and ash without implying false collision.
+- [ ] **P3.T3: Build the composite campfire** — covers: FR-4
+  - [ ] **P3.T3.1:** Compose the stone ring, authored logs, layered flame sprites, embers, and smoke.
+  - [ ] **P3.T3.2:** Add healthy, low, and dying states driven by `fireHp`; keep the light radius tied to server state.
+- [ ] **P3.T4: Add light and vignette** — covers: FR-4
+  - [ ] **P3.T4.1:** Add the additive warm light disc and the outside-light vignette.
+  - [ ] **P3.T4.2:** Ensure enemies and telegraphs stay readable outside the light.
+- [ ] **P3.T5: Prove world readability and fire states** — covers: AC-4, AC-5
+  - [ ] **P3.T5.1:** Unit-test fire-state selection, light scaling, and prop placement helpers.
+  - [ ] **P3.T5.2:** Capture healthy, low, and dying fire screenshots for the evidence file.
+
+## Phase 4: Actors and Combat Art
+
+- **Goal:** Every player, enemy, projectile, and pickup is a readable sprite with correct feedback.
+- **Depends on:** Phase 3
+- **Covers:** FR-2, FR-3, FR-7, FR-8, AC-1, AC-2, AC-3, AC-7
+- **Touches:** `client/src/render/actors.ts`, `client/src/render/enemies.ts`, `client/src/render/projectiles.ts`, `client/src/game/game.ts`, `tests/unit/art-actors.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P4.T1: Add the survivor and four palette variants** — covers: FR-2
+  - [ ] **P4.T1.1:** Derive four recolors from one Tiny Dungeon survivor and add the white outline and colored ground ring.
+  - [ ] **P4.T1.2:** Keep name tags and downed/revive visuals readable at 1x, 1.5x, and 2x UI scale.
+- [ ] **P4.T2: Add the five enemy sprites** — covers: FR-3
+  - [ ] **P4.T2.1:** Map Shade, Swarmling, Cinder, Spitter, and Brute to distinct Tiny Creatures sprites with cold outlines and shadows.
+  - [ ] **P4.T2.2:** Add HP bars and kind-specific scale without changing collision radii.
+- [ ] **P4.T3: Add projectile, glob, and ember art** — covers: FR-8
+  - [ ] **P4.T3.1:** Add pistol tracer, spitter glob, and dropped ember sprites with glow and shadow.
+  - [ ] **P4.T3.2:** Add pickup and deposit flashes without adding client authority.
+- [ ] **P4.T4: Integrate telegraphs and combat feedback** — covers: FR-7
+  - [ ] **P4.T4.1:** Draw Cinder fuse, Spitter wind-up, Brute slam, and contact tells above sprites.
+  - [ ] **P4.T4.2:** Wire muzzle, recoil, impact, hit flash, and death poof to the existing events.
+- [ ] **P4.T5: Prove silhouettes and event coverage** — covers: AC-2, AC-7
+  - [ ] **P4.T5.1:** Unit-test event-to-VFX mapping and per-kind visual selection.
+  - [ ] **P4.T5.2:** Capture a silhouette sheet of the five enemies and record it in the evidence file.
+
+## Phase 5: UI Shell
+
+- **Goal:** Every screen outside the playfield shares the pixel identity and stays accessible.
+- **Depends on:** Phase 4
+- **Covers:** FR-9, FR-11, AC-8, AC-10
+- **Touches:** `client/index.html`, `client/src/styles/**`, `client/src/ui/**`, `client/src/main.ts`, `tests/unit/client-ui-art.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P5.T1: Add the font and 9-slice panel system** — covers: FR-9
+  - [ ] **P5.T1.1:** Add the pixel font, panel tokens, and warm-border variants.
+  - [ ] **P5.T1.2:** Replace ad hoc panel styles without changing layout measurements.
+- [ ] **P5.T2: Dress the lobby and landing shell** — covers: FR-9
+  - [ ] **P5.T2.1:** Apply the panel, title, input, and button treatment to the lobby.
+  - [ ] **P5.T2.2:** Add the title/landing background treatment without hiding the room form.
+- [ ] **P5.T3: Dress the HUD** — covers: FR-9
+  - [ ] **P5.T3.1:** Apply the font and panel treatment to fire, night, HP, ammo, embers, roster, and ping.
+  - [ ] **P5.T3.2:** Keep the HUD readable over the arena at both light extremes.
+- [ ] **P5.T4: Dress dawn, victory, and defeat** — covers: FR-9
+  - [ ] **P5.T4.1:** Style dawn cards, stack/tag labels, timer, and Ready.
+  - [ ] **P5.T4.2:** Style the victory and defeat overlays with the same panel family.
+- [ ] **P5.T5: Dress the dev console** — covers: FR-9
+  - [ ] **P5.T5.1:** Apply the font and panel treatment without changing command behavior.
+- [ ] **P5.T6: Prove focus, scale, and reduced motion** — covers: FR-11, AC-10
+  - [ ] **P5.T6.1:** Unit-test focus-visible, UI scale, reduced-motion, and panel rendering hooks.
+  - [ ] **P5.T6.2:** Capture lobby, HUD, dawn, and victory screenshots for the evidence file.
+
+## Phase 6: Art-On Verification and Handoff
+
+- **Goal:** Art-on is proven end to end, inside the performance budget, and documented for the sibling playtest.
+- **Depends on:** Phase 5
+- **Covers:** FR-11, FR-12, AC-10, AC-11, AC-13
+- **Touches:** `tests/e2e/**`, `README.md`, `client/src/render/**`, `conductor/tracks/20261203-art-identity/verification/**`
+- **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
+- **Status:** pending
+
+- [ ] **P6.T1: Add the art-on two-client E2E** — covers: AC-13
+  - [ ] **P6.T1.1:** Assert the art-on client renders sprites and the full HUD with no page errors.
+  - [ ] **P6.T1.2:** Keep the existing smoke flow and run both specs against the container.
+- [ ] **P6.T2: Measure the performance budget** — covers: FR-12
+  - [ ] **P6.T2.1:** Capture 4 players and 40 enemies; record FPS, particle count, and draw calls.
+  - [ ] **P6.T2.2:** Fix visual-only hot spots or record an accepted budget deviation.
+- [ ] **P6.T3: Capture the visual evidence set** — covers: AC-1, AC-2, AC-4, AC-8
+  - [ ] **P6.T3.1:** Capture campsite, fire states, combat, and the full UI shell.
+  - [ ] **P6.T3.2:** Record the files and the art-on/art-off comparison in the evidence file.
+- [ ] **P6.T4: Finish licenses and handoff docs** — covers: AC-12
+  - [ ] **P6.T4.1:** Verify every manifest entry against `LICENSES.md`.
+  - [ ] **P6.T4.2:** Document `?art=off`, the asset-fetch commands, and the art limits in `README.md`.
+- [ ] **P6.T5: Run the full art-on verification** — covers: AC-13
+  - [ ] **P6.T5.1:** Run `bun run verify`, `bun run test:integration`, and the container smoke.
+  - [ ] **P6.T5.2:** Record the final command output and any accepted deviations.
