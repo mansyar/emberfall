@@ -12,9 +12,10 @@ questions.
 | Date | 2026-12-04 |
 | Host | P1 (host) |
 | Participants | P1 (host) plus three siblings; names not recorded |
-| Start | not recorded |
-| End | not recorded |
-| Outcome | Fire went out (defeat). The host reported the four notes below; the structured per-night and per-participant debrief data was not captured. |
+| Start | not recorded (host did not note a clock time) |
+| End | not recorded (host did not note a clock time) |
+| Duration | about 5 minutes, give or take (host estimate) |
+| Outcome | Fire went out on night 4 — defeat. The host reported the four notes below; the structured per-night and per-participant debrief data was not captured. |
 | Build | `a44a3b2` (PR #6, revive loop) |
 | URL | <https://emberfall.ansyar-world.top> |
 
@@ -39,21 +40,16 @@ contains both `Revives` and `Bleedout`.
 
 ## Nights
 
-Per-night rows were not captured. The host reported the run qualitatively after it
-ended; do not read the blank cells below as "not reached".
+Per-night rows were captured from the host's report only: the run reached night 4
+and the fire went out there. Fire HP, revive counts, and per-night detail were
+not recorded. Blank cells mean "not captured", not "not reached".
 
 | Night | Reached? | Outcome (cleared / wiped / skipped) | Fire HP at dawn | Revives used | Notes |
 | --- | --- | --- | --- | --- | --- |
-| 1 |  |  |  |  |  |
-| 2 |  |  |  |  |  |
-| 3 |  |  |  |  |  |
-| 4 |  |  |  |  |  |
-| 5 |  |  |  |  |  |
-| 6 |  |  |  |  |  |
-| 7 |  |  |  |  |  |
-| 8 |  |  |  |  |  |
-| 9 |  |  |  |  |  |
-| 10 |  |  |  |  |  |
+| 1 | yes | cleared (night 2 reached) | not recorded | not recorded |  |
+| 2 | yes | cleared (night 3 reached) | not recorded | not recorded |  |
+| 3 | yes | cleared (night 4 reached) | not recorded | not recorded |  |
+| 4 | yes | fire out — run ended | 0 | not recorded | Defeat. Whole session about 5 minutes. |
 
 ## Restarts
 

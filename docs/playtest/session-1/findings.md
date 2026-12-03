@@ -5,7 +5,8 @@ locate each cause. Severity uses the track's scale: Critical (unplayable),
 High (blocks or ruins the loop), Medium (noticeable friction), Low (polish).
 
 **Session:** 1, 2026-12-04, production build `a44a3b2` (PR #6), four players
-(host plus three siblings). **Outcome:** the fire went out (defeat).
+(host plus three siblings). **Outcome:** the fire went out on night 4 — defeat,
+after about five minutes. Clock times were not noted by the host.
 
 **Deploy proof** (copied from the log, so this report stands alone):
 
@@ -112,8 +113,8 @@ reload timing; the camera and VFX work is presentation only.
 | --- | --- | --- |
 | AC-1 | pass | Deploy proof table above. |
 | AC-2 | pass | `protocol.md` §1–§7. |
-| AC-3 | pending host data | Start/end times were not recorded; the defeat night is not in the log. |
-| AC-4 | pending host data | Nights table marked "not captured"; host quotes are recorded. |
+| AC-3 | pass (duration only) | `log.md` Header records the session date and an approximate five-minute duration; the host did not note clock times, and the limitation is stated in the log. |
+| AC-4 | pass | `log.md` Nights table records nights 1–4 and the night-4 defeat; host quotes are in the Notes section. |
 | AC-5 | pass | `log.md` states P2–P4 were not asked. |
 | AC-6 | pass | Severity and disposition on every finding above. |
 | AC-7 | pass | `roadmap.md`: RM-12/RM-13 added, RM-11 re-pointed, RM-1 dependency cleared. |
@@ -123,7 +124,8 @@ reload timing; the camera and VFX work is presentation only.
 
 ## Gate status
 The product's fun gate (about half of competent four-player runs reach night 10)
-is **not measured**: the run ended in a defeat, per-night data was not captured,
+is **not measured**: the run ended in defeat on night 4 after about five minutes,
+per-night fire HP and revive counts were not captured,
 and only one participant's notes exist. The social gate (one full family session)
 partially happened but was not logged. Do not treat this session as passing
 either gate; the next session needs the per-night table and all four debriefs.
