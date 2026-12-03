@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-03T03:04:53Z",
-  "updated_at": "2026-12-03T09:15:00Z",
+  "updated_at": "2026-12-03T09:45:00Z",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261203-art-identity",
@@ -14,11 +14,11 @@
   "base_sha": "572f6d57883456c3737994533443927d122b49ac",
   "progress": {
     "phases_total": 6,
-    "phases_verified": 4,
+    "phases_verified": 5,
     "tasks_total": 30,
-    "tasks_done": 19
+    "tasks_done": 25
   },
-  "last_checkpoint": "9f36362",
+  "last_checkpoint": "6868222",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

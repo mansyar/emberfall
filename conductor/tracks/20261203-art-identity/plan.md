@@ -137,25 +137,36 @@ follow roster seat so a four-player room cannot repeat a palette entry.
 - **Covers:** FR-9, FR-11, AC-8, AC-10
 - **Touches:** `client/index.html`, `client/src/styles/**`, `client/src/ui/**`, `client/src/main.ts`, `tests/unit/client-ui-art.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P5.T1: Add the font and 9-slice panel system** — covers: FR-9
-  - [ ] **P5.T1.1:** Add the pixel font, panel tokens, and warm-border variants.
-  - [ ] **P5.T1.2:** Replace ad hoc panel styles without changing layout measurements.
-- [ ] **P5.T2: Dress the lobby and landing shell** — covers: FR-9
-  - [ ] **P5.T2.1:** Apply the panel, title, input, and button treatment to the lobby.
-  - [ ] **P5.T2.2:** Add the title/landing background treatment without hiding the room form.
-- [ ] **P5.T3: Dress the HUD** — covers: FR-9
-  - [ ] **P5.T3.1:** Apply the font and panel treatment to fire, night, HP, ammo, embers, roster, and ping.
-  - [ ] **P5.T3.2:** Keep the HUD readable over the arena at both light extremes.
-- [ ] **P5.T4: Dress dawn, victory, and defeat** — covers: FR-9
-  - [ ] **P5.T4.1:** Style dawn cards, stack/tag labels, timer, and Ready.
-  - [ ] **P5.T4.2:** Style the victory and defeat overlays with the same panel family.
-- [ ] **P5.T5: Dress the dev console** — covers: FR-9
-  - [ ] **P5.T5.1:** Apply the font and panel treatment without changing command behavior.
-- [ ] **P5.T6: Prove focus, scale, and reduced motion** — covers: FR-11, AC-10
-  - [ ] **P5.T6.1:** Unit-test focus-visible hooks, panel/font tokens, and reduced-motion rules; the UI-scale setting remains RM-6.
-  - [ ] **P5.T6.2:** Capture lobby, HUD, dawn, and victory screenshots for the evidence file.
+- [x] **P5.T1: Add the font and 9-slice panel system** - covers: FR-9
+  - [x] **P5.T1.1:** Add the pixel font, panel tokens, and warm-border variants.
+  - [x] **P5.T1.2:** Replace ad hoc panel styles without changing layout measurements.
+- [x] **P5.T2: Dress the lobby and landing shell** - covers: FR-9
+  - [x] **P5.T2.1:** Apply the panel, title, input, and button treatment to the lobby.
+  - [x] **P5.T2.2:** Add the title/landing background treatment without hiding the room form.
+- [x] **P5.T3: Dress the HUD** - covers: FR-9
+  - [x] **P5.T3.1:** Apply the font and panel treatment to fire, night, HP, ammo, embers, roster, and ping.
+  - [x] **P5.T3.2:** Keep the HUD readable over the arena at both light extremes.
+- [x] **P5.T4: Dress dawn, victory, and defeat** - covers: FR-9
+  - [x] **P5.T4.1:** Style dawn cards, stack/tag labels, timer, and Ready.
+  - [x] **P5.T4.2:** Style the victory and defeat overlays with the same panel family.
+- [x] **P5.T5: Dress the dev console** - covers: FR-9
+  - [x] **P5.T5.1:** Apply the font and panel treatment without changing command behavior.
+- [x] **P5.T6: Prove focus, scale, and reduced motion** - covers: FR-11, AC-10
+  - [x] **P5.T6.1:** Unit-test focus-visible hooks, panel/font tokens, and reduced-motion rules; the UI-scale setting remains RM-6.
+  - [x] **P5.T6.2:** Capture lobby, HUD, dawn, and victory screenshots for the evidence file.
+
+**Result:** The pixel shell now covers the lobby, HUD, dawn, victory, defeat,
+and dev console: Kenney Kenpixel for DOM and Pixi labels, inverted CC0 9-slice
+panels on a behind-content layer, inset inputs, pressed/picked states, warm
+primary buttons, and reduced-motion/focus-visible rules. Layout measurements and
+markup IDs are unchanged, `?art=off` is unaffected, and zero browser errors were
+recorded across lobby, HUD, dawn, victory, and defeat.
+
+**Checkpoint:** `6868222`
+
+**Evidence:** `conductor/tracks/20261203-art-identity/verification/phase-5.md`
 
 ## Phase 6: Art-On Verification and Handoff
 
