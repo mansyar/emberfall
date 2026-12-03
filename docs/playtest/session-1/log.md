@@ -9,12 +9,12 @@ questions.
 | Field | Value |
 | --- | --- |
 | Session | 1 |
-| Date | TBD |
-| Host | TBD |
-| Participants | P1 (host) TBD · P2 TBD · P3 TBD · P4 TBD |
-| Start |  |
-| End |  |
-| Outcome |  |
+| Date | 2026-12-04 |
+| Host | P1 (host) |
+| Participants | P1 (host) plus three siblings; names not recorded |
+| Start | not recorded |
+| End | not recorded |
+| Outcome | Fire went out (defeat). The host reported the four notes below; the structured per-night and per-participant debrief data was not captured. |
 | Build | `a44a3b2` (PR #6, revive loop) |
 | URL | <https://emberfall.ansyar-world.top> |
 
@@ -38,6 +38,9 @@ Probe: request `/health` and `/`, fetch the referenced JS bundle, and confirm it
 contains both `Revives` and `Bleedout`.
 
 ## Nights
+
+Per-night rows were not captured. The host reported the run qualitatively after it
+ended; do not read the blank cells below as "not reached".
 
 | Night | Reached? | Outcome (cleared / wiped / skipped) | Fire HP at dawn | Revives used | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -67,6 +70,16 @@ contains both `Revives` and `Bleedout`.
 ## Debrief
 
 Ask the five questions from the protocol. Record answers verbatim where useful.
+
+### Host report (verbatim, 2026-12-04)
+
+1. "the POV is too big or broad. I can hardly see the bullet. and my character."
+2. "the VFX is A LOT larger than the character, strange"
+3. "after fire is out, there is no visible option to restart or go back to lobby"
+4. "aiming and shooting feel is good. reload feel fair."
+
+P2, P3, and P4 were not asked the five questions in this session; their answers are
+still missing and should be captured next time.
 
 ### P1 (host)
 
