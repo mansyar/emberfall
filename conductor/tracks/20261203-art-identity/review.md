@@ -1,0 +1,178 @@
+# Review — Art Identity
+
+**Track:** `20261203-art-identity`
+**Type:** feature
+**Branch:** `feat/20261203-art-identity`
+**Range:** `572f6d5..3c9c20f`
+**Date:** 2026-12-03
+**Verdict:** BLOCK
+
+## Summary
+
+The art pipeline, campsite, actors, motion, VFX, and pixel shell are largely
+implemented and every rerun check passes. The blocker is accessibility: the hit
+flash is not rate-limited to the hard 3 Hz ceiling, and reduced motion is not
+honoured by enemy idle animation or the shape-fire/ember pulses. Color identity
+also drifts when a lower seat leaves. Round 1: 1 High, 2 Medium, 5 Low, no
+overrides.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `bun run verify` | pass — 138 files, 749 tests, builds |
+| `bun run test:integration` | pass — 86 tests |
+| `bun run test:coverage` | pass — 95.13% lines, client excluded by config |
+| `bun run fetch-assets:check` | not run by reviewer (shell policy); primary recorded exit 0, 55 assets / 1,397,398 bytes |
+| Container E2E | accepted from primary evidence — 4 passed, image `98d26892` |
+| Performance | accepted from primary evidence — 240 fps, 7 draw calls, 40 enemies |
+
+## Requirements
+
+| ID | Status | Notes |
+|---|---|---|
+| FR-1 | covered | manifest, licenses, checksums |
+| FR-2 | covered | palette survivor, ring, name; see F3 durability |
+| FR-3 | covered | five silhouettes; see F4 filtering |
+| FR-4 | covered | composite fire, three states |
+| FR-5 | covered | tiles/props; see F8 layering claim |
+| FR-6 | covered | motion language |
+| FR-7 | partial | VFX events covered; see F5 reduced motion |
+| FR-8 | covered | projectile/glob/ember art |
+| FR-9 | covered | pixel shell |
+| FR-10 | covered | `?art=off` and per-asset fallback |
+| FR-11 | partial | F1, F2, F5 |
+| FR-12 | covered | 240 fps / 7 calls / 40 enemies |
+| NFR-1 | covered | no server/shared/content diff |
+| NFR-2 | covered | headed 240 fps |
+| NFR-3 | covered | integer scaling retained |
+| NFR-4 | covered | committed offline assets |
+| NFR-5 | covered | source/license/checksum |
+| NFR-6 | covered | URL-selected fallback |
+| NFR-7 | covered | accessibility floor |
+| NFR-8 | covered | fixed 192 pool |
+| NFR-9 | covered | manifest/palette/sprite ids |
+| AC-1..AC-13 | AC-3, AC-7, AC-10 partial; rest covered | see findings |
+
+## Findings
+
+### F1 — High — hit flash exceeds 3 Hz
+
+- **File:** `client/src/render/combat.ts:187-199`
+- **What:** `EnemyVisual.flash` latches 80 ms and re-arms on the next hit with no
+  onset limiter. Base pistol is 3/s; one Quick Hands stack reaches 3.45 Hz, and
+  the 80 ms latch permits up to 12.5 onsets/s. `verification/phase-6.md` itself
+  records ~6/s while marking AC-10 covered.
+- **Why:** AC-10/FR-11 require the art layer never flashes above 3 Hz; this
+  ships a photosensitivity regression.
+- **Fix:** Skip a flash onset unless at least 340 ms passed since the previous
+  onset; add a unit test with synthetic timestamps proving ≤3 onsets in any
+  1000 ms window.
+- **Requirement:** AC-10, FR-11.
+
+### F2 — Medium — reduced motion ignored by enemy idle animation
+
+- **File:** `client/src/render/combat.ts:219-243`
+- **What:** `animate` runs Swarmling rocking, Cinder/Brute pulsing, and
+  Spitter/Shade sway regardless of `reducedMotion`; the flag is only used by the
+  fuse tell.
+- **Why:** FR-11 and P2.T1.2 require reduced motion to remove bob, lean, and
+  sway, including 40 enemies at once.
+- **Fix:** Early-return identity transforms when reduced motion is set; test
+  advancing time leaves the body at rest.
+- **Requirement:** FR-11.
+
+### F3 — Medium — seat colors drift after a leave
+
+- **File:** `client/src/main.ts:130-140`
+- **What:** HUD colors use the current snapshot index every frame, while the
+  avatar color is baked at visual creation. A lower-seat departure shifts every
+  HUD color and can duplicate a palette entry on a later join.
+- **Why:** Breaks color-plus-name identity (FR-2/AC-3) for the rest of a run.
+- **Fix:** Assign colors once per player id at first sight and reuse that map for
+  HUD, avatar, and afterimages; test seat shift then join.
+- **Requirement:** FR-2, AC-3.
+
+### F4 — Low — no nearest-neighbor sprite sampling
+
+- **File:** `client/src/render/assets.ts:426-440`
+- **What:** No texture sets `source.scaleMode`; Pixi defaults to linear, so
+  1.25×–2.25× 16 px sprites are bilinearly resampled while the ground stays
+  crisp.
+- **Why:** Undercuts the pixel identity; not enough to fail AC-2.
+- **Fix:** Set `nearest` for tile/prop/actor/enemy sources after load; leave
+  `fx/` linear.
+- **Requirement:** FR-3.
+
+### F5 — Low — shape fire and ember pulse ignore reduced motion
+
+- **Files:** `client/src/render/fire.ts:512-541`,
+  `client/src/render/combat.ts:345-410`
+- **What:** `ShapeFireVisual.update` and `EmberVisual.update` pulse on a sine
+  with no reduced-motion path.
+- **Why:** Spec edge case `?art=off` plus reduced motion; FR-11.
+- **Fix:** Pass the flag and freeze both scales at 1.
+- **Requirement:** FR-11.
+
+### F6 — Low — async `handleWelcome` floating promise
+
+- **File:** `client/src/main.ts:265`
+- **What:** `handleWelcome` became async but is passed as a void callback, and it
+  awaits the font before constructing `Game`, dropping snapshots during the
+  await.
+- **Why:** Style guide forbids floating promises; a throw becomes an unhandled
+  rejection with no UI error.
+- **Fix:** Move `await loadUiFont()` into `Game.start` and keep `handleWelcome`
+  synchronous, or wrap with an explicit catch.
+- **Requirement:** none.
+
+### F7 — Low — `Game.destroy()` is never called
+
+- **Files:** `client/src/game/game.ts:1092-1102`, `client/src/main.ts:373-391`
+- **What:** Disconnect leaves the Pixi app, ticker, and listeners alive; a later
+  welcome constructs a second app.
+- **Why:** Dead teardown and a renderer leak on reconnect.
+- **Fix:** Destroy the game on close and extend `destroy()` to remove the ticker,
+  app, canvas, and listeners.
+- **Requirement:** none.
+
+### F8 — Low — depth-sort comment overstates behavior
+
+- **File:** `client/src/render/world.ts:336-343`
+- **What:** Props sort against each other, but actors always draw above the
+  arena layer, so a tree never occludes a player.
+- **Why:** Comment/plan claim a capability the renderer does not have.
+- **Fix:** Correct the comment and plan wording to "props sort against each
+  other; actors draw above", or split actors into a feet-sorted layer.
+- **Requirement:** none.
+
+## Overrides
+
+None.
+
+## Plan compliance
+
+All six phases and 30 tasks are marked complete; the phase evidence is present.
+F1–F3 and the reduced-motion parts of F2/F5 mean FR-7, FR-11, and AC-3/7/10 are
+not yet honestly complete.
+
+## Out of scope
+
+Bosses, other arenas, audio, gameplay/protocol changes, PWA/mobile.
+
+## Debt
+
+- Client render code is outside the coverage gate; the art layer is proven by
+  unit tests and screenshots, not coverage.
+- Headless software-rendered performance (~14 fps) is environment-limited.
+
+## Doc sync
+
+Tech-stack corrected to `client/public/art/`, the expanded CC0 pack list, and the
+font-subset note. No product or GDD change needed.
+
+## History
+
+| Round | Verdict | Critical | High | Medium | Low | Fixed |
+|---|---|---|---|---|---|---|
+| 1 | BLOCK | 0 | 1 | 2 | 5 | 0 |
