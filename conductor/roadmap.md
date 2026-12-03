@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 10 -->
+<!-- next-rm-id: 11 -->
 
 > Planned and future work. The roadmap stores **intent** - ordering, priority,
 > and dependencies - not live state. `conductor-status` joins every entry whose
@@ -14,9 +14,10 @@
 
 ## Now
 
-| id     | title                                                          | type  | priority | depends_on | track | origin |
-| ------ | -------------------------------------------------------------- | ----- | -------- | ---------- | ----- | ------ |
-| RM-1   | Verify the production deploy and run the first sibling playtest | chore | high     | —          | —     | user   |
+| id     | title                                                              | type    | priority | depends_on | track | origin |
+| ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ----- | ------ |
+| RM-10  | Replace the placeholder shapes with CC0 sprites, tiles, and lighting | feature | high     | —          | —     | user   |
+| RM-1   | Run the first sibling playtest on the art-complete build            | chore   | high     | RM-10      | —     | user   |
 
 ## Next
 
