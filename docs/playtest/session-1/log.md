@@ -57,15 +57,20 @@ ended; do not read the blank cells below as "not reached".
 
 ## Restarts
 
+None — no run-ending blocker occurred. The run ended in defeat (the fire went
+out), which is normal game flow, not a restart trigger.
+
 | Time | Trigger | Action taken |
 | --- | --- | --- |
-|  |  |  |
+| — | none | — |
 
 ## Drops
 
+None observed.
+
 | Player | Time | Action taken |
 | --- | --- | --- |
-|  |  |  |
+| — | — | — |
 
 ## Debrief
 

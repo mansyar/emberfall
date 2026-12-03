@@ -4,6 +4,20 @@ Source: the host's debrief notes in [`log.md`](./log.md), plus a code read to
 locate each cause. Severity uses the track's scale: Critical (unplayable),
 High (blocks or ruins the loop), Medium (noticeable friction), Low (polish).
 
+**Session:** 1, 2026-12-04, production build `a44a3b2` (PR #6), four players
+(host plus three siblings). **Outcome:** the fire went out (defeat).
+
+**Deploy proof** (copied from the log, so this report stands alone):
+
+| Field | Value |
+| --- | --- |
+| `/health` status | 200 |
+| Bundle path | `/assets/index-IcdHzB-Q.js` |
+| Bundle bytes | 254452 |
+| `Revives` marker | true |
+| `Bleedout` marker | true |
+| Dev console | `DEV_TOOLS` unset; the server defaults it off (`server/src/server.ts:143`) and rejects dev frames when unset (`tests/integration/dev-console.test.ts:636`) |
+
 | ID | Severity | Finding | Disposition |
 | --- | --- | --- | --- |
 | F1 | High | After a defeat there is no restart or lobby control; the only way out is a page reload, which loses the room. | Fix in a new track (RM-13). |
@@ -23,8 +37,10 @@ Evidence:
 - `client/index.html:168-182` — `#victory-restart` exists only inside the
   `#victory` panel, which is shown only on a dawn win (`client/src/main.ts:281`).
 - `client/src/main.ts:238` — the only restart handler is bound to
-  `#victory-restart`.
-- A grep of `client/` for `restart` finds exactly that one control.
+  `#victory-restart`, and it reloads the page.
+- The only restart *control* in `client/` is that button. The dev console's
+  restart verb is `DEV_TOOLS`-gated and unavailable in production
+  (`client/src/dev/autocomplete.ts:39`, `server/src/sim/world.ts:1155`).
 
 Impact: every wipe ends the session for the whole party. Reloading the page
 returns to the lobby without the room code, so the group has to re-share it. This
@@ -47,16 +63,20 @@ Evidence:
   across in that space, 1.7% of the playfield height. On a 1440p display the
   canvas is upscaled and the player stays proportionally the same, so the ratio,
   not the resolution, is the problem.
-- Projectiles are drawn at a smaller radius than the player
-  (`client/src/render/combat.ts:205-224`, `radiusPx` passed per entity), so the
-  bullet the host "can hardly see" is smaller than the already-small player.
+- `client/src/render/combat.ts:555-570` — a projectile draws a 3 px core, or an
+  8 px sprite when art is on, against `PISTOL.projectileRadius = 3`
+  (`content/src/weapons.ts:10`). The bullet is one quarter of the player's width,
+  which matches "I can hardly see the bullet".
 
 Impact: aiming and threat reading suffer for everyone; the host's note that aim
 feel is good suggests the input is fine and only the presentation is too distant.
 
 Fix shape: a follow camera with a 1.75–2× render zoom (keeping the 1280×720 world
-and netcode untouched), or a smaller view rect over the same world. Move the HUD
-inside the zoomed area's safe margins and keep the arena edges readable.
+and netcode untouched), or a smaller view rect over the same world. This
+supersedes GDD decision D04 and §5.4 ("Fixed… no scrolling, no zoom"); the
+playtest is the counter-evidence, so RM-12 must carry a GDD delta as part of its
+scope. Move the HUD inside the zoomed area's safe margins and keep the arena
+edges readable.
 
 ## F3 — VFX are out of scale with the actors (Medium)
 
@@ -68,8 +88,9 @@ Evidence:
   26 px radius, i.e. 1.3× to 4.3× the 6 px player radius.
 - `client/src/render/playfield.ts:137` — the wisp glow uses
   `REVIVE.wispLightRadiusPx` (20 px radius, 3.3× the player).
-- `client/src/render/vfx.ts:25-30,59-60` — particle sprites spawn at 0.5–0.9 of
-  their texture size, and the textures are authored for the current world scale.
+- `client/src/render/vfx.ts:59-60,77-78,95-96,113-114` — particle sprites spawn at
+  0.35–0.9 of their texture size, and the textures are authored for the current
+  world scale.
 
 Impact: effects cover the actor they belong to and compete with the bullet for
 attention. It is a presentation defect, not a simulation one.
@@ -85,8 +106,22 @@ The host: "aiming and shooting feel is good. reload feel fair."
 No change. RM-12 must not retune `PISTOL` cadence, spread, projectile speed, or
 reload timing; the camera and VFX work is presentation only.
 
-## Gate status
+## Acceptance evidence
 
+| AC | Status | Evidence |
+| --- | --- | --- |
+| AC-1 | pass | Deploy proof table above. |
+| AC-2 | pass | `protocol.md` §1–§7. |
+| AC-3 | pending host data | Start/end times were not recorded; the defeat night is not in the log. |
+| AC-4 | pending host data | Nights table marked "not captured"; host quotes are recorded. |
+| AC-5 | pass | `log.md` states P2–P4 were not asked. |
+| AC-6 | pass | Severity and disposition on every finding above. |
+| AC-7 | pass | `roadmap.md`: RM-12/RM-13 added, RM-11 re-pointed, RM-1 dependency cleared. |
+| AC-8 | pass | Protocol §5 written; the log records "none — no run-ending blocker". |
+| AC-9 | pass | Diff touches only `docs/playtest/**` and `conductor/**`. |
+| AC-10 | pass | `protocol.md` §7. |
+
+## Gate status
 The product's fun gate (about half of competent four-player runs reach night 10)
 is **not measured**: the run ended in a defeat, per-night data was not captured,
 and only one participant's notes exist. The social gate (one full family session)

@@ -5,7 +5,7 @@
 - **Date:** 2026-12-04
 - **Branch:** `chore/20261204-first-sibling-playtest`
 - **Base:** `4bf6e17`
-- **Head:** `50a0001`
+- **Head:** `56b70d3`
 - **Result:** blocked (deploy probe could not run; docs complete)
 
 ## Commands
@@ -34,7 +34,7 @@ FR-1 requires `/health` 200 and a served bundle containing `Revives` and
 ## Files
 
 - `docs/playtest/protocol.md` — new, commit `32b1307`.
-- `docs/playtest/session-1/log.md` — new, commit `50a0001`; deploy proof block
+- `docs/playtest/session-1/log.md` — new, commit `56b70d3`; deploy proof block
   marked BLOCKED pending a real probe.
 - `.conductor/evidence/deploy-probe.mjs` — uncommitted artifact holding the
   brief's probe logic in file form.
@@ -74,7 +74,7 @@ The primary ran the same probe directly; the phase is unblocked.
 | Check | Result |
 | --- | --- |
 | Tree | Clean except `.conductor/` and this evidence directory. |
-| Files vs Touches | `git diff --name-only 4bf6e17..02aa98a` = `docs/playtest/protocol.md`, `docs/playtest/session-1/log.md`. No app code, no README, no roadmap. |
+| Files vs Touches | `git diff --name-only 4bf6e17..56b70d3` = `docs/playtest/protocol.md`, `docs/playtest/session-1/log.md`. No app code, no README, no roadmap. |
 | Deploy probe | Exit 0. `/health` 200, body `{"status":"ok","rooms":0,"players":0,"uptimeSeconds":3828}`, bundle `/assets/index-IcdHzB-Q.js` (254452 bytes), `Revives` true, `Bleedout` true. |
 | Phase gate | `bun fmt --check` exit 0 (168 formatted); `bun run verify` exit 0 (146 typecheck files, 863 tests, both builds). |
 | AC-1 | Pass — values above are recorded in `docs/playtest/session-1/log.md`. |
@@ -84,7 +84,7 @@ The primary ran the same probe directly; the phase is unblocked.
 
 Accepted deviations:
 
-- The primary filled the log's deploy proof and committed it as `02aa98a`
+- The primary filled the log's deploy proof and committed it as `56b70d3`
   instead of re-running the subagent, because the only blocker was the sandboxed
   probe and the data was captured directly.
 - `protocol.md` originally said there is no summary screen; the victory overlay
