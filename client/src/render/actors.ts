@@ -9,7 +9,7 @@
 import { BRUTE, CINDER, SHADE, SPITTER, SWARMLING } from '@emberfall/content';
 import { Texture } from 'pixi.js';
 
-import { recolorSurvivorPixels, type RgbColor } from './assets';
+import { applyScaleMode, recolorSurvivorPixels, type RgbColor } from './assets';
 import type { AssetLoader } from './assets';
 
 /** The survivor asset id in the pinned manifest. */
@@ -125,6 +125,7 @@ export function createPlayerTexture(loader: AssetLoader | null, color: string): 
   context.putImageData(image, 0, 0);
 
   const recolored = Texture.from(canvas);
+  applyScaleMode(recolored, 'actor');
   playerTextureCache.set(color, recolored);
   return recolored;
 }

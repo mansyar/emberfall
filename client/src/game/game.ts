@@ -57,6 +57,7 @@ import {
 import { createAfterimageSink, ParticleSystem } from '../render/particles';
 import { createPlayfieldBackground, PlayerVisual } from '../render/playfield';
 import { AfterimagePool, ScreenShake, VfxSystem } from '../render/vfx';
+import { loadUiFont } from '../ui/font';
 import {
   canFire,
   cancelReload,
@@ -90,7 +91,7 @@ import {
 import { KeyboardInput } from './input';
 import { SnapshotTimeline } from './interpolation';
 import { directionFromInput, stepMovement, type MovementState } from './movement';
-import { playerColor } from './player-color';
+import { createPlayerColors, type PlayerColors } from './player-color';
 import { advanceProjectile, type Projectile, type ProjectileTarget } from './projectiles';
 
 export interface LocalState {
@@ -108,6 +109,11 @@ export type HitUpload = Omit<HitMessage, 'type' | 'playerId'>;
 export interface GameCallbacks {
   readonly sendShot: (shot: ShotUpload) => void;
   readonly sendHit: (hit: HitUpload) => void;
+}
+
+export interface GameOptions {
+  /** Shared with the HUD so a player's color matches in both places. */
+  readonly playerColors?: PlayerColors;
 }
 
 interface Trail {
@@ -149,6 +155,7 @@ function centeredState(): MovementState {
 export class Game {
   private readonly localPlayerId: string;
   private readonly callbacks: GameCallbacks;
+  private readonly playerColors: PlayerColors;
   private readonly input = new KeyboardInput(window);
   private readonly timeline = new SnapshotTimeline();
   private readonly visuals = new Map<string, PlayerVisual>();
@@ -211,9 +218,10 @@ export class Game {
   private hitStopUntilMs = 0;
   private destroyed = false;
 
-  constructor(localPlayerId: string, callbacks: GameCallbacks) {
+  constructor(localPlayerId: string, callbacks: GameCallbacks, options: GameOptions = {}) {
     this.localPlayerId = localPlayerId;
     this.callbacks = callbacks;
+    this.playerColors = options.playerColors ?? createPlayerColors();
     this.localMotion = createMotionState(motionOffsetForId(localPlayerId));
   }
 
@@ -221,6 +229,10 @@ export class Game {
     if (this.app !== undefined) {
       return;
     }
+
+    // Name tags use the pixel face; resolve it before the first Pixi text so
+    // tags are not measured against the fallback font.
+    await loadUiFont();
 
     const app = new Application();
     await app.init({
@@ -292,16 +304,7 @@ export class Game {
 
   /** Replaces the roster, keeping existing avatars so colors never flicker. */
   setRoster(roster: readonly RosterEntry[]): void {
-    const present = new Set<string>();
-    for (const [slot, entry] of roster.entries()) {
-      present.add(entry.id);
-      this.rosterSlots.set(entry.id, slot);
-      const visual = this.ensureVisual(entry.id, entry.displayName);
-      if (entry.id === this.localPlayerId) {
-        visual.setPosition(this.localState.x, this.localState.y);
-        visual.setAim(this.aimRad);
-      }
-    }
+    const present = new Set(roster.map((entry) => entry.id));
 
     for (const [id, visual] of this.visuals) {
       if (present.has(id)) {
@@ -311,6 +314,16 @@ export class Game {
       visual.destroy();
       this.visuals.delete(id);
       this.remoteMotion.delete(id);
+      this.playerColors.remove(id);
+    }
+
+    for (const [slot, entry] of roster.entries()) {
+      this.rosterSlots.set(entry.id, slot);
+      const visual = this.ensureVisual(entry.id, entry.displayName);
+      if (entry.id === this.localPlayerId) {
+        visual.setPosition(this.localState.x, this.localState.y);
+        visual.setAim(this.aimRad);
+      }
     }
   }
 
@@ -603,7 +616,7 @@ export class Game {
 
     const visual = new PlayerVisual(
       name,
-      playerColor(id, this.rosterSlots.get(id)),
+      this.playerColors.colorFor(id, this.rosterSlots.get(id)),
       this.artLoader,
     );
     this.visuals.set(id, visual);
@@ -729,7 +742,11 @@ export class Game {
           this.localState.x,
           this.localState.y,
           PLAYER_RADIUS_PX,
-          this.visuals.get(this.localPlayerId)?.colorHex ?? playerColor(this.localPlayerId),
+          this.visuals.get(this.localPlayerId)?.colorHex ??
+            this.playerColors.colorFor(
+              this.localPlayerId,
+              this.rosterSlots.get(this.localPlayerId),
+            ),
         );
         this.dashAfterimagesLeft = this.reducedMotion ? 0 : 2;
         this.nextAfterimageAtMs = nowMs + 40;
@@ -764,7 +781,8 @@ export class Game {
         previous.x,
         previous.y,
         PLAYER_RADIUS_PX,
-        this.visuals.get(this.localPlayerId)?.colorHex ?? playerColor(this.localPlayerId),
+        this.visuals.get(this.localPlayerId)?.colorHex ??
+          this.playerColors.colorFor(this.localPlayerId, this.rosterSlots.get(this.localPlayerId)),
       );
       this.dashAfterimagesLeft -= 1;
       this.nextAfterimageAtMs += 40;
@@ -988,7 +1006,7 @@ export class Game {
       present.add(ember.id);
       let visual = this.emberVisuals.get(ember.id);
       if (visual === undefined) {
-        visual = new EmberVisual(this.artLoader);
+        visual = new EmberVisual(this.artLoader, this.reducedMotion);
         this.emberVisuals.set(ember.id, visual);
         this.emberLayer.addChild(visual.container);
         this.vfx?.emit('ember', ember.x, ember.y);
@@ -1094,11 +1112,55 @@ export class Game {
       return;
     }
     this.destroyed = true;
+
+    const app = this.app;
+    this.app = undefined;
+    if (app !== undefined) {
+      app.ticker.remove(this.handleTick);
+      app.canvas.removeEventListener('pointermove', this.handlePointerMove);
+      app.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    }
+    window.removeEventListener('pointerup', this.handlePointerUp);
+    window.removeEventListener('blur', this.handleBlur);
+    window.removeEventListener('resize', this.handleResize);
+
     this.vfx?.destroy();
     this.vfx = undefined;
     this.afterimages?.destroy();
     this.afterimages = undefined;
     this.input.destroy();
+
+    for (const visual of this.visuals.values()) {
+      visual.destroy();
+    }
+    this.visuals.clear();
+    for (const visual of this.enemyVisuals.values()) {
+      visual.destroy();
+    }
+    this.enemyVisuals.clear();
+    for (const visual of this.projectileVisuals.values()) {
+      visual.destroy();
+    }
+    this.projectileVisuals.clear();
+    for (const visual of this.emberVisuals.values()) {
+      visual.destroy();
+    }
+    this.emberVisuals.clear();
+    for (const visual of this.globVisuals.values()) {
+      visual.destroy();
+    }
+    this.globVisuals.clear();
+    for (const trail of this.trails) {
+      trail.visual.destroy();
+    }
+    this.trails = [];
+
+    this.arena?.container.destroy({ children: true });
+    this.arena = undefined;
+
+    if (app !== undefined) {
+      app.destroy({ removeView: true }, { children: true });
+    }
   }
 
   private readonly handlePointerMove = (event: PointerEvent): void => {

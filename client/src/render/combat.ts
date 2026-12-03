@@ -15,6 +15,7 @@ import {
   COLOR_FIRE_DEEP,
   COLOR_FIRE_MID,
   COLOR_MUTED_STONE,
+  ENEMY_HIT_FLASH_MIN_INTERVAL_MS,
   ENEMY_HIT_FLASH_MS,
   SHOT_TRAIL_FADE_MS,
   SHOT_TRAIL_LENGTH_PX,
@@ -39,6 +40,80 @@ export function enemyBarRatio(hp: number, maxHp: number): number | null {
     return null;
   }
   return Math.min(Math.max(hp / maxHp, 0), 1);
+}
+
+export interface FlashGate {
+  /** True when this onset is allowed; records the onset when allowed. */
+  allow(nowMs: number): boolean;
+}
+
+/**
+ * Minimum-interval gate for hit flashes (AC-10). Onsets accepted by the gate are
+ * always at least `intervalMs` apart, which caps any rolling second at three.
+ */
+export function createFlashGate(intervalMs: number): FlashGate {
+  let lastOnsetMs = Number.NEGATIVE_INFINITY;
+  return {
+    allow(nowMs: number): boolean {
+      if (nowMs - lastOnsetMs < intervalMs) {
+        return false;
+      }
+      lastOnsetMs = nowMs;
+      return true;
+    },
+  };
+}
+
+/** A per-kind idle transform; the returned object is shared between frames. */
+export interface EnemyIdlePose {
+  bodyY: number;
+  rotationRad: number;
+  scale: number;
+}
+
+const IDLE_POSE: EnemyIdlePose = { bodyY: 0, rotationRad: 0, scale: 1 };
+
+/**
+ * Per-kind idle motion so silhouettes read apart in a crowd. Reduced motion
+ * returns identity: no bob, rock, or pulse (FR-11, P2.T1.2).
+ */
+export function enemyIdleTransform(
+  kind: number,
+  nowMs: number,
+  reducedMotion: boolean,
+  leanRad = 0,
+  bobPx = 0,
+): EnemyIdlePose {
+  if (reducedMotion) {
+    IDLE_POSE.bodyY = 0;
+    IDLE_POSE.rotationRad = 0;
+    IDLE_POSE.scale = 1;
+    return IDLE_POSE;
+  }
+  IDLE_POSE.bodyY = bobPx;
+  if (kind === SWARMLING.kind) {
+    IDLE_POSE.rotationRad = Math.sin(nowMs / 90) * 0.25 + leanRad;
+    IDLE_POSE.scale = 1;
+    return IDLE_POSE;
+  }
+  if (kind === CINDER.kind) {
+    IDLE_POSE.rotationRad = leanRad;
+    IDLE_POSE.scale = 1 + Math.sin(nowMs / 110) * 0.08;
+    return IDLE_POSE;
+  }
+  if (kind === SPITTER.kind) {
+    IDLE_POSE.rotationRad = Math.sin(nowMs / 700) * 0.08 + leanRad;
+    IDLE_POSE.scale = 1;
+    return IDLE_POSE;
+  }
+  if (kind === BRUTE.kind) {
+    IDLE_POSE.rotationRad = leanRad;
+    IDLE_POSE.scale = 1 + Math.sin(nowMs / 700) * 0.03;
+    return IDLE_POSE;
+  }
+  IDLE_POSE.rotationRad = leanRad;
+  IDLE_POSE.scale = 1 + Math.sin(nowMs / 420) * 0.05;
+  return IDLE_POSE;
 }
 
 /** The static arena: props or shape walls, the light, and the fire. */
@@ -112,6 +187,7 @@ export class EnemyVisual {
   private readonly flashRing = new Graphics();
   private readonly tell = new Graphics();
   private readonly reducedMotion: boolean;
+  private readonly flashGate = createFlashGate(ENEMY_HIT_FLASH_MIN_INTERVAL_MS);
   private maxHp: number;
   private readonly radiusPx: number;
   private hp: number;
@@ -186,7 +262,7 @@ export class EnemyVisual {
 
   /** White ring (sprite) or white body (shape) for 80 ms after an accepted hit. */
   flash(nowMs: number): void {
-    if (this.flashing) {
+    if (this.flashing || !this.flashGate.allow(nowMs)) {
       return;
     }
     this.flashing = true;
@@ -217,29 +293,16 @@ export class EnemyVisual {
 
   /** Per-kind idle motion, so silhouettes read apart in a crowd. */
   private animate(nowMs: number): void {
-    this.body.y = this.motionBobPx;
-    if (this.kind === SWARMLING.kind) {
-      this.body.rotation = Math.sin(nowMs / 90) * 0.25 + this.motionLeanRad;
-      this.body.scale.set(1);
-      return;
-    }
-    if (this.kind === CINDER.kind) {
-      this.body.rotation = this.motionLeanRad;
-      this.body.scale.set(1 + Math.sin(nowMs / 110) * 0.08);
-      return;
-    }
-    if (this.kind === SPITTER.kind) {
-      this.body.rotation = Math.sin(nowMs / 700) * 0.08 + this.motionLeanRad;
-      this.body.scale.set(1);
-      return;
-    }
-    if (this.kind === BRUTE.kind) {
-      this.body.rotation = this.motionLeanRad;
-      this.body.scale.set(1 + Math.sin(nowMs / 700) * 0.03);
-      return;
-    }
-    this.body.rotation = this.motionLeanRad;
-    this.body.scale.set(1 + Math.sin(nowMs / 420) * 0.05);
+    const pose = enemyIdleTransform(
+      this.kind,
+      nowMs,
+      this.reducedMotion,
+      this.motionLeanRad,
+      this.motionBobPx,
+    );
+    this.body.y = pose.bodyY;
+    this.body.rotation = pose.rotationRad;
+    this.body.scale.set(pose.scale);
   }
 
   private drawShape(flash: boolean): void {
@@ -338,6 +401,17 @@ export class EnemyVisual {
 }
 
 /**
+ * Slow 1.2 s glow pulse. Reduced motion freezes it at 1 so the ember stays a
+ * static marker (FR-11).
+ */
+export function emberPulseScale(nowMs: number, reducedMotion = false): number {
+  if (reducedMotion) {
+    return 1;
+  }
+  return 1 + Math.sin((nowMs / 1200) * Math.PI * 2) * 0.12;
+}
+
+/**
  * A ground ember: the Tiny ember sprite with a soft amber glow behind it, or
  * the 4 px shape diamond when art is absent. The pickup radius stays
  * server-owned at 24 px; this is decoration only.
@@ -350,8 +424,10 @@ export class EmberVisual {
   private readonly sprite: Sprite | null;
   private readonly glowBaseScale: number;
   private readonly spriteBaseScale: number;
+  private readonly reducedMotion: boolean;
 
-  constructor(loader: AssetLoader | null = null) {
+  constructor(loader: AssetLoader | null = null, reducedMotion = false) {
+    this.reducedMotion = reducedMotion;
     const emberTexture = loader !== null ? loader.get('fx.ember') : null;
     if (emberTexture === null) {
       this.body
@@ -403,7 +479,7 @@ export class EmberVisual {
     if (this.sprite === null) {
       return;
     }
-    const pulse = 1 + Math.sin((nowMs / 1200) * Math.PI * 2) * 0.12;
+    const pulse = emberPulseScale(nowMs, this.reducedMotion);
     this.sprite.scale.set(this.spriteBaseScale * (1 + (pulse - 1) * 0.5));
     if (this.glowSprite !== null) {
       this.glowSprite.scale.set(this.glowBaseScale * pulse);

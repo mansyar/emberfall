@@ -366,6 +366,33 @@ export async function verifyManifestFiles(
 }
 
 /**
+ * Pixel art kinds sample nearest so the committed 16-32 px sprites stay crisp;
+ * fx and text keep linear filtering.
+ */
+export function scaleModeForKind(kind: ArtAssetKind): 'nearest' | 'linear' {
+  switch (kind) {
+    case 'tile':
+    case 'prop':
+    case 'actor':
+    case 'enemy':
+      return 'nearest';
+    default:
+      return 'linear';
+  }
+}
+
+/**
+ * Set the sampling of a loaded Pixi texture from its manifest kind. Duck-typed
+ * on purpose: Node tests pass a plain `{ source: { scaleMode } }` stub.
+ */
+export function applyScaleMode(texture: unknown, kind: ArtAssetKind): void {
+  const source = (texture as { source?: { scaleMode?: string } } | null)?.source;
+  if (source !== undefined) {
+    source.scaleMode = scaleModeForKind(kind);
+  }
+}
+
+/**
  * Deterministic preload of every manifest texture. Failures are recorded by id
  * and skipped; they never abort the rest of the load.
  */
@@ -407,6 +434,7 @@ export class AssetLoader {
         result.value.texture !== undefined
       ) {
         this.textures.set(asset.id, result.value.texture);
+        applyScaleMode(result.value.texture, asset.kind);
         return;
       }
       this.missing.push(asset.id);

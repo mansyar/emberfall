@@ -51,6 +51,9 @@ export const PISTOL_MUZZLE_OFFSET_PX = 8;
 export const SHOT_TRAIL_LENGTH_PX = 64;
 export const SHOT_TRAIL_FADE_MS = 120;
 export const ENEMY_HIT_FLASH_MS = 80;
+
+/** AC-10 caps flashes at 3 Hz, so consecutive onsets stay 340 ms apart. */
+export const ENEMY_HIT_FLASH_MIN_INTERVAL_MS = 340;
 export const KILL_HIT_STOP_MS = 40;
 export const SHAKE_DURATION_MS = 120;
 export const SHAKE_AMPLITUDE_PX = 2;

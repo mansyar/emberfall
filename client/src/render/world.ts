@@ -334,9 +334,9 @@ function insideArena(prop: PropPlacement, arena: Arena): boolean {
 }
 
 /**
- * The prop layer sorts itself by feet y so actors pass behind trees and in front
- * of low rubble. Missing textures are skipped; the shape obstacle layer is the
- * caller's fallback when nothing loads.
+ * The prop layer sorts itself by feet y so props sort against each other; actors
+ * draw above the arena layer. Missing textures are skipped; the shape obstacle
+ * layer is the caller's fallback when nothing loads.
  */
 export function createPropsLayer(arena: Arena, loader: AssetLoader): Container {
   const layer = new Container();

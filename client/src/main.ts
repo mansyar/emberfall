@@ -20,10 +20,9 @@ import { DomDevConsoleView } from './dev/dom-view';
 import type { DevResultFrame } from './dev/frames';
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
-import { playerColor } from './game/player-color';
+import { createPlayerColors } from './game/player-color';
 import { GameConnection } from './net/connection';
 import { DawnOverlay } from './ui/dawn';
-import { loadUiFont } from './ui/font';
 import { Hud } from './ui/hud';
 import { LobbyForm, type JoinRequest } from './ui/lobby';
 import { VictoryOverlay } from './ui/victory';
@@ -99,6 +98,7 @@ const victory = new VictoryOverlay({
 
 let game: Game | null = null;
 let playerId: string | null = null;
+const playerColors = createPlayerColors();
 let pendingJoin: JoinRequest | null = null;
 let joined = false;
 let devConsole: DevConsole | null = null;
@@ -135,7 +135,7 @@ const connection = new GameConnection({
         downed: player.id === playerId ? health.downed : player.downed,
         tag: player.tag,
         embers: player.embers,
-        color: playerColor(player.id, slot),
+        color: playerColors.colorFor(player.id, slot),
       })),
     );
 
@@ -262,7 +262,7 @@ function requestJoin(request: JoinRequest): void {
   connection.connect();
 }
 
-async function handleWelcome(message: WelcomeMessage): Promise<void> {
+function handleWelcome(message: WelcomeMessage): void {
   joined = true;
   pendingJoin = null;
   playerId = message.playerId;
@@ -297,26 +297,26 @@ async function handleWelcome(message: WelcomeMessage): Promise<void> {
       downed: false,
       tag: 0,
       embers: 0,
-      color: playerColor(entry.id, slot),
+      color: playerColors.colorFor(entry.id, slot),
     })),
   );
 
-  // The Pixi world draws player name tags; wait for the pixel face first so
-  // they are not measured against the fallback font and re-laid out.
-  await loadUiFont();
-
-  const session = new Game(message.playerId, {
-    sendShot: (shot) => {
-      if (playerId !== null) {
-        connection.sendShot({ playerId, ...shot });
-      }
+  const session = new Game(
+    message.playerId,
+    {
+      sendShot: (shot) => {
+        if (playerId !== null) {
+          connection.sendShot({ playerId, ...shot });
+        }
+      },
+      sendHit: (hit) => {
+        if (playerId !== null) {
+          connection.sendHit({ playerId, ...hit });
+        }
+      },
     },
-    sendHit: (hit) => {
-      if (playerId !== null) {
-        connection.sendHit({ playerId, ...hit });
-      }
-    },
-  });
+    { playerColors },
+  );
   session.setRoster(message.roster);
   game = session;
   hud.setAmmo(session.getAmmoStatus(performance.now()));
@@ -342,6 +342,12 @@ async function handleWelcome(message: WelcomeMessage): Promise<void> {
 
   void session.start(playfieldHost).catch((error: unknown) => {
     console.error('Could not start the playfield:', error);
+    session.destroy();
+    if (game === session) {
+      game = null;
+    }
+    disconnectOverlay.hidden = false;
+    reloadButton.focus();
   });
 
   startTimers();
@@ -372,6 +378,8 @@ function handleError(message: ErrorMessage): void {
 
 function handleClose(): void {
   stopTimers();
+  game?.destroy();
+  game = null;
   devConsole?.destroy();
   devConsole = null;
   removeDebugHook();

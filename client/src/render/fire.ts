@@ -104,7 +104,7 @@ export function createFireVisual(
   reducedMotion = false,
 ): FireVisual {
   if (loader === null) {
-    return new ShapeFireVisual(x, y, hp);
+    return new ShapeFireVisual(x, y, hp, reducedMotion);
   }
 
   const flameTextures = firstTextures(loader, [
@@ -115,7 +115,7 @@ export function createFireVisual(
   ]);
   const fireTextures = firstTextures(loader, ['fx.fire_01', 'fx.fire_02']);
   if (flameTextures.length === 0 && fireTextures.length === 0) {
-    return new ShapeFireVisual(x, y, hp);
+    return new ShapeFireVisual(x, y, hp, reducedMotion);
   }
 
   return new ArtFireVisual(x, y, hp, maxHp, loader, flameTextures, fireTextures, reducedMotion);
@@ -506,6 +506,17 @@ class ArtFireVisual implements FireVisual {
 }
 
 /**
+ * Gentle shape-fire breathe. Reduced motion freezes it at 1 (FR-11); the HP
+ * radius and bar still update.
+ */
+export function firePulseScale(nowMs: number, reducedMotion = false): number {
+  if (reducedMotion) {
+    return 1;
+  }
+  return 1 + Math.sin(nowMs / 180) * 0.05;
+}
+
+/**
  * The original shape fire, kept as the `?art=off` and missing-texture fallback.
  * Its radius still shrinks with HP and it still shows the small HP bar.
  */
@@ -514,10 +525,12 @@ export class ShapeFireVisual implements FireVisual {
 
   private readonly glow = new Graphics();
   private readonly bar = new Graphics();
+  private readonly reducedMotion: boolean;
   private hp: number;
   private maxHp: number;
 
-  constructor(x: number, y: number, hp: number) {
+  constructor(x: number, y: number, hp: number, reducedMotion = false) {
+    this.reducedMotion = reducedMotion;
     this.container.position.set(x, y);
     this.hp = hp;
     this.maxHp = hp;
@@ -537,8 +550,7 @@ export class ShapeFireVisual implements FireVisual {
 
   /** Breathes with time; the caller passes the frame clock. */
   update(nowMs: number): void {
-    const pulse = 1 + Math.sin(nowMs / 180) * 0.05;
-    this.glow.scale.set(pulse);
+    this.glow.scale.set(firePulseScale(nowMs, this.reducedMotion));
   }
 
   destroy(): void {
