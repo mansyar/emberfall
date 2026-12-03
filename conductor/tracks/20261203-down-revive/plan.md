@@ -46,21 +46,25 @@
   `server/src/dev.ts`, `tests/unit/world.test.ts`, `tests/unit/dev-edits.test.ts`,
   `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Bleedout simulation** - covers: FR-2, FR-7
-  - [ ] **P2.T1.1:** Set 20 s on the down transition; drain at 0.5 inside the light and 1.0 outside; clear on dawn revive; keep the all-down wipe.
-  - [ ] **P2.T1.2:** Emit `bleedoutMs` for every player in the snapshot.
-- [ ] **P2.T2: Revive grant** - covers: FR-4, NFR-2
-  - [ ] **P2.T2.1:** Validate alive, range + tolerance, downed, unexpired, night, live run; grant 50% max HP; count once.
-  - [ ] **P2.T2.2:** Send `revived` to the target and broadcast `reviveBurst`.
-- [ ] **P2.T3: Help ping** - covers: FR-8
-  - [ ] **P2.T3.1:** Accept only from downed players, enforce the 2 s cooldown, broadcast the server position.
-- [ ] **P2.T4: Dev command** - covers: FR-12
-  - [ ] **P2.T4.1:** Add `bleedout <seconds>` with an optional target and advertise it in help/autocomplete.
-- [ ] **P2.T5: Tests** - covers: AC-2, AC-4, AC-7, AC-8, AC-12
-  - [ ] **P2.T5.1:** Unit: timer math, light-slow, validation matrix, wipe preserved, dev command.
-  - [ ] **P2.T5.2:** Integration: real-socket down -> revive; rejection cases; ping cooldown.
+- [x] **P2.T1: Bleedout simulation** - covers: FR-2, FR-7
+  - [x] **P2.T1.1:** Set 20 s on the down transition; drain at 0.5 inside the light and 1.0 outside; clear on dawn revive; keep the all-down wipe.
+  - [x] **P2.T1.2:** Emit `bleedoutMs` for every player in the snapshot.
+- [x] **P2.T2: Revive grant** - covers: FR-4, NFR-2
+  - [x] **P2.T2.1:** Validate alive, range + tolerance, downed, unexpired, night, live run; grant 50% max HP; count once.
+  - [x] **P2.T2.2:** Send `revived` to the target and broadcast `reviveBurst`.
+- [x] **P2.T3: Help ping** - covers: FR-8
+  - [x] **P2.T3.1:** Accept only from downed players, enforce the 2 s cooldown, broadcast the server position.
+- [x] **P2.T4: Dev command** - covers: FR-12
+  - [x] **P2.T4.1:** Add `bleedout <seconds>` with an optional target and advertise it in help/autocomplete.
+- [x] **P2.T5: Tests** - covers: AC-2, AC-4, AC-7, AC-8, AC-12
+  - [x] **P2.T5.1:** Unit: timer math, light-slow, validation matrix, wipe preserved, dev command.
+  - [x] **P2.T5.2:** Integration: real-socket down -> revive; rejection cases; ping cooldown.
+
+**Result:** verified
+**Checkpoint:** c5deb90
+**Evidence:** conductor/tracks/20261203-down-revive/verification/phase-2.md
 
 ## Phase 3: Client Wisp and Revive Channel
 
