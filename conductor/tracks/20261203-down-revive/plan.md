@@ -109,22 +109,26 @@
   `client/index.html`, `tests/unit/client-ui-art.test.ts`,
   `tests/unit/client-revive-ui.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Net wiring** - covers: FR-10
-  - [ ] **P4.T1.1:** Handle `revived`, `reviveBurst`, `helpPing`; feed snapshot bleedout/revives into the game.
-- [ ] **P4.T2: HUD and overlays** - covers: FR-2, FR-3, FR-6, FR-8, FR-9
-  - [ ] **P4.T2.1:** Bleedout ring, revive prompt, and channel bar.
-  - [ ] **P4.T2.2:** Spectate overlay, revived toast, and world ping marker.
-  - [ ] **P4.T2.3:** Revives in the victory and defeat summary.
-- [ ] **P4.T3: Render** - covers: FR-1, FR-11
-  - [ ] **P4.T3.1:** Wisp tint/alpha + 20 px glow from the existing survivor sprite.
-  - [ ] **P4.T3.2:** Revive burst, art-off shapes, reduced-motion variants.
-- [ ] **P4.T4: Styles and markup** - covers: FR-11
-  - [ ] **P4.T4.1:** Pixel-UI styles and `index.html` elements for the new HUD.
-- [ ] **P4.T5: Tests** - covers: AC-9, AC-11
-  - [ ] **P4.T5.1:** UI state tests for rings, overlay, toast, summary.
-  - [ ] **P4.T5.2:** Art-on/art-off and reduced-motion render tests.
+- [x] **P4.T1: Net wiring** - covers: FR-10
+  - [x] **P4.T1.1:** Handle `revived`, `reviveBurst`, `helpPing`; feed snapshot bleedout/revives into the game.
+- [x] **P4.T2: HUD and overlays** - covers: FR-2, FR-3, FR-6, FR-8, FR-9
+  - [x] **P4.T2.1:** Bleedout ring, revive prompt, and channel bar.
+  - [x] **P4.T2.2:** Spectate overlay, revived toast, and world ping marker.
+  - [x] **P4.T2.3:** Revives in the victory and defeat summary.
+- [x] **P4.T3: Render** - covers: FR-1, FR-11
+  - [x] **P4.T3.1:** Wisp tint/alpha + 20 px glow from the existing survivor sprite.
+  - [x] **P4.T3.2:** Revive burst, art-off shapes, reduced-motion variants.
+- [x] **P4.T4: Styles and markup** - covers: FR-11
+  - [x] **P4.T4.1:** Pixel-UI styles and `index.html` elements for the new HUD.
+- [x] **P4.T5: Tests** - covers: AC-9, AC-11
+  - [x] **P4.T5.1:** UI state tests for rings, overlay, toast, summary.
+  - [x] **P4.T5.2:** Art-on/art-off and reduced-motion render tests.
+
+**Result:** verified
+**Checkpoint:** 4a0ad73
+**Evidence:** conductor/tracks/20261203-down-revive/verification/phase-4.md
 
 ## Phase 5: Two-Client E2E, Docs, and Handoff
 
