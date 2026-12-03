@@ -166,12 +166,16 @@
   `tests/unit/client-revive-ui.test.ts`, `tests/unit/dev-edits.test.ts`,
   `tests/e2e/revive.spec.ts`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R1.T1: Fix the Last Ember server damage ceiling** — covers: F1
-- [ ] **R1.T2: Decay revive progress at 75%/s** — covers: F2
-- [ ] **R1.T3: Prove the Help marker 3 s TTL** — covers: F3
-- [ ] **R1.T4: Keep the target's personal revive toast** — covers: F4
-- [ ] **R1.T5: Close the E-press fire leak** — covers: F5
-- [ ] **R1.T6: Clear the revive grace in dev downs** — covers: F6
-- [ ] **R1.T7: Arm bleedout on contact down** — covers: F7
+- [x] **R1.T1: Fix the Last Ember server damage ceiling** - covers: F1
+- [x] **R1.T2: Decay revive progress at 75%/s** - covers: F2
+- [x] **R1.T3: Prove the Help marker 3 s TTL** - covers: F3
+- [x] **R1.T4: Keep the target's personal revive toast** - covers: F4
+- [x] **R1.T5: Close the E-press fire leak** - covers: F5
+- [x] **R1.T6: Clear the revive grace in dev downs** - covers: F6
+- [x] **R1.T7: Arm bleedout on contact down** - covers: F7
+
+**Result:** verified
+**Checkpoint:** 88b627a
+**Evidence:** conductor/tracks/20261203-down-revive/verification/phase-R1.md
