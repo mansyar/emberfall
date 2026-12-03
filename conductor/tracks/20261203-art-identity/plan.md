@@ -192,3 +192,4 @@ recorded across lobby, HUD, dawn, victory, and defeat.
 - [ ] **P6.T5: Run the full art-on verification** — covers: AC-13
   - [ ] **P6.T5.1:** Run `bun run verify`, `bun run test:integration`, and the container smoke.
   - [ ] **P6.T5.2:** Record the final command output and any accepted deviations.
+
