@@ -252,11 +252,15 @@ passed.
 - **Covers:** AC-13, FR-2
 - **Touches:** `client/src/game/game.ts`, `client/src/render/playfield.ts`, `conductor/tracks/20261203-art-identity/verification/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R2.T1: Make start safe against destroy during an await** - covers: AC-13
-  - [ ] **R2.T1.1:** Re-check `destroyed` at entry and after every await; tear down any local app before returning.
-- [ ] **R2.T2: Build the first roster after the font resolves** - covers: FR-2
-  - [ ] **R2.T2.1:** Defer pre-start roster visuals until `start` has loaded the font, then apply the stored roster.
-- [ ] **R2.T3: Correct the teardown evidence** - covers: none
-  - [ ] **R2.T3.1:** State that F7 is proven by typecheck/inspection, not by the container E2E context close.
+- [x] **R2.T1: Make start safe against destroy during an await** - covers: AC-13
+  - [x] **R2.T1.1:** Re-check `destroyed` at entry and after every await; tear down any local app before returning.
+- [x] **R2.T2: Build the first roster after the font resolves** - covers: FR-2
+  - [x] **R2.T2.1:** Defer pre-start roster visuals until `start` has loaded the font, then apply the stored roster.
+- [x] **R2.T3: Correct the teardown evidence** - covers: none
+  - [x] **R2.T3.1:** State that F7 is proven by typecheck/inspection, not by the container E2E context close.
+
+**Result:** N1-N3 are closed. Game.start now re-checks destroyed after every await and destroys a local app created while the socket was closing; the first roster is stored and applied only after loadUiFont and app init, so name tags measure against Kenpixel; F7 evidence states typecheck/inspection rather than E2E teardown.
+**Checkpoint:** `b4dbec2`
+**Evidence:** `conductor/tracks/20261203-art-identity/verification/phase-R2.md`
