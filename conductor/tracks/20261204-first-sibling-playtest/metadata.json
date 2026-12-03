@@ -15,10 +15,10 @@
   "base_branch": "main",
   "base_sha": "a44a3b21205a0b6d36dffd9fdcf6aee29c8e5102",
   "progress": {
-    "phases_total": 3,
-    "phases_verified": 3,
-    "tasks_total": 9,
-    "tasks_done": 9
+    "phases_total": 4,
+    "phases_verified": 4,
+    "tasks_total": 18,
+    "tasks_done": 18
   },
   "last_checkpoint": "0feea7e",
   "review_verdict": "BLOCK",

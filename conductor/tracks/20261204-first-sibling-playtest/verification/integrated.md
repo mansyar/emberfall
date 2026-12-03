@@ -2,7 +2,7 @@
 
 **Branch:** `chore/20261204-first-sibling-playtest`
 **Base:** `main` at `a44a3b2`
-**Head:** `8b847d1` plus this file
+**Head:** `0feea7e` plus this file (R1 fixes)
 **Date:** 2026-12-04
 
 ## Strategy results
@@ -25,18 +25,18 @@ and passes on the same Docker image.
 | --- | --- | --- |
 | AC-1 | pass | `docs/playtest/session-1/log.md` deploy proof: `/health` 200, bundle 254,452 bytes, `Revives` and `Bleedout` true. |
 | AC-2 | pass | `protocol.md` sections 1–7. |
-| AC-3 | partial — accepted debt | Date, host, participant count, and outcome are recorded; start and end times are not. |
-| AC-4 | partial — accepted debt | Per-night rows are explicitly marked "not captured"; the host's quotes and the defeat outcome are recorded. No revive/drop data exists. |
+| AC-3 | partial — accepted debt | Date, four participants, approximate five minutes, and outcome recorded; clock times were not noted by the host, so start/end are explicitly "not recorded". Debt in `review.md`. |
+| AC-4 | pass | Nights 1-4 recorded with the night-4 defeat; fire HP and revive counts are marked "not recorded"; host quotes captured. |
 | AC-5 | pass | The log states that P2–P4 were not asked; the host's four-point report is recorded verbatim. |
 | AC-6 | pass | `findings.md` F1–F4 each carry a severity and disposition. |
-| AC-7 | pass | `roadmap.md`: RM-1 dependency on RM-2 removed by the completion commit; RM-12/RM-13 added; RM-11 re-pointed. |
+| AC-7 | pass | `roadmap.md`: RM-1 dependency cleared, RM-12/RM-13 added, RM-11 re-pointed. |
 | AC-8 | pass | The restart procedure is written; no restart was needed (the run ended in defeat, not a blocker). |
 | AC-9 | pass | `git diff --stat main...HEAD` lists only `docs/playtest/**` and `conductor/**`. |
 | AC-10 | pass | `protocol.md` §7 states what carries over and what is replaced. |
 
 ## Open items carried as accepted debt
 
-1. **AC-3/AC-4 capture gap.** Start/end times and per-night rows were not recorded.
+1. **AC-3 duration only.** Clock times were not noted; the log records a five-minute estimate, states the limitation, and `review.md` carries the debt.
    The session still produced the findings that matter, but the fun gate is
    unmeasured. `findings.md` says so explicitly.
 2. **Replay intent.** The next session should reuse `protocol.md` and fill the

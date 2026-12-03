@@ -113,8 +113,8 @@ reload timing; the camera and VFX work is presentation only.
 | --- | --- | --- |
 | AC-1 | pass | Deploy proof table above. |
 | AC-2 | pass | `protocol.md` §1–§7. |
-| AC-3 | pass (duration only) | `log.md` Header records the session date and an approximate five-minute duration; the host did not note clock times, and the limitation is stated in the log. |
-| AC-4 | pass | `log.md` Nights table records nights 1–4 and the night-4 defeat; host quotes are in the Notes section. |
+| AC-3 | partial — accepted debt | `log.md` Header records the date, four participants, an approximate five-minute duration, and the outcome; clock times were not noted by the host, so start/end are explicitly "not recorded". Debt recorded in `review.md`. |
+| AC-4 | pass | `log.md` Nights table records nights 1–4 and the night-4 defeat; host quotes are in `log.md` § Debrief → Host report. |
 | AC-5 | pass | `log.md` states P2–P4 were not asked. |
 | AC-6 | pass | Severity and disposition on every finding above. |
 | AC-7 | pass | `roadmap.md`: RM-12/RM-13 added, RM-11 re-pointed, RM-1 dependency cleared. |

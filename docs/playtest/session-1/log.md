@@ -49,7 +49,7 @@ not recorded. Blank cells mean "not captured", not "not reached".
 | 1 | yes | cleared (night 2 reached) | not recorded | not recorded |  |
 | 2 | yes | cleared (night 3 reached) | not recorded | not recorded |  |
 | 3 | yes | cleared (night 4 reached) | not recorded | not recorded |  |
-| 4 | yes | fire out — run ended | 0 | not recorded | Defeat. Whole session about 5 minutes. |
+| 4 | yes | fire out — run ended | 0 (fire out during the night; no dawn) | not recorded | Defeat. Whole session about 5 minutes. |
 
 ## Restarts
 
