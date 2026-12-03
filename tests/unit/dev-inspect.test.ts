@@ -272,6 +272,7 @@ describe('executeDevCommand', () => {
       'heal',
       'down',
       'revive',
+      'bleedout',
       'hp',
       'teleport',
       'invuln',

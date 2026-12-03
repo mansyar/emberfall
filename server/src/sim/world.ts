@@ -10,8 +10,9 @@
  *
  * Tick order while the night phase runs: advance the clock, spend pulses and
  * drain the spawn queue, move enemies, apply fire damage, move projectiles,
- * collect contacts, then check for defeat. A tick that ends the night returns no
- * contacts, matching the M1a rule that a dead fire kills the hitbox list.
+ * collect contacts, drain each downed player's bleedout, then check for defeat.
+ * A tick that ends the night returns no contacts, matching the M1a rule that a
+ * dead fire kills the hitbox list.
  */
 import {
   CAMPSITE,
@@ -21,6 +22,7 @@ import {
   LIGHT,
   NIGHTS,
   PISTOL,
+  REVIVE,
   RUN,
   SHADE,
   SIM,
@@ -30,6 +32,7 @@ import {
   type EnemyBehavior,
   type LightSettings,
   type Night,
+  type ReviveSettings,
   type RunSettings,
 } from '@emberfall/content';
 import {
@@ -111,10 +114,26 @@ export const SHOT_ORIGIN_TOLERANCE_PX = 64;
  */
 export const HIT_RANGE_TOLERANCE_PX = PISTOL.projectileRadius + SHADE.radius;
 
+/**
+ * How long a revived player's client may keep reporting the down state from a
+ * packet that was already in flight when the grant (or dawn) landed. The
+ * client sends state on an interval, so its first post-revive report may
+ * predate the ack; the next report corrects it.
+ */
+const REVIVE_STALE_REPORT_GRACE_MS = 1000;
+
 /** Per-player combat state that the server owns. */
 export interface PlayerCombatState {
   hp: number;
   downed: boolean;
+  /** Remaining bleedout in ms; 0 while alive or once the clock has run out. */
+  bleedoutMs: number;
+  /** Successful revives performed during the run. */
+  revives: number;
+  /** Sim time of the last accepted Help ping, 0 before the first one. */
+  lastHelpPingAtMs: number;
+  /** Sim time until which a stale down report is absorbed, 0 when inactive. */
+  reviveGraceUntilMs: number;
   kills: number;
   /** Embers currently carried, never above `EMBER.carryCap`. */
   embers: number;
@@ -198,6 +217,7 @@ export interface WorldOptions {
   readonly nights?: readonly Night[];
   readonly run?: RunSettings;
   readonly light?: LightSettings;
+  readonly revive?: ReviveSettings;
   /** Seed code the supplied random source came from. */
   readonly seed?: string;
 }
@@ -263,6 +283,8 @@ export interface WorldState {
   readonly run: RunSettings;
   /** Light tuning this room was created with. */
   readonly light: LightSettings;
+  /** Down, bleedout, and revive tuning this room was created with. */
+  readonly revive: ReviveSettings;
 }
 
 /** The parts of a client `state` report this module needs. */
@@ -294,6 +316,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
   const nights = options.nights ?? NIGHTS;
   const run = options.run ?? RUN;
   const light = options.light ?? LIGHT;
+  const revive = options.revive ?? REVIVE;
   const fireHp = CAMPSITE.fire.hp;
 
   return {
@@ -332,6 +355,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     nights,
     run,
     light,
+    revive,
   };
 }
 
@@ -345,6 +369,10 @@ export function ensurePlayer(world: WorldState, playerId: string): PlayerCombatS
   const state: PlayerCombatState = {
     hp: BASE_PLAYER_MAX_HP,
     downed: false,
+    bleedoutMs: 0,
+    revives: 0,
+    lastHelpPingAtMs: 0,
+    reviveGraceUntilMs: 0,
     kills: 0,
     embers: 0,
     emberPity: 0,
@@ -383,10 +411,32 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
   const wasDowned = state.downed;
 
   if (state.invulnerable !== true) {
-    const hp = Number.isFinite(report.hp) ? clamp(report.hp, 0, MAX_HP) : 0;
-    const downed = report.downed || hp <= 0;
-    state.hp = downed ? 0 : hp;
-    state.downed = downed;
+    // A report sent before the client learned of a revive still carries the
+    // down state; absorb it rather than re-downing the player and arming a
+    // fresh bleedout. A report that is alive clears the grace and is applied.
+    const graceActive = state.reviveGraceUntilMs > world.simTimeMs;
+    const staleDown = graceActive && (report.downed || report.hp <= 0);
+    if (!staleDown) {
+      state.reviveGraceUntilMs = 0;
+
+      // A downed player may not report themselves alive: only a server grant
+      // clears `downed`, so the next report is then accepted normally.
+      if (wasDowned && !report.downed && report.hp > 0) {
+        state.hp = 0;
+        state.downed = true;
+      } else {
+        const hp = Number.isFinite(report.hp) ? clamp(report.hp, 0, MAX_HP) : 0;
+        const downed = report.downed || hp <= 0;
+        state.hp = downed ? 0 : hp;
+        state.downed = downed;
+      }
+    }
+  }
+
+  // Only the alive-to-down transition arms the bleedout clock; a report that
+  // stays downed must not reset it.
+  if (!wasDowned && state.downed) {
+    state.bleedoutMs = world.revive.bleedoutMs;
   }
 
   const position = world.collisionEnabled
@@ -511,6 +561,96 @@ export function damageFire(world: WorldState, amount: number): number {
 /** True while a player can be chased and hit. */
 export function isTargetable(state: { readonly hp: number; readonly downed: boolean }): boolean {
   return !state.downed && state.hp > 0;
+}
+
+/** Why a revive intent was refused; the requester only learns accepted or not. */
+export type ReviveRejection =
+  'alive' | 'self' | 'no_target' | 'target_alive' | 'expired' | 'phase' | 'range';
+
+/** The verdict on one revive intent. A rejection never changes HP or downed. */
+export type ReviveOutcome =
+  | { readonly ok: true; readonly hp: number }
+  | { readonly ok: false; readonly reason: ReviveRejection };
+
+/**
+ * Drains every downed player's bleedout for one night tick. A wisp beside the
+ * fire drains at `revive.lightDrainFactor`, one out in the dark at full speed.
+ * Clamping at zero leaves `downed` untouched: an expired player still counts as
+ * down for the wipe and spectates until dawn.
+ */
+export function tickBleedout(
+  world: WorldState,
+  players: Iterable<ChaseablePlayer>,
+  dtMs: number,
+): void {
+  const lightRadiusSquared = world.lightRadius * world.lightRadius;
+
+  for (const player of players) {
+    const state = world.players.get(player.id);
+    if (state === undefined || !state.downed || state.bleedoutMs <= 0) {
+      continue;
+    }
+
+    const insideLight = distanceSquared(player, CAMPSITE.fire) <= lightRadiusSquared;
+    const factor = insideLight ? world.revive.lightDrainFactor : 1;
+    state.bleedoutMs = Math.max(0, Math.round(state.bleedoutMs - dtMs * factor));
+  }
+}
+
+/**
+ * Validates one revive intent against the live room and grants it when every
+ * server rule holds. Checks run in a fixed order so a refusal is deterministic:
+ * the requester must be alive, not the target, and be a real target; the target
+ * must be downed and unexpired; the run must be in a live night; and the two
+ * positions must be within `rangePx + rangeTolerancePx`. A grant sets the
+ * target to the run's revive percentage and counts the revive once.
+ */
+export function revivePlayer(
+  world: WorldState,
+  requesterId: string,
+  targetId: string,
+  positions: ReadonlyMap<string, { readonly x: number; readonly y: number }>,
+): ReviveOutcome {
+  const requester = world.players.get(requesterId);
+  if (requester === undefined || !isTargetable(requester)) {
+    return { ok: false, reason: 'alive' };
+  }
+  if (targetId === requesterId) {
+    return { ok: false, reason: 'self' };
+  }
+  const target = world.players.get(targetId);
+  if (target === undefined) {
+    return { ok: false, reason: 'no_target' };
+  }
+  if (!target.downed) {
+    return { ok: false, reason: 'target_alive' };
+  }
+  if (target.bleedoutMs <= 0) {
+    return { ok: false, reason: 'expired' };
+  }
+  if (world.ended || world.phase !== NIGHT_PHASE.night) {
+    return { ok: false, reason: 'phase' };
+  }
+
+  const from = positions.get(requesterId);
+  const to = positions.get(targetId);
+  if (from === undefined || to === undefined) {
+    return { ok: false, reason: 'range' };
+  }
+  if (
+    Math.hypot(from.x - to.x, from.y - to.y) >
+    world.revive.rangePx + world.revive.rangeTolerancePx
+  ) {
+    return { ok: false, reason: 'range' };
+  }
+
+  const hp = Math.floor(statsFor(target.loadout, CARDS).maxHp * world.run.reviveHpPercent);
+  target.downed = false;
+  target.hp = hp;
+  target.bleedoutMs = 0;
+  target.reviveGraceUntilMs = world.simTimeMs + REVIVE_STALE_REPORT_GRACE_MS;
+  requester.revives = Math.min(255, requester.revives + 1);
+  return { ok: true, hp };
 }
 
 /**
@@ -1480,6 +1620,8 @@ export function endNight(world: WorldState): void {
     if (state.downed) {
       state.downed = false;
       state.hp = Math.floor(statsFor(state.loadout, CARDS).maxHp * world.run.reviveHpPercent);
+      state.bleedoutMs = 0;
+      state.reviveGraceUntilMs = world.simTimeMs + REVIVE_STALE_REPORT_GRACE_MS;
     }
 
     state.picksRemaining = 1 + state.bankedPicks;
@@ -1747,6 +1889,10 @@ export function stepWorld(
   for (const contact of collectContacts(world, living, simNowMs)) {
     pushContact(contacts, contact);
   }
+
+  // Drain the bleedout clock before the defeat check, so a player whose timer
+  // runs out this tick still counts as down for the wipe.
+  tickBleedout(world, roster, dtMs);
 
   if (checkDefeat(world, roster)) {
     return [];

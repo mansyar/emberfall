@@ -23,6 +23,9 @@ import {
   type PickMessage,
   type ProtocolMessage,
   type ReadyMessage,
+  type ReviveBurstMessage,
+  type ReviveMessage,
+  type RevivedMessage,
   type RosterEntry,
   type ServerMessage,
   type ShotEventMessage,
@@ -33,7 +36,13 @@ import {
   type SnapshotPlayer,
   type StateMessage,
 } from '@emberfall/shared';
-import { cardById, type LightSettings, type Night, type RunSettings } from '@emberfall/content';
+import {
+  cardById,
+  type LightSettings,
+  type Night,
+  type ReviveSettings,
+  type RunSettings,
+} from '@emberfall/content';
 import type { Server, ServerWebSocket } from 'bun';
 import { statSync } from 'node:fs';
 
@@ -54,6 +63,7 @@ import {
   pickCard,
   registerShot,
   removePlayer,
+  revivePlayer,
   setPlayerReady,
   startCombat,
   stepWorld,
@@ -89,6 +99,8 @@ export interface ServerOptions {
   readonly run?: RunSettings;
   /** Light tuning override, paired with a short night table. */
   readonly light?: LightSettings;
+  /** Down, bleedout, and revive tuning override. */
+  readonly revive?: ReviveSettings;
   /** Dev console gate; defaults to `DEV_TOOLS === '1'` and must never be set in production. */
   readonly devTools?: boolean;
 }
@@ -160,6 +172,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       nights: options.nights,
       run: options.run,
       light: options.light,
+      revive: options.revive,
       seed: room.code,
     });
     worlds.set(room.code, world);
@@ -191,8 +204,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
         kills: combat.kills,
         embers: combat.embers,
         tag: combat.tag,
-        bleedoutMs: 0,
-        revives: 0,
+        bleedoutMs: Math.max(0, Math.round(combat.bleedoutMs)),
+        revives: combat.revives,
       });
     }
 
@@ -636,6 +649,129 @@ export function createServer(options: ServerOptions = {}): GameServer {
     }
   }
 
+  /**
+   * Validates one revive intent and, when it holds, tells the target they are up
+   * and broadcasts the burst to the room. A refusal is silent: the requester's
+   * own channel progress simply never completes.
+   */
+  function handleRevive(socket: Socket, message: ReviveMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      return;
+    }
+    const room = registry.getRoom(roomCode);
+    const world = room === undefined ? undefined : worlds.get(room.code);
+    const requester = room?.players.get(playerId);
+    if (room === undefined || world === undefined || requester === undefined) {
+      return;
+    }
+    if (message.targetId === playerId) {
+      return;
+    }
+
+    const positions = new Map<string, { x: number; y: number }>();
+    for (const player of room.players.values()) {
+      positions.set(player.id, { x: player.x, y: player.y });
+    }
+
+    const outcome = revivePlayer(world, playerId, message.targetId, positions);
+    if (!outcome.ok) {
+      return;
+    }
+
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined) {
+      return;
+    }
+
+    const revived: RevivedMessage = {
+      type: 'revived',
+      byId: playerId,
+      byName: requester.displayName,
+      hp: outcome.hp,
+    };
+    for (const target of sockets) {
+      if (target.data.playerId === message.targetId) {
+        send(target, revived);
+        break;
+      }
+    }
+
+    const burst: ReviveBurstMessage = {
+      type: 'reviveBurst',
+      byId: playerId,
+      targetId: message.targetId,
+    };
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage(burst);
+    } catch (error) {
+      console.error(`Could not encode a revive burst for room ${room.code}:`, error);
+      return;
+    }
+    for (const recipient of sockets) {
+      try {
+        recipient.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a revive burst for room ${room.code}:`, error);
+      }
+    }
+  }
+
+  /**
+   * Broadcasts a downed player's Help ping. Only a wisp may ping, one per
+   * `revive.pingCooldownMs`, and the room position is the server's, never the
+   * payload's.
+   */
+  function handleHelpPing(socket: Socket): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      return;
+    }
+    const room = registry.getRoom(roomCode);
+    const world = room === undefined ? undefined : worlds.get(room.code);
+    if (room === undefined || world === undefined) {
+      return;
+    }
+    const player = room.players.get(playerId);
+    const state = world.players.get(playerId);
+    if (player === undefined || state === undefined || !state.downed) {
+      return;
+    }
+    if (
+      state.lastHelpPingAtMs !== 0 &&
+      world.simTimeMs - state.lastHelpPingAtMs < world.revive.pingCooldownMs
+    ) {
+      return;
+    }
+    state.lastHelpPingAtMs = world.simTimeMs;
+
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage({
+        type: 'helpPingEvent',
+        playerId,
+        x: player.x,
+        y: player.y,
+      });
+    } catch (error) {
+      console.error(`Could not encode a help ping for room ${room.code}:`, error);
+      return;
+    }
+    for (const recipient of sockets) {
+      try {
+        recipient.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a help ping for room ${room.code}:`, error);
+      }
+    }
+  }
+
   function handleClientMessage(socket: Socket, message: ProtocolMessage): void {
     switch (message.type) {
       case 'join':
@@ -655,6 +791,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
         return;
       case 'ready':
         handleReady(socket, message);
+        return;
+      case 'revive':
+        handleRevive(socket, message);
+        return;
+      case 'helpPing':
+        handleHelpPing(socket);
         return;
       case 'ping':
         send(socket, { type: 'pong', nonce: message.nonce });
