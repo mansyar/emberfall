@@ -154,3 +154,24 @@
 **Result:** verified
 **Checkpoint:** aebb7dc
 **Evidence:** conductor/tracks/20261203-down-revive/verification/phase-5.md
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1-F7.
+- **Depends on:** Phase 5
+- **Covers:** F1, F2, F3, F4, F5, F6, F7
+- **Touches:** `server/src/sim/world.ts`, `server/src/dev.ts`,
+  `client/src/game/revive.ts`, `client/src/game/game.ts`, `client/src/main.ts`,
+  `tests/unit/world.test.ts`, `tests/unit/client-revive.test.ts`,
+  `tests/unit/client-revive-ui.test.ts`, `tests/unit/dev-edits.test.ts`,
+  `tests/e2e/revive.spec.ts`
+- **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
+- **Status:** pending
+
+- [ ] **R1.T1: Fix the Last Ember server damage ceiling** — covers: F1
+- [ ] **R1.T2: Decay revive progress at 75%/s** — covers: F2
+- [ ] **R1.T3: Prove the Help marker 3 s TTL** — covers: F3
+- [ ] **R1.T4: Keep the target's personal revive toast** — covers: F4
+- [ ] **R1.T5: Close the E-press fire leak** — covers: F5
+- [ ] **R1.T6: Clear the revive grace in dev downs** — covers: F6
+- [ ] **R1.T7: Arm bleedout on contact down** — covers: F7
