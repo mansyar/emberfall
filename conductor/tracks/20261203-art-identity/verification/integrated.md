@@ -3,26 +3,25 @@
 **Track:** `20261203-art-identity`
 **Branch:** `feat/20261203-art-identity`
 **Base:** `572f6d5`
-**Head:** `145268a` (code at `3d7a539`; plan state commit after)
+**Head:** `9f0199b` (code at `b4dbec2`; review record after)
 **Date:** 2026-12-03
 
 ## Layer results
 
 | Layer | Command | Result |
 |---|---|---|
-| Static | `bun check -b`, `oxlint`, `bun fmt --check` | 138 files typechecked, lint clean, 160 files formatted |
-| Unit | `bun run test` | 60 files / 749 tests passed |
+| Static | `bun check -b`, `oxlint`, `bun fmt --check` | 140 files typechecked, lint clean, 162 files formatted |
+| Unit | `bun run test` | 62 files / 763 tests passed |
 | Coverage | `bun run test:coverage` | 95.23% statements / 89.52% branches / 97.51% functions / 95.13% lines (gate 80) |
 | Integration | `bun run test:integration` | 10 files / 86 tests passed |
-| Container build | `docker build -t emberfall:test .` | exit 0, `sha256:98d26892bd19…a6ffd` |
-| Container health | `bun run smoke:container` | `/health` 200 and client served on host port 32783 |
-| E2E | `bun run test:e2e:smoke` | 4 passed in 1.9 min (art on 23.0 s, art off 20.7 s, dev console 33.8 s, smoke 30.1 s) |
+| Container build | `docker build -t emberfall:test .` | exit 0, `sha256:7e31a6ec8c20…994053` |
+| E2E | `bun run test:e2e:smoke` | 4 passed in 1.9 min (art on 8.8 s, art off 4.1 s, dev console 57.0 s, smoke 40.3 s) |
 | Performance | `.conductor/perf2.ts` (headed) | 240 fps, 7 draw calls/frame, 40 peak particles, 4 players / 40 enemies |
 | Assets | `bun run fetch-assets:check` | 55 assets verified, 1,397,398 bytes |
 
-`bun run verify` and `bun run test:integration` were rerun at the final head;
-container and E2E results are from the same code (`3d7a539`, the evidence/plan
-commits change no runtime code).
+`bun run verify`, `bun run test:integration`, coverage, the final image build, and
+the four-test container E2E were rerun at the R2 code head. The review record
+commit after it changes no runtime code.
 
 ## Requirement trace
 
@@ -82,6 +81,10 @@ commits change no runtime code).
   mid-range desktop target.
 - **One arena.** Only the campsite is dressed; chapel and pond remain shapes.
 - **No audio.** Audio is out of scope for this track.
+- **Lifecycle debt.** If `app.init` rejects or the canvas append throws, the
+  local `Application` is not disposed; and the N1/N2 start guards are proven by
+  typecheck/inspection rather than a dedicated regression test. Both are Low
+  review findings (R3-1, R3-2) accepted for this track.
 
 ## Commands run
 
