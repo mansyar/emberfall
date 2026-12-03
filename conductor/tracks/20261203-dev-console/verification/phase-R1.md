@@ -18,6 +18,15 @@ deadlines onto a scaled simulation clock, settle pending client requests when
 the server gate is off, scope the dev log per room, and record the squash
 mapping.
 
+## Commit mapping
+
+The pre-squash commits cited below and in the review trail — `f94f8f4`,
+`4cef6ee`, `46cdd54`, `44920ae`, `7de442e`, `e2827a4`, and `90a87f1` — were
+squashed into checkpoint `abc46e0`
+(`fix(dev-console): resolve the review findings (F1-F6)`). Only `abc46e0` is
+reachable on the branch; the earlier SHAs are kept here as historical evidence
+labels.
+
 ## Findings
 
 | Finding | Severity | Fix commit | Status | Evidence |

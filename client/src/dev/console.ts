@@ -17,6 +17,20 @@ export const DEV_LOG_LINES = 200;
 /** How long a command may wait for its `devResult` before rejecting. */
 export const DEV_REQUEST_TIMEOUT_MS = 5000;
 
+/**
+ * The server's exact refusal when `DEV_TOOLS` is off: a joined client's text
+ * frame is rejected because frames must be binary.
+ */
+export const DEV_TOOLS_DISABLED_ERROR = 'Frames must be binary.';
+
+/**
+ * True only for the server's gate-off refusal. Any other protocol error must
+ * leave in-flight commands to their normal timeout.
+ */
+export function isDevToolsDisabledError(message: string): boolean {
+  return message === DEV_TOOLS_DISABLED_ERROR;
+}
+
 /** The parts of a keydown the console reacts to. */
 export interface DevConsoleKeyEvent {
   readonly key: string;

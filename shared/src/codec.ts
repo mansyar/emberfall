@@ -885,7 +885,7 @@ function readHp(reader: Reader, field: string): number {
 
 function readEnemyHp(reader: Reader, field: string): number {
   const value = reader.f32();
-  if (value < 0 || value > MAX_ENEMY_MAX_HP) {
+  if (!Number.isFinite(value) || value < 0 || value > MAX_ENEMY_MAX_HP) {
     throw new DecodeError(
       'invalid_payload',
       `${field} must be between 0 and ${MAX_ENEMY_MAX_HP}, received ${value}`,

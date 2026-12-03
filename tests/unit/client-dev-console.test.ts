@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DevConsole,
+  isDevToolsDisabledError,
   type DevConsoleBindings,
   type DevConsoleKeyEvent,
   type DevConsoleView,
@@ -373,5 +374,19 @@ describe('DevConsole request bookkeeping', () => {
 
     expect(timers.size).toBe(0);
     await expect(promise).resolves.toMatchObject({ ok: true });
+  });
+});
+
+describe('isDevToolsDisabledError', () => {
+  it('matches the server refusal exactly', () => {
+    expect(isDevToolsDisabledError('Frames must be binary.')).toBe(true);
+  });
+
+  it('does not match other protocol errors or unrelated text', () => {
+    expect(isDevToolsDisabledError('Unknown message type.')).toBe(false);
+    expect(isDevToolsDisabledError('')).toBe(false);
+    expect(isDevToolsDisabledError('frames must be binary.')).toBe(false);
+    expect(isDevToolsDisabledError('Frames must be binary. ')).toBe(false);
+    expect(isDevToolsDisabledError('The server is not connected.')).toBe(false);
   });
 });

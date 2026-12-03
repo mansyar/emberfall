@@ -207,6 +207,8 @@ interface RawSnapshotOptions {
   readonly tag?: number;
   readonly emberCount?: number;
   readonly enemyCount?: number;
+  readonly enemyHp?: number;
+  readonly enemyMaxHp?: number;
   readonly projectileCount?: number;
 }
 
@@ -251,7 +253,8 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
     writer.u8(1);
     writer.f32(0);
     writer.f32(0);
-    writer.f32(24);
+    writer.f32(options.enemyHp ?? 24);
+    writer.f32(options.enemyMaxHp ?? 24);
   }
 
   const projectileCount = options.projectileCount ?? 0;
@@ -771,6 +774,26 @@ describe('protocol codec', () => {
         if (!result.ok) {
           expect(result.error.code).toBe('invalid_payload');
         }
+      }
+    });
+
+    it('rejects a NaN enemy hp on the wire', () => {
+      const result = decodeMessage(rawSnapshotFrame({ enemyCount: 1, enemyHp: Number.NaN }));
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    });
+
+    it('accepts enemy hp above the player cap on the wire', () => {
+      const result = decodeMessage(
+        rawSnapshotFrame({ enemyCount: 1, enemyHp: 600, enemyMaxHp: 600 }),
+      );
+
+      expect(result.ok).toBe(true);
+      if (result.ok && result.message.type === 'snapshot') {
+        expect(result.message.enemies[0]?.hp).toBe(600);
       }
     });
 

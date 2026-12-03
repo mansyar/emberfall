@@ -15,7 +15,7 @@ import {
 } from '@emberfall/shared';
 
 import { installDebugHook, isDebugEnabled, isDevConsoleEnabled, removeDebugHook } from './debug';
-import { DevConsole } from './dev/console';
+import { DevConsole, isDevToolsDisabledError } from './dev/console';
 import { DomDevConsoleView } from './dev/dom-view';
 import type { DevResultFrame } from './dev/frames';
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
@@ -347,7 +347,7 @@ function handleError(message: ErrorMessage): void {
     if (
       devConsole !== null &&
       message.code === 'protocol_error' &&
-      message.message === 'Frames must be binary.'
+      isDevToolsDisabledError(message.message)
     ) {
       devConsole.failPending('Dev tools are disabled on this server (start it with DEV_TOOLS=1).');
     }
