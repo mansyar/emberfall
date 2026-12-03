@@ -130,8 +130,9 @@ Finding-by-finding primary audit:
   catch that logs, destroys the session, and shows the disconnect overlay.
 - **F7:** `handleClose` calls `game.destroy()`, which removes the ticker and DOM
   listeners, destroys VFX/afterimages/input, all visual maps, trails, the arena,
-  and the Pixi app once; the container run constructs and closes both clients
-  with no page or console error.
+  and the Pixi app once. F7 is verified by typecheck and code inspection; the
+  Playwright contexts are discarded rather than observed, so the container run
+  does not prove the close handler ran.
 - **F8:** the prop comment now states props sort against each other and actors
   draw above the arena layer; no behavior changed.
 

@@ -166,6 +166,7 @@ export class Game {
   private readonly globVisuals = new Map<number, GlobVisual>();
   private readonly remoteMotion = new Map<string, VisualMotion>();
   private readonly enemyMotion = new Map<number, VisualMotion>();
+  private pendingRoster: readonly RosterEntry[] | null = null;
   private readonly world = new Container();
   private readonly backgroundLayer = new Container();
   private readonly enemyLayer = new Container();
@@ -226,13 +227,16 @@ export class Game {
   }
 
   async start(host: HTMLElement): Promise<void> {
-    if (this.app !== undefined) {
+    if (this.app !== undefined || this.destroyed) {
       return;
     }
 
     // Name tags use the pixel face; resolve it before the first Pixi text so
     // tags are not measured against the fallback font.
     await loadUiFont();
+    if (this.destroyed) {
+      return;
+    }
 
     const app = new Application();
     await app.init({
@@ -240,8 +244,16 @@ export class Game {
       height: PLAYFIELD_HEIGHT_PX,
       antialias: true,
     });
+    if (this.destroyed) {
+      app.destroy({ removeView: true }, { children: true });
+      return;
+    }
 
     const loader = await this.startArt();
+    if (this.destroyed) {
+      app.destroy({ removeView: true }, { children: true });
+      return;
+    }
     this.artLoader = loader;
     for (const visual of this.visuals.values()) {
       visual.upgradeArt(loader);
@@ -263,6 +275,11 @@ export class Game {
     host.append(app.canvas);
 
     this.app = app;
+    if (this.pendingRoster !== null) {
+      const roster = this.pendingRoster;
+      this.pendingRoster = null;
+      this.applyRoster(roster);
+    }
     this.afterimages = new AfterimagePool(
       this.reducedMotion,
       3,
@@ -304,6 +321,16 @@ export class Game {
 
   /** Replaces the roster, keeping existing avatars so colors never flicker. */
   setRoster(roster: readonly RosterEntry[]): void {
+    this.pendingRoster = roster;
+    if (this.app === undefined) {
+      // The first roster arrives before `start` has loaded the pixel font;
+      // building name tags now would measure them against the fallback face.
+      return;
+    }
+    this.applyRoster(roster);
+  }
+
+  private applyRoster(roster: readonly RosterEntry[]): void {
     const present = new Set(roster.map((entry) => entry.id));
 
     for (const [id, visual] of this.visuals) {
