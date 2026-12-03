@@ -5,7 +5,7 @@
  * setters once per frame.
  */
 import { CAMPSITE } from '@emberfall/content';
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 
 import {
   AIM_LINE_LENGTH_PX,
@@ -20,6 +20,7 @@ import {
   PLAYFIELD_HEIGHT_PX,
   PLAYFIELD_WIDTH_PX,
 } from '../game/constants';
+import { createPlayerTexture } from './actors';
 import type { AssetLoader } from './assets';
 import type { MotionPose } from './motion';
 import { createWorldLayer } from './world';
@@ -63,15 +64,19 @@ function createShapeBackground(): Container {
 /** One avatar: body, aim line, and a 12 px name tag. */
 export class PlayerVisual {
   readonly container = new Container();
+  readonly colorHex: string;
 
-  private readonly body = new Graphics();
+  private readonly body = new Container();
+  private readonly shapeBody = new Graphics();
   private readonly shadow = new Graphics();
   private readonly label: Text;
   private readonly aimLine = new Graphics();
+  private sprite: Sprite | null = null;
   private name: string;
 
-  constructor(name: string, color: string) {
+  constructor(name: string, color: string, loader: AssetLoader | null = null) {
     this.name = name;
+    this.colorHex = color;
 
     this.aimLine
       .moveTo(PLAYER_RADIUS_PX + 2, 0)
@@ -82,10 +87,8 @@ export class PlayerVisual {
       .ellipse(0, PLAYER_RADIUS_PX - 1, PLAYER_RADIUS_PX + 2, 2.5)
       .fill({ color: COLOR_NIGHT, alpha: 0.45 });
 
-    this.body
-      .circle(0, 0, PLAYER_RADIUS_PX)
-      .fill(color)
-      .stroke({ width: 1, color: COLOR_PLAYER_OUTLINE });
+    const texture = createPlayerTexture(loader, color);
+    this.applyBody(color, texture);
 
     this.label = new Text({
       text: name,
@@ -101,6 +104,47 @@ export class PlayerVisual {
 
     // Aim line and name tag stay outside the body so they never bob or lean.
     this.container.addChild(this.shadow, this.aimLine, this.body, this.label);
+  }
+
+  /**
+   * Players are created on welcome, which can arrive before `Game.start` has
+   * finished loading art. Re-apply the texture once the loader is available so
+   * the first roster members do not stay as plain circles.
+   */
+  upgradeArt(loader: AssetLoader | null): void {
+    if (this.sprite !== null || loader === null) {
+      return;
+    }
+    const texture = createPlayerTexture(loader, this.colorHex);
+    if (texture !== null) {
+      this.applyBody(this.colorHex, texture);
+    }
+  }
+
+  private applyBody(color: string, texture: Texture | null): void {
+    this.sprite = null;
+    for (const child of this.body.removeChildren()) {
+      child.destroy();
+    }
+
+    if (texture === null) {
+      this.shapeBody
+        .circle(0, 0, PLAYER_RADIUS_PX)
+        .fill(color)
+        .stroke({ width: 1, color: COLOR_PLAYER_OUTLINE });
+      this.body.addChild(this.shapeBody);
+      return;
+    }
+
+    const groundRing = new Graphics();
+    groundRing.ellipse(0, PLAYER_RADIUS_PX - 1, 8, 3).stroke({ width: 1.5, color, alpha: 0.9 });
+    const outline = new Graphics();
+    outline.circle(0, 0, 8).stroke({ width: 1.5, color: COLOR_PLAYER_OUTLINE });
+    const sprite = new Sprite(texture);
+    sprite.anchor.set(0.5);
+    sprite.roundPixels = true;
+    this.sprite = sprite;
+    this.body.addChild(groundRing, outline, sprite);
   }
 
   setName(name: string): void {

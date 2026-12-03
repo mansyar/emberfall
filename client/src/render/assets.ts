@@ -56,6 +56,145 @@ export type ManifestFetch = (
   url: string,
 ) => Promise<{ readonly ok: boolean; readonly status: number; json(): Promise<unknown> }>;
 
+/** An 8-bit RGB triple used by the palette helpers below. */
+export interface RgbColor {
+  readonly r: number;
+  readonly g: number;
+  readonly b: number;
+}
+
+/** Opaque frame/field colors the Tiny actor PNGs ship with. */
+const BACKGROUND_COLORS: ReadonlyArray<RgbColor> = [
+  { r: 0, g: 0, b: 0 },
+  { r: 63, g: 38, b: 49 },
+];
+
+const BACKGROUND_TOLERANCE = 10;
+
+const SURVIVOR_TUNIC: RgbColor = { r: 37, g: 149, b: 106 };
+const SURVIVOR_HIGHLIGHT: RgbColor = { r: 67, g: 225, b: 179 };
+
+function isBackgroundRgb(r: number, g: number, b: number): boolean {
+  for (const color of BACKGROUND_COLORS) {
+    if (
+      Math.abs(r - color.r) <= BACKGROUND_TOLERANCE &&
+      Math.abs(g - color.g) <= BACKGROUND_TOLERANCE &&
+      Math.abs(b - color.b) <= BACKGROUND_TOLERANCE
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Clear the opaque border-connected background of a Tiny actor sprite.
+ *
+ * The enemy and ember PNGs frame a `(63, 38, 49)` field in black. A 4-neighbour
+ * flood fill from every matching border pixel sets alpha to 0 while leaving RGB
+ * untouched, so an enclosed dark detail (an eye, a shadow inside the silhouette)
+ * survives. Returns `true` when at least one pixel changed.
+ */
+export function keyConnectedBackgroundPixels(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+): boolean {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    return false;
+  }
+  if (data.length < width * height * 4) {
+    return false;
+  }
+
+  const visited = new Uint8Array(width * height);
+  const stack: number[] = [];
+
+  const push = (index: number): void => {
+    if (visited[index] === 1) {
+      return;
+    }
+    const offset = index * 4;
+    if ((data[offset + 3] ?? 0) <= 0) {
+      return;
+    }
+    if (!isBackgroundRgb(data[offset] ?? 0, data[offset + 1] ?? 0, data[offset + 2] ?? 0)) {
+      return;
+    }
+    visited[index] = 1;
+    stack.push(index);
+  };
+
+  for (let x = 0; x < width; x += 1) {
+    push(x);
+    push((height - 1) * width + x);
+  }
+  for (let y = 0; y < height; y += 1) {
+    push(y * width);
+    push(y * width + (width - 1));
+  }
+
+  let changed = false;
+  while (stack.length > 0) {
+    const index = stack.pop();
+    if (index === undefined) {
+      break;
+    }
+    data[index * 4 + 3] = 0;
+    changed = true;
+
+    const x = index % width;
+    const y = (index - x) / width;
+    if (x > 0) {
+      push(index - 1);
+    }
+    if (x < width - 1) {
+      push(index + 1);
+    }
+    if (y > 0) {
+      push(index - width);
+    }
+    if (y < height - 1) {
+      push(index + width);
+    }
+  }
+
+  return changed;
+}
+
+/** Blend a color 50% toward white, rounding to 8-bit channels. */
+function lightenHalf(color: RgbColor): RgbColor {
+  return {
+    r: Math.round(color.r + (255 - color.r) * 0.5),
+    g: Math.round(color.g + (255 - color.g) * 0.5),
+    b: Math.round(color.b + (255 - color.b) * 0.5),
+  };
+}
+
+/**
+ * Recolor the survivor's green tunic and its highlight in place. Every other
+ * pixel, including the dark outline, skin, hair, and alpha, is untouched.
+ */
+export function recolorSurvivorPixels(data: Uint8ClampedArray, color: RgbColor): void {
+  const highlight = lightenHalf(color);
+  for (let index = 0; index < data.length; index += 4) {
+    const r = data[index] ?? 0;
+    const g = data[index + 1] ?? 0;
+    const b = data[index + 2] ?? 0;
+    if (r === SURVIVOR_TUNIC.r && g === SURVIVOR_TUNIC.g && b === SURVIVOR_TUNIC.b) {
+      data[index] = color.r;
+      data[index + 1] = color.g;
+      data[index + 2] = color.b;
+      continue;
+    }
+    if (r === SURVIVOR_HIGHLIGHT.r && g === SURVIVOR_HIGHLIGHT.g && b === SURVIVOR_HIGHLIGHT.b) {
+      data[index] = highlight.r;
+      data[index + 1] = highlight.g;
+      data[index + 2] = highlight.b;
+    }
+  }
+}
+
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 const KIND_SET: ReadonlySet<string> = new Set(ART_ASSET_KINDS);
@@ -288,11 +427,50 @@ export function createPixiTextureLoader(baseUrl = '/art/'): (file: string) => Pr
   return async (file: string) => {
     const { Assets, Texture } = await import('pixi.js');
     const texture = await Assets.load(`${baseUrl}${file}`);
-    if (!file.startsWith('fx/') || typeof document === 'undefined') {
+    if (typeof document === 'undefined') {
       return texture;
     }
-    return keyBlackTexture(texture, Texture);
+    if (file.startsWith('fx/')) {
+      return keyBlackTexture(texture, Texture);
+    }
+    if (file.startsWith('actors/')) {
+      return keyActorTexture(texture, Texture);
+    }
+    return texture;
   };
+}
+
+/**
+ * The Tiny actor PNGs are opaque: a black frame around a `(63, 38, 49)` field.
+ * Keying the connected border background keeps the silhouette and any enclosed
+ * dark detail. The survivor already has transparent edges, so it is unchanged.
+ */
+function keyActorTexture(
+  texture: { width: number; height: number; source?: { resource?: unknown } },
+  TextureClass: { from(source: HTMLCanvasElement): unknown },
+): unknown {
+  const source = texture.source?.resource;
+  if (
+    !(source instanceof HTMLImageElement) &&
+    !(source instanceof HTMLCanvasElement) &&
+    !(source instanceof ImageBitmap)
+  ) {
+    return texture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = texture.width;
+  canvas.height = texture.height;
+  const context = canvas.getContext('2d');
+  if (context === null) {
+    return texture;
+  }
+  context.drawImage(source, 0, 0);
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  if (!keyConnectedBackgroundPixels(image.data, canvas.width, canvas.height)) {
+    return texture;
+  }
+  context.putImageData(image, 0, 0);
+  return TextureClass.from(canvas);
 }
 
 /**

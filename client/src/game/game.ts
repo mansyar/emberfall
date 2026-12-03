@@ -5,7 +5,7 @@
  * HP, projectiles, and damage reports; remote positions, enemies, and the fire
  * come from snapshots.
  */
-import { CAMPSITE, CARDS, enemyByKind, PISTOL, SHADE } from '@emberfall/content';
+import { CAMPSITE, CARDS, CINDER, enemyByKind, PISTOL, SHADE, SPITTER } from '@emberfall/content';
 import type {
   EnemyContactMessage,
   HitMessage,
@@ -38,6 +38,7 @@ import {
   loadArtManifest,
   readArtMode,
 } from '../render/assets';
+import { resolveTell, type EnemyTell } from '../render/actors';
 import {
   createArena,
   EmberVisual,
@@ -151,6 +152,7 @@ export class Game {
   private readonly input = new KeyboardInput(window);
   private readonly timeline = new SnapshotTimeline();
   private readonly visuals = new Map<string, PlayerVisual>();
+  private readonly rosterSlots = new Map<string, number>();
   private readonly enemyVisuals = new Map<number, EnemyVisual>();
   private readonly projectileVisuals = new Map<number, ProjectileVisual>();
   private readonly emberVisuals = new Map<number, EmberVisual>();
@@ -168,6 +170,7 @@ export class Game {
   private vfx: VfxSystem | undefined;
   private afterimages: AfterimagePool | undefined;
   private arena: ArenaVisual | undefined;
+  private artLoader: AssetLoader | null = null;
 
   private app: Application | undefined;
   private localState: MovementState = centeredState();
@@ -183,6 +186,7 @@ export class Game {
   private latestPlayers: readonly SnapshotPlayer[] = [];
   private latestEmbers: readonly SnapshotEmber[] = [];
   private latestGlobs: readonly SnapshotProjectile[] = [];
+  private lastCarriedEmbers = 0;
   private lightRadiusPx = 0;
   private night = 0;
   private phase: number = NIGHT_PHASE.night;
@@ -226,6 +230,10 @@ export class Game {
     });
 
     const loader = await this.startArt();
+    this.artLoader = loader;
+    for (const visual of this.visuals.values()) {
+      visual.upgradeArt(loader);
+    }
     this.backgroundLayer.addChild(createPlayfieldBackground(loader));
     this.arena = createArena(CAMPSITE, loader, this.reducedMotion);
     this.world.addChild(
@@ -285,8 +293,9 @@ export class Game {
   /** Replaces the roster, keeping existing avatars so colors never flicker. */
   setRoster(roster: readonly RosterEntry[]): void {
     const present = new Set<string>();
-    for (const entry of roster) {
+    for (const [slot, entry] of roster.entries()) {
       present.add(entry.id);
+      this.rosterSlots.set(entry.id, slot);
       const visual = this.ensureVisual(entry.id, entry.displayName);
       if (entry.id === this.localPlayerId) {
         visual.setPosition(this.localState.x, this.localState.y);
@@ -333,6 +342,12 @@ export class Game {
     this.applyConditions();
     const local = message.players.find((player) => player.id === this.localPlayerId);
     if (local !== undefined) {
+      if (local.embers !== this.lastCarriedEmbers) {
+        // Pickups, deposits, and downed drops all change the carried count; flash
+        // locally so the change is visible without adding client authority.
+        this.vfx?.emit('ember', this.localState.x, this.localState.y);
+      }
+      this.lastCarriedEmbers = local.embers;
       const wasDowned = this.health.downed;
       this.health = adoptServerHealth(
         this.health,
@@ -584,7 +599,11 @@ export class Game {
       return existing;
     }
 
-    const visual = new PlayerVisual(name, playerColor(id));
+    const visual = new PlayerVisual(
+      name,
+      playerColor(id, this.rosterSlots.get(id)),
+      this.artLoader,
+    );
     this.visuals.set(id, visual);
     this.playerLayer.addChild(visual.container);
     return visual;
@@ -708,7 +727,7 @@ export class Game {
           this.localState.x,
           this.localState.y,
           PLAYER_RADIUS_PX,
-          playerColor(this.localPlayerId),
+          this.visuals.get(this.localPlayerId)?.colorHex ?? playerColor(this.localPlayerId),
         );
         this.dashAfterimagesLeft = this.reducedMotion ? 0 : 2;
         this.nextAfterimageAtMs = nowMs + 40;
@@ -743,7 +762,7 @@ export class Game {
         previous.x,
         previous.y,
         PLAYER_RADIUS_PX,
-        playerColor(this.localPlayerId),
+        this.visuals.get(this.localPlayerId)?.colorHex ?? playerColor(this.localPlayerId),
       );
       this.dashAfterimagesLeft -= 1;
       this.nextAfterimageAtMs += 40;
@@ -824,7 +843,7 @@ export class Game {
       pierce: this.stats.pierce,
     });
 
-    const visual = new ProjectileVisual(projectile.aim);
+    const visual = new ProjectileVisual(projectile.aim, this.artLoader);
     visual.setPosition(projectile.x, projectile.y);
     this.projectileVisuals.set(projectile.uid, visual);
     this.projectileLayer.addChild(visual.container);
@@ -883,13 +902,21 @@ export class Game {
         visual = undefined;
       }
       if (visual === undefined) {
-        visual = new EnemyVisual(definition.kind, enemy.maxHp, definition.radius);
+        visual = new EnemyVisual(
+          definition.kind,
+          enemy.maxHp,
+          definition.radius,
+          this.artLoader,
+          this.reducedMotion,
+        );
         this.enemyVisuals.set(enemy.id, visual);
         this.enemyLayer.addChild(visual.container);
         this.vfx?.emit('spawn', enemy.x, enemy.y);
       }
       visual.setState(enemy.x, enemy.y, enemy.hp, enemy.maxHp);
       this.updateEnemyMotion(visual, enemy.id, enemy.x, enemy.y, nowMs);
+      const tell = this.tellFor(enemy, definition.radius);
+      visual.setTell(tell.kind, tell.angleRad);
       visual.update(nowMs);
     }
 
@@ -907,19 +934,65 @@ export class Game {
     }
   }
 
+  /**
+   * Readability tell from simulation-visible state only. Priority is
+   * fuse > contact > aim > none; it never predicts or changes an attack.
+   */
+  private tellFor(enemy: SnapshotEnemy, radiusPx: number): { kind: EnemyTell; angleRad: number } {
+    let contact = false;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    let nearestX = enemy.x;
+    let nearestY = enemy.y;
+    const contactRangePx = radiusPx + PLAYER_RADIUS_PX + 4;
+
+    for (const player of this.latestPlayers) {
+      if (player.downed || player.hp <= 0) {
+        continue;
+      }
+      const dx = player.x - enemy.x;
+      const dy = player.y - enemy.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearestX = player.x;
+        nearestY = player.y;
+      }
+      if (distance <= contactRangePx) {
+        contact = true;
+      }
+    }
+
+    const aim = enemy.kind === SPITTER.kind && nearestDistance <= 320;
+
+    let fuse = false;
+    if (enemy.kind === CINDER.kind) {
+      const motion = this.enemyMotion.get(enemy.id);
+      const speed =
+        motion === undefined ? Number.POSITIVE_INFINITY : Math.hypot(motion.vx, motion.vy);
+      const fireDistance = Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y);
+      fuse = fireDistance <= 30 && speed < 20;
+    }
+
+    return {
+      kind: resolveTell({ fuse, contact, aim }),
+      angleRad: Math.atan2(nearestY - enemy.y, nearestX - enemy.x),
+    };
+  }
+
   /** Dropped embers are decorative here; the server owns pickup and carry. */
-  private syncEmbers(): void {
+  private syncEmbers(nowMs: number): void {
     const present = new Set<number>();
     for (const ember of this.latestEmbers) {
       present.add(ember.id);
       let visual = this.emberVisuals.get(ember.id);
       if (visual === undefined) {
-        visual = new EmberVisual();
+        visual = new EmberVisual(this.artLoader);
         this.emberVisuals.set(ember.id, visual);
         this.emberLayer.addChild(visual.container);
         this.vfx?.emit('ember', ember.x, ember.y);
       }
       visual.setPosition(ember.x, ember.y);
+      visual.update(nowMs);
     }
 
     for (const [id, visual] of this.emberVisuals) {
@@ -939,7 +1012,7 @@ export class Game {
       present.add(glob.id);
       let visual = this.globVisuals.get(glob.id);
       if (visual === undefined) {
-        visual = new GlobVisual(glob.radius);
+        visual = new GlobVisual(glob.radius, this.artLoader);
         this.globVisuals.set(glob.id, visual);
         this.globLayer.addChild(visual.container);
       }
@@ -990,7 +1063,7 @@ export class Game {
     this.trails = liveTrails;
 
     this.syncEnemies(nowMs);
-    this.syncEmbers();
+    this.syncEmbers(nowMs);
     this.syncGlobs();
     this.arena?.fire.update(nowMs);
 

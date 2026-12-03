@@ -20,6 +20,7 @@ import { DomDevConsoleView } from './dev/dom-view';
 import type { DevResultFrame } from './dev/frames';
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
+import { playerColor } from './game/player-color';
 import { GameConnection } from './net/connection';
 import { DawnOverlay } from './ui/dawn';
 import { Hud } from './ui/hud';
@@ -126,13 +127,14 @@ const connection = new GameConnection({
     }));
     game.setRoster(roster);
     hud.updateRoster(
-      message.players.map((player) => ({
+      message.players.map((player, slot) => ({
         id: player.id,
         name: player.name,
         hp: player.id === playerId ? health.hp : player.hp,
         downed: player.id === playerId ? health.downed : player.downed,
         tag: player.tag,
         embers: player.embers,
+        color: playerColor(player.id, slot),
       })),
     );
 
@@ -287,13 +289,14 @@ function handleWelcome(message: WelcomeMessage): void {
   dawn.hide();
   victory.hide();
   hud.updateRoster(
-    message.roster.map((entry) => ({
+    message.roster.map((entry, slot) => ({
       id: entry.id,
       name: entry.displayName,
       hp: BASE_MAX_HP,
       downed: false,
       tag: 0,
       embers: 0,
+      color: playerColor(entry.id, slot),
     })),
   );
 
