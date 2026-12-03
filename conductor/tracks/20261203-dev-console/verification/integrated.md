@@ -3,19 +3,19 @@
 - **Track:** `20261203-dev-console`
 - **Branch:** `chore/20261203-dev-console`
 - **Base:** `main` @ `9f5f9613580f41be2f8507d76f642f1665ffd03a`
-- **Code/evidence head:** `d1d7ed2` (code tree unchanged since `351f98b`)
+- **Code/evidence head:** `abc46e0` (R1 review fixes)
 - **Date:** 2026-12-03
 
 ## Layers
 
 | Layer               | Command                        | Result                                                                                         |
 | ------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Static + unit       | `bun run verify`               | exit 0 — 119 files typechecked, oxlint clean, 138 files formatted, 52 files / 635 tests, builds |
-| Integration         | `bun run test:integration`     | exit 0 — 10 files / 84 tests                                                                   |
-| Coverage            | `bun run test:coverage`        | exit 0 — 95.18% stmts / 89.42% branch / 97.51% funcs / 95.08% lines; `server/src/dev.ts` 94.18% lines |
-| Container build     | `docker build -t emberfall:test .` | exit 0 — `sha256:e7c40442c451fa7abf63eed322d48912308c0af0badc42a6372f5e9740f7eaf5`        |
-| Container smoke     | `bun run smoke:container`      | exit 0 — `/health` 200 and client served on host port 32776                                   |
-| Container E2E       | `bun run test:e2e:smoke`       | exit 0 — 2 passed (40.5 s): dev-console 20.1 s, smoke 18.7 s                                   |
+| Static + unit       | `bun run verify`               | exit 0 — 119 files typechecked, oxlint clean, 138 files formatted, 52 files / 642 tests, builds |
+| Integration         | `bun run test:integration`     | exit 0 — 10 files / 86 tests                                                                   |
+| Coverage            | `bun run test:coverage`        | exit 0 — 95.23% stmts / 89.51% branch / 97.51% funcs / 95.13% lines; `server/src/dev.ts` 94.18% lines |
+| Container build     | `docker build -t emberfall:test .` | exit 0 — `sha256:afa6952106bf764d5da81c753ba94faeab19fac5117169e8d6e513ae73b422ae`        |
+| Container smoke     | `bun run smoke:container`      | exit 0 — `/health` 200 and client served on host port 32778                                   |
+| Container E2E       | `bun run test:e2e:smoke`       | exit 0 — 2 passed (34.7 s): dev-console 17.0 s, smoke 16.3 s                                   |
 
 The container image runs with `DEV_TOOLS=1` for the dev spec only; the production-gate
 integration case proves that with the variable unset a valid dev text frame still gets the
@@ -68,8 +68,10 @@ unchanged `protocol_error` ("Frames must be binary.") and has no effect.
 - **E2E context leak.** The dev spec originally left two WebGL contexts open, starving the
   smoke spec's renderer. Both specs now preload both pages, create rooms without a second
   navigation, close dev contexts at the end, and use a 60 s timeout.
-- `timescale` scales simulated `dtMs` and phase clocks; absolute `nowMs`-based enemy timers
-  (contact, fuse, glob lifetime) stay wall-clock. Acceptable for a dev tool.
+- Combat deadlines (attacks, contacts, fuses, glob lifetime, flow-field refresh) run on a
+  scaled simulation clock, so pause freezes them and `timescale` changes cadence. Hit-rate
+  limiting intentionally stays on wall time.
 - `boss` intentionally returns an unsupported error until M2.
 - Dev commands are trusted: any joined player in a dev-enabled room may command. The tool
   is never enabled in production.
+
