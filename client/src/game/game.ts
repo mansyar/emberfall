@@ -63,8 +63,14 @@ import {
   stepMotion,
   type MotionState,
 } from '../render/motion';
+import { createHelpPingMarker, type HelpPingMarker } from '../render/markers';
 import { createAfterimageSink, ParticleSystem } from '../render/particles';
-import { createPlayfieldBackground, PlayerVisual } from '../render/playfield';
+import {
+  bleedoutRingRatio,
+  createPlayfieldBackground,
+  PlayerVisual,
+  type PlayerReviveState,
+} from '../render/playfield';
 import { AfterimagePool, ScreenShake, VfxSystem } from '../render/vfx';
 import { loadUiFont } from '../ui/font';
 import {
@@ -165,6 +171,9 @@ const BASE_PLAYER_STATS: StatBase = {
   weapon: PISTOL,
 };
 
+/** The revive burst ring lives this long, measured from its message. */
+const REVIVE_BURST_MS = 450;
+
 function centeredState(): MovementState {
   return {
     x: CAMPSITE.fire.x,
@@ -231,6 +240,8 @@ export class Game {
   private bleedoutMs = 0;
   private damagedThisFrame = false;
   private revive: ReviveState = IDLE_REVIVE;
+  private readonly reviveBursts = new Map<string, number>();
+  private helpPing: { readonly marker: HelpPingMarker; readonly untilMs: number } | null = null;
   private ended = false;
   private debugInvulnerable = false;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -489,6 +500,44 @@ export class Game {
     this.bleedoutMs = 0;
     this.revive = IDLE_REVIVE;
     this.ammo = resetAmmo(this.ammo);
+  }
+
+  /** Read-only revive presentation state for the HUD and the debug bridge. */
+  getReviveState(): {
+    readonly bleedoutMs: number;
+    readonly spectating: boolean;
+    readonly targetId: string | null;
+    readonly channeling: boolean;
+    readonly progressMs: number;
+    readonly durationMs: number;
+  } {
+    return {
+      bleedoutMs: this.bleedoutMs,
+      spectating: isSpectating({ downed: this.health.downed, bleedoutMs: this.bleedoutMs }),
+      targetId: this.revive.targetId,
+      channeling: this.input.readInteract() && this.revive.targetId !== null,
+      progressMs: this.revive.progressMs,
+      durationMs: this.revive.durationMs,
+    };
+  }
+
+  /** Snapshot display name, or null when the player is no longer listed. */
+  getPlayerName(id: string): string | null {
+    return this.latestPlayers.find((player) => player.id === id)?.name ?? null;
+  }
+
+  /** A revive completed: ring the target's avatar for 450 ms. */
+  showReviveBurst(targetId: string): void {
+    this.reviveBursts.set(targetId, performance.now() + REVIVE_BURST_MS);
+  }
+
+  /** A downed player pinged: replace the previous marker, anchored in the world. */
+  showHelpPing(_playerId: string, x: number, y: number): void {
+    this.clearHelpPing();
+    const marker = createHelpPingMarker(this.reducedMotion);
+    marker.container.position.set(x, y);
+    this.effectLayer.addChild(marker.container);
+    this.helpPing = { marker, untilMs: performance.now() + REVIVE.pingTtlMs };
   }
 
   getDashCooldownMs(nowMs: number): number {
@@ -1190,12 +1239,73 @@ export class Game {
     }
   }
 
+  /** Per-avatar revive visuals: local state for us, the snapshot for everyone else. */
+  private reviveStateFor(id: string, nowMs: number): PlayerReviveState {
+    const isLocal = id === this.localPlayerId;
+    const snapshot = isLocal ? undefined : this.latestPlayers.find((player) => player.id === id);
+    const downed = isLocal ? this.health.downed : (snapshot?.downed ?? false);
+    const bleedoutMs = isLocal ? this.bleedoutMs : (snapshot?.bleedoutMs ?? 0);
+    return {
+      downed,
+      bleedoutRatio: downed ? bleedoutRingRatio(bleedoutMs, REVIVE.bleedoutMs) : 0,
+      reviveRatio:
+        this.revive.targetId === id && this.revive.durationMs > 0
+          ? Math.min(1, this.revive.progressMs / this.revive.durationMs)
+          : 0,
+      burstRatio: this.reviveBurstRatio(id, nowMs),
+      reducedMotion: this.reducedMotion,
+    };
+  }
+
+  private reviveBurstRatio(id: string, nowMs: number): number | null {
+    const untilMs = this.reviveBursts.get(id);
+    if (untilMs === undefined) {
+      return null;
+    }
+    const ratio = (untilMs - nowMs) / REVIVE_BURST_MS;
+    if (ratio <= 0) {
+      this.reviveBursts.delete(id);
+      return null;
+    }
+    return Math.min(1, ratio);
+  }
+
+  private clearHelpPing(): void {
+    const ping = this.helpPing;
+    if (ping === null) {
+      return;
+    }
+    ping.marker.container.removeFromParent();
+    ping.marker.destroy();
+    this.helpPing = null;
+  }
+
+  private updateHelpPing(nowMs: number): void {
+    const ping = this.helpPing;
+    if (ping === null) {
+      return;
+    }
+    const remainingMs = ping.untilMs - nowMs;
+    if (remainingMs <= 0) {
+      this.clearHelpPing();
+      return;
+    }
+    ping.marker.setProgress(remainingMs / REVIVE.pingTtlMs);
+  }
+
   private render(nowMs: number): void {
+    for (const [id, untilMs] of this.reviveBursts) {
+      if (untilMs <= nowMs) {
+        this.reviveBursts.delete(id);
+      }
+    }
+
     const localVisual = this.visuals.get(this.localPlayerId);
     if (localVisual !== undefined) {
       localVisual.setPosition(this.localState.x, this.localState.y);
       localVisual.setAim(this.aimRad);
       this.updateLocalMotion(nowMs, localVisual);
+      localVisual.setReviveState(this.reviveStateFor(this.localPlayerId, nowMs));
     }
 
     for (const player of this.timeline.sample(nowMs, this.localPlayerId)) {
@@ -1203,7 +1313,10 @@ export class Game {
       visual.setPosition(player.x, player.y);
       visual.setAim(player.aim);
       this.updateRemoteMotion(visual, player.id, player.x, player.y, nowMs);
+      visual.setReviveState(this.reviveStateFor(player.id, nowMs));
     }
+
+    this.updateHelpPing(nowMs);
 
     for (const shot of this.projectiles) {
       this.projectileVisuals
@@ -1295,6 +1408,8 @@ export class Game {
       trail.visual.destroy();
     }
     this.trails = [];
+    this.reviveBursts.clear();
+    this.clearHelpPing();
 
     this.arena?.container.destroy({ children: true });
     this.arena = undefined;

@@ -109,8 +109,14 @@
 
             <div class="hud-overlay" id="downed" hidden>
               <div class="hud-overlay-panel pixel-panel pixel-panel--cool">
-                <p class="hud-overlay-title">You are down</p>
-                <p class="hud-overlay-text">Your team fights on.</p>
+                <p class="hud-overlay-title" id="downed-title">You are down</p>
+                <p class="hud-overlay-text" id="downed-text">
+                  An ally can revive you — hold E beside you.
+                </p>
+                <div class="hud-meter hud-overlay-meter">
+                  <div class="hud-meter-fill" id="downed-fill"></div>
+                </div>
+                <p class="hud-overlay-timer" id="downed-timer">Bleedout 20.0s</p>
               </div>
             </div>
 
@@ -118,6 +124,7 @@
               <div class="hud-overlay-panel pixel-panel pixel-panel--cool">
                 <p class="hud-overlay-title" id="ended-title">The fire is out</p>
                 <p class="hud-overlay-text">The dark takes the camp.</p>
+                <p class="hud-overlay-text" id="ended-summary" hidden>Revives 0</p>
               </div>
             </div>
 
@@ -177,11 +184,19 @@
               </div>
             </div>
 
+            <div class="hud-prompt pixel-backing" id="hud-prompt" hidden>
+              <p class="hud-prompt-text" id="hud-prompt-text"></p>
+              <div class="hud-meter hud-prompt-meter">
+                <div class="hud-meter-fill" id="hud-prompt-fill"></div>
+              </div>
+            </div>
+
             <p class="hud-hint pixel-backing">
               WASD / arrows move · mouse aim · hold LMB fire · Space dash
             </p>
             <p class="hud-ping pixel-backing" id="hud-ping">Ping —</p>
             <p class="hud-status pixel-backing" id="hud-status" role="status"></p>
+            <p class="hud-toast pixel-backing" id="hud-toast" role="status" hidden></p>
           </div>
         </div>
 

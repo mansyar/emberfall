@@ -59,8 +59,17 @@ const hud = new Hud({
   embersLabel: requireElement<HTMLElement>('#embers-label'),
   killsLabel: requireElement<HTMLElement>('#kills-label'),
   downed: requireElement<HTMLElement>('#downed'),
+  downedTitle: requireElement<HTMLElement>('#downed-title'),
+  downedText: requireElement<HTMLElement>('#downed-text'),
+  downedTimer: requireElement<HTMLElement>('#downed-timer'),
+  downedFill: requireElement<HTMLElement>('#downed-fill'),
+  prompt: requireElement<HTMLElement>('#hud-prompt'),
+  promptText: requireElement<HTMLElement>('#hud-prompt-text'),
+  promptFill: requireElement<HTMLElement>('#hud-prompt-fill'),
+  toast: requireElement<HTMLElement>('#hud-toast'),
   ended: requireElement<HTMLElement>('#ended'),
   endedTitle: requireElement<HTMLElement>('#ended-title'),
+  endedSummary: requireElement<HTMLElement>('#ended-summary'),
 });
 
 const lobby = new LobbyForm(
@@ -143,10 +152,25 @@ const connection = new GameConnection({
     hud.setFire(message.fireHp, message.fireMaxHp);
     hud.setNight(clock.night, clock.remainingMs);
     hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+    const revive = game.getReviveState();
+    hud.setDownedState({
+      downed: health.downed,
+      bleedoutMs: revive.bleedoutMs,
+      spectating: revive.spectating,
+    });
+    const target =
+      revive.targetId === null
+        ? null
+        : (message.players.find((player) => player.id === revive.targetId) ?? null);
+    hud.setRevivePrompt({
+      name: target?.name ?? null,
+      channeling: revive.channeling,
+      ratio: revive.durationMs > 0 ? Math.min(1, revive.progressMs / revive.durationMs) : 0,
+    });
     hud.setEnemyCount(message.enemies.length);
     hud.setKills(localPlayer?.kills ?? 0);
     hud.setEmbers(localPlayer?.embers ?? 0, EMBER.carryCap);
-    applyPhase(clock, message, localPlayer?.kills ?? 0);
+    applyPhase(clock, message, localPlayer?.kills ?? 0, localPlayer?.revives ?? 0);
   },
   onShotEvent: (message) => game?.handleShotEvent(message),
   onHitResult: (message) => game?.handleHitResult(message),
@@ -170,6 +194,26 @@ const connection = new GameConnection({
   },
   onError: handleError,
   onPong: handlePong,
+  onRevived: (message) => {
+    if (game === null) {
+      return;
+    }
+    game.applyRevive(message.hp);
+    const health = game.getHealth();
+    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+    hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
+    hud.setToast(`${message.byName} revived you — ${message.hp} HP`);
+  },
+  onReviveBurst: (message) => {
+    game?.showReviveBurst(message.targetId);
+    const by = game?.getPlayerName(message.byId) ?? 'An ally';
+    const target = game?.getPlayerName(message.targetId) ?? 'a teammate';
+    hud.setToast(`${by} revived ${target}`);
+  },
+  onHelpPing: (message) => {
+    game?.showHelpPing(message.playerId, message.x, message.y);
+    hud.setToast(`${game?.getPlayerName(message.playerId) ?? 'A teammate'} needs help`);
+  },
   onDevResult: (frame) => devConsole?.handleResult(frame),
   onDevEvent: (frame) => {
     if (devConsole === null) {
@@ -224,12 +268,13 @@ function applyPhase(
   clock: { night: number; phase: number; remainingMs: number },
   message: SnapshotMessage,
   kills: number,
+  revives: number,
 ): void {
   if (clock.phase === NIGHT_PHASE.victory) {
     dawn.hide();
-    hud.setEnded(false, message.fireHp);
+    hud.setEnded(false, message.fireHp, revives);
     hud.setDowned(false);
-    victory.show({ night: clock.night, kills, seed: message.roomCode });
+    victory.show({ night: clock.night, kills, revives, seed: message.roomCode });
     return;
   }
 
@@ -237,11 +282,11 @@ function applyPhase(
 
   if (clock.phase === NIGHT_PHASE.defeat) {
     dawn.hide();
-    hud.setEnded(true, message.fireHp);
+    hud.setEnded(true, message.fireHp, revives);
     return;
   }
 
-  hud.setEnded(false, message.fireHp);
+  hud.setEnded(false, message.fireHp, revives);
 
   if (clock.phase === NIGHT_PHASE.dawn) {
     dawn.showWaiting();
@@ -286,7 +331,10 @@ function handleWelcome(message: WelcomeMessage): void {
   hud.setNight(1, 0);
   hud.setEmbers(0, EMBER.carryCap);
   hud.setDowned(false);
-  hud.setEnded(false, CAMPSITE.fire.hp);
+  hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
+  hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+  hud.setEnded(false, CAMPSITE.fire.hp, 0);
+  hud.setToast('');
   dawn.hide();
   victory.hide();
   hud.updateRoster(
@@ -314,6 +362,8 @@ function handleWelcome(message: WelcomeMessage): void {
           connection.sendHit({ playerId, ...hit });
         }
       },
+      sendRevive: (targetId) => connection.sendRevive(targetId),
+      sendHelpPing: () => connection.sendHelpPing(),
     },
     { playerColors },
   );

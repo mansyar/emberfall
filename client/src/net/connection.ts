@@ -10,6 +10,8 @@ import {
   type ClientMessage,
   type EnemyContactMessage,
   type ErrorMessage,
+  type HelpPingEventMessage,
+  type HelpPingMessage,
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
@@ -19,6 +21,9 @@ import {
   type PingMessage,
   type ProtocolMessage,
   type ReadyMessage,
+  type ReviveBurstMessage,
+  type ReviveMessage,
+  type RevivedMessage,
   type ShotEventMessage,
   type ShotMessage,
   type SnapshotMessage,
@@ -48,6 +53,9 @@ export interface ConnectionHandlers {
   readonly onLoadout: (message: LoadoutMessage) => void;
   readonly onError: (message: ErrorMessage) => void;
   readonly onPong: (nonce: number) => void;
+  readonly onRevived: (message: RevivedMessage) => void;
+  readonly onReviveBurst: (message: ReviveBurstMessage) => void;
+  readonly onHelpPing: (message: HelpPingEventMessage) => void;
   readonly onDevResult?: (frame: DevResultFrame) => void;
   readonly onDevEvent?: (frame: DevEventFrame) => void;
   readonly onClose: () => void;
@@ -140,6 +148,18 @@ export class GameConnection {
 
   sendReady(playerId: string, ready: boolean): void {
     const message: ReadyMessage = { type: 'ready', playerId, ready };
+    this.send(message);
+  }
+
+  /** Hold-E channel completed: ask the server to grant the revive. */
+  sendRevive(targetId: string): void {
+    const message: ReviveMessage = { type: 'revive', targetId };
+    this.send(message);
+  }
+
+  /** A downed player's Q ping; the server rate-limits and broadcasts it. */
+  sendHelpPing(): void {
+    const message: HelpPingMessage = { type: 'helpPing' };
     this.send(message);
   }
 
@@ -262,9 +282,13 @@ export class GameConnection {
         this.handlers.onLoadout(message);
         return;
       case 'revived':
+        this.handlers.onRevived(message);
+        return;
       case 'reviveBurst':
+        this.handlers.onReviveBurst(message);
+        return;
       case 'helpPingEvent':
-        // The revive presentation is wired in Phase 4 of the down/revive track.
+        this.handlers.onHelpPing(message);
         return;
       default: {
         const unhandled: never = message;

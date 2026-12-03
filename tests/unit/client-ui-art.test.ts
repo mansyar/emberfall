@@ -22,6 +22,10 @@ function stylesheet(name: (typeof STYLE_SHEETS)[number]): Promise<string> {
   return readFile(join(STYLE_DIR, name), 'utf8');
 }
 
+function indexHtml(): Promise<string> {
+  return readFile(join(process.cwd(), 'client', 'index.html'), 'utf8');
+}
+
 describe('pixel UI styles', () => {
   it('declares the Kenpixel face with a swap fallback', async () => {
     const fonts = await stylesheet('fonts.css');
@@ -102,6 +106,41 @@ describe('pixel UI styles', () => {
       expect(manifestFiles.has(url), `${url} is missing from the art manifest`).toBe(true);
       await expect(access(join(ART_DIR, url.replace('/art/', '')))).resolves.toBeUndefined();
     }
+  });
+});
+
+describe('down and revive HUD markup', () => {
+  it('provides the downed, prompt, toast, and ended-summary elements', async () => {
+    const html = await indexHtml();
+    for (const id of [
+      'downed-title',
+      'downed-text',
+      'downed-timer',
+      'downed-fill',
+      'hud-prompt',
+      'hud-prompt-text',
+      'hud-prompt-fill',
+      'hud-toast',
+      'ended-summary',
+    ]) {
+      expect(html).toContain(`id="${id}"`);
+    }
+    expect(html).toMatch(/id="hud-toast"[^>]*role="status"|role="status"[^>]*id="hud-toast"/);
+  });
+
+  it('styles the prompt, toast, and overlay timer with no new art URLs', async () => {
+    const hud = await stylesheet('hud.css');
+    for (const selector of ['.hud-prompt', '.hud-toast', '.hud-overlay-timer']) {
+      expect(hud).toContain(selector);
+    }
+    expect(hud).not.toContain('/art/');
+  });
+
+  it('disables the prompt and toast motion under reduced motion', async () => {
+    const hud = await stylesheet('hud.css');
+    expect(hud).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.hud-prompt[^}]*\.hud-toast[^}]*\.hud-overlay-timer[^}]*\}/s,
+    );
   });
 });
 
