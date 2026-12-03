@@ -24,6 +24,7 @@ export interface EmberfallDebugPlayer {
   readonly y: number;
   readonly downed: boolean;
   readonly self: boolean;
+  readonly bleedoutMs: number;
 }
 
 export interface EmberfallDebugEnemy {
@@ -41,6 +42,12 @@ export interface EmberfallDebugState {
   readonly ammoRounds: number;
   readonly ammoMagazineSize: number;
   readonly insideLight: boolean;
+  readonly bleedoutMs: number;
+  readonly spectating: boolean;
+  readonly reviveTargetId: string | null;
+  readonly reviveProgressMs: number;
+  readonly reviveDurationMs: number;
+  readonly downed: boolean;
 }
 
 export interface EmberfallDebug {

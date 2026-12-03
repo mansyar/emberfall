@@ -5,7 +5,16 @@
  * HP, projectiles, and damage reports; remote positions, enemies, and the fire
  * come from snapshots.
  */
-import { CAMPSITE, CARDS, CINDER, enemyByKind, PISTOL, SHADE, SPITTER } from '@emberfall/content';
+import {
+  CAMPSITE,
+  CARDS,
+  CINDER,
+  enemyByKind,
+  PISTOL,
+  REVIVE,
+  SHADE,
+  SPITTER,
+} from '@emberfall/content';
 import type {
   EnemyContactMessage,
   HitMessage,
@@ -70,7 +79,7 @@ import {
   type AmmoState,
 } from './ammo';
 import { moveWithCollision } from './collision';
-import { canPlayerAct } from './control';
+import { canPlayerAct, canPlayerMove, isSpectating, moveSpeedFor } from './control';
 import {
   KILL_HIT_STOP_MS,
   MOVE_SPEED_PX_PER_SEC,
@@ -85,6 +94,7 @@ import {
   adoptServerHealth,
   applyContact,
   FULL_HEALTH,
+  reviveAt,
   stepRegen,
   type HealthState,
 } from './health';
@@ -93,6 +103,14 @@ import { SnapshotTimeline } from './interpolation';
 import { directionFromInput, stepMovement, type MovementState } from './movement';
 import { createPlayerColors, type PlayerColors } from './player-color';
 import { advanceProjectile, type Projectile, type ProjectileTarget } from './projectiles';
+import {
+  countDowned,
+  findReviveTarget,
+  IDLE_REVIVE,
+  lastEmberDamageMultiplier,
+  stepRevive,
+  type ReviveState,
+} from './revive';
 
 export interface LocalState {
   readonly x: number;
@@ -109,6 +127,10 @@ export type HitUpload = Omit<HitMessage, 'type' | 'playerId'>;
 export interface GameCallbacks {
   readonly sendShot: (shot: ShotUpload) => void;
   readonly sendHit: (hit: HitUpload) => void;
+  /** Phase 4 wires this to the `revive` message; absent leaves the channel local. */
+  readonly sendRevive?: (targetId: string) => void;
+  /** Phase 4 wires this to the `helpPing` message. */
+  readonly sendHelpPing?: () => void;
 }
 
 export interface GameOptions {
@@ -206,6 +228,9 @@ export class Game {
   private trails: Trail[] = [];
   private nextProjectileUid = 1;
   private health: HealthState = FULL_HEALTH;
+  private bleedoutMs = 0;
+  private damagedThisFrame = false;
+  private revive: ReviveState = IDLE_REVIVE;
   private ended = false;
   private debugInvulnerable = false;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -396,6 +421,7 @@ export class Game {
         this.stats.maxHp,
         this.phase === NIGHT_PHASE.dawn,
       );
+      this.adoptBleedout(local.downed, local.bleedoutMs);
       if (this.health.downed) {
         this.ammo = cancelReload(this.ammo);
       } else if (wasDowned) {
@@ -407,6 +433,23 @@ export class Game {
       this.ammo = cancelReload(this.ammo);
     }
     this.arena?.fire.setHp(message.fireHp, message.fireMaxHp);
+  }
+
+  /**
+   * The server owns the bleedout clock. A downed local keeps its optimistic
+   * timer until the snapshot confirms the down, so a fresh wisp never reads 0
+   * and spectates early; a standing local clears it.
+   */
+  private adoptBleedout(serverDowned: boolean, bleedoutMs: number): void {
+    if (!this.health.downed) {
+      this.bleedoutMs = 0;
+      return;
+    }
+    if (serverDowned && Number.isFinite(bleedoutMs)) {
+      this.bleedoutMs = Math.max(0, bleedoutMs);
+      return;
+    }
+    this.bleedoutMs = this.bleedoutMs > 0 ? this.bleedoutMs : REVIVE.bleedoutMs;
   }
 
   /**
@@ -438,6 +481,14 @@ export class Game {
 
   getHealth(): HealthState {
     return this.health;
+  }
+
+  /** Phase 4's `revived` handler: the server grants the force-up, we apply it. */
+  applyRevive(hp: number): void {
+    this.health = reviveAt(this.health, hp, this.stats.maxHp);
+    this.bleedoutMs = 0;
+    this.revive = IDLE_REVIVE;
+    this.ammo = resetAmmo(this.ammo);
   }
 
   getDashCooldownMs(nowMs: number): number {
@@ -472,6 +523,12 @@ export class Game {
     ammoMagazineSize: number;
     insideLight: boolean;
     particles: number;
+    bleedoutMs: number;
+    spectating: boolean;
+    reviveTargetId: string | null;
+    reviveProgressMs: number;
+    reviveDurationMs: number;
+    downed: boolean;
   } {
     return {
       night: this.night,
@@ -482,6 +539,12 @@ export class Game {
       ammoMagazineSize: this.ammo.magazineSize,
       insideLight: this.isInsideLight(),
       particles: this.vfx?.activeParticles ?? 0,
+      bleedoutMs: this.bleedoutMs,
+      spectating: isSpectating({ downed: this.health.downed, bleedoutMs: this.bleedoutMs }),
+      reviveTargetId: this.revive.targetId,
+      reviveProgressMs: this.revive.progressMs,
+      reviveDurationMs: this.revive.durationMs,
+      downed: this.health.downed,
     };
   }
 
@@ -499,6 +562,9 @@ export class Game {
     if (next !== this.health) {
       this.lastDamageAtMs = performance.now();
       this.vfx?.emit('hit', this.localState.x, this.localState.y);
+      if (next.hp < this.health.hp) {
+        this.damagedThisFrame = true;
+      }
     }
     this.health = next;
   }
@@ -521,6 +587,7 @@ export class Game {
     y: number;
     downed: boolean;
     self: boolean;
+    bleedoutMs: number;
   }[] {
     const nowMs = performance.now();
     const players = this.timeline.sample(nowMs, this.localPlayerId).map((player) => {
@@ -532,6 +599,7 @@ export class Game {
         y: player.y,
         downed: snapshot?.downed ?? false,
         self: false,
+        bleedoutMs: snapshot?.bleedoutMs ?? 0,
       };
     });
     const self = this.latestPlayers.find((player) => player.id === this.localPlayerId);
@@ -542,6 +610,7 @@ export class Game {
       y: this.localState.y,
       downed: this.health.downed,
       self: true,
+      bleedoutMs: this.bleedoutMs,
     });
     return players;
   }
@@ -583,13 +652,16 @@ export class Game {
 
     const seq = this.nextSeq();
     this.callbacks.sendShot({ seq, x: origin.x, y: origin.y, aim });
-    this.callbacks.sendHit({ enemyId, seq, damage: this.conditions.damage });
+    const downedCount = countDowned(this.latestPlayers, this.localPlayerId, this.health.downed);
+    const damage = this.conditions.damage * lastEmberDamageMultiplier(downedCount >= 2);
+    this.callbacks.sendHit({ enemyId, seq, damage });
     return true;
   }
 
   /** Debug hook: take the local avatar down without ending a teammate's room. */
   debugDown(): void {
     this.health = { hp: 0, downed: true };
+    this.bleedoutMs = REVIVE.bleedoutMs;
   }
 
   /** Debug hook: ignore contact damage so the E2E can drive movement and kills. */
@@ -735,10 +807,20 @@ export class Game {
   }
 
   private simulate(nowMs: number, deltaMS: number): void {
-    const blocked = !canPlayerAct({ downed: this.health.downed, ended: this.ended });
-    const movement = blocked
+    const downed = this.health.downed;
+    const spectating = isSpectating({ downed, bleedoutMs: this.bleedoutMs });
+    const frozen = !canPlayerMove({ downed, bleedoutMs: this.bleedoutMs, ended: this.ended });
+    const held = this.input.readInteract();
+    // Holding E on a target is its own action gate: the channel blocks fire,
+    // reload, and dash, but never movement.
+    const channeling = held && this.revive.targetId !== null;
+    const blocked = !canPlayerAct({ downed, ended: this.ended }) || channeling;
+    const movement = frozen
       ? { up: false, down: false, left: false, right: false }
       : this.input.read();
+    if (this.input.consumePing() && downed && !spectating) {
+      this.callbacks.sendHelpPing?.();
+    }
     const lightRadiusPx = this.effectiveLightRadiusPx();
     const insideLight = isInsideLight(
       { x: this.localState.x, y: this.localState.y },
@@ -781,7 +863,7 @@ export class Game {
     }
 
     const previous = { x: this.localState.x, y: this.localState.y };
-    if (blocked) {
+    if (frozen) {
       this.localState = { x: previous.x, y: previous.y, vx: 0, vy: 0 };
     } else if (this.dash.active) {
       const stepped = stepDash(this.dash, previous, deltaMS, PLAYER_RADIUS_PX, CAMPSITE);
@@ -793,7 +875,12 @@ export class Game {
         vy: this.dash.direction.y * DASH_SPEED,
       };
     } else {
-      const stepped = stepMovement(this.localState, movement, deltaMS, conditions.moveSpeed);
+      const stepped = stepMovement(
+        this.localState,
+        movement,
+        deltaMS,
+        moveSpeedFor(conditions.moveSpeed, downed),
+      );
       const resolved = moveWithCollision(
         previous,
         { x: stepped.x, y: stepped.y },
@@ -823,12 +910,33 @@ export class Game {
       }
     }
 
-    this.ammo = stepAmmo(this.ammo, nowMs);
-    if (this.firing && !blocked) {
-      this.tryFire(nowMs, conditions);
+    const downedCount = countDowned(this.latestPlayers, this.localPlayerId, downed);
+    const lastEmber = downedCount >= 2;
+    const target = downed
+      ? null
+      : findReviveTarget(this.localState, this.latestPlayers, this.localPlayerId);
+    const step = stepRevive(
+      this.revive,
+      {
+        held: held && !downed,
+        damaged: this.damagedThisFrame,
+        target,
+        partySize: this.latestPlayers.length,
+        lastEmber,
+      },
+      deltaMS,
+    );
+    this.revive = step.state;
+    if (step.targetId !== null) {
+      this.callbacks.sendRevive?.(step.targetId);
     }
 
-    if (this.phase === NIGHT_PHASE.night && !this.ended && !this.health.downed) {
+    this.ammo = stepAmmo(this.ammo, nowMs);
+    if (this.firing && !blocked) {
+      this.tryFire(nowMs, conditions, lastEmberDamageMultiplier(lastEmber));
+    }
+
+    if (this.phase === NIGHT_PHASE.night && !this.ended && !downed) {
       const rate = regenRatePerSecond(this.stats, insideLight, nowMs, this.lastDamageAtMs);
       this.health = stepRegen(this.health, rate, deltaMS, this.stats.maxHp);
     }
@@ -836,6 +944,8 @@ export class Game {
     if (!this.ended) {
       this.advanceProjectiles(deltaMS);
     }
+
+    this.damagedThisFrame = false;
   }
 
   private nextSeq(): number {
@@ -859,7 +969,11 @@ export class Game {
     this.arena?.light.setRadius(lightRadiusPx);
   }
 
-  private tryFire(nowMs: number, conditions: ResolvedConditions): void {
+  private tryFire(
+    nowMs: number,
+    conditions: ResolvedConditions,
+    damageMultiplier: number = 1,
+  ): void {
     if (nowMs < this.nextFireAtMs || !canFire(this.ammo, nowMs)) {
       return;
     }
@@ -886,7 +1000,7 @@ export class Game {
     this.nextProjectileUid += 1;
     this.projectiles.push({
       projectile,
-      damage: conditions.damage,
+      damage: conditions.damage * damageMultiplier,
       pierce: this.stats.pierce,
     });
 

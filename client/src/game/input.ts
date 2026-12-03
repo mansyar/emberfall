@@ -35,6 +35,8 @@ export class KeyboardInput {
   private readonly pressed = new Set<keyof MovementInput>();
   private readonly target: Window;
   private dashQueued = false;
+  private interactHeld = false;
+  private pingQueued = false;
 
   constructor(target: Window) {
     this.target = target;
@@ -59,6 +61,18 @@ export class KeyboardInput {
     return queued;
   }
 
+  /** Held E channels a revive; releasing it decays the progress. */
+  readInteract(): boolean {
+    return this.interactHeld;
+  }
+
+  /** True once per Q press; the game consumes it for the Help ping. */
+  consumePing(): boolean {
+    const queued = this.pingQueued;
+    this.pingQueued = false;
+    return queued;
+  }
+
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (isTextEntry(document.activeElement)) {
       return;
@@ -73,6 +87,16 @@ export class KeyboardInput {
       return;
     }
 
+    if (event.key === 'e' || event.key === 'E') {
+      this.interactHeld = true;
+      return;
+    }
+
+    if ((event.key === 'q' || event.key === 'Q') && !event.repeat) {
+      this.pingQueued = true;
+      return;
+    }
+
     const action = KEY_BINDINGS[event.key];
     if (action === undefined) {
       return;
@@ -84,6 +108,11 @@ export class KeyboardInput {
   };
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
+    if (event.key === 'e' || event.key === 'E') {
+      this.interactHeld = false;
+      return;
+    }
+
     const action = KEY_BINDINGS[event.key];
     if (action === undefined) {
       return;
@@ -94,6 +123,8 @@ export class KeyboardInput {
   private readonly handleBlur = (): void => {
     this.pressed.clear();
     this.dashQueued = false;
+    this.interactHeld = false;
+    this.pingQueued = false;
   };
 
   destroy(): void {
