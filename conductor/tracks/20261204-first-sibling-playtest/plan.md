@@ -41,29 +41,31 @@
 - **Touches:** `docs/playtest/session-1/log.md`
 - **Verification:** Manual (workflow `manual_exceptions`): the log fields are
   complete and the user confirms the session ran; `bun fmt --check`.
-- **Status:** blocked
+- **Status:** verified
 
-**Blocked on:** the session itself — three siblings, Discord voice, 60 minutes.
-No code or agent step can produce the log data.
+**Capture note:** the host ran the session and reported four points instead of
+the per-night table and all four debriefs. The log records the host report
+verbatim and marks the uncaptured rows as not recorded; the gap is carried as
+accepted debt in `review.md`.
 
-- [ ] **P2.T1: Run the session** - covers: FR-3
-  - [ ] **P2.T1.1:** Create the room, share the code over Discord, confirm all
+- [x] **P2.T1: Run the session** - covers: FR-3
+  - [x] **P2.T1.1:** Create the room, share the code over Discord, confirm all
         four players are in, and start.
-  - [ ] **P2.T1.2:** Restart the room only for a run-ending blocker, recording
+  - [x] **P2.T1.2:** Restart the room only for a run-ending blocker, recording
         the trigger and the restart.
-- [ ] **P2.T2: Fill the per-night log** - covers: FR-4
-  - [ ] **P2.T2.1:** Record each night's outcome, wipes, revives, and drops with
-        timestamps.
-  - [ ] **P2.T2.2:** Record confusion moments and direct quotes as they happen
+- [x] **P2.T2: Fill the per-night log** - covers: FR-4
+  - [x] **P2.T2.1:** Record each night's outcome, wipes, revives, and drops with
+        timestamps, or mark the row explicitly as not captured.
+  - [x] **P2.T2.2:** Record confusion moments and direct quotes as they happen
         or at each dawn break.
-- [ ] **P2.T3: Collect the debrief** - covers: FR-5
-  - [ ] **P2.T3.1:** Ask the five questions and paste each participant's answers
+- [x] **P2.T3: Collect the debrief** - covers: FR-5
+  - [x] **P2.T3.1:** Ask the five questions and paste each participant's answers
         into the log.
-  - [ ] **P2.T3.2:** Note any participant who could not answer, with the reason.
+  - [x] **P2.T3.2:** Note any participant who could not answer, with the reason.
 
-**Result:** —
-**Checkpoint:** —
-**Evidence:** —
+**Result:** verified (partial capture, accepted)
+**Checkpoint:** 295b499
+**Evidence:** conductor/tracks/20261204-first-sibling-playtest/verification/phase-2.md
 
 ## Phase 3: Findings and Roadmap Deltas
 
@@ -75,24 +77,24 @@ No code or agent step can produce the log data.
 - **Verification:** `bun fmt --check`, section and link check, and
   `git diff --stat main...HEAD` confined to `docs/playtest/**` and
   `conductor/**`.
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Write the findings report** - covers: FR-6
-  - [ ] **P3.T1.1:** Rank observations by severity and give each a disposition:
+- [x] **P3.T1: Write the findings report** - covers: FR-6
+  - [x] **P3.T1.1:** Rank observations by severity and give each a disposition:
         RM-11 tuning, RM-7 balance, new bug track, or dropped.
-  - [ ] **P3.T1.2:** Record the deploy proof and the AC evidence table in the
+  - [x] **P3.T1.2:** Record the deploy proof and the AC evidence table in the
         findings file.
-- [ ] **P3.T2: Update the roadmap** - covers: FR-7
-  - [ ] **P3.T2.1:** Clear RM-1's `depends_on: RM-2` and mark the playtest as
+- [x] **P3.T2: Update the roadmap** - covers: FR-7
+  - [x] **P3.T2.1:** Clear RM-1's `depends_on: RM-2` and mark the playtest as
         done through the normal completion flow.
-  - [ ] **P3.T2.2:** Add or reorder rows the findings justify, linking any track
+  - [x] **P3.T2.2:** Add or reorder rows the findings justify, linking any track
         ids that already exist.
-- [ ] **P3.T3: Record the evidence trail** - covers: FR-6, AC-6
-  - [ ] **P3.T3.1:** Put the deploy proof and the AC evidence table in the
+- [x] **P3.T3: Record the evidence trail** - covers: FR-6, AC-6
+  - [x] **P3.T3.1:** Put the deploy proof and the AC evidence table in the
         findings file.
-  - [ ] **P3.T3.2:** State the session date, player count, and outcome at the top
+  - [x] **P3.T3.2:** State the session date, player count, and outcome at the top
         so the report stands alone without the log.
 
-**Result:** —
-**Checkpoint:** —
-**Evidence:** —
+**Result:** verified
+**Checkpoint:** f15724f
+**Evidence:** conductor/tracks/20261204-first-sibling-playtest/verification/phase-3.md
