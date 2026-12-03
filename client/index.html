@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/src/styles/lobby.css" />
     <link rel="stylesheet" href="/src/styles/hud.css" />
     <link rel="stylesheet" href="/src/styles/dawn.css" />
+    <link rel="stylesheet" href="/src/styles/dev.css" />
   </head>
   <body>
     <main id="app" class="app">
@@ -175,6 +176,23 @@
             <button class="button button--primary" id="reload-button" type="button">Reload</button>
           </div>
         </div>
+      </section>
+
+      <section class="dev-console" id="dev-console" aria-label="Dev console" hidden>
+        <div class="dev-console-log" id="dev-console-log" role="log" aria-live="polite"></div>
+        <form class="dev-console-form" id="dev-console-form">
+          <label class="dev-console-prompt" for="dev-console-input">&gt;</label>
+          <input
+            class="dev-console-input"
+            id="dev-console-input"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="512"
+          />
+        </form>
+        <p class="dev-console-hint" id="dev-console-hint">
+          Enter run - Up/Down history - Tab complete - ` close
+        </p>
       </section>
     </main>
 

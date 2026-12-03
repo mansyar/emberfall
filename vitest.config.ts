@@ -12,6 +12,7 @@ export default defineConfig({
       provider: 'v8',
       include: [
         'shared/src/**/*.ts',
+        'server/src/dev.ts',
         'server/src/rooms.ts',
         'server/src/static.ts',
         'server/src/sim/**/*.ts',

@@ -79,11 +79,14 @@ function waitForListening(child: ChildProcess, output: { text: string }): Promis
  * defaults to the production boot file; the night-loop suite points at a
  * fixture that passes a shortened night table through the real `createServer`.
  */
-export async function startServer(entry = 'server/src/index.ts'): Promise<RunningServer> {
+export async function startServer(
+  entry = 'server/src/index.ts',
+  env: Record<string, string> = {},
+): Promise<RunningServer> {
   const output = { text: '' };
   const child = spawn('bun', [entry], {
     cwd: process.cwd(),
-    env: { ...process.env, PORT: '0' },
+    env: { ...process.env, PORT: '0', ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   collectOutput(child, output);
@@ -110,6 +113,13 @@ interface Waiter {
   readonly timer: ReturnType<typeof setTimeout>;
 }
 
+interface TextWaiter {
+  readonly predicate: (text: string) => boolean;
+  readonly resolve: (text: string) => void;
+  readonly reject: (error: Error) => void;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
 function toBytes(data: unknown): Uint8Array {
   if (data instanceof ArrayBuffer) {
     return new Uint8Array(data);
@@ -124,6 +134,8 @@ export class TestClient {
   private readonly socket: WebSocket;
   private readonly unclaimed: ProtocolMessage[] = [];
   private readonly waiters: Waiter[] = [];
+  private readonly textUnclaimed: string[] = [];
+  private readonly textWaiters: TextWaiter[] = [];
 
   private constructor(socket: WebSocket) {
     this.socket = socket;
@@ -210,11 +222,47 @@ export class TestClient {
     return this.waitFor((message) => message.type === type, timeoutMs);
   }
 
+  /**
+   * Resolves with the first unclaimed text frame matching `predicate`. Text
+   * frames are dev-channel JSON, never protocol messages, so they stay apart
+   * from the binary queue.
+   */
+  waitForText(predicate: (text: string) => boolean, timeoutMs = FRAME_TIMEOUT_MS): Promise<string> {
+    const index = this.textUnclaimed.findIndex(predicate);
+    if (index !== -1) {
+      const [queued] = this.textUnclaimed.splice(index, 1);
+      if (queued !== undefined) {
+        return Promise.resolve(queued);
+      }
+    }
+
+    return new Promise<string>((resolve, reject) => {
+      const waiter: TextWaiter = {
+        predicate,
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          const position = this.textWaiters.indexOf(waiter);
+          if (position !== -1) {
+            this.textWaiters.splice(position, 1);
+          }
+          reject(new Error(`Timed out after ${timeoutMs} ms waiting for a text frame`));
+        }, timeoutMs),
+      };
+      this.textWaiters.push(waiter);
+    });
+  }
+
   close(): void {
     this.socket.close();
   }
 
   private receive(data: unknown): void {
+    if (typeof data === 'string') {
+      this.deliverText(data);
+      return;
+    }
+
     const decoded = decodeMessage(toBytes(data));
     if (!decoded.ok) {
       this.failAll(new Error(`The server sent an undecodable frame: ${decoded.error.message}`));
@@ -238,8 +286,27 @@ export class TestClient {
     waiter.resolve(message);
   }
 
+  private deliverText(text: string): void {
+    const index = this.textWaiters.findIndex((waiter) => waiter.predicate(text));
+    if (index === -1) {
+      this.textUnclaimed.push(text);
+      return;
+    }
+
+    const [waiter] = this.textWaiters.splice(index, 1);
+    if (waiter === undefined) {
+      return;
+    }
+    clearTimeout(waiter.timer);
+    waiter.resolve(text);
+  }
+
   private failAll(error: Error): void {
     for (const waiter of this.waiters.splice(0)) {
+      clearTimeout(waiter.timer);
+      waiter.reject(error);
+    }
+    for (const waiter of this.textWaiters.splice(0)) {
       clearTimeout(waiter.timer);
       waiter.reject(error);
     }

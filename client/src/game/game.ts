@@ -473,7 +473,12 @@ export class Game {
 
   /** Debug hook: ignore contact damage so the E2E can drive movement and kills. */
   debugInvulnerableOn(): void {
-    this.debugInvulnerable = true;
+    this.debugSetInvulnerable(true);
+  }
+
+  /** Dev console: mirrors the server's `invuln` toggle for the local avatar. */
+  debugSetInvulnerable(on: boolean): void {
+    this.debugInvulnerable = on;
   }
 
   /** Another player fired: draw a short amber line unless it is our own shot. */

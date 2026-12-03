@@ -39,6 +39,7 @@ import {
   MAX_PROJECTILES,
   NIGHT_PHASE,
   circleIntersectsRect,
+  clampCircleToArena,
   lightRadiusForNight,
   resolveCircleObstacles,
   type Vec2,
@@ -131,6 +132,11 @@ export interface PlayerCombatState {
   bankedPicks: number;
   /** Whether the player has finished dawn. */
   ready: boolean;
+  /**
+   * Dev-only override: while on, a reported HP/downed pair is ignored. Optional
+   * so a state created before the dev console existed stays a valid literal.
+   */
+  invulnerable?: boolean;
 }
 
 /** One server-owned enemy. Max HP is content-owned and never leaves the server. */
@@ -192,6 +198,8 @@ export interface WorldOptions {
   readonly nights?: readonly Night[];
   readonly run?: RunSettings;
   readonly light?: LightSettings;
+  /** Seed code the supplied random source came from. */
+  readonly seed?: string;
 }
 
 /** Everything the server owns for one room's combat. */
@@ -199,6 +207,14 @@ export interface WorldState {
   fireHp: number;
   fireMaxHp: number;
   ended: boolean;
+  /** True while a dev pause holds the simulation still; snapshots continue. */
+  paused: boolean;
+  /** Multiplier applied to the step's `dtMs`; 1 is real time. */
+  timeScale: number;
+  /** Simulated milliseconds elapsed, advanced by each unpaused step's `dtMs`. */
+  simTimeMs: number;
+  /** Dev override: when false, reported positions skip obstacle resolution. */
+  collisionEnabled: boolean;
   players: Map<string, PlayerCombatState>;
   enemies: EnemyState[];
   nextEnemyId: number;
@@ -214,6 +230,8 @@ export interface WorldState {
   /** Accepted hit timestamps per player for the rolling rate bucket. */
   hitTimes: Map<string, number[]>;
   random: () => number;
+  /** Seed code the random source was built from; reported by the dev console. */
+  seed: string;
 
   /** Current night, 1..10. */
   night: number;
@@ -282,6 +300,10 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     fireHp,
     fireMaxHp: fireHp,
     ended: false,
+    paused: false,
+    timeScale: 1,
+    simTimeMs: 0,
+    collisionEnabled: true,
     players: new Map(),
     enemies: [],
     nextEnemyId: 1,
@@ -293,6 +315,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     hitBodies: new Map(),
     hitTimes: new Map(),
     random,
+    seed: options.seed ?? '',
     night: 1,
     phase: NIGHT_PHASE.night,
     nightRemainingMs: nights[0]?.durationMs ?? 0,
@@ -350,26 +373,39 @@ export function removePlayer(world: WorldState, playerId: string): void {
  * the campsite, and applies ember pickup/deposit rules. A report that downs the
  * player drops the carry; a report that stays downed does not drop again. The
  * caller writes the returned position to the room.
+ *
+ * A dev-invulnerable player keeps their previous HP/downed pair; only the
+ * position updates. With collision disabled the position is still clamped to the
+ * arena but skips obstacle resolution, so a reported point may cross a wall.
  */
 export function applyReport(world: WorldState, previous: Vec2, report: StateReport): Vec2 {
   const state = ensurePlayer(world, report.playerId);
   const wasDowned = state.downed;
 
-  const hp = Number.isFinite(report.hp) ? clamp(report.hp, 0, MAX_HP) : 0;
-  const downed = report.downed || hp <= 0;
-  state.hp = downed ? 0 : hp;
-  state.downed = downed;
+  if (state.invulnerable !== true) {
+    const hp = Number.isFinite(report.hp) ? clamp(report.hp, 0, MAX_HP) : 0;
+    const downed = report.downed || hp <= 0;
+    state.hp = downed ? 0 : hp;
+    state.downed = downed;
+  }
 
-  const position = resolveCircleObstacles(
-    { x: report.x, y: report.y },
-    previous,
-    PLAYER_RADIUS_PX,
-    CAMPSITE.obstacles,
-    CAMPSITE.width,
-    CAMPSITE.height,
-  );
+  const position = world.collisionEnabled
+    ? resolveCircleObstacles(
+        { x: report.x, y: report.y },
+        previous,
+        PLAYER_RADIUS_PX,
+        CAMPSITE.obstacles,
+        CAMPSITE.width,
+        CAMPSITE.height,
+      )
+    : clampCircleToArena(
+        { x: report.x, y: report.y },
+        PLAYER_RADIUS_PX,
+        CAMPSITE.width,
+        CAMPSITE.height,
+      );
 
-  if (downed) {
+  if (state.downed) {
     if (!wasDowned) {
       dropCarriedEmbers(world, state, position);
     }
@@ -782,6 +818,37 @@ function chooseSpawnPoint(
 }
 
 /**
+ * Builds one enemy at an already-chosen point with the night and roster scaling.
+ * Kept separate so the dev `spawnAt` cannot duplicate the HP formula.
+ */
+function createEnemy(
+  world: WorldState,
+  config: Enemy,
+  point: Vec2,
+  rosterSize: number,
+): EnemyState {
+  const playerScale = 1 + ENEMY_HP_PER_PLAYER * Math.max(0, rosterSize - 1);
+  const nightScale = 1 + ENEMY_HP_PER_NIGHT * (world.night - 1);
+  const hp = config.hp * nightScale * playerScale;
+
+  const enemy: EnemyState = {
+    id: world.nextEnemyId,
+    kind: config.kind,
+    x: point.x,
+    y: point.y,
+    hp,
+    maxHp: hp,
+    behavior: config.behavior,
+    nextContactAtMs: 0,
+    nextAttackAtMs: 0,
+    fuseAtMs: 0,
+  };
+  world.nextEnemyId += 1;
+  world.enemies.push(enemy);
+  return enemy;
+}
+
+/**
  * Spawns one enemy of `kind` at a legal point, scaled for the current night and
  * roster size. Returns null at the cap or when no clear point exists.
  *
@@ -805,25 +872,27 @@ export function spawnEnemy(
     return null;
   }
 
-  const playerScale = 1 + ENEMY_HP_PER_PLAYER * Math.max(0, roster.length - 1);
-  const nightScale = 1 + ENEMY_HP_PER_NIGHT * (world.night - 1);
-  const hp = config.hp * nightScale * playerScale;
+  return createEnemy(world, config, point, roster.length);
+}
 
-  const enemy: EnemyState = {
-    id: world.nextEnemyId,
-    kind: config.kind,
-    x: point.x,
-    y: point.y,
-    hp,
-    maxHp: hp,
-    behavior: config.behavior,
-    nextContactAtMs: 0,
-    nextAttackAtMs: 0,
-    fuseAtMs: 0,
-  };
-  world.nextEnemyId += 1;
-  world.enemies.push(enemy);
-  return enemy;
+/**
+ * Dev helper: spawns one enemy of `kind` at exactly `point`, with the same HP
+ * scaling as {@link spawnEnemy}. The caller validates the point; an unknown kind
+ * or a full field returns null so no caller can exceed {@link MAX_ENEMIES}.
+ */
+export function spawnEnemyAt(
+  world: WorldState,
+  kind: number,
+  point: Vec2,
+  players: Iterable<ChaseablePlayer>,
+): EnemyState | null {
+  const config = enemyByKind(kind);
+  if (config === undefined || world.enemies.length >= MAX_ENEMIES) {
+    return null;
+  }
+
+  const roster = [...players];
+  return createEnemy(world, config, point, roster.length);
 }
 
 /**
@@ -861,6 +930,57 @@ export function startCombat(world: WorldState, players: Iterable<ChaseablePlayer
   }
 }
 
+/**
+ * Dev helper: establishes a complete, valid night state for `night` without
+ * replaying the run. It is not a display flag: the ordinary simulation then
+ * advances the fresh night, so clients see the same state a real run reaches.
+ *
+ * Live entities, dropped embers, carried points, and pending offers are cleared.
+ * Loadouts, HP, kills, embers, tags, and banked picks are kept, and neither the
+ * fire nor downed players are healed. Out-of-range nights and an ended room are
+ * refused so the caller can report an error without mutating anything.
+ */
+export function jumpToNight(world: WorldState, night: number): boolean {
+  if (world.ended) {
+    return false;
+  }
+  if (!Number.isInteger(night) || night < 1 || night > world.nights.length) {
+    return false;
+  }
+
+  const table = world.nights[night - 1];
+  if (table === undefined) {
+    return false;
+  }
+
+  world.enemies = [];
+  world.spawnQueue = [];
+  world.projectiles = [];
+  world.droppedEmbers = [];
+  world.carriedPoints = 0;
+  world.pulseRemainingMs = NIGHT_PULSE_MS;
+  world.dawnRemainingMs = 0;
+  world.offersIssued = false;
+  world.phase = NIGHT_PHASE.night;
+  world.night = night;
+  world.nightRemainingMs = table.durationMs;
+  world.started = true;
+  world.ended = false;
+  world.lightRadius = lightRadiusForNight(
+    world.light.baseRadiusPx,
+    world.light.shrinkPerNightPx,
+    night,
+  );
+
+  for (const state of world.players.values()) {
+    state.offer = [];
+    state.picksRemaining = 0;
+    state.ready = false;
+  }
+
+  return true;
+}
+
 /** Removes an enemy; deaths are final for the night and an unknown id is a no-op. */
 export function killEnemy(world: WorldState, enemyId: number): boolean {
   const index = world.enemies.findIndex((enemy) => enemy.id === enemyId);
@@ -869,6 +989,67 @@ export function killEnemy(world: WorldState, enemyId: number): boolean {
   }
   world.enemies.splice(index, 1);
   return true;
+}
+
+/** Dev helper: removes every enemy, queued spawn, and enemy projectile. */
+export function clearEnemies(world: WorldState): void {
+  world.enemies = [];
+  world.spawnQueue = [];
+  world.projectiles = [];
+}
+
+/**
+ * Dev helper: resets the run in place for the current roster. Sockets and room
+ * membership are the caller's business; this clears live entities, ground
+ * embers, offers, pauses, time scale, the collision override, and every player's
+ * combat state, restores the fire, and starts the ordinary night one.
+ *
+ * The caller reseeds `world.random` first when it wants a different seed, so a
+ * restart is deterministic for a given seed and roster.
+ */
+export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>): void {
+  const roster = [...players];
+
+  world.enemies = [];
+  world.spawnQueue = [];
+  world.projectiles = [];
+  world.droppedEmbers = [];
+  world.fields.clear();
+  world.shotSeq.clear();
+  world.shotOrigins.clear();
+  world.hitBodies.clear();
+  world.hitTimes.clear();
+  world.players.clear();
+
+  world.nextEnemyId = 1;
+  world.nextProjectileId = 1;
+  world.nextEmberId = 1;
+  world.nextFieldAtMs = 0;
+
+  world.ended = false;
+  world.paused = false;
+  world.timeScale = 1;
+  world.simTimeMs = 0;
+  world.collisionEnabled = true;
+  world.started = false;
+  world.offersIssued = false;
+  world.carriedPoints = 0;
+  world.night = 1;
+  world.phase = NIGHT_PHASE.night;
+  world.nightRemainingMs = world.nights[0]?.durationMs ?? 0;
+  world.dawnRemainingMs = 0;
+  world.pulseRemainingMs = NIGHT_PULSE_MS;
+  world.fireHp = world.fireMaxHp;
+  world.lightRadius = lightRadiusForNight(
+    world.light.baseRadiusPx,
+    world.light.shrinkPerNightPx,
+    1,
+  );
+
+  for (const player of roster) {
+    ensurePlayer(world, player.id);
+  }
+  startCombat(world, roster);
 }
 
 function rebuildFields(world: WorldState, living: readonly ChaseablePlayer[]): void {
@@ -988,12 +1169,12 @@ function advanceCharger(
   world: WorldState,
   enemy: EnemyState,
   config: Enemy,
-  nowMs: number,
+  simNowMs: number,
   dtMs: number,
   contacts: EnemyContactEvent[],
 ): void {
   if (enemy.fuseAtMs > 0) {
-    if (nowMs < enemy.fuseAtMs) {
+    if (simNowMs < enemy.fuseAtMs) {
       return;
     }
 
@@ -1010,7 +1191,7 @@ function advanceCharger(
   }
 
   if (Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y) <= CINDER_FUSE_RANGE_PX) {
-    enemy.fuseAtMs = nowMs + CINDER_FUSE_MS;
+    enemy.fuseAtMs = simNowMs + CINDER_FUSE_MS;
     return;
   }
 
@@ -1023,7 +1204,7 @@ function advanceRanged(
   enemy: EnemyState,
   config: Enemy,
   living: readonly ChaseablePlayer[],
-  nowMs: number,
+  simNowMs: number,
   dtMs: number,
 ): void {
   const target = nearestPlayer(enemy, living);
@@ -1040,9 +1221,9 @@ function advanceRanged(
     moveAwayFrom(world, enemy, target, config.radius, config.speed, dtMs);
   }
 
-  if (distance <= range && nowMs >= enemy.nextAttackAtMs) {
-    fireProjectile(world, enemy, config, target, nowMs);
-    enemy.nextAttackAtMs = nowMs + (config.attackCooldownMs ?? 0);
+  if (distance <= range && simNowMs >= enemy.nextAttackAtMs) {
+    fireProjectile(world, enemy, config, target, simNowMs);
+    enemy.nextAttackAtMs = simNowMs + (config.attackCooldownMs ?? 0);
   }
 }
 
@@ -1052,7 +1233,7 @@ function fireProjectile(
   enemy: EnemyState,
   config: Enemy,
   target: Vec2,
-  nowMs: number,
+  simNowMs: number,
 ): void {
   if (world.projectiles.length >= MAX_PROJECTILES) {
     return;
@@ -1075,7 +1256,7 @@ function fireProjectile(
     vy: (dy / length) * speed,
     radius: config.projectileRadius ?? 0,
     damage: config.projectileDamage ?? 0,
-    expiresAtMs: nowMs + PROJECTILE_LIFETIME_MS,
+    expiresAtMs: simNowMs + PROJECTILE_LIFETIME_MS,
     sourceEnemyId: enemy.id,
   });
   world.nextProjectileId += 1;
@@ -1085,7 +1266,7 @@ function fireProjectile(
 function advanceEnemies(
   world: WorldState,
   living: readonly ChaseablePlayer[],
-  nowMs: number,
+  simNowMs: number,
   dtMs: number,
   contacts: EnemyContactEvent[],
 ): void {
@@ -1102,10 +1283,10 @@ function advanceEnemies(
 
     switch (config.behavior) {
       case 'charger':
-        advanceCharger(world, enemy, config, nowMs, dtMs, contacts);
+        advanceCharger(world, enemy, config, simNowMs, dtMs, contacts);
         break;
       case 'ranged':
-        advanceRanged(world, enemy, config, living, nowMs, dtMs);
+        advanceRanged(world, enemy, config, living, simNowMs, dtMs);
         break;
       case 'chase':
         advanceChaser(world, enemy, config, living, dtMs);
@@ -1140,14 +1321,14 @@ function gnawFire(world: WorldState, dtMs: number): void {
 function stepProjectiles(
   world: WorldState,
   living: readonly ChaseablePlayer[],
-  nowMs: number,
+  simNowMs: number,
   dtMs: number,
   contacts: EnemyContactEvent[],
 ): void {
   const survivors: ProjectileState[] = [];
 
   for (const projectile of world.projectiles) {
-    if (nowMs >= projectile.expiresAtMs) {
+    if (simNowMs >= projectile.expiresAtMs) {
       continue;
     }
 
@@ -1196,12 +1377,12 @@ function stepProjectiles(
 function collectContacts(
   world: WorldState,
   living: readonly ChaseablePlayer[],
-  nowMs: number,
+  simNowMs: number,
 ): EnemyContactEvent[] {
   const contacts: EnemyContactEvent[] = [];
 
   for (const enemy of world.enemies) {
-    if (nowMs < enemy.nextContactAtMs) {
+    if (simNowMs < enemy.nextContactAtMs) {
       continue;
     }
     const config = enemyByKind(enemy.kind);
@@ -1222,7 +1403,7 @@ function collectContacts(
       radius: config.radius,
       damage: config.contactDamage,
     });
-    enemy.nextContactAtMs = nowMs + config.contactCooldownMs;
+    enemy.nextContactAtMs = simNowMs + config.contactCooldownMs;
   }
 
   return contacts;
@@ -1486,11 +1667,15 @@ export function startNextNight(world: WorldState): void {
 /**
  * One simulation tick. An ended room clears its field once and stays quiet; an
  * empty roster or an unstarted room freezes every clock.
+ *
+ * `_nowMs` is the wall clock and is deliberately ignored: every deadline in the
+ * simulation runs on {@link WorldState.simTimeMs}, so a paused or scaled room
+ * cannot let a wall-clock jump rush an enemy attack, a fuse, or a projectile.
  */
 export function stepWorld(
   world: WorldState,
   players: Iterable<ChaseablePlayer>,
-  nowMs: number,
+  _nowMs: number,
   dtMs: number,
 ): EnemyContactEvent[] {
   if (world.ended) {
@@ -1500,10 +1685,18 @@ export function stepWorld(
     return [];
   }
 
+  // A dev pause freezes every clock and entity without stopping snapshots.
+  if (world.paused) {
+    return [];
+  }
+
   const roster = [...players];
   if (roster.length === 0 || !world.started) {
     return [];
   }
+
+  const simNowMs = world.simTimeMs;
+  world.simTimeMs += dtMs;
 
   if (world.phase === NIGHT_PHASE.dawn) {
     world.dawnRemainingMs -= dtMs;
@@ -1533,13 +1726,13 @@ export function stepWorld(
   }
   drainSpawnQueue(world, roster);
 
-  if (nowMs >= world.nextFieldAtMs) {
+  if (simNowMs >= world.nextFieldAtMs) {
     rebuildFields(world, living);
-    world.nextFieldAtMs = nowMs + FIELD_INTERVAL_MS;
+    world.nextFieldAtMs = simNowMs + FIELD_INTERVAL_MS;
   }
 
   const contacts: EnemyContactEvent[] = [];
-  advanceEnemies(world, living, nowMs, dtMs, contacts);
+  advanceEnemies(world, living, simNowMs, dtMs, contacts);
   if (world.ended) {
     return [];
   }
@@ -1550,8 +1743,8 @@ export function stepWorld(
     return [];
   }
 
-  stepProjectiles(world, living, nowMs, dtMs, contacts);
-  for (const contact of collectContacts(world, living, nowMs)) {
+  stepProjectiles(world, living, simNowMs, dtMs, contacts);
+  for (const contact of collectContacts(world, living, simNowMs)) {
     pushContact(contacts, contact);
   }
 

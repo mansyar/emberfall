@@ -1,0 +1,87 @@
+import { expect, test } from '@playwright/test';
+
+import { closeDevConsole, createDevRoom, joinDevRoom, runDevCommand } from './dev-fixtures';
+
+interface DevStateData {
+  readonly night: number;
+  readonly enemies: unknown[];
+}
+
+/**
+ * AC-10: two real browsers in one room observe a forced night change and a
+ * forced spawn, and dawn arrives on both after `skip`. Every command goes
+ * through the real overlay and the real `/ws` text channel; the test never
+ * calls server internals.
+ */
+test('two clients see a forced night, a forced spawn, and dawn from the dev console', async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const aria = await contextA.newPage();
+  const bram = await contextB.newPage();
+  const errors: string[] = [];
+
+  for (const page of [aria, bram]) {
+    page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
+    page.on('console', (message) => {
+      if (message.type() === 'error') {
+        errors.push(`console: ${message.text()}`);
+      }
+    });
+  }
+
+  // Warm both browsers first so the room is not running alone while the second
+  // page cold-loads; M1b nights end if the fire is left unattended too long.
+  await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
+
+  const code = await createDevRoom(aria, 'Aria', false);
+  await joinDevRoom(bram, 'Bram', code, false);
+
+  // Keep both avatars up while the commands land so a downed player cannot
+  // interfere with the dawn overlay assertions.
+  for (const page of [aria, bram]) {
+    await expect
+      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
+      .toBe(true);
+    await page.evaluate(() => window.__emberfallDebug?.invulnerable());
+  }
+
+  // Pause first: without it, night four would spend its pulse budget and the
+  // forced enemy count would race the natural spawner.
+  await runDevCommand(aria, 'pause on', 'Paused.');
+  await runDevCommand(aria, 'night 4', 'Night 4.');
+  await runDevCommand(aria, 'spawn brute 1', 'Spawned 1 brute');
+
+  for (const page of [aria, bram]) {
+    await expect(page.locator('#night-label')).toHaveText('Night 4');
+    await expect(page.locator('#enemy-count')).toHaveText('Enemies 1');
+  }
+
+  // The programmatic path reads the same server truth as the overlay.
+  const state = await bram.evaluate(async () => {
+    const run = window.__emberfallDebug?.dev;
+    if (run === undefined) {
+      throw new Error('window.__emberfallDebug.dev is not installed');
+    }
+    return run('state');
+  });
+  expect(state.ok).toBe(true);
+  const data = state.data as DevStateData;
+  expect(data.night).toBe(4);
+  expect(data.enemies).toHaveLength(1);
+
+  await runDevCommand(aria, 'skip', 'dawn');
+  await closeDevConsole(aria);
+
+  await expect(aria.locator('#dawn')).toBeVisible();
+  await expect(bram.locator('#dawn')).toBeVisible();
+
+  expect(errors).toEqual([]);
+
+  // Close explicitly: manually created contexts are not covered by the test
+  // fixture, and two leaked WebGL pages starve the next spec's renderer.
+  await contextA.close();
+  await contextB.close();
+});

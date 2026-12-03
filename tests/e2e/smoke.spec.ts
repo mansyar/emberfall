@@ -82,9 +82,8 @@ const ATTACK_RANGE_PX = 450;
 test('two players share a room, see each other move, kill the same Shade, and see a downed teammate', async ({
   browser,
 }) => {
-  // The observed run is ~24 s; the default 30 s leaves too little headroom on a
-  // cold container. The smoke script still finishes well inside its 90 s budget.
-  test.setTimeout(45_000);
+  // Cold container startup plus two browsers can approach the default 30 s.
+  test.setTimeout(60_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -96,8 +95,12 @@ test('two players share a room, see each other move, kill the same Shade, and se
   }
 
   try {
-    const code = await createRoom(aria, 'Aria');
-    await joinRoom(bram, 'Bram', code);
+    // Load both browsers before the room exists. A cold second page otherwise
+    // leaves Aria's fire alone long enough for night one to end before Bram joins.
+    await Promise.all([aria.goto('/?debug=1'), bram.goto('/?debug=1')]);
+
+    const code = await createRoom(aria, 'Aria', false);
+    await joinRoom(bram, 'Bram', code, false);
 
     // E2E only: keep both avatars up from the first frame. Night one now fields
     // five Swarmlings plus the Shade, and stacked contact would otherwise end the

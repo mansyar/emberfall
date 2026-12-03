@@ -1,0 +1,38 @@
+{
+  "id": "20261203-dev-console",
+  "title": "Dev Console",
+  "type": "chore",
+  "status": "complete",
+  "priority": "high",
+  "depends_on": [
+    "20261202-m1b-night-loop"
+  ],
+  "created_at": "2026-12-03T05:30:00Z",
+  "updated_at": "2026-12-03T11:20:00Z",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261203-dev-console",
+  "base_branch": "main",
+  "base_sha": "9f5f9613580f41be2f8507d76f642f1665ffd03a",
+  "progress": {
+    "phases_total": 7,
+    "phases_verified": 7,
+    "tasks_total": 29,
+    "tasks_done": 29
+  },
+  "last_checkpoint": "0b03061",
+  "review_verdict": "PASS",
+  "review_rounds": 3,
+  "doc_sync": "pending",
+  "pr_url": "https://github.com/mansyar/emberfall/pull/4",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-03T11:20:00Z",
+  "archive_path": "conductor/archive/20261203-dev-console"
+}
+
+
+
+
+

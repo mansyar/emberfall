@@ -37,6 +37,7 @@ import { cardById, type LightSettings, type Night, type RunSettings } from '@emb
 import type { Server, ServerWebSocket } from 'bun';
 import { statSync } from 'node:fs';
 
+import { DevLog, executeDevCommand, parseDevFrame, devVerb, type DevResult } from './dev.ts';
 import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
 import { loadoutCards } from './sim/loadout.ts';
 import {
@@ -88,6 +89,8 @@ export interface ServerOptions {
   readonly run?: RunSettings;
   /** Light tuning override, paired with a short night table. */
   readonly light?: LightSettings;
+  /** Dev console gate; defaults to `DEV_TOOLS === '1'` and must never be set in production. */
+  readonly devTools?: boolean;
 }
 
 /** True when `path` is an existing regular file; a bad segment is just absent. */
@@ -124,6 +127,10 @@ function sendError(socket: Socket, code: string, message: string): void {
 
 export function createServer(options: ServerOptions = {}): GameServer {
   const registry = new RoomRegistry();
+  // Resolve the gate once, at creation, so a running process cannot flip it.
+  const devTools = options.devTools ?? process.env.DEV_TOOLS === '1';
+  /** Dev attempt history per room, created with the room and dropped by the sweep. */
+  const devLogs = new Map<string, DevLog>();
   const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR;
   /** Sockets per room, so leaving a room cannot broadcast to a stale code. */
   const socketsByRoom = new Map<string, Set<Socket>>();
@@ -131,6 +138,17 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const worlds = new Map<string, WorldState>();
   const startedAtMs = Date.now();
   let tick = 0;
+
+  /** Returns the room's dev attempt log, creating it on first use. */
+  function devLogFor(roomCode: string): DevLog {
+    const existing = devLogs.get(roomCode);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const log = new DevLog();
+    devLogs.set(roomCode, log);
+    return log;
+  }
 
   /** Returns the room's combat state, creating it if the room predates this map. */
   function worldFor(room: Room): WorldState {
@@ -142,6 +160,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       nights: options.nights,
       run: options.run,
       light: options.light,
+      seed: room.code,
     });
     worlds.set(room.code, world);
     return world;
@@ -320,6 +339,30 @@ export function createServer(options: ServerOptions = {}): GameServer {
       const playerId = socket.data.playerId;
       if (playerId !== null) {
         sendLoadout(socket, world, playerId);
+      }
+    }
+  }
+
+  /** Sends one dev-only JSON event to every socket in the room. */
+  function broadcastDevEvent(room: Room, payload: Record<string, unknown>): void {
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+
+    let frame: string;
+    try {
+      frame = JSON.stringify({ type: 'devEvent', ...payload });
+    } catch (error) {
+      console.error(`Could not encode a dev event for room ${room.code}:`, error);
+      return;
+    }
+
+    for (const socket of sockets) {
+      try {
+        socket.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a dev event for room ${room.code}:`, error);
       }
     }
   }
@@ -622,8 +665,140 @@ export function createServer(options: ServerOptions = {}): GameServer {
     }
   }
 
+  /** Sends one dev result as JSON text; a closed socket must not throw. */
+  function sendDevResult(
+    socket: Socket,
+    result: DevResult & { readonly requestId?: string },
+  ): void {
+    try {
+      socket.send(JSON.stringify({ type: 'devResult', ...result }));
+    } catch (error) {
+      console.warn('Dropped a dev result for a closed socket:', error);
+    }
+  }
+
+  /** Records one attempt with the player, time, verb, and result (FR-11). */
+  function recordDevAttempt(
+    roomCode: string | null,
+    playerId: string,
+    verb: string,
+    result: { readonly ok: boolean; readonly error?: string },
+  ): void {
+    // A sender with no room has no transcript yet; nothing to attribute it to.
+    if (roomCode === null) {
+      return;
+    }
+    devLogFor(roomCode).record({
+      at: new Date().toISOString(),
+      playerId,
+      verb,
+      ok: result.ok,
+      ...(result.error === undefined ? {} : { error: result.error }),
+    });
+  }
+
+  /**
+   * Handles the dev-only JSON channel. Reachable only when the gate is set at
+   * creation; every attempt gets exactly one `devResult` text frame, and no
+   * malformed frame may throw out of the socket handler (NFR-2).
+   */
+  function handleDevText(socket: Socket, raw: string): void {
+    const parsed = parseDevFrame(raw);
+    if (!parsed.ok) {
+      sendDevResult(socket, {
+        ok: false,
+        error: parsed.error,
+        message: parsed.message,
+        ...(parsed.requestId === undefined ? {} : { requestId: parsed.requestId }),
+      });
+      // A parse failure is still attributed when the sender is known.
+      if (socket.data.playerId !== null) {
+        recordDevAttempt(socket.data.roomCode, socket.data.playerId, '', parsed);
+      }
+      return;
+    }
+
+    const { command, requestId } = parsed.request;
+    const verb = devVerb(command);
+    const { playerId, roomCode } = socket.data;
+
+    if (playerId === null || roomCode === null) {
+      sendDevResult(socket, {
+        ok: false,
+        error: 'not_joined',
+        message: 'Join a room before running dev commands.',
+        requestId,
+      });
+      return;
+    }
+
+    const room = registry.getRoom(roomCode);
+    const world = room === undefined ? undefined : worlds.get(room.code);
+    if (room === undefined || world === undefined) {
+      const result: DevResult = {
+        ok: false,
+        error: 'no_room',
+        message: 'That room is no longer active.',
+      };
+      sendDevResult(socket, { ...result, requestId });
+      recordDevAttempt(roomCode, playerId, verb, result);
+      return;
+    }
+
+    let result: DevResult;
+    try {
+      result = executeDevCommand(command, {
+        playerId,
+        roomCode: room.code,
+        room,
+        world,
+        log: devLogFor(room.code),
+      });
+    } catch (error) {
+      console.error(`Dev command "${verb}" failed in room ${room.code}:`, error);
+      result = {
+        ok: false,
+        error: 'server_error',
+        message: 'The dev command could not be completed.',
+      };
+    }
+
+    sendDevResult(socket, { ...result, requestId });
+    recordDevAttempt(room.code, playerId, verb, result);
+
+    // A dev transition out of dawn auto-picks any outstanding card, and a card
+    // edit changes the private loadout; push both just as the dawn path does.
+    if (
+      result.ok &&
+      (verb === 'skip' || verb === 'phase' || verb === 'card' || verb === 'clearCards')
+    ) {
+      sendRoomLoadouts(room, world);
+    }
+
+    if (result.ok && verb === 'restart') {
+      sendRoomLoadouts(room, world);
+      broadcastSnapshot(room);
+    }
+
+    // The invulnerability switch is the one dev edit every client should see,
+    // so it travels as a JSON event alongside the ordinary result.
+    if (result.ok && verb === 'invuln') {
+      const data = result.data as
+        { readonly playerId?: unknown; readonly on?: unknown } | undefined;
+      const targetId = data?.playerId;
+      const on = data?.on;
+      if (typeof targetId === 'string' && typeof on === 'boolean') {
+        broadcastDevEvent(room, { event: 'invulnerable', playerId: targetId, on });
+      }
+    }
+  }
+
   function handleFrame(socket: Socket, raw: string | Uint8Array): void {
     if (typeof raw === 'string') {
+      if (devTools) {
+        handleDevText(socket, raw);
+        return;
+      }
       sendError(socket, 'protocol_error', 'Frames must be binary.');
       return;
     }
@@ -747,12 +922,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
       if (world !== undefined) {
         // Resolve any pending picks just before dawn closes so the timeout pick
         // is recorded in the loadout the player keeps into the next night.
-        if (world.phase === NIGHT_PHASE.dawn && world.dawnRemainingMs <= TICK_MS) {
+        if (!world.paused && world.phase === NIGHT_PHASE.dawn && world.dawnRemainingMs <= TICK_MS) {
           autoPickPending(world, room.players.values());
           sendRoomLoadouts(room, world);
         }
 
-        const contacts = stepWorld(world, room.players.values(), nowMs, TICK_MS);
+        const contacts = stepWorld(world, room.players.values(), nowMs, TICK_MS * world.timeScale);
         if (contacts.length > 0) {
           broadcastContacts(room, contacts);
         }
@@ -780,6 +955,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
     for (const code of registry.sweep(Date.now())) {
       socketsByRoom.delete(code);
       worlds.delete(code);
+      devLogs.delete(code);
     }
   }, SWEEP_INTERVAL_MS);
 

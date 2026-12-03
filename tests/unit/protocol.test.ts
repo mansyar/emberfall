@@ -207,6 +207,8 @@ interface RawSnapshotOptions {
   readonly tag?: number;
   readonly emberCount?: number;
   readonly enemyCount?: number;
+  readonly enemyHp?: number;
+  readonly enemyMaxHp?: number;
   readonly projectileCount?: number;
 }
 
@@ -251,7 +253,8 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
     writer.u8(1);
     writer.f32(0);
     writer.f32(0);
-    writer.f32(24);
+    writer.f32(options.enemyHp ?? 24);
+    writer.f32(options.enemyMaxHp ?? 24);
   }
 
   const projectileCount = options.projectileCount ?? 0;
@@ -774,6 +777,26 @@ describe('protocol codec', () => {
       }
     });
 
+    it('rejects a NaN enemy hp on the wire', () => {
+      const result = decodeMessage(rawSnapshotFrame({ enemyCount: 1, enemyHp: Number.NaN }));
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    });
+
+    it('accepts enemy hp above the player cap on the wire', () => {
+      const result = decodeMessage(
+        rawSnapshotFrame({ enemyCount: 1, enemyHp: 600, enemyMaxHp: 600 }),
+      );
+
+      expect(result.ok).toBe(true);
+      if (result.ok && result.message.type === 'snapshot') {
+        expect(result.message.enemies[0]?.hp).toBe(600);
+      }
+    });
+
     it('rejects carried embers above three or an unknown tag', () => {
       const embers = decodeMessage(rawSnapshotFrame({ carriedEmbers: 4 }));
       const tag = decodeMessage(rawSnapshotFrame({ tag: 5 }));
@@ -910,6 +933,41 @@ describe('protocol codec', () => {
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, maxHp: 10_001 }] })).toThrow(
         /10000/,
       );
+    });
+
+    it('carries enemy hp above the player cap', () => {
+      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600 };
+      const scaled = { ...snapshot, enemies: [enemy] };
+      const decoded = decodeMessage(encodeMessage(scaled));
+      expect(decoded).toEqual({ ok: true, message: scaled });
+
+      const hitResult = {
+        type: 'hitResult' as const,
+        seq: 1,
+        enemyId: 7,
+        accepted: true,
+        enemyHp: 600,
+        killed: false,
+      };
+      expect(decodeMessage(encodeMessage(hitResult))).toEqual({ ok: true, message: hitResult });
+    });
+
+    it('rejects enemy hp beyond the enemy cap', () => {
+      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600 };
+
+      expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, hp: 10_001 }] })).toThrow(
+        /10000/,
+      );
+      expect(() =>
+        encodeMessage({
+          type: 'hitResult',
+          seq: 1,
+          enemyId: 7,
+          accepted: true,
+          enemyHp: 10_001,
+          killed: false,
+        }),
+      ).toThrow(/10000/);
     });
 
     it('rejects an enemy list above the cap', () => {

@@ -1,8 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process';
 
-/** Starts the built image, runs the two-client smoke against it, and cleans up. */
+/**
+ * Starts the built image, runs the browser E2E suite against it, and cleans up.
+ * The container enables `DEV_TOOLS` so the dev-console spec can drive the real
+ * text channel; the smoke spec keeps using the normal `?debug=1` surface.
+ */
 const IMAGE = 'emberfall:test';
-const SPEC = 'tests/e2e/smoke.spec.ts';
+const SPECS = 'tests/e2e';
 const container = `emberfall-e2e-${process.pid}`;
 let started = false;
 
@@ -37,7 +41,7 @@ async function waitForHealth(baseUrl: string): Promise<void> {
 }
 
 async function runPlaywright(baseUrl: string): Promise<number> {
-  const child = spawn(process.execPath, ['x', 'playwright', 'test', SPEC], {
+  const child = spawn(process.execPath, ['x', 'playwright', 'test', SPECS], {
     stdio: 'inherit',
     env: { ...process.env, E2E_BASE_URL: baseUrl },
   });
@@ -49,13 +53,15 @@ async function runPlaywright(baseUrl: string): Promise<number> {
 }
 
 async function main(): Promise<number> {
+  // An external runner owns its environment; it must start its server with
+  // DEV_TOOLS=1 for the dev-console spec to pass.
   const external = process.env.E2E_BASE_URL;
   if (external) {
     return runPlaywright(external);
   }
 
   docker(['image', 'inspect', IMAGE, '--format', '{{.Id}}']);
-  docker(['run', '-d', '--rm', '--name', container, '-p', '0:3000', IMAGE]);
+  docker(['run', '-d', '--rm', '--name', container, '-e', 'DEV_TOOLS=1', '-p', '0:3000', IMAGE]);
   started = true;
 
   const published = docker(['port', container, '3000']);
