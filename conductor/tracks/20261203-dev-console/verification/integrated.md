@@ -3,19 +3,19 @@
 - **Track:** `20261203-dev-console`
 - **Branch:** `chore/20261203-dev-console`
 - **Base:** `main` @ `9f5f9613580f41be2f8507d76f642f1665ffd03a`
-- **Code/evidence head:** `abc46e0` (R1 review fixes)
+- **Code/evidence head:** `fcfd7d9` (R2 review fixes; code `0b03061`)
 - **Date:** 2026-12-03
 
 ## Layers
 
 | Layer               | Command                        | Result                                                                                         |
 | ------------------- | ------------------------------ | ---------------------------------------------------------------------------------------------- |
-| Static + unit       | `bun run verify`               | exit 0 — 119 files typechecked, oxlint clean, 138 files formatted, 52 files / 642 tests, builds |
+| Static + unit       | `bun run verify`               | exit 0 — 119 files typechecked, oxlint clean, 138 files formatted, 52 files / 646 tests, builds |
 | Integration         | `bun run test:integration`     | exit 0 — 10 files / 86 tests                                                                   |
-| Coverage            | `bun run test:coverage`        | exit 0 — 95.23% stmts / 89.51% branch / 97.51% funcs / 95.13% lines; `server/src/dev.ts` 94.18% lines |
-| Container build     | `docker build -t emberfall:test .` | exit 0 — `sha256:afa6952106bf764d5da81c753ba94faeab19fac5117169e8d6e513ae73b422ae`        |
-| Container smoke     | `bun run smoke:container`      | exit 0 — `/health` 200 and client served on host port 32778                                   |
-| Container E2E       | `bun run test:e2e:smoke`       | exit 0 — 2 passed (34.7 s): dev-console 17.0 s, smoke 16.3 s                                   |
+| Coverage            | `bun run test:coverage`        | exit 0 — 95.23% stmts / 89.52% branch / 97.51% funcs / 95.13% lines; `server/src/dev.ts` 94.18% lines |
+| Container build     | `docker build -t emberfall:test .` | exit 0 — `sha256:e8f9815cca6bb3fd1cc17566a3bc456a963413915aacd5c0f5e721b5b130167b`        |
+| Container smoke     | `bun run smoke:container`      | exit 0 — `/health` 200 and client served on host port 32780                                   |
+| Container E2E       | `bun run test:e2e:smoke`       | exit 0 — 2 passed (38.9 s): dev-console 19.3 s, smoke 17.3 s                                   |
 
 The container image runs with `DEV_TOOLS=1` for the dev spec only; the production-gate
 integration case proves that with the variable unset a valid dev text frame still gets the
@@ -75,3 +75,10 @@ unchanged `protocol_error` ("Frames must be binary.") and has no effect.
 - Dev commands are trusted: any joined player in a dev-enabled room may command. The tool
   is never enabled in production.
 
+
+- **F9 accepted debt.** Per-room dev logs are deleted on room sweep, but no test
+  exercises that cleanup (the server exposes no seam). Bounded at 50 entries per
+  live room; the two-room isolation test passes.
+- **Round-2 fixes.** `readEnemyHp` rejects non-finite values on decode; the
+  gate-off notice uses a tested exact-match predicate; `verification/phase-R1.md`
+  maps its squashed commits to `abc46e0`.
