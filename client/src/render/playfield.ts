@@ -4,6 +4,7 @@
  * Nothing here reads game state; the game loop owns positions and calls these
  * setters once per frame.
  */
+import { CAMPSITE } from '@emberfall/content';
 import { Container, Graphics, Text } from 'pixi.js';
 
 import {
@@ -19,10 +20,21 @@ import {
   PLAYFIELD_HEIGHT_PX,
   PLAYFIELD_WIDTH_PX,
 } from '../game/constants';
+import type { AssetLoader } from './assets';
 import type { MotionPose } from './motion';
+import { createWorldLayer } from './world';
 
-/** Background, 80 px grid, and the arena border. Draws once. */
-export function createPlayfieldBackground(): Container {
+/**
+ * Background for the arena. With art loaded, the campsite world layer replaces
+ * the shape grid; otherwise the original 80 px grid and border stay in place.
+ */
+export function createPlayfieldBackground(loader: AssetLoader | null = null): Container {
+  const world = createWorldLayer(CAMPSITE, loader);
+  return world ?? createShapeBackground();
+}
+
+/** The `?art=off` background: night fill, 80 px grid, and a 2 px border. */
+function createShapeBackground(): Container {
   const layer = new Container();
 
   const background = new Graphics();

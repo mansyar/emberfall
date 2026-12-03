@@ -225,8 +225,9 @@ export class Game {
       antialias: true,
     });
 
-    this.backgroundLayer.addChild(createPlayfieldBackground());
-    this.arena = createArena(CAMPSITE);
+    const loader = await this.startArt();
+    this.backgroundLayer.addChild(createPlayfieldBackground(loader));
+    this.arena = createArena(CAMPSITE, loader, this.reducedMotion);
     this.world.addChild(
       this.backgroundLayer,
       this.arena.container,
@@ -247,6 +248,10 @@ export class Game {
       3,
       createAfterimageSink(this.effectLayer),
     );
+    if (loader !== null) {
+      const particles = new ParticleSystem(this.effectLayer, loader, this.reducedMotion);
+      this.vfx = new VfxSystem(particles, loader, this.reducedMotion);
+    }
     app.canvas.addEventListener('pointermove', this.handlePointerMove);
     app.canvas.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointerup', this.handlePointerUp);
@@ -254,27 +259,26 @@ export class Game {
     window.addEventListener('resize', this.handleResize);
     this.handleResize();
 
-    await this.startArt();
     app.ticker.add(this.handleTick);
   }
 
   /**
    * Art is optional. A missing manifest, a failed decode, or a disabled flag
    * leaves the shape renderer running; `start` must never reject for art.
+   * The loader must be resolved before the world layers are built.
    */
-  private async startArt(): Promise<void> {
+  private async startArt(): Promise<AssetLoader | null> {
     if (readArtMode(window.location.search) !== 'on') {
-      return;
+      return null;
     }
     try {
       const manifest = await loadArtManifest();
       const loader = new AssetLoader(manifest, createPixiTextureLoader());
       await loader.preload();
-      const particles = new ParticleSystem(this.effectLayer, loader, this.reducedMotion);
-      this.vfx = new VfxSystem(particles, loader, this.reducedMotion);
+      return loader;
     } catch (error) {
-      this.vfx = undefined;
       console.warn('art disabled:', error);
+      return null;
     }
   }
 

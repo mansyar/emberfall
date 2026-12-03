@@ -19,11 +19,12 @@ import {
   SHOT_TRAIL_FADE_MS,
   SHOT_TRAIL_LENGTH_PX,
 } from '../game/constants';
+import type { AssetLoader } from './assets';
+import { createFireVisual, type FireVisual } from './fire';
+import { createLightVisual, ShapeLightVisual, type LightVisual } from './light';
 import type { MotionPose } from './motion';
+import { createPropsLayer } from './world';
 
-const FIRE_BAR_WIDTH_PX = 40;
-const FIRE_BAR_HEIGHT_PX = 4;
-const FIRE_BAR_OFFSET_PX = 30;
 const ENEMY_BAR_WIDTH_PX = 20;
 const ENEMY_BAR_HEIGHT_PX = 3;
 
@@ -39,19 +40,47 @@ export function enemyBarRatio(hp: number, maxHp: number): number | null {
   return Math.min(Math.max(hp / maxHp, 0), 1);
 }
 
-/** The static arena: six obstacle walls, the light circle, and the fire. */
+/** The static arena: props or shape walls, the light, and the fire. */
 export interface ArenaVisual {
   readonly container: Container;
   readonly fire: FireVisual;
   readonly light: LightVisual;
 }
 
-export function createArena(arena: Arena): ArenaVisual {
+export function createArena(
+  arena: Arena,
+  loader: AssetLoader | null = null,
+  reducedMotion = false,
+): ArenaVisual {
   const container = new Container();
 
-  const light = new LightVisual(arena.fire.x, arena.fire.y);
+  const light =
+    loader === null
+      ? new ShapeLightVisual(arena.fire.x, arena.fire.y)
+      : createLightVisual(arena.fire.x, arena.fire.y, arena.width, arena.height);
   container.addChild(light.container);
+  container.addChild(createObstacleShapes(arena));
 
+  if (loader !== null) {
+    const props = createPropsLayer(arena, loader);
+    container.addChild(props);
+  }
+
+  const fire = createFireVisual(
+    arena.fire.x,
+    arena.fire.y,
+    arena.fire.hp,
+    arena.fire.hp,
+    loader,
+    reducedMotion,
+  );
+  container.addChild(fire.container);
+
+  return { container, fire, light };
+}
+
+/** The shape obstacle walls, used by `?art=off` and when no prop texture loads. */
+function createObstacleShapes(arena: Arena): Graphics {
   const obstacles = new Graphics();
   for (const obstacle of arena.obstacles) {
     obstacles
@@ -59,105 +88,7 @@ export function createArena(arena: Arena): ArenaVisual {
       .fill(COLOR_COOL_MID)
       .stroke({ width: 2, color: COLOR_MUTED_STONE });
   }
-  container.addChild(obstacles);
-
-  const fire = new FireVisual(arena.fire.x, arena.fire.y, arena.fire.hp);
-  container.addChild(fire.container);
-
-  return { container, fire, light };
-}
-
-/**
- * The safe zone around the fire: a translucent amber disc with a thin rim.
- * The radius is server-owned and only redrawn when the night shrinks it.
- */
-export class LightVisual {
-  readonly container = new Container();
-
-  private readonly disc = new Graphics();
-  private radiusPx = -1;
-
-  constructor(x: number, y: number) {
-    this.container.position.set(x, y);
-    this.container.addChild(this.disc);
-  }
-
-  setRadius(radiusPx: number): void {
-    if (radiusPx === this.radiusPx) {
-      return;
-    }
-    this.radiusPx = radiusPx;
-    this.disc.clear();
-    this.disc
-      .circle(0, 0, Math.max(0, radiusPx))
-      .fill({ color: COLOR_FIRE_MID, alpha: 0.08 })
-      .stroke({ width: 1, color: COLOR_FIRE_MID, alpha: 0.4 });
-  }
-}
-
-/**
- * The campsite fire. Its radius shrinks with HP but stays visible at zero, and
- * a small bar above it mirrors the top-centre HUD bar.
- */
-export class FireVisual {
-  readonly container = new Container();
-
-  private readonly glow = new Graphics();
-  private readonly bar = new Graphics();
-  private hp: number;
-  private maxHp: number;
-
-  constructor(x: number, y: number, hp: number) {
-    this.container.position.set(x, y);
-    this.hp = hp;
-    this.maxHp = hp;
-    this.container.addChild(this.glow, this.bar);
-    this.redraw();
-  }
-
-  setHp(hp: number, maxHp: number): void {
-    const nextHp = Math.max(0, Math.min(hp, maxHp));
-    if (nextHp === this.hp && maxHp === this.maxHp) {
-      return;
-    }
-    this.hp = nextHp;
-    this.maxHp = maxHp;
-    this.redraw();
-  }
-
-  /** Breathes with time; the caller passes the frame clock. */
-  update(nowMs: number): void {
-    const pulse = 1 + Math.sin(nowMs / 180) * 0.05;
-    this.glow.scale.set(pulse);
-  }
-
-  destroy(): void {
-    this.container.destroy({ children: true });
-  }
-
-  private redraw(): void {
-    const ratio = this.maxHp > 0 ? this.hp / this.maxHp : 0;
-    const coreRadius = 4 + 8 * ratio;
-
-    this.glow.clear();
-    this.glow.circle(0, 0, coreRadius + 10).fill({ color: COLOR_FIRE_DEEP, alpha: 0.2 });
-    this.glow.circle(0, 0, coreRadius + 5).fill({ color: COLOR_FIRE_MID, alpha: 0.4 });
-    this.glow.circle(0, 0, coreRadius).fill(COLOR_FIRE_CORE);
-    this.glow.circle(0, 0, coreRadius * 0.5).fill(COLOR_DEEP_SHADOW);
-
-    const halfBar = FIRE_BAR_WIDTH_PX / 2;
-    const barY = -FIRE_BAR_OFFSET_PX;
-    this.bar.clear();
-    this.bar
-      .rect(-halfBar, barY, FIRE_BAR_WIDTH_PX, FIRE_BAR_HEIGHT_PX)
-      .fill(COLOR_DEEP_SHADOW)
-      .stroke({ width: 1, color: COLOR_MUTED_STONE });
-    if (ratio > 0) {
-      this.bar
-        .rect(-halfBar, barY, FIRE_BAR_WIDTH_PX * ratio, FIRE_BAR_HEIGHT_PX)
-        .fill(COLOR_FIRE_MID);
-    }
-  }
+  return obstacles;
 }
 
 /**
