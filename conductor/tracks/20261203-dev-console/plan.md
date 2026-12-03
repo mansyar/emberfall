@@ -96,18 +96,21 @@ are deterministic; `restart` resets in place and preserves sockets.
 - **Covers:** FR-12, NFR-4, AC-8
 - **Touches:** `client/src/debug.ts`, `client/src/dev/**`, `client/src/net/connection.ts`, `client/src/main.ts`, `client/src/game/game.ts`, `client/index.html`, `client/src/styles/**`, `tests/unit/client-dev-*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
+- **Result:** `?dev=1` creates a backtick overlay after joining, with a 200-line transcript, 100-entry history, Tab completion from the verb/card/enemy tables, request correlation, and the same path through `window.__emberfallDebug.dev()`. Text frames are parsed tolerantly on the client; the server still gates them. `?debug=1` keeps its original six-member hook. Verified by 632 unit tests, 83 integration tests, and a real browser run that drove `state`, `help`, `night 4`, and `invuln on`.
+- **Checkpoint:** `8314578`
+- **Evidence:** `conductor/tracks/20261203-dev-console/verification/phase-4.md`
 
-- [ ] **P4.T1: Add dev command send/receive to the connection and debug hooks** — covers: FR-12
-  - [ ] **P4.T1.1: Send JSON text frames only when `?dev=1` is active**
-  - [ ] **P4.T1.2: Route results and errors back to the overlay and API**
-- [ ] **P4.T2: Build the overlay** — covers: FR-12
-  - [ ] **P4.T2.1: Backtick toggle, input, output, disabled-server message**
-  - [ ] **P4.T2.2: Styles that do not affect the normal HUD**
-- [ ] **P4.T3: Add history, recall, autocomplete, and the window API** — covers: FR-12, AC-8
-  - [ ] **P4.T3.1: Up/down recall and prefix autocomplete from the verb table**
-  - [ ] **P4.T3.2: `window.__emberfallDebug.dev(command)` returns the same result**
-- [ ] **P4.T4: Unit-test the parser, history, autocomplete, and API bridge** — covers: AC-8
+- [x] **P4.T1: Add dev command send/receive to the connection and debug hooks** — covers: FR-12
+  - [x] **P4.T1.1: Send JSON text frames only when `?dev=1` is active**
+  - [x] **P4.T1.2: Route results and errors back to the overlay and API**
+- [x] **P4.T2: Build the overlay** — covers: FR-12
+  - [x] **P4.T2.1: Backtick toggle, input, output, disabled-server message**
+  - [x] **P4.T2.2: Styles that do not affect the normal HUD**
+- [x] **P4.T3: Add history, recall, autocomplete, and the window API** — covers: FR-12, AC-8
+  - [x] **P4.T3.1: Up/down recall and prefix autocomplete from the verb table**
+  - [x] **P4.T3.2: `window.__emberfallDebug.dev(command)` returns the same result**
+- [x] **P4.T4: Unit-test the parser, history, autocomplete, and API bridge** — covers: AC-8
 
 ## Phase 5: E2E, Docs, and Coverage
 
