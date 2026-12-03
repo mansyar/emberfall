@@ -8,6 +8,7 @@ This directory is the source of truth for how Emberfall is built. The game desig
 - [Tech Stack](./tech-stack.md)
 - [Product Guidelines](./product-guidelines.md)
 - [Workflow](./workflow.md)
+- [Roadmap](./roadmap.md)
 
 ## Design
 
