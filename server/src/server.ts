@@ -129,7 +129,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const registry = new RoomRegistry();
   // Resolve the gate once, at creation, so a running process cannot flip it.
   const devTools = options.devTools ?? process.env.DEV_TOOLS === '1';
-  const devLog = new DevLog();
+  /** Dev attempt history per room, created with the room and dropped by the sweep. */
+  const devLogs = new Map<string, DevLog>();
   const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR;
   /** Sockets per room, so leaving a room cannot broadcast to a stale code. */
   const socketsByRoom = new Map<string, Set<Socket>>();
@@ -137,6 +138,17 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const worlds = new Map<string, WorldState>();
   const startedAtMs = Date.now();
   let tick = 0;
+
+  /** Returns the room's dev attempt log, creating it on first use. */
+  function devLogFor(roomCode: string): DevLog {
+    const existing = devLogs.get(roomCode);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const log = new DevLog();
+    devLogs.set(roomCode, log);
+    return log;
+  }
 
   /** Returns the room's combat state, creating it if the room predates this map. */
   function worldFor(room: Room): WorldState {
@@ -667,11 +679,16 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
   /** Records one attempt with the player, time, verb, and result (FR-11). */
   function recordDevAttempt(
+    roomCode: string | null,
     playerId: string,
     verb: string,
     result: { readonly ok: boolean; readonly error?: string },
   ): void {
-    devLog.record({
+    // A sender with no room has no transcript yet; nothing to attribute it to.
+    if (roomCode === null) {
+      return;
+    }
+    devLogFor(roomCode).record({
       at: new Date().toISOString(),
       playerId,
       verb,
@@ -696,7 +713,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       });
       // A parse failure is still attributed when the sender is known.
       if (socket.data.playerId !== null) {
-        recordDevAttempt(socket.data.playerId, '', parsed);
+        recordDevAttempt(socket.data.roomCode, socket.data.playerId, '', parsed);
       }
       return;
     }
@@ -724,7 +741,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         message: 'That room is no longer active.',
       };
       sendDevResult(socket, { ...result, requestId });
-      recordDevAttempt(playerId, verb, result);
+      recordDevAttempt(roomCode, playerId, verb, result);
       return;
     }
 
@@ -735,7 +752,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         roomCode: room.code,
         room,
         world,
-        log: devLog,
+        log: devLogFor(room.code),
       });
     } catch (error) {
       console.error(`Dev command "${verb}" failed in room ${room.code}:`, error);
@@ -747,7 +764,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
     }
 
     sendDevResult(socket, { ...result, requestId });
-    recordDevAttempt(playerId, verb, result);
+    recordDevAttempt(room.code, playerId, verb, result);
 
     // A dev transition out of dawn auto-picks any outstanding card, and a card
     // edit changes the private loadout; push both just as the dawn path does.
@@ -938,6 +955,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
     for (const code of registry.sweep(Date.now())) {
       socketsByRoom.delete(code);
       worlds.delete(code);
+      devLogs.delete(code);
     }
   }, SWEEP_INTERVAL_MS);
 

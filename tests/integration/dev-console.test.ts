@@ -7,6 +7,7 @@ import {
   asError,
   asSnapshot,
   asWelcome,
+  delay,
   startServer,
   type RunningServer,
 } from './helpers.ts';
@@ -179,6 +180,26 @@ describe('dev console inspection (AC-2, AC-9)', () => {
     ).toBe(true);
   });
 
+  it('keeps each room log isolated', async () => {
+    const first = await join('Ada');
+    const second = await join('Bo');
+    expect(second.roomCode).not.toBe(first.roomCode);
+
+    await dev(first.client, 'state', 'first');
+    const otherLog = await dev(second.client, 'log', 'other');
+    expect(otherLog.ok).toBe(true);
+    const otherEntries = otherLog.data?.entries ?? [];
+    expect(otherEntries.some((entry) => entry.playerId === first.playerId)).toBe(false);
+
+    const ownLog = await dev(first.client, 'log', 'own');
+    expect(ownLog.ok).toBe(true);
+    expect(
+      (ownLog.data?.entries ?? []).some(
+        (entry) => entry.playerId === first.playerId && entry.verb === 'state',
+      ),
+    ).toBe(true);
+  });
+
   it('rejects an unjoined sender', async () => {
     const client = await connect();
 
@@ -254,7 +275,7 @@ describe('dev console progression (AC-3)', () => {
     );
     const later = await snapshotMatching(
       joined.client,
-      (snapshot) => snapshot.tick !== frozen.tick,
+      (snapshot) => snapshot.tick > frozen.tick && snapshot.remainingMs === frozenMs,
     );
     expect(later.tick).toBeGreaterThan(frozen.tick);
     expect(later.remainingMs).toBe(frozenMs);
@@ -303,6 +324,32 @@ describe('dev console progression (AC-3)', () => {
       (snapshot) => snapshot.phase === NIGHT_PHASE.night && snapshot.remainingMs <= 1000,
     );
     expect(shortened.remainingMs).toBeLessThanOrEqual(1000);
+  });
+
+  it('advances the night clock faster at 1x than at 0.25x', async () => {
+    const joined = await join('Ada');
+    await snapshotMatching(joined.client, (snapshot) => snapshot.phase === NIGHT_PHASE.night);
+
+    const measureDrop = async (timeScale: number): Promise<number> => {
+      const scaled = await dev(joined.client, `timescale ${timeScale}`, `scale-${timeScale}`);
+      expect(scaled.data?.timeScale).toBe(timeScale);
+
+      const reset = await dev(joined.client, 'clock 30', `clock-${timeScale}`);
+      const start = reset.data?.remainingMs ?? -1;
+      expect(start).toBe(30_000);
+
+      await delay(700);
+
+      const after = await dev(joined.client, 'state', `after-${timeScale}`);
+      return start - (after.data?.remainingMs ?? start);
+    };
+
+    const atOne = await measureDrop(1);
+    const atQuarter = await measureDrop(0.25);
+
+    // Generous tolerances: the point is ordering, not an exact tick count.
+    expect(atOne).toBeGreaterThan(300);
+    expect(atQuarter).toBeLessThan(atOne * 0.6);
   });
 });
 

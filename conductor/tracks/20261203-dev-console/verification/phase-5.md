@@ -29,6 +29,10 @@ coverage.
 | `a38b3a9` | `docs(dev-console): document the launcher, commands, and safety gate` |
 | `351f98b` | `fix(dev-console): allow scaled enemy hp and stabilize the e2e` |
 
+These seven SHAs are the original phase commits. They were squashed afterward;
+the phase state they describe is preserved at checkpoint `ac660be`, so use that
+checkpoint when a citation needs a commit reachable from the current branch.
+
 ## Files
 
 New:
@@ -123,9 +127,9 @@ were needed for it and the thresholds were not lowered.
 
 ## Known limits
 
-- `timescale` scales the simulation step and phase clocks, but absolute
-  `nowMs`-based enemy timers (contact cooldown, fuse, projectile lifetime) stay
-  on wall-clock time. Accepted for a dev tool; documented in the Phase 2 result.
+- Resolved in Phase R1: `timescale` now scales attack cooldowns, contact
+  cooldowns, cinder fuses, projectile expiry, and flow-field rebuilds because
+  those deadlines run on `WorldState.simTimeMs`. See `verification/phase-R1.md`.
 - `boss` intentionally returns `unsupported` ("Bosses arrive in M2.").
 
 ## Primary verification

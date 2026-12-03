@@ -230,6 +230,32 @@ describe('DevConsole overlay', () => {
     expect(view.log).toContain('error timeout');
   });
 
+  it('fails every pending request when the server disables dev tools', async () => {
+    const { dev, timers, view } = setup();
+
+    const first = dev.request('state');
+    const second = dev.request('night 4');
+    const disabled = expect(first).rejects.toThrow('Dev tools are disabled on this server');
+    const alsoDisabled = expect(second).rejects.toThrow('Dev tools are disabled on this server');
+
+    dev.failPending('Dev tools are disabled on this server (start it with DEV_TOOLS=1).');
+
+    await Promise.all([disabled, alsoDisabled]);
+    expect(timers.size).toBe(0);
+    expect(view.log).toContain(
+      'error disabled: Dev tools are disabled on this server (start it with DEV_TOOLS=1).',
+    );
+  });
+
+  it('records the disabled reason even when no request is pending', () => {
+    const { dev, view } = setup();
+
+    dev.failPending('Dev tools are disabled on this server (start it with DEV_TOOLS=1).');
+    dev.failPending('Dev tools are disabled on this server (start it with DEV_TOOLS=1).');
+
+    expect(view.log.split('\n')).toHaveLength(2);
+  });
+
   it('rejects immediately when the socket is closed', async () => {
     const { dev, disconnect, sent, view } = setup();
     disconnect();

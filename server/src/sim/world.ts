@@ -211,6 +211,8 @@ export interface WorldState {
   paused: boolean;
   /** Multiplier applied to the step's `dtMs`; 1 is real time. */
   timeScale: number;
+  /** Simulated milliseconds elapsed, advanced by each unpaused step's `dtMs`. */
+  simTimeMs: number;
   /** Dev override: when false, reported positions skip obstacle resolution. */
   collisionEnabled: boolean;
   players: Map<string, PlayerCombatState>;
@@ -300,6 +302,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     ended: false,
     paused: false,
     timeScale: 1,
+    simTimeMs: 0,
     collisionEnabled: true,
     players: new Map(),
     enemies: [],
@@ -1026,6 +1029,7 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
   world.ended = false;
   world.paused = false;
   world.timeScale = 1;
+  world.simTimeMs = 0;
   world.collisionEnabled = true;
   world.started = false;
   world.offersIssued = false;
@@ -1165,12 +1169,12 @@ function advanceCharger(
   world: WorldState,
   enemy: EnemyState,
   config: Enemy,
-  nowMs: number,
+  simNowMs: number,
   dtMs: number,
   contacts: EnemyContactEvent[],
 ): void {
   if (enemy.fuseAtMs > 0) {
-    if (nowMs < enemy.fuseAtMs) {
+    if (simNowMs < enemy.fuseAtMs) {
       return;
     }
 
@@ -1187,7 +1191,7 @@ function advanceCharger(
   }
 
   if (Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y) <= CINDER_FUSE_RANGE_PX) {
-    enemy.fuseAtMs = nowMs + CINDER_FUSE_MS;
+    enemy.fuseAtMs = simNowMs + CINDER_FUSE_MS;
     return;
   }
 
@@ -1200,7 +1204,7 @@ function advanceRanged(
   enemy: EnemyState,
   config: Enemy,
   living: readonly ChaseablePlayer[],
-  nowMs: number,
+  simNowMs: number,
   dtMs: number,
 ): void {
   const target = nearestPlayer(enemy, living);
@@ -1217,9 +1221,9 @@ function advanceRanged(
     moveAwayFrom(world, enemy, target, config.radius, config.speed, dtMs);
   }
 
-  if (distance <= range && nowMs >= enemy.nextAttackAtMs) {
-    fireProjectile(world, enemy, config, target, nowMs);
-    enemy.nextAttackAtMs = nowMs + (config.attackCooldownMs ?? 0);
+  if (distance <= range && simNowMs >= enemy.nextAttackAtMs) {
+    fireProjectile(world, enemy, config, target, simNowMs);
+    enemy.nextAttackAtMs = simNowMs + (config.attackCooldownMs ?? 0);
   }
 }
 
@@ -1229,7 +1233,7 @@ function fireProjectile(
   enemy: EnemyState,
   config: Enemy,
   target: Vec2,
-  nowMs: number,
+  simNowMs: number,
 ): void {
   if (world.projectiles.length >= MAX_PROJECTILES) {
     return;
@@ -1252,7 +1256,7 @@ function fireProjectile(
     vy: (dy / length) * speed,
     radius: config.projectileRadius ?? 0,
     damage: config.projectileDamage ?? 0,
-    expiresAtMs: nowMs + PROJECTILE_LIFETIME_MS,
+    expiresAtMs: simNowMs + PROJECTILE_LIFETIME_MS,
     sourceEnemyId: enemy.id,
   });
   world.nextProjectileId += 1;
@@ -1262,7 +1266,7 @@ function fireProjectile(
 function advanceEnemies(
   world: WorldState,
   living: readonly ChaseablePlayer[],
-  nowMs: number,
+  simNowMs: number,
   dtMs: number,
   contacts: EnemyContactEvent[],
 ): void {
@@ -1279,10 +1283,10 @@ function advanceEnemies(
 
     switch (config.behavior) {
       case 'charger':
-        advanceCharger(world, enemy, config, nowMs, dtMs, contacts);
+        advanceCharger(world, enemy, config, simNowMs, dtMs, contacts);
         break;
       case 'ranged':
-        advanceRanged(world, enemy, config, living, nowMs, dtMs);
+        advanceRanged(world, enemy, config, living, simNowMs, dtMs);
         break;
       case 'chase':
         advanceChaser(world, enemy, config, living, dtMs);
@@ -1317,14 +1321,14 @@ function gnawFire(world: WorldState, dtMs: number): void {
 function stepProjectiles(
   world: WorldState,
   living: readonly ChaseablePlayer[],
-  nowMs: number,
+  simNowMs: number,
   dtMs: number,
   contacts: EnemyContactEvent[],
 ): void {
   const survivors: ProjectileState[] = [];
 
   for (const projectile of world.projectiles) {
-    if (nowMs >= projectile.expiresAtMs) {
+    if (simNowMs >= projectile.expiresAtMs) {
       continue;
     }
 
@@ -1373,12 +1377,12 @@ function stepProjectiles(
 function collectContacts(
   world: WorldState,
   living: readonly ChaseablePlayer[],
-  nowMs: number,
+  simNowMs: number,
 ): EnemyContactEvent[] {
   const contacts: EnemyContactEvent[] = [];
 
   for (const enemy of world.enemies) {
-    if (nowMs < enemy.nextContactAtMs) {
+    if (simNowMs < enemy.nextContactAtMs) {
       continue;
     }
     const config = enemyByKind(enemy.kind);
@@ -1399,7 +1403,7 @@ function collectContacts(
       radius: config.radius,
       damage: config.contactDamage,
     });
-    enemy.nextContactAtMs = nowMs + config.contactCooldownMs;
+    enemy.nextContactAtMs = simNowMs + config.contactCooldownMs;
   }
 
   return contacts;
@@ -1663,11 +1667,15 @@ export function startNextNight(world: WorldState): void {
 /**
  * One simulation tick. An ended room clears its field once and stays quiet; an
  * empty roster or an unstarted room freezes every clock.
+ *
+ * `_nowMs` is the wall clock and is deliberately ignored: every deadline in the
+ * simulation runs on {@link WorldState.simTimeMs}, so a paused or scaled room
+ * cannot let a wall-clock jump rush an enemy attack, a fuse, or a projectile.
  */
 export function stepWorld(
   world: WorldState,
   players: Iterable<ChaseablePlayer>,
-  nowMs: number,
+  _nowMs: number,
   dtMs: number,
 ): EnemyContactEvent[] {
   if (world.ended) {
@@ -1686,6 +1694,9 @@ export function stepWorld(
   if (roster.length === 0 || !world.started) {
     return [];
   }
+
+  const simNowMs = world.simTimeMs;
+  world.simTimeMs += dtMs;
 
   if (world.phase === NIGHT_PHASE.dawn) {
     world.dawnRemainingMs -= dtMs;
@@ -1715,13 +1726,13 @@ export function stepWorld(
   }
   drainSpawnQueue(world, roster);
 
-  if (nowMs >= world.nextFieldAtMs) {
+  if (simNowMs >= world.nextFieldAtMs) {
     rebuildFields(world, living);
-    world.nextFieldAtMs = nowMs + FIELD_INTERVAL_MS;
+    world.nextFieldAtMs = simNowMs + FIELD_INTERVAL_MS;
   }
 
   const contacts: EnemyContactEvent[] = [];
-  advanceEnemies(world, living, nowMs, dtMs, contacts);
+  advanceEnemies(world, living, simNowMs, dtMs, contacts);
   if (world.ended) {
     return [];
   }
@@ -1732,8 +1743,8 @@ export function stepWorld(
     return [];
   }
 
-  stepProjectiles(world, living, nowMs, dtMs, contacts);
-  for (const contact of collectContacts(world, living, nowMs)) {
+  stepProjectiles(world, living, simNowMs, dtMs, contacts);
+  for (const contact of collectContacts(world, living, simNowMs)) {
     pushContact(contacts, contact);
   }
 

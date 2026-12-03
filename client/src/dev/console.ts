@@ -234,6 +234,20 @@ export class DevConsole {
     this.append(parts.join(' '));
   }
 
+  /**
+   * Rejects every in-flight request because the server refused dev traffic.
+   * The reason is recorded once, even when nothing was waiting, so the player
+   * sees why their command went unanswered.
+   */
+  failPending(message: string): void {
+    for (const [requestId, pending] of this.pending) {
+      this.clearTimer(pending.timer);
+      this.pending.delete(requestId);
+      pending.reject(new Error(message));
+    }
+    this.append(`error disabled: ${message}`);
+  }
+
   /** Stops listening and rejects anything still waiting on a result. */
   destroy(): void {
     if (this.destroyed) {

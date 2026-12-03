@@ -107,9 +107,12 @@ describe('Cinder (charger)', () => {
     world.enemies = [cinder];
 
     stepWorld(world, players, 50, 50);
-    expect(cinder.fuseAtMs).toBe(50 + CINDER_FUSE_MS);
+    expect(cinder.fuseAtMs).toBe(CINDER_FUSE_MS);
     expect(world.fireHp).toBe(100);
 
+    // Fuses run on the simulation clock: burn the remaining ticks at 50 ms each.
+    const fuseSteps = Math.ceil(CINDER_FUSE_MS / 50);
+    runTicks(world, players, fuseSteps - 2);
     const tickBefore = stepWorld(world, players, 50 + CINDER_FUSE_MS - 1, 50);
     expect(tickBefore).toEqual([]);
     expect(world.enemies).toHaveLength(1);
@@ -259,6 +262,8 @@ describe('contacts', () => {
     });
 
     expect(stepWorld(world, players, 100, 50)).toEqual([]);
+    // The cooldown is simulation time; walk it out at 50 ms per tick.
+    runTicks(world, players, Math.ceil(SWARMLING.contactCooldownMs / 50) - 2);
     expect(stepWorld(world, players, 50 + SWARMLING.contactCooldownMs, 50)).toHaveLength(1);
   });
 
@@ -274,6 +279,7 @@ describe('contacts', () => {
       damage: BRUTE.contactDamage,
     });
     expect(stepWorld(world, players, 100, 50)).toEqual([]);
+    runTicks(world, players, Math.ceil(BRUTE.contactCooldownMs / 50) - 2);
     expect(stepWorld(world, players, 50 + BRUTE.contactCooldownMs, 50)).toHaveLength(1);
   });
 
@@ -308,7 +314,36 @@ describe('projectile cleanup', () => {
 
     const expiredWorld = behaviorWorld(players);
     expiredWorld.projectiles = [projectile({ expiresAtMs: 10 })];
+    // Expiry is checked against simulation time, which starts at 0.
     stepWorld(expiredWorld, players, 50, 50);
+    expect(expiredWorld.projectiles).toHaveLength(1);
+    stepWorld(expiredWorld, players, 100, 50);
     expect(expiredWorld.projectiles).toEqual([]);
+  });
+});
+
+describe('simulation clock', () => {
+  it('ignores wall-clock jumps while paused and resumes at small dt', () => {
+    const players = [player('p1', 400, 300)];
+    const world = behaviorWorld(players);
+    const spitter = makeEnemy(SPITTER, 41, 400, 540);
+    spitter.nextAttackAtMs = 1000;
+    const swarmling = makeEnemy(SWARMLING, 42, 400, 300);
+    swarmling.nextContactAtMs = 1000;
+    world.enemies = [spitter, swarmling];
+
+    world.paused = true;
+    stepWorld(world, players, 5_000_000, 50);
+    expect(world.simTimeMs).toBe(0);
+    expect(world.projectiles).toEqual([]);
+
+    world.paused = false;
+    expect(stepWorld(world, players, 5_000_050, 1)).toEqual([]);
+    expect(world.simTimeMs).toBe(1);
+    expect(world.projectiles).toEqual([]);
+
+    expect(stepWorld(world, players, 5_000_100, 1)).toEqual([]);
+    expect(world.simTimeMs).toBe(2);
+    expect(world.projectiles).toEqual([]);
   });
 });

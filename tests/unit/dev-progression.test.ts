@@ -10,7 +10,7 @@ import {
   type DevResult,
 } from '../../server/src/dev.ts';
 import type { Room } from '../../server/src/rooms.ts';
-import { createWorld, ensurePlayer, startCombat } from '../../server/src/sim/world.ts';
+import { createWorld, ensurePlayer, startCombat, stepWorld } from '../../server/src/sim/world.ts';
 
 interface ClockData {
   night: number;
@@ -364,6 +364,31 @@ describe('dev progression: pause and timescale', () => {
       expectRejected(executeDevCommand(command, context), 'invalid_args');
       expect(snapshotWorld(context), command).toEqual(before);
     }
+  });
+});
+
+describe('dev progression: scaled simulation time', () => {
+  it('advances the night clock by the dt it is stepped with', () => {
+    const context = makeContext();
+    const { world } = context;
+    const start = world.nightRemainingMs;
+
+    stepWorld(world, context.room.players.values(), 1000, 50);
+    expect(world.nightRemainingMs).toBe(start - 50);
+
+    stepWorld(world, context.room.players.values(), 2000, 12.5);
+    expect(world.nightRemainingMs).toBe(start - 62.5);
+  });
+
+  it('decrements nothing while paused', () => {
+    const context = makeContext();
+    const { world } = context;
+    world.paused = true;
+    const before = world.nightRemainingMs;
+
+    stepWorld(world, context.room.players.values(), 1000, 50);
+
+    expect(world.nightRemainingMs).toBe(before);
   });
 });
 

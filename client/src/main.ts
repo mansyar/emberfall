@@ -341,6 +341,16 @@ function handleWelcome(message: WelcomeMessage): void {
 
 function handleError(message: ErrorMessage): void {
   if (joined) {
+    // A joined client only sends text for dev commands; this exact refusal
+    // means the server was started without DEV_TOOLS, so settle the console
+    // instead of leaving the command pending until its timeout.
+    if (
+      devConsole !== null &&
+      message.code === 'protocol_error' &&
+      message.message === 'Frames must be binary.'
+    ) {
+      devConsole.failPending('Dev tools are disabled on this server (start it with DEV_TOOLS=1).');
+    }
     hud.setStatus(message.message);
     return;
   }
