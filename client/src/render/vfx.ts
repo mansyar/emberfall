@@ -227,6 +227,10 @@ export class VfxSystem {
     this.particles = particles;
   }
 
+  get activeParticles(): number {
+    return this.particles.activeCount;
+  }
+
   emit(kind: VfxKind, x: number, y: number, angle = 0): void {
     if (!this.enabled || this.destroyed) {
       return;

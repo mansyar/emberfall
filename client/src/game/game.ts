@@ -431,6 +431,7 @@ export class Game {
     ammoRounds: number;
     ammoMagazineSize: number;
     insideLight: boolean;
+    particles: number;
   } {
     return {
       night: this.night,
@@ -440,6 +441,7 @@ export class Game {
       ammoRounds: this.ammo.rounds,
       ammoMagazineSize: this.ammo.magazineSize,
       insideLight: this.isInsideLight(),
+      particles: this.vfx?.activeParticles ?? 0,
     };
   }
 

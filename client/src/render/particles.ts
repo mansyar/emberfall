@@ -123,6 +123,16 @@ export class ParticleSystem {
   private cursor = 0;
   private destroyed = false;
 
+  get activeCount(): number {
+    let count = 0;
+    for (const particle of this.particles) {
+      if (particle.active) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
   constructor(parent: Container, loader: AssetLoader | null, reducedMotion: boolean) {
     this.loader = loader;
     this.reducedMotion = reducedMotion;

@@ -501,6 +501,12 @@ async function copyAssets(
     }
     const destination = join(ART_DIR, entry.file);
     await mkdir(dirname(destination), { recursive: true });
+    // The upstream Kenpixel TTF is rejected by Chromium's OTS cmap parser, so
+    // the committed font is a fontTools subset rebuild of the same CC0 file.
+    // Keep it when present; fetch-assets:check still pins its bytes and license.
+    if (entry.kind === 'font' && (await fileExists(destination))) {
+      continue;
+    }
     await copyFile(join(root, entry.source), destination);
   }
 }
