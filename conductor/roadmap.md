@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 11 -->
+<!-- next-rm-id: 12 -->
 
 > Planned and future work. The roadmap stores **intent** - ordering, priority,
 > and dependencies - not live state. `conductor-status` joins every entry whose
@@ -16,14 +16,15 @@
 
 | id     | title                                                              | type    | priority | depends_on | track | origin |
 | ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ----- | ------ |
-| RM-1   | Run the first sibling playtest on the art-complete build            | chore   | high     | -          | —     | user   |
+| RM-2   | Down, bleedout, and revive                                         | feature | high     | -          | [20261203-down-revive](./tracks/20261203-down-revive/index.md) | user   |
+| RM-1   | Run the first sibling playtest on the co-op build                   | chore   | high     | RM-2       | —     | user   |
 
 ## Next
 
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
-| RM-2   | Co-op pillars: revive, bleedout, and stoke/flare                   | feature | high     | RM-1       | —     | user   |
-| RM-3   | Warden boss, boss framework, audio, and juice                     | feature | high     | RM-2       | —     | user   |
+| RM-11  | Stoke and the dawn flare                                          | feature | high     | RM-1       | —     | user   |
+| RM-3   | Warden boss, boss framework, audio, and juice                     | feature | high     | RM-11      | —     | user   |
 | RM-4   | Arsenal: five weapons and the remaining upgrade cards             | feature | high     | RM-3       | —     | user   |
 
 ## Later
