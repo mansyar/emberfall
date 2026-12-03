@@ -46,7 +46,7 @@
   `server/src/dev.ts`, `tests/unit/world.test.ts`, `tests/unit/dev-edits.test.ts`,
   `tests/integration/**`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Bleedout simulation** - covers: FR-2, FR-7
   - [ ] **P2.T1.1:** Set 20 s on the down transition; drain at 0.5 inside the light and 1.0 outside; clear on dawn revive; keep the all-down wipe.
