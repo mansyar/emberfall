@@ -223,11 +223,12 @@ test('two players share a room, see each other move, kill the same Shade, and se
     }
 
     // Downed proof: Aria goes down without ending Bram's room.
+    await aria.bringToFront();
     await aria.evaluate(() => window.__emberfallDebug?.down());
-    await expect(aria.locator('#downed')).toBeVisible({ timeout: 5000 });
+    await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
     await expect(bram.locator('.hud-roster-item', { hasText: 'Aria' })).toHaveClass(
       /hud-roster-item--downed/,
-      { timeout: 5000 },
+      { timeout: 15_000 },
     );
     await expect(aria.locator('#ended')).toBeHidden();
     await expect(bram.locator('#ended')).toBeHidden();

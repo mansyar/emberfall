@@ -88,6 +88,9 @@ test('a downed player is revived by an ally and the summary counts the revive', 
   const { aria, bram } = duo;
 
   try {
+    // The local countdown is advanced by the page's frame loop; keep the page we
+    // read it from in front so CI cannot throttle it behind the second client.
+    await aria.bringToFront();
     // Both clients spawn on the fire, so they are already inside revive range.
     // The teleport keeps the check explicit and would fix a future offset.
     const ariaSeenByBram = playerNamed(await debugPlayers(bram), 'Aria');
@@ -113,11 +116,10 @@ test('a downed player is revived by an ally and the summary counts the revive', 
       return Number(/^Bleedout (\d+\.\d)s$/.exec(label)?.[1] ?? Number.NaN);
     };
     const before = await readSeconds();
-    await aria.waitForTimeout(500);
-    const after = await readSeconds();
     expect(Number.isNaN(before)).toBe(false);
-    expect(Number.isNaN(after)).toBe(false);
-    expect(after).toBeLessThan(before);
+    // The label is frame-driven and only repaints when the frame loop runs, so
+    // wait for the decrease instead of sampling twice inside a fixed window.
+    await expect.poll(readSeconds, { timeout: 5000 }).toBeLessThan(before);
     await expect
       .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? false, {
         timeout: 5000,
@@ -155,6 +157,7 @@ test('a downed player is revived by an ally and the summary counts the revive', 
       .toBe(false);
 
     // Movement proof: the revive restored input, not just health.
+    await aria.bringToFront();
     const startX = playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NaN;
     expect(Number.isFinite(startX)).toBe(true);
     await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
@@ -204,6 +207,7 @@ test('a downed player Help ping reaches both clients', async ({ browser }) => {
   const { aria, bram } = duo;
 
   try {
+    await aria.bringToFront();
     await aria.evaluate(() => window.__emberfallDebug?.down());
     await expect(aria.locator('#downed')).toBeVisible({ timeout: 5000 });
 
