@@ -20,6 +20,8 @@ body {
   font-size: var(--text-md);
   line-height: 1.5;
   overflow: hidden;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
 }
 
 p,
@@ -39,6 +41,71 @@ input {
   outline-offset: 2px;
 }
 
+/*
+ * Pixel chrome (FR-9). The CC0 9-slice art is authored white, so it is drawn on
+ * a behind-content layer and inverted into the night palette. Text therefore
+ * keeps full contrast while the frame stays crisp at integer scales.
+ */
+.pixel-panel,
+.pixel-backing {
+  position: relative;
+  isolation: isolate;
+}
+
+.pixel-panel::before,
+.pixel-backing::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--panel-border-width));
+  z-index: -1;
+  pointer-events: none;
+  border-image: var(--panel-image) 12 fill / 12px stretch;
+  image-rendering: pixelated;
+  filter: var(--panel-tint);
+}
+
+.pixel-panel {
+  background-color: var(--panel-fill);
+  border: var(--panel-border-width) solid var(--panel-warm-border);
+  border-radius: 0;
+}
+
+.pixel-panel--cool {
+  border-color: var(--panel-cool-border);
+}
+
+.pixel-panel--grey {
+  --panel-image: var(--panel-grey-image);
+}
+
+.pixel-panel--pressed {
+  --panel-image: var(--panel-pressed-image);
+}
+
+/* Compact chrome for buttons and HUD backings: an 8 px slice keeps the frame
+   clear of 12–14 px labels. */
+.pixel-panel--compact::before,
+.pixel-backing::before {
+  border-image: var(--panel-image) 8 fill / 8px stretch;
+}
+
+.pixel-backing {
+  background-color: var(--color-overlay);
+}
+
+.pixel-backing::before {
+  inset: calc(-1 * var(--space-2));
+}
+
+/* Inputs are replaced elements, so their 9-slice frame is the border itself. */
+.pixel-inset {
+  background-color: var(--panel-fill);
+  border: var(--panel-border-width) solid var(--panel-cool-border);
+  border-image: var(--panel-inset-image) 8 / 2px stretch;
+  border-radius: 0;
+  image-rendering: pixelated;
+}
+
 .app {
   min-height: 100vh;
 }
@@ -47,9 +114,9 @@ input {
   min-width: 32px;
   min-height: 32px;
   padding: var(--space-2) var(--space-4);
-  background-color: var(--color-deep-shadow);
-  border: 1px solid var(--color-cool-mid);
-  border-radius: 2px;
+  background-color: var(--panel-fill);
+  border: var(--panel-border-width) solid var(--panel-warm-border);
+  border-radius: 0;
   color: var(--color-text);
   cursor: pointer;
   transition:
@@ -58,23 +125,28 @@ input {
 }
 
 .button:hover:not(:disabled) {
-  border-color: var(--color-fire-mid);
+  --panel-tint: var(--panel-tint-hover);
+}
+
+.button:active:not(:disabled) {
+  --panel-image: var(--panel-pressed-image);
 }
 
 .button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+  --panel-image: var(--panel-grey-image);
 }
 
 .button--primary {
-  background-color: var(--color-fire-deep);
-  border-color: var(--color-fire-mid);
-  color: var(--color-night);
+  color: var(--color-text);
   font-weight: 600;
+  --panel-tint: var(--panel-tint-warm);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .button {
+  .button,
+  .hud-meter-fill {
     transition: none;
   }
 }

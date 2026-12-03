@@ -93,7 +93,7 @@ export class PlayerVisual {
     this.label = new Text({
       text: name,
       style: {
-        fontFamily: 'system-ui, sans-serif',
+        fontFamily: 'Kenpixel',
         fontSize: 12,
         fill: COLOR_TEXT,
         align: 'center',

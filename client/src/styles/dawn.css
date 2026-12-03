@@ -25,9 +25,6 @@
   gap: var(--space-3);
   width: 720px;
   padding: var(--space-5);
-  background-color: var(--color-deep-shadow);
-  border: 2px solid var(--color-cool-mid);
-  border-radius: 2px;
   text-align: center;
 }
 
@@ -35,6 +32,9 @@
 .victory-title {
   color: var(--color-text);
   font-size: var(--text-xl);
+  text-shadow:
+    2px 2px 0 var(--color-night),
+    3px 3px 0 var(--color-fire-deep);
 }
 
 .dawn-timer {
@@ -62,20 +62,33 @@
   padding: var(--space-3);
   color: var(--color-text);
   text-align: left;
-  background-color: var(--color-night);
-  border: 2px solid var(--color-cool-mid);
-  border-radius: 2px;
   cursor: pointer;
 }
 
 .dawn-card:hover:not(:disabled),
 .dawn-card:focus-visible {
-  border-color: var(--color-fire-mid);
+  --panel-tint: var(--panel-tint-hover);
 }
 
 .dawn-card:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* The picked card keeps full opacity and swaps to the pressed slice, so the
+   choice is unmistakable without relying on color alone. */
+.dawn-card--picked {
+  --panel-image: var(--panel-pressed-image);
+  --panel-tint: var(--panel-tint-warm);
+}
+
+.dawn-card--picked:disabled {
+  opacity: 1;
+}
+
+.dawn-card--picked .dawn-card-name::after {
+  color: var(--color-fire-mid);
+  content: ' ✓';
 }
 
 .dawn-card-name {

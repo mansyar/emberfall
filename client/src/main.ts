@@ -23,6 +23,7 @@ import { Game } from './game/game';
 import { playerColor } from './game/player-color';
 import { GameConnection } from './net/connection';
 import { DawnOverlay } from './ui/dawn';
+import { loadUiFont } from './ui/font';
 import { Hud } from './ui/hud';
 import { LobbyForm, type JoinRequest } from './ui/lobby';
 import { VictoryOverlay } from './ui/victory';
@@ -261,7 +262,7 @@ function requestJoin(request: JoinRequest): void {
   connection.connect();
 }
 
-function handleWelcome(message: WelcomeMessage): void {
+async function handleWelcome(message: WelcomeMessage): Promise<void> {
   joined = true;
   pendingJoin = null;
   playerId = message.playerId;
@@ -299,6 +300,10 @@ function handleWelcome(message: WelcomeMessage): void {
       color: playerColor(entry.id, slot),
     })),
   );
+
+  // The Pixi world draws player name tags; wait for the pixel face first so
+  // they are not measured against the fallback font and re-laid out.
+  await loadUiFont();
 
   const session = new Game(message.playerId, {
     sendShot: (shot) => {
