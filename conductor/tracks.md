@@ -6,5 +6,5 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: M1a: Combat Core** - [20261202-m1-combat-core](./archive/20261202-m1-combat-core/index.md) - mvp - high
 - [x] **Track: M1b: Night Loop** - [20261202-m1b-night-loop](./archive/20261202-m1b-night-loop/index.md) - mvp - high
 - [x] **Track: Dev Console** - [20261203-dev-console](./archive/20261203-dev-console/index.md) - chore - high
-- [~] **Track: Art Identity: CC0 Sprites, Tiles, and Lighting** - [20261203-art-identity](./tracks/20261203-art-identity/index.md) - feature - high
+- [x] **Track: Art Identity: CC0 Sprites, Tiles, and Lighting** - [20261203-art-identity](./archive/20261203-art-identity/index.md) - feature - high
 

@@ -16,8 +16,7 @@
 
 | id     | title                                                              | type    | priority | depends_on | track | origin |
 | ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ----- | ------ |
-| RM-10  | Replace the placeholder shapes with CC0 sprites, tiles, and lighting | feature | high     | —          | [20261203-art-identity](./tracks/20261203-art-identity/index.md) | user   |
-| RM-1   | Run the first sibling playtest on the art-complete build            | chore   | high     | RM-10      | —     | user   |
+| RM-1   | Run the first sibling playtest on the art-complete build            | chore   | high     | -          | —     | user   |
 
 ## Next
 
