@@ -119,7 +119,7 @@ are deterministic; `restart` resets in place and preserves sockets.
 - **Covers:** FR-13, NFR-3, NFR-6, NFR-8, AC-10, AC-11
 - **Touches:** `tests/e2e/**`, `tests/integration/dev-console.test.ts`, `README.md`, `conductor/workflow.md`, `vitest.config.ts`, `package.json`, `scripts/dev.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Add the two-client dev E2E** — covers: AC-10
   - [ ] **P5.T1.1: Force a night skip and a spawn; assert both tabs observe both**
