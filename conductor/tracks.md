@@ -8,5 +8,5 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Dev Console** - [20261203-dev-console](./archive/20261203-dev-console/index.md) - chore - high
 - [x] **Track: Art Identity: CC0 Sprites, Tiles, and Lighting** - [20261203-art-identity](./archive/20261203-art-identity/index.md) - feature - high
 - [x] **Track: Down, Bleedout, and Revive** - [20261203-down-revive](./archive/20261203-down-revive/index.md) - feature - high
-- [~] **Track: Run the first sibling playtest on the co-op build** - [20261204-first-sibling-playtest](./tracks/20261204-first-sibling-playtest/index.md) - chore - high
+- [x] **Track: Run the first sibling playtest on the co-op build** - [20261204-first-sibling-playtest](./archive/20261204-first-sibling-playtest/index.md) - chore - high
 

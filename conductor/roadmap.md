@@ -18,7 +18,6 @@
 | ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ----- | ------ |
 | RM-12  | Legibility: follow camera, player scale, and VFX scale               | feature | high     | —          | —     | user   |
 | RM-13  | End-of-run restart and return-to-lobby actions                       | feature | high     | —          | —     | user   |
-| RM-1   | Run the first sibling playtest on the co-op build                   | chore   | high     | —          | —     | user   |
 
 ## Next
 
