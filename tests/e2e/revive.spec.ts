@@ -124,13 +124,17 @@ test('a downed player is revived by an ally and the summary counts the revive', 
       })
       .toBe(true);
 
-    // Revive proof: Bram holds E for the two-player 1.5 s channel.
+    // Revive proof: Bram holds E for the two-player 1.5 s channel. The channel
+    // advances on frames, Pixi clamps deltaMS, and CI thins the background page,
+    // so poll the result instead of releasing after a fixed wall-clock hold.
+    await bram.bringToFront();
     await bram.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
     await bram.keyboard.down('e');
-    await bram.waitForTimeout(1_800);
-    await bram.keyboard.up('e');
-
-    await expect(aria.locator('#downed')).toBeHidden({ timeout: 5000 });
+    try {
+      await expect(aria.locator('#downed')).toBeHidden({ timeout: 15_000 });
+    } finally {
+      await bram.keyboard.up('e');
+    }
     const hpLabel = (await aria.locator('#hp-label').textContent()) ?? '';
     const revivedHp = Number(/^HP (\d+)$/.exec(hpLabel)?.[1] ?? Number.NaN);
     expect(revivedHp).toBeGreaterThanOrEqual(50);
