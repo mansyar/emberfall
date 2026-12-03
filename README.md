@@ -71,7 +71,8 @@ Then open <http://localhost:5173/?dev=1>. In bash use
   content ids.
 - `help` lists every verb. Core verbs: `state`, `night <1-10>`, `skip`,
   `pause <on|off>`, `spawn <kind> <count>`, `card <id>`, `teleport <x> <y>`,
-  `invuln <on|off>`, `seed <code>`, `restart`, and `log`.
+  `bleedout <0-20> [target]`, `invuln <on|off>`, `seed <code>`, `restart`,
+  and `log`.
 - `window.__emberfallDebug.dev("state")` runs the same commands programmatically
   and returns the server's result.
 
@@ -138,8 +139,10 @@ capped at 40 alive at once.
 - **Fire** by holding the left mouse button. The pistol does 8 damage at 3 shots/s
   and reloads itself when the magazine empties.
 - **Dash** with `Space` for a short burst in the aim direction.
-- **Downed** means 0 HP: you cannot move or fire. A dawn revives you at half HP;
-  M1b has no revive action during a night.
+- **Downed** means 0 HP: you become a wisp at 40% speed with a small light and
+  cannot attack. A teammate holds `E` within 24 px to revive you at half HP
+  (1.5 s with two players). The 20 s bleedout runs at half speed inside the
+  firelight, and a downed player taps `Q` for a Help ping.
 - Kills, carried embers, ammo, and teammate state are in the HUD.
 
 To try it locally, run `bun run dev`, open two browser tabs (or a normal and an incognito
@@ -247,10 +250,11 @@ through the existing proxy. The published GHCR tags are available for pulls as w
 - **Bosses are absent.** Nights 5 and 7 use trash placeholders instead of Warden and
   Gaunt, and there are no weak points.
 - One arena (`campsite`), one weapon (the pistol), and eight cards.
-- No revive action, bleedout timer, stoke/flare channel, or difficulty presets.
+- No stoke/flare channel or difficulty presets.
 - No settings, audio, reconnect, meta-progression, run history, or Summary screen.
 - Desktop browsers at 1280×720 or larger; identity is a display name per session.
 - Damage is client-reported: each client resolves its own projectiles and sends hit
   reports, which the server bounds by rate, range, damage ceiling, and target.
+- The revive grant is server-validated; movement and damage stay client-reported.
 - `?debug=1` exposes a read-only test bridge (plus scripted shots and downs) for the
   browser E2E; it is not a shipping feature.
