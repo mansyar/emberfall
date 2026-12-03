@@ -14,7 +14,10 @@ import {
   type WelcomeMessage,
 } from '@emberfall/shared';
 
-import { installDebugHook, isDebugEnabled, removeDebugHook } from './debug';
+import { installDebugHook, isDebugEnabled, isDevConsoleEnabled, removeDebugHook } from './debug';
+import { DevConsole } from './dev/console';
+import { DomDevConsoleView } from './dev/dom-view';
+import type { DevResultFrame } from './dev/frames';
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
 import { GameConnection } from './net/connection';
@@ -96,6 +99,7 @@ let game: Game | null = null;
 let playerId: string | null = null;
 let pendingJoin: JoinRequest | null = null;
 let joined = false;
+let devConsole: DevConsole | null = null;
 let stateTimer: number | null = null;
 let pingTimer: number | null = null;
 let lastPingNonce = 0;
@@ -163,6 +167,16 @@ const connection = new GameConnection({
   },
   onError: handleError,
   onPong: handlePong,
+  onDevResult: (frame) => devConsole?.handleResult(frame),
+  onDevEvent: (frame) => {
+    if (devConsole === null) {
+      return;
+    }
+    devConsole.handleEvent(frame);
+    if (frame.event === 'invulnerable' && frame.playerId === playerId) {
+      game?.debugSetInvulnerable(frame.on === true);
+    }
+  },
   onClose: handleClose,
 });
 
@@ -188,6 +202,14 @@ function markReady(): void {
     return;
   }
   connection.sendReady(playerId, true);
+}
+
+/** `window.__emberfallDebug.dev` target; rejects when the console is absent. */
+function requestDevCommand(command: string): Promise<DevResultFrame> {
+  if (devConsole === null) {
+    return Promise.reject(new Error('The dev console is not available.'));
+  }
+  return devConsole.request(command);
 }
 
 /**
@@ -290,8 +312,24 @@ function handleWelcome(message: WelcomeMessage): void {
   session.setRoster(message.roster);
   game = session;
   hud.setAmmo(session.getAmmoStatus(performance.now()));
-  if (isDebugEnabled(window.location.search)) {
-    installDebugHook(session);
+
+  const devEnabled = isDevConsoleEnabled(window.location.search);
+
+  if (devEnabled) {
+    const view = DomDevConsoleView.fromDocument();
+    if (view === null) {
+      console.warn('The dev console markup is missing.');
+    } else {
+      devConsole = new DevConsole({
+        view,
+        send: (command, requestId) => connection.sendDevCommand(command, requestId),
+        isConnected: () => connection.isOpen,
+      });
+    }
+  }
+
+  if (isDebugEnabled(window.location.search) || devEnabled) {
+    installDebugHook(session, devEnabled ? requestDevCommand : undefined);
   }
 
   void session.start(playfieldHost).catch((error: unknown) => {
@@ -316,6 +354,8 @@ function handleError(message: ErrorMessage): void {
 
 function handleClose(): void {
   stopTimers();
+  devConsole?.destroy();
+  devConsole = null;
   removeDebugHook();
 
   if (joined) {

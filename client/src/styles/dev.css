@@ -1,0 +1,67 @@
+/**
+ * Dev console overlay (?dev=1). DOM only; it sits above the HUD and below
+ * nothing interactive, so dawn and victory dialogs still take input. The
+ * console is created only after a joined room, never in production play.
+ */
+.dev-console {
+  position: fixed;
+  bottom: var(--space-4);
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  width: min(720px, calc(100vw - var(--space-8)));
+  max-height: 40vh;
+  padding: var(--space-3);
+  flex-direction: column;
+  gap: var(--space-2);
+  background: var(--color-overlay);
+  border: 1px solid var(--color-fire-mid);
+  border-radius: var(--space-1);
+  color: var(--color-text);
+  font-family: ui-monospace, 'Cascadia Code', monospace;
+  font-size: var(--text-sm);
+  transform: translateX(-50%);
+}
+
+.dev-console[hidden] {
+  display: none;
+}
+
+.dev-console-log {
+  min-height: 96px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dev-console-form {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+}
+
+.dev-console-prompt {
+  color: var(--color-fire-mid);
+}
+
+.dev-console-input {
+  flex: 1;
+  min-height: 32px;
+  padding: 0 var(--space-1);
+  background: transparent;
+  border: none;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.dev-console-input:focus-visible {
+  outline: 2px solid var(--color-fire-mid);
+  outline-offset: 2px;
+}
+
+.dev-console-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}

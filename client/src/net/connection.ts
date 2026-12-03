@@ -25,6 +25,12 @@ import {
   type StateMessage,
   type WelcomeMessage,
 } from '@emberfall/shared';
+import {
+  parseDevFrame,
+  DEV_COMMAND_MAX,
+  type DevEventFrame,
+  type DevResultFrame,
+} from '../dev/frames';
 
 /** Everything in a `state` message except the tag; the id is filled by main. */
 export type StateUpload = Omit<StateMessage, 'type'>;
@@ -42,6 +48,8 @@ export interface ConnectionHandlers {
   readonly onLoadout: (message: LoadoutMessage) => void;
   readonly onError: (message: ErrorMessage) => void;
   readonly onPong: (nonce: number) => void;
+  readonly onDevResult?: (frame: DevResultFrame) => void;
+  readonly onDevEvent?: (frame: DevEventFrame) => void;
   readonly onClose: () => void;
 }
 
@@ -135,6 +143,24 @@ export class GameConnection {
     this.send(message);
   }
 
+  /**
+   * Sends one `dev` verb as a JSON text frame. Returns false (without sending)
+   * when the socket is closed or the command is empty or too long. The `?dev=1`
+   * gate belongs to `main`/the console, not here.
+   */
+  sendDevCommand(command: string, requestId: string): boolean {
+    const trimmed = command.trim();
+    if (trimmed.length === 0 || trimmed.length > DEV_COMMAND_MAX) {
+      return false;
+    }
+    const socket = this.socket;
+    if (socket === null || socket.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    socket.send(JSON.stringify({ type: 'dev', command: trimmed, requestId }));
+    return true;
+  }
+
   /** Closes without firing `onClose`: the caller already handled the reason. */
   close(): void {
     const socket = this.socket;
@@ -157,6 +183,11 @@ export class GameConnection {
       return;
     }
 
+    if (typeof data === 'string') {
+      this.receiveText(data);
+      return;
+    }
+
     const bytes = toBytes(data);
     if (bytes === null) {
       console.warn('Ignored a non-binary server frame');
@@ -170,6 +201,20 @@ export class GameConnection {
     }
 
     this.dispatch(decoded.message);
+  }
+
+  /** Dev tooling answers in JSON text; nothing else on this socket is text. */
+  private receiveText(raw: string): void {
+    const frame = parseDevFrame(raw);
+    if (frame === null) {
+      console.warn('Ignored an unreadable dev frame');
+      return;
+    }
+    if (frame.type === 'devResult') {
+      this.handlers.onDevResult?.(frame);
+      return;
+    }
+    this.handlers.onDevEvent?.(frame);
   }
 
   private dispatch(message: ProtocolMessage): void {

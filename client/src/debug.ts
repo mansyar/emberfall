@@ -1,14 +1,20 @@
 /**
- * Test-only bridge for the browser E2E suite. It exposes the live game on
- * `window.__emberfallDebug` while a room is joined with `?debug=1` and removes
- * it on disconnect. Nothing here changes authority: shots and hits still go
- * through the server, which validates sequence, range, and damage.
+ * Test/dev bridge for the browser. It exposes the live game on
+ * `window.__emberfallDebug` while a room is joined with `?debug=1` or `?dev=1`
+ * and removes it on disconnect. Nothing here changes authority: shots and hits
+ * still go through the server, which validates sequence, range, and damage.
  */
+import type { DevResultFrame } from './dev/frames';
 import type { Game } from './game/game';
 
 /** True only when the page URL explicitly opts in with `?debug=1`. */
 export function isDebugEnabled(search: string): boolean {
   return new URLSearchParams(search).get('debug') === '1';
+}
+
+/** True only when the page URL opts into the dev console with `?dev=1`. */
+export function isDevConsoleEnabled(search: string): boolean {
+  return new URLSearchParams(search).get('dev') === '1';
 }
 
 export interface EmberfallDebugPlayer {
@@ -50,6 +56,11 @@ export interface EmberfallDebug {
   down(): void;
   /** Ignores contact damage for the rest of the run (E2E only). */
   invulnerable(): void;
+  /**
+   * Runs one dev verb through the console (`?dev=1` only). Absent for the E2E's
+   * `?debug=1` surface, so that hook keeps its original members.
+   */
+  dev?(command: string): Promise<DevResultFrame>;
 }
 
 declare global {
@@ -58,7 +69,10 @@ declare global {
   }
 }
 
-export function installDebugHook(game: Game): void {
+export function installDebugHook(
+  game: Game,
+  devRunner?: (command: string) => Promise<DevResultFrame>,
+): void {
   window.__emberfallDebug = {
     players: () => game.debugPlayers(),
     enemies: () => game.debugEnemies(),
@@ -66,6 +80,7 @@ export function installDebugHook(game: Game): void {
     attackEnemy: (enemyId) => game.debugAttackEnemy(enemyId),
     down: () => game.debugDown(),
     invulnerable: () => game.debugInvulnerableOn(),
+    ...(devRunner === undefined ? {} : { dev: devRunner }),
   };
 }
 
