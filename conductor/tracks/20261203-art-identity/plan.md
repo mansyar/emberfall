@@ -40,9 +40,9 @@
 - **Goal:** The motion-lab language and pooled effects run on every actor without changing simulation.
 - **Depends on:** Phase 1
 - **Covers:** FR-6, FR-7, FR-11, AC-6, AC-10
-- **Touches:** `client/src/render/motion.ts`, `client/src/render/vfx.ts`, `client/src/render/particles.ts`, `client/src/game/game.ts`, `tests/unit/art-motion.test.ts`
+- **Touches:** `client/src/render/motion.ts`, `client/src/render/vfx.ts`, `client/src/render/particles.ts`, `client/src/render/playfield.ts`, `client/src/render/combat.ts`, `client/src/game/game.ts`, `tests/unit/**`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Add the pure motion math** — covers: FR-6
   - [ ] **P2.T1.1:** Implement 2-frame step cadence, 1 px idle bob, movement lean, and down-beat dust timing as pure functions.
