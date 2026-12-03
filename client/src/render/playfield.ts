@@ -19,6 +19,7 @@ import {
   PLAYFIELD_HEIGHT_PX,
   PLAYFIELD_WIDTH_PX,
 } from '../game/constants';
+import type { MotionPose } from './motion';
 
 /** Background, 80 px grid, and the arena border. Draws once. */
 export function createPlayfieldBackground(): Container {
@@ -51,6 +52,8 @@ export function createPlayfieldBackground(): Container {
 export class PlayerVisual {
   readonly container = new Container();
 
+  private readonly body = new Graphics();
+  private readonly shadow = new Graphics();
   private readonly label: Text;
   private readonly aimLine = new Graphics();
   private name: string;
@@ -63,8 +66,11 @@ export class PlayerVisual {
       .lineTo(PLAYER_RADIUS_PX + 2 + AIM_LINE_LENGTH_PX, 0)
       .stroke({ width: 2, color: COLOR_FIRE_CORE });
 
-    const body = new Graphics();
-    body
+    this.shadow
+      .ellipse(0, PLAYER_RADIUS_PX - 1, PLAYER_RADIUS_PX + 2, 2.5)
+      .fill({ color: COLOR_NIGHT, alpha: 0.45 });
+
+    this.body
       .circle(0, 0, PLAYER_RADIUS_PX)
       .fill(color)
       .stroke({ width: 1, color: COLOR_PLAYER_OUTLINE });
@@ -81,7 +87,8 @@ export class PlayerVisual {
     this.label.anchor.set(0.5, 1);
     this.label.position.set(0, -PLAYER_RADIUS_PX - 4);
 
-    this.container.addChild(this.aimLine, body, this.label);
+    // Aim line and name tag stay outside the body so they never bob or lean.
+    this.container.addChild(this.shadow, this.aimLine, this.body, this.label);
   }
 
   setName(name: string): void {
@@ -98,6 +105,17 @@ export class PlayerVisual {
 
   setAim(aim: number): void {
     this.aimLine.rotation = aim;
+  }
+
+  /**
+   * Applies the pure motion pose: bob and lean move only the body, while the aim
+   * line and name tag stay fixed. Frame 1 shifts half a pixel for the step.
+   */
+  setMotion(pose: MotionPose): void {
+    this.body.y = pose.bobPx;
+    this.body.rotation = pose.leanRad;
+    this.body.scale.x = 1;
+    this.body.x = pose.stepFrame === 1 ? 0.5 : 0;
   }
 
   destroy(): void {

@@ -19,6 +19,7 @@ import {
   SHOT_TRAIL_FADE_MS,
   SHOT_TRAIL_LENGTH_PX,
 } from '../game/constants';
+import type { MotionPose } from './motion';
 
 const FIRE_BAR_WIDTH_PX = 40;
 const FIRE_BAR_HEIGHT_PX = 4;
@@ -169,19 +170,25 @@ export class EnemyVisual {
   readonly kind: number;
 
   private readonly body = new Graphics();
+  private readonly shadow = new Graphics();
   private readonly bar = new Graphics();
   private maxHp: number;
   private readonly radiusPx: number;
   private hp: number;
   private flashUntilMs = 0;
   private flashing = false;
+  private motionBobPx = 0;
+  private motionLeanRad = 0;
 
   constructor(kind: number, maxHp: number, radiusPx: number) {
     this.kind = kind;
     this.maxHp = maxHp;
     this.radiusPx = radiusPx;
     this.hp = maxHp;
-    this.container.addChild(this.body, this.bar);
+    this.shadow
+      .ellipse(0, radiusPx - 1, radiusPx + 2, Math.max(2, radiusPx * 0.28))
+      .fill({ color: COLOR_DEEP_SHADOW, alpha: 0.55 });
+    this.container.addChild(this.shadow, this.body, this.bar);
     this.drawBody(false);
   }
 
@@ -195,6 +202,12 @@ export class EnemyVisual {
       this.maxHp = maxHp;
       this.drawBar();
     }
+  }
+
+  /** Stores the pure motion pose; `animate` composes it with the kind idle. */
+  setMotion(pose: MotionPose): void {
+    this.motionBobPx = pose.bobPx;
+    this.motionLeanRad = pose.leanRad;
   }
 
   /** White body for 80 ms after an accepted hit. */
@@ -221,27 +234,28 @@ export class EnemyVisual {
 
   /** Per-kind idle motion, so silhouettes read apart in a crowd. */
   private animate(nowMs: number): void {
+    this.body.y = this.motionBobPx;
     if (this.kind === SWARMLING.kind) {
-      this.body.rotation = Math.sin(nowMs / 90) * 0.25;
+      this.body.rotation = Math.sin(nowMs / 90) * 0.25 + this.motionLeanRad;
       this.body.scale.set(1);
       return;
     }
     if (this.kind === CINDER.kind) {
-      this.body.rotation = 0;
+      this.body.rotation = this.motionLeanRad;
       this.body.scale.set(1 + Math.sin(nowMs / 110) * 0.08);
       return;
     }
     if (this.kind === SPITTER.kind) {
-      this.body.rotation = Math.sin(nowMs / 700) * 0.08;
+      this.body.rotation = Math.sin(nowMs / 700) * 0.08 + this.motionLeanRad;
       this.body.scale.set(1);
       return;
     }
     if (this.kind === BRUTE.kind) {
-      this.body.rotation = 0;
+      this.body.rotation = this.motionLeanRad;
       this.body.scale.set(1 + Math.sin(nowMs / 700) * 0.03);
       return;
     }
-    this.body.rotation = 0;
+    this.body.rotation = this.motionLeanRad;
     this.body.scale.set(1 + Math.sin(nowMs / 420) * 0.05);
   }
 

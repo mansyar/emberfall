@@ -286,7 +286,46 @@ export class AssetLoader {
  */
 export function createPixiTextureLoader(baseUrl = '/art/'): (file: string) => Promise<unknown> {
   return async (file: string) => {
-    const { Assets } = await import('pixi.js');
-    return Assets.load(`${baseUrl}${file}`);
+    const { Assets, Texture } = await import('pixi.js');
+    const texture = await Assets.load(`${baseUrl}${file}`);
+    if (!file.startsWith('fx/') || typeof document === 'undefined') {
+      return texture;
+    }
+    return keyBlackTexture(texture, Texture);
   };
+}
+
+/**
+ * The Particle Pack ships its effects on an opaque black background. Keying the
+ * black out at load time keeps every burst soft-edged; tinting alone cannot make
+ * a normal-blend sprite transparent.
+ */
+function keyBlackTexture(
+  texture: { width: number; height: number; source?: { resource?: unknown } },
+  TextureClass: { from(source: HTMLCanvasElement): unknown },
+): unknown {
+  const source = texture.source?.resource;
+  if (
+    !(source instanceof HTMLImageElement) &&
+    !(source instanceof HTMLCanvasElement) &&
+    !(source instanceof ImageBitmap)
+  ) {
+    return texture;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = texture.width;
+  canvas.height = texture.height;
+  const context = canvas.getContext('2d');
+  if (context === null) {
+    return texture;
+  }
+  context.drawImage(source, 0, 0);
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  const data = image.data;
+  for (let index = 0; index < data.length; index += 4) {
+    const luminance = Math.max(data[index] ?? 0, data[index + 1] ?? 0, data[index + 2] ?? 0);
+    data[index + 3] = Math.round(((data[index + 3] ?? 0) * luminance) / 255);
+  }
+  context.putImageData(image, 0, 0);
+  return TextureClass.from(canvas);
 }

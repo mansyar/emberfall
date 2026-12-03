@@ -33,6 +33,12 @@ import {
 import { Application, Container } from 'pixi.js';
 
 import {
+  AssetLoader,
+  createPixiTextureLoader,
+  loadArtManifest,
+  readArtMode,
+} from '../render/assets';
+import {
   createArena,
   EmberVisual,
   EnemyVisual,
@@ -41,7 +47,15 @@ import {
   ShotTrailVisual,
   type ArenaVisual,
 } from '../render/combat';
+import {
+  createMotionState,
+  motionOffsetForId,
+  stepMotion,
+  type MotionState,
+} from '../render/motion';
+import { createAfterimageSink, ParticleSystem } from '../render/particles';
 import { createPlayfieldBackground, PlayerVisual } from '../render/playfield';
+import { AfterimagePool, ScreenShake, VfxSystem } from '../render/vfx';
 import {
   canFire,
   cancelReload,
@@ -62,12 +76,9 @@ import {
   PLAYER_RADIUS_PX,
   PLAYFIELD_HEIGHT_PX,
   PLAYFIELD_WIDTH_PX,
-  SHAKE_AMPLITUDE_PX,
-  SHAKE_DURATION_MS,
 } from './constants';
 import { regenRatePerSecond, resolveConditions, type ResolvedConditions } from './conditions';
 import { beginDash, dashCooldownRemainingMs, IDLE_DASH, stepDash, type DashState } from './dash';
-import { shakeOffset } from './feedback';
 import {
   adoptServerHealth,
   applyContact,
@@ -102,6 +113,16 @@ interface Trail {
   readonly visual: ShotTrailVisual;
 }
 
+/** Smoothed rendered velocity for one actor, fed to the pure motion clock. */
+interface VisualMotion {
+  readonly state: MotionState;
+  lastX: number;
+  lastY: number;
+  lastAtMs: number;
+  vx: number;
+  vy: number;
+}
+
 interface LocalShot {
   readonly projectile: Projectile;
   /** Damage fixed at fire time, so running out of the light cannot buff a bullet. */
@@ -134,6 +155,8 @@ export class Game {
   private readonly projectileVisuals = new Map<number, ProjectileVisual>();
   private readonly emberVisuals = new Map<number, EmberVisual>();
   private readonly globVisuals = new Map<number, GlobVisual>();
+  private readonly remoteMotion = new Map<string, VisualMotion>();
+  private readonly enemyMotion = new Map<number, VisualMotion>();
   private readonly world = new Container();
   private readonly backgroundLayer = new Container();
   private readonly enemyLayer = new Container();
@@ -142,6 +165,8 @@ export class Game {
   private readonly globLayer = new Container();
   private readonly projectileLayer = new Container();
   private readonly effectLayer = new Container();
+  private vfx: VfxSystem | undefined;
+  private afterimages: AfterimagePool | undefined;
   private arena: ArenaVisual | undefined;
 
   private app: Application | undefined;
@@ -172,13 +197,20 @@ export class Game {
   private ended = false;
   private debugInvulnerable = false;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private readonly shake = new ScreenShake(this.reducedMotion);
+  private readonly localMotion: MotionState;
+  private lastLocalX = 0;
+  private lastLocalY = 0;
+  private localMotionAtMs = 0;
+  private dashAfterimagesLeft = 0;
+  private nextAfterimageAtMs = 0;
   private hitStopUntilMs = 0;
-  private shakeStartedAtMs = 0;
-  private shakeUntilMs = 0;
+  private destroyed = false;
 
   constructor(localPlayerId: string, callbacks: GameCallbacks) {
     this.localPlayerId = localPlayerId;
     this.callbacks = callbacks;
+    this.localMotion = createMotionState(motionOffsetForId(localPlayerId));
   }
 
   async start(host: HTMLElement): Promise<void> {
@@ -210,6 +242,11 @@ export class Game {
     host.append(app.canvas);
 
     this.app = app;
+    this.afterimages = new AfterimagePool(
+      this.reducedMotion,
+      3,
+      createAfterimageSink(this.effectLayer),
+    );
     app.canvas.addEventListener('pointermove', this.handlePointerMove);
     app.canvas.addEventListener('pointerdown', this.handlePointerDown);
     window.addEventListener('pointerup', this.handlePointerUp);
@@ -217,7 +254,28 @@ export class Game {
     window.addEventListener('resize', this.handleResize);
     this.handleResize();
 
+    await this.startArt();
     app.ticker.add(this.handleTick);
+  }
+
+  /**
+   * Art is optional. A missing manifest, a failed decode, or a disabled flag
+   * leaves the shape renderer running; `start` must never reject for art.
+   */
+  private async startArt(): Promise<void> {
+    if (readArtMode(window.location.search) !== 'on') {
+      return;
+    }
+    try {
+      const manifest = await loadArtManifest();
+      const loader = new AssetLoader(manifest, createPixiTextureLoader());
+      await loader.preload();
+      const particles = new ParticleSystem(this.effectLayer, loader, this.reducedMotion);
+      this.vfx = new VfxSystem(particles, loader, this.reducedMotion);
+    } catch (error) {
+      this.vfx = undefined;
+      console.warn('art disabled:', error);
+    }
   }
 
   /** Replaces the roster, keeping existing avatars so colors never flicker. */
@@ -239,6 +297,7 @@ export class Game {
       visual.container.removeFromParent();
       visual.destroy();
       this.visuals.delete(id);
+      this.remoteMotion.delete(id);
     }
   }
 
@@ -378,6 +437,7 @@ export class Game {
     );
     if (next !== this.health) {
       this.lastDamageAtMs = performance.now();
+      this.vfx?.emit('hit', this.localState.x, this.localState.y);
     }
     this.health = next;
   }
@@ -491,20 +551,25 @@ export class Game {
     this.trails.push({ visual });
   }
 
-  /** Accepted hits flash the enemy; a kill adds a short hit-stop and a stage shake. */
+  /** Accepted hits flash the enemy; a kill adds a short hit-stop and trauma shake. */
   handleHitResult(result: HitResultMessage): void {
     if (!result.accepted) {
       return;
     }
     const nowMs = performance.now();
-    this.enemyVisuals.get(result.enemyId)?.flash(nowMs);
+    const visual = this.enemyVisuals.get(result.enemyId);
+    const snapshot = this.latestEnemies.find((enemy) => enemy.id === result.enemyId);
+    const x = visual?.container.x ?? snapshot?.x ?? this.localState.x;
+    const y = visual?.container.y ?? snapshot?.y ?? this.localState.y;
+    visual?.flash(nowMs);
+
+    this.vfx?.emit('impact', x, y);
+    this.vfx?.emit('hit', x, y);
 
     if (result.killed) {
       this.hitStopUntilMs = nowMs + KILL_HIT_STOP_MS;
-      if (!this.reducedMotion) {
-        this.shakeStartedAtMs = nowMs;
-        this.shakeUntilMs = nowMs + SHAKE_DURATION_MS;
-      }
+      this.shake.addTrauma(0.6);
+      this.vfx?.emit('death', x, y);
     }
   }
 
@@ -519,6 +584,89 @@ export class Game {
     this.visuals.set(id, visual);
     this.playerLayer.addChild(visual.container);
     return visual;
+  }
+
+  /** Local velocity comes from the actual rendered movement delta. */
+  private updateLocalMotion(nowMs: number, visual: PlayerVisual): void {
+    const dtMs = this.localMotionAtMs === 0 ? 0 : nowMs - this.localMotionAtMs;
+    let velocityX = this.localState.vx;
+    let velocityY = this.localState.vy;
+    if (dtMs > 0 && dtMs <= 500) {
+      velocityX = ((this.localState.x - this.lastLocalX) / dtMs) * 1000;
+      velocityY = ((this.localState.y - this.lastLocalY) / dtMs) * 1000;
+    }
+
+    visual.setMotion(stepMotion(this.localMotion, nowMs, velocityX, velocityY, this.reducedMotion));
+    this.lastLocalX = this.localState.x;
+    this.lastLocalY = this.localState.y;
+    this.localMotionAtMs = nowMs;
+  }
+
+  private updateRemoteMotion(
+    visual: PlayerVisual,
+    id: string,
+    x: number,
+    y: number,
+    nowMs: number,
+  ): void {
+    let motion = this.remoteMotion.get(id);
+    if (motion === undefined) {
+      motion = {
+        state: createMotionState(motionOffsetForId(id)),
+        lastX: x,
+        lastY: y,
+        lastAtMs: nowMs,
+        vx: 0,
+        vy: 0,
+      };
+      this.remoteMotion.set(id, motion);
+    } else {
+      this.smoothMotion(motion, x, y, nowMs);
+    }
+    visual.setMotion(stepMotion(motion.state, nowMs, motion.vx, motion.vy, this.reducedMotion));
+  }
+
+  private updateEnemyMotion(
+    visual: EnemyVisual,
+    id: number,
+    x: number,
+    y: number,
+    nowMs: number,
+  ): void {
+    let motion = this.enemyMotion.get(id);
+    if (motion === undefined) {
+      motion = {
+        state: createMotionState(motionOffsetForId(`enemy:${id}`)),
+        lastX: x,
+        lastY: y,
+        lastAtMs: nowMs,
+        vx: 0,
+        vy: 0,
+      };
+      this.enemyMotion.set(id, motion);
+    } else {
+      this.smoothMotion(motion, x, y, nowMs);
+    }
+    visual.setMotion(stepMotion(motion.state, nowMs, motion.vx, motion.vy, this.reducedMotion));
+  }
+
+  /** 0.25 smoothed velocity; a >80 px jump is a teleport, not movement. */
+  private smoothMotion(motion: VisualMotion, x: number, y: number, nowMs: number): void {
+    const dtMs = nowMs - motion.lastAtMs;
+    const dx = x - motion.lastX;
+    const dy = y - motion.lastY;
+    if (dtMs <= 0 || dtMs > 500 || Math.hypot(dx, dy) > 80) {
+      motion.vx = 0;
+      motion.vy = 0;
+    } else {
+      const rawVx = (dx / dtMs) * 1000;
+      const rawVy = (dy / dtMs) * 1000;
+      motion.vx += (rawVx - motion.vx) * 0.25;
+      motion.vy += (rawVy - motion.vy) * 0.25;
+    }
+    motion.lastX = x;
+    motion.lastY = y;
+    motion.lastAtMs = nowMs;
   }
 
   private simulate(nowMs: number, deltaMS: number): void {
@@ -541,13 +689,26 @@ export class Game {
       }
       this.ammo = cancelReload(this.ammo);
     } else if (this.input.consumeDash()) {
+      const dashDirection = directionFromInput(movement);
       this.dash = beginDash(
         this.dash,
         nowMs,
-        directionFromInput(movement),
+        dashDirection,
         this.aimRad,
         conditions.dashCooldownMs,
       );
+      if (this.dash.active) {
+        const dashAngle = Math.atan2(this.dash.direction.y, this.dash.direction.x);
+        this.vfx?.emit('dash', this.localState.x, this.localState.y, dashAngle);
+        this.afterimages?.spawn(
+          this.localState.x,
+          this.localState.y,
+          PLAYER_RADIUS_PX,
+          playerColor(this.localPlayerId),
+        );
+        this.dashAfterimagesLeft = this.reducedMotion ? 0 : 2;
+        this.nextAfterimageAtMs = nowMs + 40;
+      }
     }
 
     const previous = { x: this.localState.x, y: this.localState.y };
@@ -571,6 +732,17 @@ export class Game {
         CAMPSITE,
       );
       this.localState = { x: resolved.x, y: resolved.y, vx: stepped.vx, vy: stepped.vy };
+    }
+
+    if (this.dash.active && this.dashAfterimagesLeft > 0 && nowMs >= this.nextAfterimageAtMs) {
+      this.afterimages?.spawn(
+        previous.x,
+        previous.y,
+        PLAYER_RADIUS_PX,
+        playerColor(this.localPlayerId),
+      );
+      this.dashAfterimagesLeft -= 1;
+      this.nextAfterimageAtMs += 40;
     }
 
     if (!this.health.downed && this.pointer !== null) {
@@ -627,6 +799,7 @@ export class Game {
 
     const muzzleX = this.localState.x + Math.cos(this.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
     const muzzleY = this.localState.y + Math.sin(this.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
+    this.vfx?.emit('muzzle', muzzleX, muzzleY, this.aimRad);
     const seq = this.nextSeq();
 
     this.callbacks.sendShot({ seq, x: muzzleX, y: muzzleY, aim: this.aimRad });
@@ -709,8 +882,10 @@ export class Game {
         visual = new EnemyVisual(definition.kind, enemy.maxHp, definition.radius);
         this.enemyVisuals.set(enemy.id, visual);
         this.enemyLayer.addChild(visual.container);
+        this.vfx?.emit('spawn', enemy.x, enemy.y);
       }
       visual.setState(enemy.x, enemy.y, enemy.hp, enemy.maxHp);
+      this.updateEnemyMotion(visual, enemy.id, enemy.x, enemy.y, nowMs);
       visual.update(nowMs);
     }
 
@@ -718,9 +893,13 @@ export class Game {
       if (present.has(id)) {
         continue;
       }
+      if (!this.ended && this.phase === NIGHT_PHASE.night) {
+        this.vfx?.emit('death', visual.container.x, visual.container.y);
+      }
       visual.container.removeFromParent();
       visual.destroy();
       this.enemyVisuals.delete(id);
+      this.enemyMotion.delete(id);
     }
   }
 
@@ -734,6 +913,7 @@ export class Game {
         visual = new EmberVisual();
         this.emberVisuals.set(ember.id, visual);
         this.emberLayer.addChild(visual.container);
+        this.vfx?.emit('ember', ember.x, ember.y);
       }
       visual.setPosition(ember.x, ember.y);
     }
@@ -777,12 +957,14 @@ export class Game {
     if (localVisual !== undefined) {
       localVisual.setPosition(this.localState.x, this.localState.y);
       localVisual.setAim(this.aimRad);
+      this.updateLocalMotion(nowMs, localVisual);
     }
 
     for (const player of this.timeline.sample(nowMs, this.localPlayerId)) {
       const visual = this.ensureVisual(player.id, player.name);
       visual.setPosition(player.x, player.y);
       visual.setAim(player.aim);
+      this.updateRemoteMotion(visual, player.id, player.x, player.y, nowMs);
     }
 
     for (const shot of this.projectiles) {
@@ -808,13 +990,7 @@ export class Game {
     this.syncGlobs();
     this.arena?.fire.update(nowMs);
 
-    const shake = shakeOffset(
-      nowMs,
-      this.shakeStartedAtMs,
-      this.shakeUntilMs - this.shakeStartedAtMs,
-      SHAKE_AMPLITUDE_PX,
-      this.reducedMotion,
-    );
+    const shake = this.shake.sample(nowMs);
     this.world.position.set(shake.x, shake.y);
   }
 
@@ -823,11 +999,28 @@ export class Game {
       return;
     }
     const nowMs = performance.now();
+    const deltaMS = this.app.ticker.deltaMS;
+    this.shake.update(deltaMS);
+    this.vfx?.update(deltaMS);
+    this.afterimages?.update(deltaMS);
     if (nowMs >= this.hitStopUntilMs) {
-      this.simulate(nowMs, this.app.ticker.deltaMS);
+      this.simulate(nowMs, deltaMS);
     }
     this.render(nowMs);
   };
+
+  /** One-shot teardown; safe to call twice. Keeps art failure non-fatal. */
+  destroy(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.destroyed = true;
+    this.vfx?.destroy();
+    this.vfx = undefined;
+    this.afterimages?.destroy();
+    this.afterimages = undefined;
+    this.input.destroy();
+  }
 
   private readonly handlePointerMove = (event: PointerEvent): void => {
     this.updatePointer(event);
