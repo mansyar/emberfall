@@ -137,7 +137,7 @@ follow roster seat so a four-player room cannot repeat a palette entry.
 - **Covers:** FR-9, FR-11, AC-8, AC-10
 - **Touches:** `client/index.html`, `client/src/styles/**`, `client/src/ui/**`, `client/src/main.ts`, `tests/unit/client-ui-art.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Add the font and 9-slice panel system** — covers: FR-9
   - [ ] **P5.T1.1:** Add the pixel font, panel tokens, and warm-border variants.
@@ -154,7 +154,7 @@ follow roster seat so a four-player room cannot repeat a palette entry.
 - [ ] **P5.T5: Dress the dev console** — covers: FR-9
   - [ ] **P5.T5.1:** Apply the font and panel treatment without changing command behavior.
 - [ ] **P5.T6: Prove focus, scale, and reduced motion** — covers: FR-11, AC-10
-  - [ ] **P5.T6.1:** Unit-test focus-visible, UI scale, reduced-motion, and panel rendering hooks.
+  - [ ] **P5.T6.1:** Unit-test focus-visible hooks, panel/font tokens, and reduced-motion rules; the UI-scale setting remains RM-6.
   - [ ] **P5.T6.2:** Capture lobby, HUD, dawn, and victory screenshots for the evidence file.
 
 ## Phase 6: Art-On Verification and Handoff
