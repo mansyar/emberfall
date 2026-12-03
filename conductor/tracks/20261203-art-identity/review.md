@@ -3,25 +3,26 @@
 **Track:** `20261203-art-identity`
 **Type:** feature
 **Branch:** `feat/20261203-art-identity`
-**Range:** `572f6d5..3c9c20f`
+**Range:** `572f6d5..9f0199b`
 **Date:** 2026-12-03
 **Verdict:** PASS WITH FINDINGS
 
 ## Summary
 
-The art pipeline, campsite, actors, motion, VFX, and pixel shell are largely
-implemented and every rerun check passes. The blocker is accessibility: the hit
-flash is not rate-limited to the hard 3 Hz ceiling, and reduced motion is not
-honoured by enemy idle animation or the shape-fire/ember pulses. Color identity
-also drifts when a lower seat leaves. Round 1: 1 High, 2 Medium, 5 Low, no
-overrides.
+The art pipeline, campsite, actors, motion, VFX, and pixel shell are implemented
+and every rerun check passes. Round 1 blocked on the unthrottled hit flash,
+reduced-motion gaps, and drifting seat colors; all eight findings were fixed in
+R1. Round 2 confirmed them and raised the start/destroy race and pre-font name
+tags; both were fixed in R2. Round 3 confirms N1-N3 are closed. Two Low residuals
+remain: a failed `app.init` can leak its renderer, and neither lifecycle fix has
+a regression test. No overrides.
 
 ## Verification
 
 | Check | Result |
 |---|---|
-| `bun run verify` | pass — 138 files, 749 tests, builds |
-| `bun run test:integration` | pass — 86 tests |
+| `bun run verify` | pass - 140 files, 763 tests, builds |
+| `bun run test:integration` | pass - 86 tests |
 | `bun run test:coverage` | pass — 95.13% lines, client excluded by config |
 | `bun run fetch-assets:check` | not run by reviewer (shell policy); primary recorded exit 0, 55 assets / 1,397,398 bytes |
 | Container E2E | accepted from primary evidence — 4 passed, image `98d26892` |
@@ -214,9 +215,39 @@ order. New findings:
 - **Fix:** Correct the evidence claim (and optionally add an app-level close
   proof later).
 
+## Round 3 — delta re-review (`9858e6a..9f0199b`)
+
+N1, N2, and N3 are confirmed closed:
+
+- **N1:** `Game.start` checks `destroyed` at entry and after `loadUiFont`,
+  `app.init`, and `startArt`; a local `Application` is destroyed before
+  returning. No await remains after `this.app` is assigned.
+- **N2:** `setRoster` stores `pendingRoster` while `app` is undefined and `start`
+  applies it once immediately after `this.app = app`; all `PlayerVisual` name
+  tags are therefore created after `loadUiFont`.
+- **N3:** F7 evidence states typecheck/inspection rather than runtime teardown.
+
+Two Low residuals are accepted as debt, not blockers:
+
+### R3-1 - Low - failed `app.init` can leak the renderer
+
+- **File:** `client/src/game/game.ts:237-275`
+- **What:** If `app.init()` rejects or `host.append` throws, `start` rejects
+  before `this.app = app`; `destroy()` cannot dispose the local application.
+- **Fix:** Wrap init/append and destroy the local app before rethrowing.
+
+### R3-2 - Low - lifecycle fixes lack a regression test
+
+- **File:** `conductor/tracks/20261203-art-identity/verification/phase-R2.md`
+- **What:** N1/N2 are proven by typecheck and inspection; no test fails if the
+  guards or pending-roster apply are removed.
+- **Fix:** Extract an injectable application/font/roster seam and test
+  destroyed-mid-start and apply-once.
+
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 |---|---|---|---|---|---|---|
 | 1 | BLOCK | 0 | 1 | 2 | 5 | 0 |
 | 2 | PASS WITH FINDINGS | 0 | 0 | 1 | 2 | 8 |
+| 3 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 | 3 |
