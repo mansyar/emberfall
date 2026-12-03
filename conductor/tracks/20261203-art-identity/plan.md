@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-10, NFR-4, NFR-5, NFR-6, AC-9, AC-12
 - **Touches:** `client/public/art/**`, `scripts/fetch-assets.ts`, `package.json`, `client/src/render/assets.ts`, `tests/unit/art-manifest.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Pin the CC0 subset and write the manifest** — covers: FR-1
   - [ ] **P1.T1.1:** Select the Tiny Town ground/tree/fence tiles, Tiny Dungeon props and survivor, five Tiny Creatures enemies, Particle Pack effect textures, Pixel UI 9-slice pieces, and the pixel font.
