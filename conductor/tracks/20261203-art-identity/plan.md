@@ -173,23 +173,31 @@ recorded across lobby, HUD, dawn, victory, and defeat.
 - **Goal:** Art-on is proven end to end, inside the performance budget, and documented for the sibling playtest.
 - **Depends on:** Phase 5
 - **Covers:** FR-11, FR-12, AC-10, AC-11, AC-13
-- **Touches:** `tests/e2e/**`, `README.md`, `client/src/render/**`, `conductor/tracks/20261203-art-identity/verification/**`
+- **Touches:** `tests/e2e/**`, `README.md`, `client/src/render/**`, `client/src/game/game.ts`, `client/public/art/fonts/**`, `client/public/art/manifest.json`, `scripts/fetch-assets.ts`, `conductor/tracks/20261203-art-identity/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P6.T1: Add the art-on two-client E2E** — covers: AC-13
-  - [ ] **P6.T1.1:** Assert the art-on client renders sprites and the full HUD with no page errors.
-  - [ ] **P6.T1.2:** Keep the existing smoke flow and run both specs against the container.
-- [ ] **P6.T2: Measure the performance budget** — covers: FR-12
-  - [ ] **P6.T2.1:** Capture 4 players and 40 enemies; record FPS, particle count, and draw calls.
-  - [ ] **P6.T2.2:** Fix visual-only hot spots or record an accepted budget deviation.
-- [ ] **P6.T3: Capture the visual evidence set** — covers: AC-1, AC-2, AC-4, AC-8
-  - [ ] **P6.T3.1:** Capture campsite, fire states, combat, and the full UI shell.
-  - [ ] **P6.T3.2:** Record the files and the art-on/art-off comparison in the evidence file.
-- [ ] **P6.T4: Finish licenses and handoff docs** — covers: AC-12
-  - [ ] **P6.T4.1:** Verify every manifest entry against `LICENSES.md`.
-  - [ ] **P6.T4.2:** Document `?art=off`, the asset-fetch commands, and the art limits in `README.md`.
-- [ ] **P6.T5: Run the full art-on verification** — covers: AC-13
-  - [ ] **P6.T5.1:** Run `bun run verify`, `bun run test:integration`, and the container smoke.
-  - [ ] **P6.T5.2:** Record the final command output and any accepted deviations.
+- [x] **P6.T1: Add the art-on two-client E2E** — covers: AC-13
+  - [x] **P6.T1.1:** Assert the art-on client renders sprites and the full HUD with no page errors.
+  - [x] **P6.T1.2:** Keep the existing smoke flow and run both specs against the container.
+- [x] **P6.T2: Measure the performance budget** — covers: FR-12
+  - [x] **P6.T2.1:** Capture 4 players and 40 enemies; record FPS, particle count, and draw calls.
+  - [x] **P6.T2.2:** Fix visual-only hot spots or record an accepted budget deviation.
+- [x] **P6.T3: Capture the visual evidence set** — covers: AC-1, AC-2, AC-4, AC-8
+  - [x] **P6.T3.1:** Capture campsite, fire states, combat, and the full UI shell.
+  - [x] **P6.T3.2:** Record the files and the art-on/art-off comparison in the evidence file.
+- [x] **P6.T4: Finish licenses and handoff docs** — covers: AC-12
+  - [x] **P6.T4.1:** Verify every manifest entry against `LICENSES.md`.
+  - [x] **P6.T4.2:** Document `?art=off`, the asset-fetch commands, and the art limits in `README.md`.
+- [x] **P6.T5: Run the full art-on verification** — covers: AC-13
+  - [x] **P6.T5.1:** Run `bun run verify`, `bun run test:integration`, and the container smoke.
+  - [x] **P6.T5.2:** Record the final command output and any accepted deviations.
+
+**Result:** Art-on is the default and proven end to end: the container E2E loads
+the manifest, actor and world textures, asserts the Kenpixel font decodes, and
+keeps a clean console; `?art=off` loads only the shared shell and still renders
+the HUD. Performance at 4 players / 40 enemies is 240 fps with 7 draw calls per
+frame and 40 peak particles. Licenses and the art handoff are documented.
+**Checkpoint:** `3d7a539`
+**Evidence:** `conductor/tracks/20261203-art-identity/verification/phase-6.md`
 
