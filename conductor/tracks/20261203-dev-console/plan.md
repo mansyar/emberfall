@@ -153,20 +153,29 @@ a latent M1b enemy-HP wire bound.
 - **Covers:** FR-5, FR-11, FR-12, NFR-4, NFR-8, AC-3, AC-11
 - **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `client/src/dev/console.ts`, `client/src/main.ts`, `tests/unit/**`, `tests/integration/dev-console.test.ts`, `tests/unit/client-dev-console.test.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R1.T1: Fix the flaky pause snapshot assertion** - covers: F1, AC-3
-  - [ ] **R1.T1.1: Match a strictly later tick with the frozen remaining time**
-- [ ] **R1.T2: Prove the timescale effect** - covers: F2, AC-3
-  - [ ] **R1.T2.1: Unit-test that a scaled `dtMs` slows the night clock**
-  - [ ] **R1.T2.2: Integration-test measured drift at 1x versus 0.25x**
-- [ ] **R1.T3: Drive absolute sim deadlines from a scaled simulation clock** - covers: F3, FR-5
-  - [ ] **R1.T3.1: Replace wall-clock deadlines for attacks, contacts, fuses, globs, and fields**
-  - [ ] **R1.T3.2: Regression-test pause past a cooldown with no burst on resume**
-- [ ] **R1.T4: Report a gated-off server in the console** - covers: F4, FR-12
-  - [ ] **R1.T4.1: Fail pending dev requests with an explicit disabled message on the gate-off error**
-  - [ ] **R1.T4.2: Unit-test the disabled notice and the pending-request failure**
-- [ ] **R1.T5: Scope the dev log to its room** - covers: F6, FR-11
-  - [ ] **R1.T5.1: Per-room `DevLog` with cleanup and a two-room isolation test**
-- [ ] **R1.T6: Correct evidence SHAs and record this phase** - covers: F5
-  - [ ] **R1.T6.1: Add the squash mapping, refresh `verification/phase-R1.md`, and keep README accurate**
+- [x] **R1.T1: Fix the flaky pause snapshot assertion** - covers: F1, AC-3
+  - [x] **R1.T1.1: Match a strictly later tick with the frozen remaining time**
+- [x] **R1.T2: Prove the timescale effect** - covers: F2, AC-3
+  - [x] **R1.T2.1: Unit-test that a scaled `dtMs` slows the night clock**
+  - [x] **R1.T2.2: Integration-test measured drift at 1x versus 0.25x**
+- [x] **R1.T3: Drive absolute sim deadlines from a scaled simulation clock** - covers: F3, FR-5
+  - [x] **R1.T3.1: Replace wall-clock deadlines for attacks, contacts, fuses, globs, and fields**
+  - [x] **R1.T3.2: Regression-test pause past a cooldown with no burst on resume**
+- [x] **R1.T4: Report a gated-off server in the console** - covers: F4, FR-12
+  - [x] **R1.T4.1: Fail pending dev requests with an explicit disabled message on the gate-off error**
+  - [x] **R1.T4.2: Unit-test the disabled notice and the pending-request failure**
+- [x] **R1.T5: Scope the dev log to its room** - covers: F6, FR-11
+  - [x] **R1.T5.1: Per-room `DevLog` with cleanup and a two-room isolation test**
+- [x] **R1.T6: Correct evidence SHAs and record this phase** - covers: F5
+  - [x] **R1.T6.1: Add the squash mapping, refresh `verification/phase-R1.md`, and keep README accurate**
+
+**Result:** All six review findings are fixed: the pause test is stable, timescale
+is proven by unit and integration measurements, combat deadlines run on a scaled
+simulation clock, the console reports a gate-off server instead of timing out,
+and dev logs are per room. `bun run verify`, integration, and coverage are green.
+
+**Checkpoint:** `abc46e0`
+
+**Evidence:** `verification/phase-R1.md`
