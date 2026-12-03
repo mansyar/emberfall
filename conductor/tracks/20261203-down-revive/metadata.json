@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-03T12:10:00Z",
-  "updated_at": "2026-12-03T15:55:00Z",
+  "updated_at": "2026-12-03T16:35:00Z",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261203-down-revive",
@@ -14,11 +14,11 @@
   "base_sha": "cc3dd146468e498f35003e460b535ab52e56cfff",
   "progress": {
     "phases_total": 5,
-    "phases_verified": 4,
+    "phases_verified": 5,
     "tasks_total": 23,
-    "tasks_done": 18
+    "tasks_done": 23
   },
-  "last_checkpoint": "4a0ad73",
+  "last_checkpoint": "aebb7dc",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

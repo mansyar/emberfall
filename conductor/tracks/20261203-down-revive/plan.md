@@ -139,14 +139,18 @@
 - **Touches:** `tests/e2e/**`, `README.md`, `docs/GDD.md`,
   `conductor/tracks/20261203-down-revive/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P5.T1: E2E revive** - covers: AC-13
-  - [ ] **P5.T1.1:** Two clients: down B, hold `E` as A in range, assert B is up at 50% and the summary counts one revive.
-- [ ] **P5.T2: E2E ping** - covers: AC-8
-  - [ ] **P5.T2.1:** Downed B taps `Q`; both pages see the marker.
-- [ ] **P5.T3: Docs** - covers: NFR-3
-  - [ ] **P5.T3.1:** README controls and dev command.
-  - [ ] **P5.T3.2:** Reconcile GDD §8/§17.3 wording with shipped behavior.
-- [ ] **P5.T4: Evidence** - covers: AC-13
-  - [ ] **P5.T4.1:** Write `verification/phase-5.md` with command output and numbers.
+- [x] **P5.T1: E2E revive** - covers: AC-13
+  - [x] **P5.T1.1:** Two clients: down B, hold `E` as A in range, assert B is up at 50% and the summary counts one revive.
+- [x] **P5.T2: E2E ping** - covers: AC-8
+  - [x] **P5.T2.1:** Downed B taps `Q`; both pages see the marker.
+- [x] **P5.T3: Docs** - covers: NFR-3
+  - [x] **P5.T3.1:** README controls and dev command.
+  - [x] **P5.T3.2:** Reconcile GDD §8/§17.3 wording with shipped behavior.
+- [x] **P5.T4: Evidence** - covers: AC-13
+  - [x] **P5.T4.1:** Write `verification/phase-5.md` with command output and numbers.
+
+**Result:** verified
+**Checkpoint:** aebb7dc
+**Evidence:** conductor/tracks/20261203-down-revive/verification/phase-5.md
