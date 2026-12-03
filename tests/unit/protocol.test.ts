@@ -912,6 +912,41 @@ describe('protocol codec', () => {
       );
     });
 
+    it('carries enemy hp above the player cap', () => {
+      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600 };
+      const scaled = { ...snapshot, enemies: [enemy] };
+      const decoded = decodeMessage(encodeMessage(scaled));
+      expect(decoded).toEqual({ ok: true, message: scaled });
+
+      const hitResult = {
+        type: 'hitResult' as const,
+        seq: 1,
+        enemyId: 7,
+        accepted: true,
+        enemyHp: 600,
+        killed: false,
+      };
+      expect(decodeMessage(encodeMessage(hitResult))).toEqual({ ok: true, message: hitResult });
+    });
+
+    it('rejects enemy hp beyond the enemy cap', () => {
+      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600 };
+
+      expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, hp: 10_001 }] })).toThrow(
+        /10000/,
+      );
+      expect(() =>
+        encodeMessage({
+          type: 'hitResult',
+          seq: 1,
+          enemyId: 7,
+          accepted: true,
+          enemyHp: 10_001,
+          killed: false,
+        }),
+      ).toThrow(/10000/);
+    });
+
     it('rejects an enemy list above the cap', () => {
       expect(() =>
         encodeMessage({

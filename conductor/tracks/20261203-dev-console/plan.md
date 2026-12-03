@@ -117,16 +117,27 @@ are deterministic; `restart` resets in place and preserves sockets.
 - **Goal:** prove the console works for two clients, prove production stays gated, and document it.
 - **Depends on:** Phase 4
 - **Covers:** FR-13, NFR-3, NFR-6, NFR-8, AC-10, AC-11
-- **Touches:** `tests/e2e/**`, `tests/integration/dev-console.test.ts`, `README.md`, `conductor/workflow.md`, `vitest.config.ts`, `package.json`, `scripts/dev.ts`
+- **Touches:** `shared/src/codec.ts`, `tests/e2e/**`, `tests/integration/dev-console.test.ts`, `tests/unit/protocol.test.ts`, `README.md`, `conductor/workflow.md`, `vitest.config.ts`, `package.json`, `scripts/dev.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P5.T1: Add the two-client dev E2E** — covers: AC-10
-  - [ ] **P5.T1.1: Force a night skip and a spawn; assert both tabs observe both**
-- [ ] **P5.T2: Add the production-gate regression** — covers: AC-1, AC-11
-  - [ ] **P5.T2.1: Without `DEV_TOOLS`, text frames are rejected and no dev effect occurs**
-- [ ] **P5.T3: Document and launch the console** — covers: NFR-8
-  - [ ] **P5.T3.1: README section with local enablement, safety notes, and commands; keep the workflow Dev Console section current**
-  - [ ] **P5.T3.2: `bun run dev:console` starts both dev servers with `DEV_TOOLS=1` and opens `/?dev=1`; README names it as the easy path**
-- [ ] **P5.T4: Coverage and final verification** — covers: NFR-6, AC-11
-  - [ ] **P5.T4.1: Add dev modules to coverage scope and pass the 80% gate**
+- [x] **P5.T1: Add the two-client dev E2E** - covers: AC-10
+  - [x] **P5.T1.1: Force a night skip and a spawn; assert both tabs observe both**
+  - [x] **P5.T1.2: Let scaled enemy HP above the player cap cross the wire**
+- [x] **P5.T2: Add the production-gate regression** - covers: AC-1, AC-11
+  - [x] **P5.T2.1: Without `DEV_TOOLS`, text frames are rejected and no dev effect occurs**
+- [x] **P5.T3: Document and launch the console** - covers: NFR-8
+  - [x] **P5.T3.1: README section with local enablement, safety notes, and commands; keep the workflow Dev Console section current**
+  - [x] **P5.T3.2: `bun run dev:console` starts both dev servers with `DEV_TOOLS=1` and opens `/?dev=1`; README names it as the easy path**
+- [x] **P5.T4: Coverage and final verification** - covers: NFR-6, AC-11
+  - [x] **P5.T4.1: Add dev modules to coverage scope and pass the 80% gate**
+
+**Result:** The dev console is proven across two real browsers in the built
+container, the production gate is regression-tested, `bun run dev:console`
+launches both dev servers with `DEV_TOOLS=1`, README and workflow document it,
+and `server/src/dev.ts` clears the 80% coverage gate. The E2E surfaced and fixed
+a latent M1b enemy-HP wire bound.
+
+**Checkpoint:** `351f98b`
+
+**Evidence:** `verification/phase-5.md`

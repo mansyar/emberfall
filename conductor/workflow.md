@@ -114,21 +114,26 @@ is the supported way to reach late-run states for bosses, cards, balance checks,
 and targeted playtests. It is server-authoritative: commands call the real world
 functions, so the resulting state is the state normal play would produce.
 
-Use it once that track is merged. Until then, treat this section as the contract
-and the track as the source of truth.
+Start it with the launcher. It starts both dev servers, sets `DEV_TOOLS=1` on the
+server, and opens the client at `/?dev=1`:
 
 ```bash
-# Local only: enable the server gate
-$env:DEV_TOOLS="1"          # PowerShell
-# DEV_TOOLS=1 bun run dev   # bash
-bun run dev
-
-# Open the client with the dev surface enabled
-http://localhost:5173/?dev=1
+bun run dev:console
+# -> http://localhost:5173/?dev=1  (backtick opens the overlay)
 ```
 
-- Press backtick to open the overlay, or call
-  `window.__emberfallDebug.dev("state")` in the browser console.
+Manual fallback if you need the ordinary `dev` script:
+
+```powershell
+$env:DEV_TOOLS="1"; bun run dev   # PowerShell
+# DEV_TOOLS=1 bun run dev         # bash
+```
+
+Then open <http://localhost:5173/?dev=1>. The server gate and the URL flag are
+separate; both are required.
+
+- Press backtick to open the overlay (Enter runs, Up/Down recall, Tab completes),
+  or call `window.__emberfallDebug.dev("state")` in the browser console.
 - Core verbs: `help`, `state`, `players`, `enemies`, `cards`, `loadout`,
   `night <1-10>`, `skip`, `phase <night|dawn>`, `clock <seconds>`,
   `pause <on|off>`, `timescale <0.25-4>`, `spawn <kind> <count>`,
@@ -162,7 +167,7 @@ Implementation is executed one phase at a time by a phase subagent. The primary 
 2. Work through the phase's tasks in order.
 3. **Test-first for `shared/` and `server/` logic.** Write or update the failing test before the implementation. For `client/` rendering and UI, add or update tests alongside the behavior change; pixel output is verified by screenshots and playtests.
 4. Implement the smallest change that satisfies the task.
-5. Run the targeted checks for the task. Run E2E only when the phase changes the wire (protocol, rooms, sync). For late-run, boss, or card-build checks, use the [Dev Console](#dev-console) once it is merged instead of replaying the full progression.
+5. Run the targeted checks for the task. Run E2E only when the phase changes the wire (protocol, rooms, sync). For late-run, boss, or card-build checks, start `bun run dev:console` and use the [Dev Console](#dev-console) instead of replaying the full progression.
 6. Commit the task with a conventional commit message.
 7. Report the task's status and commit SHA to the primary agent.
 

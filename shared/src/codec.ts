@@ -102,6 +102,15 @@ function assertPositive(value: number, field: string): void {
   }
 }
 
+function assertEnemyHp(value: number, field: string): void {
+  assertFinite(value, field);
+  if (value < 0 || value > MAX_ENEMY_MAX_HP) {
+    throw new Error(
+      `${field} must be between 0 and ${MAX_ENEMY_MAX_HP}, received ${String(value)}`,
+    );
+  }
+}
+
 function assertEnemyMaxHp(value: number, field: string): void {
   assertPositive(value, field);
   if (value > MAX_ENEMY_MAX_HP) {
@@ -552,12 +561,12 @@ function assertHpFields(message: ProtocolMessage): void {
       assertHp(player.hp, 'player hp');
     }
     for (const enemy of message.enemies) {
-      assertHp(enemy.hp, 'enemy hp');
+      assertEnemyHp(enemy.hp, 'enemy hp');
       assertEnemyMaxHp(enemy.maxHp, 'enemy maxHp');
     }
   }
   if (message.type === 'hitResult') {
-    assertHp(message.enemyHp, 'enemyHp');
+    assertEnemyHp(message.enemyHp, 'enemyHp');
   }
 }
 
@@ -874,6 +883,17 @@ function readHp(reader: Reader, field: string): number {
   return value;
 }
 
+function readEnemyHp(reader: Reader, field: string): number {
+  const value = reader.f32();
+  if (value < 0 || value > MAX_ENEMY_MAX_HP) {
+    throw new DecodeError(
+      'invalid_payload',
+      `${field} must be between 0 and ${MAX_ENEMY_MAX_HP}, received ${value}`,
+    );
+  }
+  return value;
+}
+
 function readEnemyMaxHp(reader: Reader, field: string): number {
   const value = reader.f32();
   if (!Number.isFinite(value) || value <= 0 || value > MAX_ENEMY_MAX_HP) {
@@ -958,7 +978,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           kind: reader.u8(),
           x: reader.f32(),
           y: reader.f32(),
-          hp: readHp(reader, 'enemy hp'),
+          hp: readEnemyHp(reader, 'enemy hp'),
           maxHp: readEnemyMaxHp(reader, 'enemy maxHp'),
         });
       }
@@ -1021,7 +1041,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         seq: reader.u32(),
         enemyId: reader.u16(),
         accepted: reader.booleanByte('accepted'),
-        enemyHp: readHp(reader, 'enemyHp'),
+        enemyHp: readEnemyHp(reader, 'enemyHp'),
         killed: reader.booleanByte('killed'),
       };
     case MESSAGE_TAG.enemyContact:

@@ -30,24 +30,67 @@ server.
 
 ## Scripts
 
-| Command                    | What it does                                                 |
-| -------------------------- | ------------------------------------------------------------ |
-| `bun run dev`              | Client (5173) and server (3000) with reload                  |
-| `bun run build`            | Production client and bundled server                         |
-| `bun run check`            | Typecheck with `bun check -b`                                |
-| `bun run lint`             | oxlint                                                       |
-| `bun run fmt`              | Format with `bun fmt`                                        |
-| `bun run test`             | Vitest unit and integration tests                            |
-| `bun run test:integration` | Real-socket room tests                                       |
-| `bun run test:coverage`    | Coverage gate: 80% on the shared/server logic                |
-| `bun run test:e2e`         | Playwright against `E2E_BASE_URL` (default `:3000`)          |
-| `bun run test:e2e:smoke`   | Two-client smoke; starts `emberfall:test` when no URL is set |
-| `bun run smoke`            | Boot the server and probe `/health`                          |
-| `bun run smoke:container`  | Run the image, probe `/health` and the client                |
-| `bun run verify`           | check, lint, format check, tests, and build                  |
+| Command                    | What it does                                                                           |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `bun run dev`              | Client (5173) and server (3000) with reload                                            |
+| `bun run dev:console`      | `dev` with `DEV_TOOLS=1`, opening `/?dev=1`                                            |
+| `bun run build`            | Production client and bundled server                                                   |
+| `bun run check`            | Typecheck with `bun check -b`                                                          |
+| `bun run lint`             | oxlint                                                                                 |
+| `bun run fmt`              | Format with `bun fmt`                                                                  |
+| `bun run test`             | Vitest unit and integration tests                                                      |
+| `bun run test:integration` | Real-socket room tests                                                                 |
+| `bun run test:coverage`    | Coverage gate: 80% on the shared/server logic                                          |
+| `bun run test:e2e`         | Playwright against `E2E_BASE_URL` (default `:3000`)                                    |
+| `bun run test:e2e:smoke`   | Smoke + dev-console E2E; starts `emberfall:test` with `DEV_TOOLS=1` when no URL is set |
+| `bun run smoke`            | Boot the server and probe `/health`                                                    |
+| `bun run smoke:container`  | Run the image, probe `/health` and the client                                          |
+| `bun run verify`           | check, lint, format check, tests, and build                                            |
 
 `bun run verify` is the local gate. It deliberately excludes E2E so it stays under a
 minute; E2E is a separate job.
+
+## Dev Console
+
+`bun run dev:console` is the easy path: it starts both dev servers with
+`DEV_TOOLS=1` and opens <http://localhost:5173/?dev=1>. The console lets a tester
+jump to any night, spawn enemies, edit loadouts, and inspect server truth without
+replaying the run.
+
+Manual fallback (the server gate and the URL flag are separate):
+
+```powershell
+$env:DEV_TOOLS="1"; bun run dev
+```
+
+Then open <http://localhost:5173/?dev=1>. In bash use
+`DEV_TOOLS=1 bun run dev`.
+
+- Backtick opens and closes the overlay; Escape also closes it.
+- Enter runs the command, Up/Down recall history, and Tab completes verbs and
+  content ids.
+- `help` lists every verb. Core verbs: `state`, `night <1-10>`, `skip`,
+  `pause <on|off>`, `spawn <kind> <count>`, `card <id>`, `teleport <x> <y>`,
+  `invuln <on|off>`, `seed <code>`, `restart`, and `log`.
+- `window.__emberfallDebug.dev("state")` runs the same commands programmatically
+  and returns the server's result.
+
+Safety:
+
+- Local and self-hosted only. Never set `DEV_TOOLS` in production, Coolify, or a
+  public deployment; with the flag unset the dev handler does not exist and text
+  frames are rejected exactly as before.
+- Dev commands never substitute for normal acceptance tests. The smoke E2E and
+  every product proof still run without cheats; only dev-specific tests use it.
+- The surface is an allowlist: no `eval`, shell, dynamic import, or filesystem
+  access. Every command is attributed to the calling player and the server keeps
+  the last 50, readable with `log`.
+- The binary protocol and `PROTOCOL_VERSION` do not change; dev commands are
+  JSON text frames on the existing `/ws`.
+
+The E2E container starts with `DEV_TOOLS=1` only so
+`tests/e2e/dev-console.spec.ts` can drive the console; the smoke spec still runs
+against the normal `?debug=1` surface.
 
 ## Room flow
 
