@@ -63,7 +63,7 @@
 - **Goal:** Downed avatars move as wisps, cannot act, honour bleedout/spectate,
   and channel a revive with decay and Last Ember.
 - **Depends on:** Phase 1
-- **Covers:** FR-1, FR-3, FR-5, FR-6, AC-1, AC-3, AC-5, AC-6
+- **Covers:** FR-1, FR-3, FR-5, FR-6, NFR-4, AC-1, AC-3, AC-5, AC-6
 - **Touches:** `client/src/game/**`, `client/src/debug.ts`,
   `tests/unit/client-health.test.ts`, `tests/unit/client-control.test.ts`,
   `tests/unit/client-movement.test.ts`, `tests/unit/client-revive.test.ts`
@@ -91,7 +91,7 @@
 - **Goal:** Wisp, bleedout ring, revive prompt/bar, ping marker, toast, spectate
   overlay, and summary revives render in art-on and art-off.
 - **Depends on:** Phase 3
-- **Covers:** FR-9, FR-11, AC-9, AC-11
+- **Covers:** FR-9, FR-11, NFR-5, AC-9, AC-11
 - **Touches:** `client/src/net/**`, `client/src/ui/**`, `client/src/render/**`,
   `client/src/styles/**`, `client/src/main.ts`, `client/index.html`,
   `tests/unit/client-ui-art.test.ts`, `tests/unit/client-revive-ui.test.ts`
