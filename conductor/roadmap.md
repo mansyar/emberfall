@@ -16,7 +16,6 @@
 
 | id     | title                                                              | type    | priority | depends_on | track | origin |
 | ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ----- | ------ |
-| RM-2   | Down, bleedout, and revive                                         | feature | high     | -          | [20261203-down-revive](./tracks/20261203-down-revive/index.md) | user   |
 | RM-1   | Run the first sibling playtest on the co-op build                   | chore   | high     | RM-2       | —     | user   |
 
 ## Next
