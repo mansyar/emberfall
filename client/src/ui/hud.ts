@@ -16,6 +16,8 @@ export interface HudRosterEntry {
   /** Card tag, visible to everyone; 0 means no cards yet. */
   readonly tag: number;
   readonly embers: number;
+  /** Roster-seat color; falls back to the stable id hash when omitted. */
+  readonly color?: string;
 }
 
 export interface HudElements {
@@ -61,7 +63,7 @@ export class Hud {
     const signature = roster
       .map(
         (entry) =>
-          `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}:${entry.tag}:${entry.embers}`,
+          `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}:${entry.tag}:${entry.embers}:${entry.color ?? ''}`,
       )
       .join('|');
     if (signature === this.rosterSignature) {
@@ -76,7 +78,7 @@ export class Hud {
 
       const dot = document.createElement('span');
       dot.className = 'hud-roster-dot';
-      dot.style.setProperty('--player-color', playerColor(entry.id));
+      dot.style.setProperty('--player-color', entry.color ?? playerColor(entry.id));
 
       const name = document.createElement('span');
       name.className = 'hud-roster-name';

@@ -20,6 +20,8 @@
   --color-text: var(--color-fire-core);
   --color-text-muted: #8e86a8;
   --color-overlay: rgb(11 10 20 / 80%);
+  --color-glow-ember: rgb(232 98 44 / 16%);
+  --color-glow-vignette: rgb(11 10 20 / 88%);
 
   /* Spacing: 8 px grid */
   --space-1: 4px;
@@ -30,11 +32,26 @@
   --space-8: 32px;
 
   /* Type */
-  --font-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui: 'Kenpixel', ui-monospace, monospace;
   --text-sm: 12px;
   --text-md: 14px;
   --text-lg: 20px;
   --text-xl: 32px;
+
+  /* Pixel chrome: 9-slice geometry, warm/cool border variants, and the tint
+     that turns the white CC0 slices into night-palette panels. */
+  --panel-slice: 12px;
+  --panel-border-width: 2px;
+  --panel-image: url('/art/ui/panel.png');
+  --panel-pressed-image: url('/art/ui/panel_pressed.png');
+  --panel-grey-image: url('/art/ui/panel_grey.png');
+  --panel-inset-image: url('/art/ui/inset.png');
+  --panel-fill: var(--color-deep-shadow);
+  --panel-warm-border: var(--color-fire-mid);
+  --panel-cool-border: var(--color-cool-mid);
+  --panel-tint: invert(0.9) sepia(0.25) saturate(1.3) hue-rotate(210deg);
+  --panel-tint-hover: invert(0.86) sepia(0.25) saturate(1.3) hue-rotate(210deg);
+  --panel-tint-warm: invert(0.55) sepia(0.8) saturate(2) hue-rotate(330deg) brightness(0.55);
 
   /* Playfield: fixed 1280×720 scaled by an integer factor (GDD §5.4) */
   --playfield-width: 1280px;

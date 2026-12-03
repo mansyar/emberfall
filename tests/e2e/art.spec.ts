@@ -1,0 +1,149 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { createRoom, joinRoom } from './fixtures';
+
+/**
+ * `?art=off` disables the playfield art loader, not the Phase 5 DOM shell:
+ * `fonts.css` and the 9-slice panel tokens still load `/art/fonts/` and
+ * `/art/ui/` for the lobby and HUD chrome. The art-off test therefore requires
+ * every `/art/` request to be one of those shared shell files, which proves the
+ * manifest, actor, world, and fx pipeline issued none.
+ */
+const UI_SHELL_ART: ReadonlySet<string> = new Set([
+  '/art/fonts/kenpixel.ttf',
+  '/art/ui/panel.png',
+  '/art/ui/panel_pressed.png',
+  '/art/ui/panel_grey.png',
+  '/art/ui/inset.png',
+]);
+
+/** Records every request URL and page/console error for one page. */
+function watchPage(page: Page, urls: string[], errors: string[]): void {
+  page.on('request', (request) => urls.push(request.url()));
+  page.on('pageerror', (error) => errors.push(`page: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') {
+      errors.push(`console: ${message.text()}`);
+    }
+  });
+}
+
+/** Paths of every recorded `/art/` request, independent of origin and query. */
+function artPaths(urls: readonly string[]): string[] {
+  return urls
+    .map((url) => {
+      try {
+        return new URL(url).pathname;
+      } catch {
+        return '';
+      }
+    })
+    .filter((path) => path.startsWith('/art/'));
+}
+
+/** The playfield and the HUD labels every joined client must show. */
+async function expectPlayfieldAndHud(page: Page): Promise<void> {
+  await expect(page.locator('.playfield-canvas')).toBeVisible();
+  await expect(page.locator('#enemy-count')).toHaveText(/^Enemies \d+$/);
+  await expect(page.locator('#fire-label')).toHaveText(/^Fire \d+\/100$/);
+}
+
+test('art on: two clients load the manifest, actor and world textures, and the HUD', async ({
+  browser,
+}) => {
+  test.setTimeout(45_000);
+  const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const aria = await contextA.newPage();
+  const bram = await contextB.newPage();
+  const urls: string[] = [];
+  const errors: string[] = [];
+
+  for (const page of [aria, bram]) {
+    watchPage(page, urls, errors);
+  }
+
+  try {
+    // Warm both browsers before the room exists; a cold second page otherwise
+    // leaves the fire unattended while the container starts.
+    await Promise.all([aria.goto('/?debug=1'), bram.goto('/?debug=1')]);
+
+    const code = await createRoom(aria, 'Aria', false);
+    await joinRoom(bram, 'Bram', code, false);
+
+    for (const page of [aria, bram]) {
+      await expectPlayfieldAndHud(page);
+    }
+
+    await expect(aria.locator('#room-code-display')).toHaveText(code);
+    await expect(bram.locator('#room-code-display')).toHaveText(code);
+    await expect(aria.locator('.hud-roster-name')).toHaveCount(2);
+    await expect(bram.locator('.hud-roster-name')).toHaveCount(2);
+
+    const font = await aria.evaluate(() => ({
+      loaded: document.fonts.check('12px Kenpixel'),
+      family: getComputedStyle(document.body).fontFamily,
+    }));
+    expect(font.loaded, 'Kenpixel failed to decode').toBe(true);
+    expect(font.family).toContain('Kenpixel');
+
+    const paths = artPaths(urls);
+    expect(paths).toContain('/art/manifest.json');
+    expect(
+      paths.some((path) => path.startsWith('/art/actors/')),
+      'no actor texture was requested',
+    ).toBe(true);
+    expect(
+      paths.some((path) => path.startsWith('/art/town/') || path.startsWith('/art/dungeon/')),
+      'no town or dungeon texture was requested',
+    ).toBe(true);
+
+    expect(errors).toEqual([]);
+  } finally {
+    await contextA.close();
+    await contextB.close();
+  }
+});
+
+test('art off: two clients request no playfield art and still render the HUD', async ({
+  browser,
+}) => {
+  test.setTimeout(45_000);
+  const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const aria = await contextA.newPage();
+  const bram = await contextB.newPage();
+  const urls: string[] = [];
+  const errors: string[] = [];
+
+  for (const page of [aria, bram]) {
+    watchPage(page, urls, errors);
+  }
+
+  try {
+    await Promise.all([aria.goto('/?debug=1&art=off'), bram.goto('/?debug=1&art=off')]);
+
+    const code = await createRoom(aria, 'Aria', false);
+    await joinRoom(bram, 'Bram', code, false);
+
+    for (const page of [aria, bram]) {
+      await expectPlayfieldAndHud(page);
+    }
+
+    await expect(aria.locator('#room-code-display')).toHaveText(code);
+    await expect(bram.locator('#room-code-display')).toHaveText(code);
+
+    const font = await aria.evaluate(() => document.fonts.check('12px Kenpixel'));
+    expect(font, 'Kenpixel failed to decode').toBe(true);
+
+    const paths = artPaths(urls);
+    expect(paths).not.toContain('/art/manifest.json');
+    const unexpected = paths.filter((path) => !UI_SHELL_ART.has(path));
+    expect(unexpected, `unexpected art requests: ${unexpected.join(', ')}`).toEqual([]);
+
+    expect(errors).toEqual([]);
+  } finally {
+    await contextA.close();
+    await contextB.close();
+  }
+});

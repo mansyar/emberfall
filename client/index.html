@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Emberfall</title>
+    <link rel="stylesheet" href="/src/styles/fonts.css" />
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/base.css" />
     <link rel="stylesheet" href="/src/styles/lobby.css" />
@@ -14,14 +15,14 @@
   <body>
     <main id="app" class="app">
       <section class="lobby" id="lobby" aria-labelledby="lobby-title">
-        <form class="lobby-panel" id="lobby-form" novalidate>
+        <form class="lobby-panel pixel-panel" id="lobby-form" novalidate>
           <h1 class="lobby-title" id="lobby-title">Emberfall</h1>
           <p class="lobby-subtitle">Hold the dark with up to four players.</p>
 
           <div class="lobby-field">
             <label class="lobby-label" for="display-name">Name</label>
             <input
-              class="lobby-input"
+              class="lobby-input pixel-inset"
               id="display-name"
               name="displayName"
               type="text"
@@ -37,7 +38,7 @@
               Room code <span class="lobby-optional">(optional)</span>
             </label>
             <input
-              class="lobby-input lobby-input--code"
+              class="lobby-input lobby-input--code pixel-inset"
               id="room-code"
               name="roomCode"
               type="text"
@@ -52,8 +53,16 @@
           <p class="lobby-hint">Leave the code empty to create a new room.</p>
 
           <div class="lobby-actions">
-            <button class="button" id="create-room" type="button">Create room</button>
-            <button class="button button--primary" id="join-room" type="button">Join room</button>
+            <button class="button pixel-panel pixel-panel--compact" id="create-room" type="button">
+              Create room
+            </button>
+            <button
+              class="button button--primary pixel-panel pixel-panel--compact"
+              id="join-room"
+              type="button"
+            >
+              Join room
+            </button>
           </div>
 
           <p class="lobby-error" id="lobby-error" role="alert"></p>
@@ -63,19 +72,19 @@
       <section class="game" id="game" hidden aria-label="Playfield">
         <div class="playfield" id="playfield">
           <div class="hud">
-            <div class="hud-roster" aria-label="Players">
+            <div class="hud-roster pixel-backing" aria-label="Players">
               <p class="hud-roster-title">
                 Players <span class="hud-roster-count" id="roster-count">1/4</span>
               </p>
               <ul class="hud-roster-list" id="roster-list"></ul>
             </div>
 
-            <div class="hud-room">
+            <div class="hud-room pixel-backing">
               <p class="hud-room-label">Room</p>
               <p class="hud-room-code" id="room-code-display">----</p>
             </div>
 
-            <div class="hud-fire" aria-label="Fire">
+            <div class="hud-fire pixel-backing" aria-label="Fire">
               <div class="hud-night">
                 <p class="hud-night-label" id="night-label">Night 1</p>
                 <p class="hud-night-timer" id="night-timer">0:00</p>
@@ -87,7 +96,7 @@
               <p class="hud-enemy-count" id="enemy-count">Enemies 0</p>
             </div>
 
-            <div class="hud-self" aria-label="Your status">
+            <div class="hud-self pixel-backing" aria-label="Your status">
               <p class="hud-meter-label" id="hp-label">HP 100</p>
               <div class="hud-meter">
                 <div class="hud-meter-fill hud-meter-fill--hp" id="hp-fill"></div>
@@ -99,14 +108,14 @@
             </div>
 
             <div class="hud-overlay" id="downed" hidden>
-              <div class="hud-overlay-panel">
+              <div class="hud-overlay-panel pixel-panel pixel-panel--cool">
                 <p class="hud-overlay-title">You are down</p>
                 <p class="hud-overlay-text">Your team fights on.</p>
               </div>
             </div>
 
             <div class="hud-overlay hud-overlay--ended" id="ended" hidden>
-              <div class="hud-overlay-panel">
+              <div class="hud-overlay-panel pixel-panel pixel-panel--cool">
                 <p class="hud-overlay-title" id="ended-title">The fire is out</p>
                 <p class="hud-overlay-text">The dark takes the camp.</p>
               </div>
@@ -120,13 +129,13 @@
               aria-labelledby="dawn-title"
               hidden
             >
-              <div class="dawn-panel">
+              <div class="dawn-panel pixel-panel">
                 <h2 class="dawn-title" id="dawn-title">Dawn</h2>
                 <p class="dawn-timer" id="dawn-timer">0:20</p>
                 <p class="dawn-catchup" id="dawn-catchup" hidden></p>
                 <div class="dawn-cards" id="dawn-cards"></div>
                 <button
-                  class="button button--primary dawn-ready"
+                  class="button button--primary pixel-panel pixel-panel--compact dawn-ready"
                   id="dawn-ready"
                   type="button"
                   disabled
@@ -144,29 +153,41 @@
               aria-labelledby="victory-title"
               hidden
             >
-              <div class="victory-panel">
+              <div class="victory-panel pixel-panel">
                 <h2 class="victory-title" id="victory-title">Dawn breaks</h2>
                 <p class="victory-summary" id="victory-summary">Nights 10 · Kills 0</p>
                 <p class="victory-seed-label">Room seed</p>
                 <p class="victory-seed" id="victory-seed">----</p>
                 <div class="victory-actions">
-                  <button class="button" id="victory-copy" type="button">Copy seed</button>
-                  <button class="button button--primary" id="victory-restart" type="button">
+                  <button
+                    class="button pixel-panel pixel-panel--compact"
+                    id="victory-copy"
+                    type="button"
+                  >
+                    Copy seed
+                  </button>
+                  <button
+                    class="button button--primary pixel-panel pixel-panel--compact"
+                    id="victory-restart"
+                    type="button"
+                  >
                     Restart
                   </button>
                 </div>
               </div>
             </div>
 
-            <p class="hud-hint">WASD / arrows move · mouse aim · hold LMB fire · Space dash</p>
-            <p class="hud-ping" id="hud-ping">Ping —</p>
-            <p class="hud-status" id="hud-status" role="status"></p>
+            <p class="hud-hint pixel-backing">
+              WASD / arrows move · mouse aim · hold LMB fire · Space dash
+            </p>
+            <p class="hud-ping pixel-backing" id="hud-ping">Ping —</p>
+            <p class="hud-status pixel-backing" id="hud-status" role="status"></p>
           </div>
         </div>
 
         <div class="disconnect" id="disconnect" hidden>
           <div
-            class="disconnect-panel"
+            class="disconnect-panel pixel-panel"
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="disconnect-title"
@@ -178,12 +199,12 @@
         </div>
       </section>
 
-      <section class="dev-console" id="dev-console" aria-label="Dev console" hidden>
+      <section class="dev-console pixel-panel" id="dev-console" aria-label="Dev console" hidden>
         <div class="dev-console-log" id="dev-console-log" role="log" aria-live="polite"></div>
         <form class="dev-console-form" id="dev-console-form">
           <label class="dev-console-prompt" for="dev-console-input">&gt;</label>
           <input
-            class="dev-console-input"
+            class="dev-console-input pixel-inset"
             id="dev-console-input"
             autocomplete="off"
             spellcheck="false"

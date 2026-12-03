@@ -107,7 +107,8 @@ export class DawnOverlay {
       const card = cardById(entry.cardId);
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'dawn-card';
+      button.className = 'dawn-card pixel-panel pixel-panel--compact';
+      button.dataset.cardId = entry.cardId;
       button.disabled = this.picking;
 
       const name = document.createElement('span');
@@ -144,6 +145,7 @@ export class DawnOverlay {
     this.picking = true;
     for (const button of this.elements.cards.querySelectorAll('button')) {
       button.disabled = true;
+      button.classList.toggle('dawn-card--picked', button.dataset.cardId === cardId);
     }
     this.callbacks.onPick(cardId);
   }

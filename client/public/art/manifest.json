@@ -1,0 +1,611 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "tiny-dungeon",
+      "name": "Kenney Tiny Dungeon",
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/kenney_tinydungeon.zip",
+      "archive": "kenney_tinydungeon.zip",
+      "archiveSha256": "c109438ab06f65fd80f9b2686a4cf9c7c11dc64444b47333ec71d602f8bb5fc7"
+    },
+    {
+      "id": "tiny-town",
+      "name": "Kenney Tiny Town",
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/kenney_tinytown.zip",
+      "archive": "kenney_tinytown.zip",
+      "archiveSha256": "861e7385e0fa4e5fc08e254568ed6b354c6f0802e9f99ad147f2f03141440dec"
+    },
+    {
+      "id": "tiny-creatures",
+      "name": "Tiny Creatures",
+      "author": "Clint Bellanger",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/tiny-creatures.zip",
+      "archive": "tiny-creatures.zip",
+      "archiveSha256": "b397566a1a0f9189dbeb1119a797e35d5985b587596b02f6631d1eacec40252d"
+    },
+    {
+      "id": "particle-pack",
+      "name": "Kenney Particle Pack",
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/kenney_particlePack.zip",
+      "archive": "kenney_particlePack.zip",
+      "archiveSha256": "163b839ba7f62f8a420da93a62beaa80013588d5d6b1eb30841e1a553635ad70"
+    },
+    {
+      "id": "pixel-ui",
+      "name": "Kenney Pixel UI Pack",
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/PixelUIpack.zip",
+      "archive": "PixelUIpack.zip",
+      "archiveSha256": "b76f2f60f2be76eb8e66511038fa4d48faec11e638316fa37d06084878cdf0c7"
+    },
+    {
+      "id": "kenney-fonts",
+      "name": "Kenney Fonts",
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/ken_fonts.zip",
+      "archive": "ken_fonts.zip",
+      "archiveSha256": "dbbfbe27de7682ba9ce8f4642b7cc6a88bc3e2c998618c82ef922ae228e66505"
+    }
+  ],
+  "assets": [
+    {
+      "id": "actor.survivor",
+      "file": "actors/survivor.png",
+      "kind": "actor",
+      "pack": "tiny-dungeon",
+      "source": "Tiles/tile_0112.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "1e82481db9d95d0cec64ba0ea95b8fadf1e3675936e93731d0ff0e3bc72470b0"
+    },
+    {
+      "id": "dungeon.crate.51",
+      "file": "dungeon/crate_51.png",
+      "kind": "prop",
+      "pack": "tiny-dungeon",
+      "source": "Tiles/tile_0051.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "2c10663f36fbfef2638b018d8ed3c11f1e2e3c62fd63300b13e7aeb39273eb97"
+    },
+    {
+      "id": "dungeon.floor.24",
+      "file": "dungeon/floor_24.png",
+      "kind": "tile",
+      "pack": "tiny-dungeon",
+      "source": "Tiles/tile_0024.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "3f4d77da84e948836c16d2c81f2812b7805e76147921f0ea9f047705f709a62a"
+    },
+    {
+      "id": "dungeon.floor.25",
+      "file": "dungeon/floor_25.png",
+      "kind": "tile",
+      "pack": "tiny-dungeon",
+      "source": "Tiles/tile_0025.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "5782701dc1d3d19c26f26cf1b147a044ecbc8535766ffa33ed93eee0e8bec2a1"
+    },
+    {
+      "id": "dungeon.logs.67",
+      "file": "dungeon/logs_67.png",
+      "kind": "prop",
+      "pack": "tiny-dungeon",
+      "source": "Tiles/tile_0067.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "9cbd5a8a7bf7f43eb6a7429698e99e829c57997c5022018a8b60ba9a70e51ccc"
+    },
+    {
+      "id": "dungeon.rubble.0",
+      "file": "dungeon/rubble_0.png",
+      "kind": "prop",
+      "pack": "tiny-dungeon",
+      "source": "Tiles/tile_0000.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "ebf91e6638d484dc6bdaec5f30e91589252125146b70c2911f11fac7ebe17090"
+    },
+    {
+      "id": "dungeon.wall.2",
+      "file": "dungeon/wall_2.png",
+      "kind": "tile",
+      "pack": "tiny-dungeon",
+      "source": "Tiles/tile_0002.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "1bee42a448291ff9259c6afee8151478238d1c2f49e74f3323577e0110b8fc67"
+    },
+    {
+      "id": "enemy.brute",
+      "file": "actors/brute.png",
+      "kind": "enemy",
+      "pack": "tiny-creatures",
+      "source": "tiny-creatures/Tiles/tile_0126.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "d6ba7935a65ce536fb0f8014b2b7b309c3c192abb9978de56c794f88b8d3f1ee"
+    },
+    {
+      "id": "enemy.cinder",
+      "file": "actors/cinder.png",
+      "kind": "enemy",
+      "pack": "tiny-creatures",
+      "source": "tiny-creatures/Tiles/tile_0045.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "fe470186f986f76c06b236c179ce26109067755ca921e1c304c0b5c98b358c2b"
+    },
+    {
+      "id": "enemy.shade",
+      "file": "actors/shade.png",
+      "kind": "enemy",
+      "pack": "tiny-creatures",
+      "source": "tiny-creatures/Tiles/tile_0004.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "e043e89db4a66b6b16454df88fa5d804af43246e3f8f1d527032069d508ab97b"
+    },
+    {
+      "id": "enemy.spitter",
+      "file": "actors/spitter.png",
+      "kind": "enemy",
+      "pack": "tiny-creatures",
+      "source": "tiny-creatures/Tiles/tile_0005.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "f96323b87de42c5cd34a0b24adfc9bd7ed7fda42eafd5c7c2b8b20ebd02a647b"
+    },
+    {
+      "id": "enemy.swarmling",
+      "file": "actors/swarmling.png",
+      "kind": "enemy",
+      "pack": "tiny-creatures",
+      "source": "tiny-creatures/Tiles/tile_0039.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "1ae424be897e2245b65a5aee54cafbe18ee93308d2b29dfca63b04c7cd3a95f4"
+    },
+    {
+      "id": "font.kenpixel",
+      "file": "fonts/kenpixel.ttf",
+      "kind": "font",
+      "pack": "kenney-fonts",
+      "source": "kenpixel.ttf",
+      "width": 0,
+      "height": 0,
+      "sha256": "9a432ac16002769b31d4bd27f764e3fbde54da86db5b6855e80d22752aeaf952"
+    },
+    {
+      "id": "fx.circle_01",
+      "file": "fx/circle_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/circle_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "06f7db17cccbe850f22c937669fd4dc262e066f8cdbd2ae44fc54891c83062a4"
+    },
+    {
+      "id": "fx.dirt_01",
+      "file": "fx/dirt_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/dirt_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "2bfbb14d4f99982db4712d224bcef3157e7035d09d3b76cb09b64e19946be6d7"
+    },
+    {
+      "id": "fx.dirt_02",
+      "file": "fx/dirt_02.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/dirt_02.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "64c4d7d7f529e9ce78929ebf5b312b664ac177cfb63b943f5f2fa2b9bffe9452"
+    },
+    {
+      "id": "fx.ember",
+      "file": "actors/ember.png",
+      "kind": "fx",
+      "pack": "tiny-creatures",
+      "source": "tiny-creatures/Tiles/tile_0055.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "bf31a985a74539ff44226deef9aaa7a6cb4222ae30c1c642f205543f244f74ec"
+    },
+    {
+      "id": "fx.fire_01",
+      "file": "fx/fire_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/fire_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "35fc73c16895d11e6782aba8d4a9b374cd09fad914429cef12d1f6612a38851b"
+    },
+    {
+      "id": "fx.fire_02",
+      "file": "fx/fire_02.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/fire_02.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "79e656b11d3a0ac9caee1c5961295f1590b9281c53b7ed624d8fff3b888d5681"
+    },
+    {
+      "id": "fx.flame_01",
+      "file": "fx/flame_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/flame_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "dc6b5decd0e7e99900b0493fa1496f80e34d272f5603081634d0e99235ea9d2b"
+    },
+    {
+      "id": "fx.flame_02",
+      "file": "fx/flame_02.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/flame_02.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "ba416e354fb714a45dc665640b8df00d3f5458f45474eeb0db223a78fce0fda9"
+    },
+    {
+      "id": "fx.flame_03",
+      "file": "fx/flame_03.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/flame_03.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "195f614a39a40b3e03961887e2d817f19bf4ec47f7091a42977c9923b55d8ccf"
+    },
+    {
+      "id": "fx.flame_04",
+      "file": "fx/flame_04.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/flame_04.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "abc25d707440796489d42e53315b89aa3da54b1b72338e0a0b708ccde78fc0a7"
+    },
+    {
+      "id": "fx.light_01",
+      "file": "fx/light_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/light_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "c9e0e947892b87cb71e110e60d85798810142b11aed154542c50b17dc93033b0"
+    },
+    {
+      "id": "fx.muzzle_01",
+      "file": "fx/muzzle_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/muzzle_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "93bc6bad029daf7a67f4933f3ece8c306a0ab62cafc454cad25bcf512bd0a7a4"
+    },
+    {
+      "id": "fx.muzzle_02",
+      "file": "fx/muzzle_02.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/muzzle_02.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "1ecabf57a7f1a2ddfe51c778b3cbdea1da6806b4f8e630816b06ee82a73e8993"
+    },
+    {
+      "id": "fx.scorch_01",
+      "file": "fx/scorch_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/scorch_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "bae15192478d1db2cf6da8bccc3e7fad43a87d4354725d66e7d8d33987b8802c"
+    },
+    {
+      "id": "fx.smoke_01",
+      "file": "fx/smoke_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/smoke_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "288b7a29b659030fe7da333159c641e2325e41e704c05b8c6db1531b59c09897"
+    },
+    {
+      "id": "fx.smoke_02",
+      "file": "fx/smoke_02.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/smoke_02.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "34e8306ddf2ab493e58ea36b0e83db2b621a6296fe6ee72aa7ebb4f4554e099e"
+    },
+    {
+      "id": "fx.smoke_03",
+      "file": "fx/smoke_03.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/smoke_03.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "588255cfa015d2fd44488cf9a03d15edd73b2f5777dbf0301f431835b49eacc4"
+    },
+    {
+      "id": "fx.spark_01",
+      "file": "fx/spark_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/spark_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "d74634d80aed77812c69e071c92f6ea7e81e54b86e8d4310407a15fcc8a0afb7"
+    },
+    {
+      "id": "fx.spark_02",
+      "file": "fx/spark_02.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/spark_02.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "13950760bbc53b24d70226c55b9dd658278806f0cc0a03370af1af6b54466998"
+    },
+    {
+      "id": "fx.spark_03",
+      "file": "fx/spark_03.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/spark_03.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "89c6159f0a532c3d2409e20e36f9885435ceaa42817da40f5f37112527ffd869"
+    },
+    {
+      "id": "fx.spark_04",
+      "file": "fx/spark_04.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/spark_04.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "542198dcb07aab51469cdb6211c87583ebc2516e6b03238fafbf92c6c8966707"
+    },
+    {
+      "id": "fx.star_01",
+      "file": "fx/star_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/star_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "fa4440aefefcf5eea5cb816194a216d865e241fc1c8794ed526dc006ac9bd397"
+    },
+    {
+      "id": "fx.trace_01",
+      "file": "fx/trace_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/trace_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "fb5857094cacdfaed6886ab48f545a13a64d6fe646030b124b2e334705d7f408"
+    },
+    {
+      "id": "fx.trace_02",
+      "file": "fx/trace_02.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/trace_02.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "590bf09870a76e840068cd84333d14cde0666d1816e5636efac6201440dc66c7"
+    },
+    {
+      "id": "fx.twirl_01",
+      "file": "fx/twirl_01.png",
+      "kind": "fx",
+      "pack": "particle-pack",
+      "source": "PNG/twirl_01.png",
+      "width": 512,
+      "height": 512,
+      "sha256": "18137131f93a9f97dbe9ba6f405a6c89236759875635c97be8c4859617a6a5f7"
+    },
+    {
+      "id": "town.bush.5",
+      "file": "town/bush_5.png",
+      "kind": "prop",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0005.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "5c09569d7e0351146e194d9beb7b573e0869978334cc9e093a57dea8705e81da"
+    },
+    {
+      "id": "town.dirt.39",
+      "file": "town/dirt_39.png",
+      "kind": "tile",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0039.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "fd9127ce420b7e05ba2bb361a82c9301b95d2c55d3eab899198819e9ba78214a"
+    },
+    {
+      "id": "town.dirt.40",
+      "file": "town/dirt_40.png",
+      "kind": "tile",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0040.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "1ab17e4b24be7eaeb6d8830c0e763b58a66fe2b8f70c15242fbde5138007d334"
+    },
+    {
+      "id": "town.fence.h",
+      "file": "town/fence_h_44.png",
+      "kind": "prop",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0044.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "4653e4c38fe71ce96287eca370385c00c857b017eecb8458713f1e5f5a9ce262"
+    },
+    {
+      "id": "town.fence.v",
+      "file": "town/fence_v_45.png",
+      "kind": "prop",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0045.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "4e64ae7ed028b443d8823ccbbb18b1b90b568b8ce34fb24b24bf07e8582853b5"
+    },
+    {
+      "id": "town.grass.0",
+      "file": "town/grass_0.png",
+      "kind": "tile",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0000.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "d4c692ef80ee97b3395b885ae07020d42a106683ff3650df240f8e972bd5a041"
+    },
+    {
+      "id": "town.grass.1",
+      "file": "town/grass_1.png",
+      "kind": "tile",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0001.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "cf3b3df8669e621af90944fb3155b15f13adf203dda464e6149d7318f3660713"
+    },
+    {
+      "id": "town.grass.2",
+      "file": "town/grass_2.png",
+      "kind": "tile",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0002.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "ea524c6974ad6203f46a3e68a360883d0d53dbbdaa237f6cd81ac6fd5be6ea7c"
+    },
+    {
+      "id": "town.path.48",
+      "file": "town/path_48.png",
+      "kind": "tile",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0048.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "7362f4df34b78d83fa8960f193bc15a3efc392c9d5ae7b4e308647051353969a"
+    },
+    {
+      "id": "town.path.49",
+      "file": "town/path_49.png",
+      "kind": "tile",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0049.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "674c9bb782acc6d640332167bbcee82e0d0984f147a1a6c9afaac983a863491c"
+    },
+    {
+      "id": "town.rock.76",
+      "file": "town/rock_76.png",
+      "kind": "prop",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0076.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "8d36d3a43d2e9a7b75f4d05874b6c4019b0af6aff44fcab5325048c264c15742"
+    },
+    {
+      "id": "town.tree.15",
+      "file": "town/tree_15.png",
+      "kind": "prop",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0015.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "e1d230db0d9b559d564a5062ea574e8233d5b0c4cd143377756a38cf11f7027c"
+    },
+    {
+      "id": "town.tree.3",
+      "file": "town/tree_3.png",
+      "kind": "prop",
+      "pack": "tiny-town",
+      "source": "Tiles/tile_0003.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "05ae1d16efd39ec9ec7315d8dba74f3aa85d4a75780f768cbca584dc96e1d2f2"
+    },
+    {
+      "id": "ui.inset",
+      "file": "ui/inset.png",
+      "kind": "ui",
+      "pack": "pixel-ui",
+      "source": "9-Slice/Ancient/white_inlay.png",
+      "width": 44,
+      "height": 44,
+      "sha256": "4e5aad8050304b39d6581b464e8c937bcd105b759f33b8558c7ddc7f6b55277b"
+    },
+    {
+      "id": "ui.panel",
+      "file": "ui/panel.png",
+      "kind": "ui",
+      "pack": "pixel-ui",
+      "source": "9-Slice/Ancient/white.png",
+      "width": 48,
+      "height": 48,
+      "sha256": "2808f3d552cdfeb47b272589b1ffef3f98d1f54d6e63abf5941abdad5d22fb53"
+    },
+    {
+      "id": "ui.panel.grey",
+      "file": "ui/panel_grey.png",
+      "kind": "ui",
+      "pack": "pixel-ui",
+      "source": "9-Slice/Ancient/grey.png",
+      "width": 48,
+      "height": 48,
+      "sha256": "4b6eadb1565f2b7890001b19e978eaf64830efa618dae554b43d0af4122fccde"
+    },
+    {
+      "id": "ui.panel.pressed",
+      "file": "ui/panel_pressed.png",
+      "kind": "ui",
+      "pack": "pixel-ui",
+      "source": "9-Slice/Ancient/white_pressed.png",
+      "width": 48,
+      "height": 48,
+      "sha256": "17c6cdc8272fc43cb2227feadb1ccf4e9abb75de465ad98fcaa6c7bd9da402e9"
+    }
+  ]
+}

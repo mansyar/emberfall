@@ -111,8 +111,12 @@
 }
 
 .hud-room-code {
+  color: var(--color-text);
   font-size: var(--text-lg);
   letter-spacing: 4px;
+  text-shadow:
+    1px 1px 0 var(--color-night),
+    2px 2px 0 var(--color-fire-deep);
 }
 
 .hud-hint {
@@ -137,6 +141,10 @@
   left: 50%;
   color: var(--color-danger);
   transform: translateX(-50%);
+}
+
+.hud-status:empty {
+  display: none;
 }
 
 .hud-fire {
@@ -264,9 +272,6 @@
 .hud-overlay-panel {
   min-width: 260px;
   padding: var(--space-6);
-  background-color: var(--color-deep-shadow);
-  border: 1px solid var(--color-cool-mid);
-  border-radius: 4px;
 }
 
 .hud-overlay-title {
@@ -299,9 +304,6 @@
   width: 100%;
   max-width: 360px;
   padding: var(--space-6);
-  background-color: var(--color-deep-shadow);
-  border: 1px solid var(--color-danger);
-  border-radius: 4px;
   text-align: center;
 }
 

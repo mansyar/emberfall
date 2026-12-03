@@ -188,15 +188,21 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 - No containers required for day-to-day work.
 - `bun install`, then `bun run dev` starts Vite on `5173` and Bun on `3000`, with
   Vite proxying `/ws` to Bun.
-- `bun run fetch-assets` copies the needed CC0 subset into `public/assets/`; the
-  subset is committed so builds are offline and fast.
+- `bun run fetch-assets` copies the pinned CC0 subset into `client/public/art/`
+  from `client/public/art/manifest.json`; `bun run fetch-assets:check` verifies
+  every checksum and byte count. The subset (55 assets, ~1.4 MB) and its license
+  files are committed so builds are offline and fast.
+- The pixel UI font is a `fontTools.subset` rebuild of Kenney `kenpixel.ttf`
+  because the upstream file fails Chromium OTS decoding; `fetch-assets` preserves
+  the rebuilt file instead of overwriting it.
 - SQLite is created on first run; delete `./data/emberfall.sqlite` to reset.
 - No secrets are required locally. Production reads `COOLIFY_WEBHOOK` and
   `COOLIFY_TOKEN` from GitHub secrets; the app itself needs neither.
 
 ## Constraints
 
-- CC0 assets only (Kenney Tiny Dungeon, Kenney Roguelike/RPG, Tiny Creatures).
+- CC0 assets only (Kenney Tiny Dungeon, Tiny Town, Particle Pack, Pixel UI,
+  Kenney Fonts; Clint Bellanger Tiny Creatures).
 - No database server; SQLite is embedded.
 - No native wrapper in v1; web + PWA only.
 - Desktop-first; mobile is out of scope.

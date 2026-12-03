@@ -1,0 +1,11 @@
+/**
+ * Pixel UI font (FR-9). Kenney's Kenpixel is CC0 and committed under
+ * `/art/fonts/`; `font-display: swap` keeps the lobby readable until it lands.
+ */
+@font-face {
+  font-family: 'Kenpixel';
+  src: url('/art/fonts/kenpixel.ttf') format('truetype');
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400;
+}

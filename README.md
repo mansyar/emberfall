@@ -162,6 +162,29 @@ clock, embers, loadouts, fire HP, and hit validation. Each client owns its avata
 projectiles, and damage reports. `shared/` and `content/` never import `client/` or
 `server/`.
 
+## Art
+
+The playfield and UI use a pinned, checksummed CC0 subset; nothing is fetched from
+a CDN at runtime. Packs: Kenney Tiny Dungeon, Tiny Town, Particle Pack, Pixel UI,
+and Fonts, plus Clint Bellanger's Tiny Creatures.
+
+- Assets live under `client/public/art/`; the manifest is
+  `client/public/art/manifest.json`, licenses are `client/public/art/LICENSES.md`
+  and `client/public/art/licenses/*.txt`.
+- `bun run fetch-assets` downloads the pinned archives and verifies checksums;
+  `bun run fetch-assets:check` verifies the committed files without writing.
+- `?art=off` restores the shape renderer for the playfield; the game stays
+  playable. The shared UI font and panels are DOM chrome and still load.
+
+## Art limits
+
+- One campsite arena; no Chapel or Frozen Pond dressing.
+- Five enemy sprites; no boss art.
+- A composite campfire (stone ring, logs, layered flame, embers, smoke), not a
+  single sprite.
+- No audio or music.
+- The shape fallback is retained per asset and through `?art=off`.
+
 ## Container
 
 ```bash

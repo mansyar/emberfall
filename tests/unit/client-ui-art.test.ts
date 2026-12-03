@@ -1,0 +1,139 @@
+import { access, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { validateManifest } from '../../client/src/render/assets';
+import { loadUiFont, type UiFontSet } from '../../client/src/ui/font';
+
+const STYLE_DIR = join(process.cwd(), 'client', 'src', 'styles');
+const ART_DIR = join(process.cwd(), 'client', 'public', 'art');
+const STYLE_SHEETS = [
+  'fonts.css',
+  'tokens.css',
+  'base.css',
+  'lobby.css',
+  'hud.css',
+  'dawn.css',
+  'dev.css',
+] as const;
+
+function stylesheet(name: (typeof STYLE_SHEETS)[number]): Promise<string> {
+  return readFile(join(STYLE_DIR, name), 'utf8');
+}
+
+describe('pixel UI styles', () => {
+  it('declares the Kenpixel face with a swap fallback', async () => {
+    const fonts = await stylesheet('fonts.css');
+    expect(fonts).toContain('@font-face');
+    expect(fonts).toContain("font-family: 'Kenpixel';");
+    expect(fonts).toContain("src: url('/art/fonts/kenpixel.ttf') format('truetype');");
+    expect(fonts).toContain('font-display: swap;');
+  });
+
+  it('puts the pixel face on the UI stack without changing size tokens', async () => {
+    const tokens = await stylesheet('tokens.css');
+    expect(tokens).toContain("--font-ui: 'Kenpixel', ui-monospace, monospace;");
+    expect(tokens).toContain('--text-sm: 12px;');
+    expect(tokens).toContain('--text-md: 14px;');
+    expect(tokens).toContain('--text-lg: 20px;');
+    expect(tokens).toContain('--text-xl: 32px;');
+  });
+
+  it('defines the 9-slice geometry, image, and border tokens', async () => {
+    const tokens = await stylesheet('tokens.css');
+    for (const declaration of [
+      '--panel-slice: 12px;',
+      '--panel-border-width: 2px;',
+      "--panel-image: url('/art/ui/panel.png');",
+      "--panel-pressed-image: url('/art/ui/panel_pressed.png');",
+      "--panel-grey-image: url('/art/ui/panel_grey.png');",
+      "--panel-inset-image: url('/art/ui/inset.png');",
+      '--panel-warm-border: var(--color-fire-mid);',
+      '--panel-cool-border: var(--color-cool-mid);',
+    ]) {
+      expect(tokens).toContain(declaration);
+    }
+  });
+
+  it('draws tinted 9-slice panels with a warm border fallback', async () => {
+    const base = await stylesheet('base.css');
+    expect(base).toContain('border-image: var(--panel-image) 12 fill / 12px stretch;');
+    expect(base).toContain('image-rendering: pixelated;');
+    expect(base).toMatch(
+      /\.pixel-panel \{[^}]*background-color: var\(--panel-fill\);[^}]*border: var\(--panel-border-width\) solid var\(--panel-warm-border\);/s,
+    );
+    expect(base).toContain('.pixel-panel--grey');
+    expect(base).toContain('.pixel-panel--pressed');
+    expect(base).toContain('.pixel-panel--compact');
+    expect(base).toContain('.pixel-inset');
+  });
+
+  it('keeps focus visible and reduced motion effective', async () => {
+    const base = await stylesheet('base.css');
+    expect(base).toMatch(
+      /:focus-visible \{[^}]*outline: 2px solid var\(--color-fire-mid\);[^}]*outline-offset: 2px;/s,
+    );
+    expect(base).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.button,[^}]*\.hud-meter-fill \{[^}]*transition: none;/s,
+    );
+    expect(base).toContain('.button:disabled');
+    expect(base).toMatch(/\.button:disabled \{[^}]*opacity: 0\.5;/s);
+  });
+
+  it('only references art that is in the committed manifest and on disk', async () => {
+    const urls = new Set<string>();
+    for (const sheet of STYLE_SHEETS) {
+      const text = await stylesheet(sheet);
+      for (const match of text.matchAll(/url\('(\/art\/[^']+)'\)/g)) {
+        const url = match[1];
+        if (url !== undefined) {
+          urls.add(url);
+        }
+      }
+    }
+    expect(urls.size).toBeGreaterThanOrEqual(5);
+
+    const parsed: unknown = JSON.parse(await readFile(join(ART_DIR, 'manifest.json'), 'utf8'));
+    const manifestFiles = new Set(
+      validateManifest(parsed).assets.map((asset) => `/art/${asset.file}`),
+    );
+    for (const url of urls) {
+      expect(manifestFiles.has(url), `${url} is missing from the art manifest`).toBe(true);
+      await expect(access(join(ART_DIR, url.replace('/art/', '')))).resolves.toBeUndefined();
+    }
+  });
+});
+
+describe('loadUiFont', () => {
+  it('resolves when the environment has no font set', async () => {
+    await expect(loadUiFont(undefined)).resolves.toBeUndefined();
+  });
+
+  it('loads the pixel face and then waits for the font set', async () => {
+    const calls: string[] = [];
+    const fonts: UiFontSet = {
+      load: async (font) => {
+        calls.push(`load:${font}`);
+        return [];
+      },
+      get ready() {
+        calls.push('ready');
+        return Promise.resolve(undefined);
+      },
+    };
+
+    await loadUiFont(fonts);
+
+    expect(calls).toEqual(['load:12px Kenpixel', 'ready']);
+  });
+
+  it('does not reject when the browser refuses the face', async () => {
+    const fonts: UiFontSet = {
+      load: () => Promise.reject(new Error('missing face')),
+      ready: Promise.resolve(undefined),
+    };
+
+    await expect(loadUiFont(fonts)).resolves.toBeUndefined();
+  });
+});
