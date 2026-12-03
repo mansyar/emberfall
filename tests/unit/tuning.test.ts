@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SIM } from '@emberfall/content';
+import { REVIVE, SIM } from '@emberfall/content';
 
 import {
   CARRIED_POINTS_CAP,
@@ -50,6 +50,25 @@ describe('content-owned sim tuning (F6)', () => {
       enemyHpPerPlayer: 0.5,
       pulsePointsPerPlayer: 0.25,
       nightOneSwarmlings: 5,
+    });
+  });
+});
+
+describe('revive tuning', () => {
+  it('preserves the shipped revive values', () => {
+    expect(REVIVE).toEqual({
+      bleedoutMs: 20000,
+      lightDrainFactor: 0.5,
+      rangePx: 24,
+      rangeTolerancePx: 8,
+      channelMsByParty: { two: 1500, three: 1250, four: 1000 },
+      releaseDecayPerSecond: 0.75,
+      lastEmberDamagePct: 0.25,
+      lastEmberSpeedPct: 0.5,
+      wispSpeedPct: 0.4,
+      wispLightRadiusPx: 20,
+      pingCooldownMs: 2000,
+      pingTtlMs: 3000,
     });
   });
 });

@@ -238,6 +238,8 @@ export class GameConnection {
       case 'state':
       case 'pick':
       case 'ready':
+      case 'revive':
+      case 'helpPing':
         // Client-only messages; a server must not send them.
         return;
       case 'shot':
@@ -258,6 +260,11 @@ export class GameConnection {
         return;
       case 'loadout':
         this.handlers.onLoadout(message);
+        return;
+      case 'revived':
+      case 'reviveBurst':
+      case 'helpPingEvent':
+        // The revive presentation is wired in Phase 4 of the down/revive track.
         return;
       default: {
         const unhandled: never = message;

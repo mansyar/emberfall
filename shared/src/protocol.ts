@@ -7,10 +7,12 @@
  * Bump when a frame layout changes; peers on another version are rejected.
  *
  * v3 adds night state, carried and dropped embers, enemy projectiles, per-player
- * tags, and the dawn offer/ready/loadout exchange. A v2 peer is rejected with
- * `version_mismatch`; the v3 server keeps serving other rooms.
+ * tags, and the dawn offer/ready/loadout exchange. v4 adds downed bleedout,
+ * revive counts, the revive and Help-ping intents, and their server events. A v2
+ * or v3 peer is rejected with `version_mismatch`; a v4 server keeps serving other
+ * rooms.
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** Longest string a frame may carry, in UTF-8 bytes. */
 export const MAX_STRING_BYTES = 64;
@@ -77,6 +79,11 @@ export const MESSAGE_TAG = {
   ready: 14,
   offer: 15,
   loadout: 16,
+  revive: 17,
+  helpPing: 18,
+  revived: 19,
+  reviveBurst: 20,
+  helpPingEvent: 21,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -129,6 +136,10 @@ export interface SnapshotPlayer {
   readonly embers: number;
   /** Last picked card tag (0 none, 1 fire, 2 pierce, 3 support, 4 greed). */
   readonly tag: number;
+  /** Remaining bleedout in ms; 0 when alive, full 20,000 when freshly downed. */
+  readonly bleedoutMs: number;
+  /** Revives this player has performed during the run. */
+  readonly revives: number;
 }
 
 /**
@@ -269,6 +280,40 @@ export interface ReadyMessage {
   readonly ready: boolean;
 }
 
+/** Client → server: hold-E revive intent aimed at a downed ally. */
+export interface ReviveMessage {
+  readonly type: 'revive';
+  readonly targetId: string;
+}
+
+/** Client → server: a downed player's Help ping; it carries no payload. */
+export interface HelpPingMessage {
+  readonly type: 'helpPing';
+}
+
+/** Server → revived client: you are back on your feet with this much HP. */
+export interface RevivedMessage {
+  readonly type: 'revived';
+  readonly byId: string;
+  readonly byName: string;
+  readonly hp: number;
+}
+
+/** Server → everyone: a revive completed, so the burst can be drawn. */
+export interface ReviveBurstMessage {
+  readonly type: 'reviveBurst';
+  readonly byId: string;
+  readonly targetId: string;
+}
+
+/** Server → everyone: a downed player's world-anchored Help ping. */
+export interface HelpPingEventMessage {
+  readonly type: 'helpPingEvent';
+  readonly playerId: string;
+  readonly x: number;
+  readonly y: number;
+}
+
 /** Latency and clock probe. */
 export interface PingMessage {
   readonly type: 'ping';
@@ -295,6 +340,8 @@ export type ClientMessage =
   | HitMessage
   | PickMessage
   | ReadyMessage
+  | ReviveMessage
+  | HelpPingMessage
   | PingMessage
   | PongMessage;
 
@@ -306,6 +353,9 @@ export type ServerMessage =
   | EnemyContactMessage
   | OfferMessage
   | LoadoutMessage
+  | RevivedMessage
+  | ReviveBurstMessage
+  | HelpPingEventMessage
   | PingMessage
   | PongMessage
   | ErrorMessage;

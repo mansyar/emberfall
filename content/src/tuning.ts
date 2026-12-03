@@ -1,4 +1,4 @@
-import type { EmberSettings, LightSettings, RunSettings } from './schemas.ts';
+import type { EmberSettings, LightSettings, ReviveSettings, RunSettings } from './schemas.ts';
 
 /** Run-wide tuning: how long a run is and how dawn heals. */
 export const RUN: RunSettings = {
@@ -73,4 +73,20 @@ export const EMBER: EmberSettings = {
   depositRadiusPx: 40,
   healPerEmber: 5,
   carryCap: 3,
+};
+
+/** Down, bleedout, revive, and Help-ping tuning. */
+export const REVIVE: ReviveSettings = {
+  bleedoutMs: 20000,
+  lightDrainFactor: 0.5,
+  rangePx: 24,
+  rangeTolerancePx: 8,
+  channelMsByParty: { two: 1500, three: 1250, four: 1000 },
+  releaseDecayPerSecond: 0.75,
+  lastEmberDamagePct: 0.25,
+  lastEmberSpeedPct: 0.5,
+  wispSpeedPct: 0.4,
+  wispLightRadiusPx: 20,
+  pingCooldownMs: 2000,
+  pingTtlMs: 3000,
 };

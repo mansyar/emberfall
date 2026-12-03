@@ -191,6 +191,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
         kills: combat.kills,
         embers: combat.embers,
         tag: combat.tag,
+        bleedoutMs: 0,
+        revives: 0,
       });
     }
 

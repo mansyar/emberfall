@@ -162,6 +162,25 @@ export const emberSchema = z.strictObject({
   carryCap: z.number().int().min(1).max(MAX_CARRIED_EMBERS),
 });
 
+export const reviveSchema = z.strictObject({
+  bleedoutMs: positiveNumber,
+  lightDrainFactor: percentFraction,
+  rangePx: positiveNumber,
+  rangeTolerancePx: nonNegativeNumber,
+  channelMsByParty: z.strictObject({
+    two: positiveNumber,
+    three: positiveNumber,
+    four: positiveNumber,
+  }),
+  releaseDecayPerSecond: percentFraction,
+  lastEmberDamagePct: nonNegativeNumber,
+  lastEmberSpeedPct: nonNegativeNumber,
+  wispSpeedPct: percentFraction,
+  wispLightRadiusPx: positiveNumber,
+  pingCooldownMs: nonNegativeNumber,
+  pingTtlMs: positiveNumber,
+});
+
 export const nightSchema = z.strictObject({
   night: z.number().int().min(1).max(NIGHTS_PER_RUN),
   durationMs: positiveNumber,
@@ -255,6 +274,7 @@ export const contentSchema = z
     run: runSchema,
     light: lightSchema,
     ember: emberSchema,
+    revive: reviveSchema,
     nights: z.array(nightSchema).length(NIGHTS_PER_RUN),
     weapons: z.array(weaponSchema).min(1),
     enemies: z.array(enemySchema).min(1),
@@ -316,5 +336,6 @@ export type CardModifiers = z.infer<typeof cardModifiersSchema>;
 export type RunSettings = z.infer<typeof runSchema>;
 export type LightSettings = z.infer<typeof lightSchema>;
 export type EmberSettings = z.infer<typeof emberSchema>;
+export type ReviveSettings = z.infer<typeof reviveSchema>;
 export type Night = z.infer<typeof nightSchema>;
 export type Content = z.infer<typeof contentSchema>;

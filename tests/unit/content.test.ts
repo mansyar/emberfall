@@ -9,6 +9,7 @@ import {
   LIGHT,
   NIGHTS,
   PISTOL,
+  REVIVE,
   RUN,
   SHADE,
   cardById,
@@ -181,6 +182,7 @@ describe('content definitions', () => {
     expect(CONTENT.run).toEqual(RUN);
     expect(CONTENT.light).toEqual(LIGHT);
     expect(CONTENT.ember).toEqual(EMBER);
+    expect(CONTENT.revive).toEqual(REVIVE);
     expect(CONTENT.arena).toEqual(CAMPSITE);
   });
 
@@ -380,6 +382,40 @@ describe('content validation', () => {
     ];
 
     expect(() => validateContent(cardsWith(cards))).toThrow(/Invalid Emberfall content/);
+  });
+
+  it('rejects a bundle without the revive section', () => {
+    const withoutRevive: Record<string, unknown> = { ...CONTENT };
+    delete withoutRevive.revive;
+
+    expect(() => validateContent(withoutRevive)).toThrow(/Invalid Emberfall content/);
+  });
+
+  it('rejects a revive range that is not positive', () => {
+    expect(() => validateContent({ ...CONTENT, revive: { ...REVIVE, rangePx: -1 } })).toThrow(
+      /Invalid Emberfall content/,
+    );
+  });
+
+  it('rejects a revive channel table missing a party size', () => {
+    expect(() =>
+      validateContent({
+        ...CONTENT,
+        revive: { ...REVIVE, channelMsByParty: { two: 1500, three: 1250 } },
+      }),
+    ).toThrow(/Invalid Emberfall content/);
+  });
+
+  it('rejects a revive decay above one', () => {
+    expect(() =>
+      validateContent({ ...CONTENT, revive: { ...REVIVE, releaseDecayPerSecond: 1.5 } }),
+    ).toThrow(/Invalid Emberfall content/);
+  });
+
+  it('rejects an unknown revive field', () => {
+    expect(() => validateContent({ ...CONTENT, revive: { ...REVIVE, lava: true } })).toThrow(
+      /Invalid Emberfall content/,
+    );
   });
 
   it('reports the failing path in the error message', () => {
