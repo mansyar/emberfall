@@ -166,7 +166,7 @@
   `tests/unit/client-revive-ui.test.ts`, `tests/unit/dev-edits.test.ts`,
   `tests/e2e/revive.spec.ts`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **R1.T1: Fix the Last Ember server damage ceiling** — covers: F1
 - [ ] **R1.T2: Decay revive progress at 75%/s** — covers: F2
