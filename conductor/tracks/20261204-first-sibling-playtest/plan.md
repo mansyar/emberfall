@@ -41,7 +41,10 @@
 - **Touches:** `docs/playtest/session-1/log.md`
 - **Verification:** Manual (workflow `manual_exceptions`): the log fields are
   complete and the user confirms the session ran; `bun fmt --check`.
-- **Status:** pending
+- **Status:** blocked
+
+**Blocked on:** the session itself — three siblings, Discord voice, 60 minutes.
+No code or agent step can produce the log data.
 
 - [ ] **P2.T1: Run the session** - covers: FR-3
   - [ ] **P2.T1.1:** Create the room, share the code over Discord, confirm all
