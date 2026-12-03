@@ -201,3 +201,35 @@ frame and 40 peak particles. Licenses and the art handoff are documented.
 **Checkpoint:** `3d7a539`
 **Evidence:** `conductor/tracks/20261203-art-identity/verification/phase-6.md`
 
+
+## Phase R1: Review Fixes
+
+- **Goal:** Close the review findings F1-F8 so the flash limit, reduced motion,
+  color identity, pixel sampling, welcome lifecycle, and teardown match the spec.
+- **Depends on:** Phase 6
+- **Covers:** FR-2, FR-3, FR-7, FR-11, AC-3, AC-7, AC-10
+- **Touches:** `client/src/**`, `tests/unit/**`, `conductor/tracks/20261203-art-identity/verification/**`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** in_progress
+
+- [ ] **R1.T1: Rate-limit hit flashes to <=3 Hz** - covers: AC-10
+  - [ ] **R1.T1.1:** Skip flash onsets that arrive under 340 ms after the previous onset; keep the 80 ms visual latch.
+  - [ ] **R1.T1.2:** Add a unit test with synthetic timestamps proving at most three onsets in any 1000 ms window.
+- [ ] **R1.T2: Honour reduced motion in enemy idle animation** - covers: FR-11
+  - [ ] **R1.T2.1:** Return identity transforms from `EnemyVisual.animate` when reduced motion is on.
+  - [ ] **R1.T2.2:** Test that advancing time leaves rotation, offset, and scale unchanged.
+- [ ] **R1.T3: Keep seat colors stable per player id** - covers: FR-2, AC-3
+  - [ ] **R1.T3.1:** Assign a color once per id and reuse it for HUD, avatar, and afterimages.
+  - [ ] **R1.T3.2:** Test a roster removal then join: colors stay equal and unique.
+- [ ] **R1.T4: Use nearest-neighbor sampling for pixel art** - covers: FR-3
+  - [ ] **R1.T4.1:** Set `source.scaleMode = 'nearest'` for tile/prop/actor/enemy textures; leave `fx/` linear.
+  - [ ] **R1.T4.2:** Test the kind-to-scale-mode mapping.
+- [ ] **R1.T5: Freeze shape fire and ember pulses under reduced motion** - covers: FR-11
+  - [ ] **R1.T5.1:** Thread the flag into `ShapeFireVisual` and `EmberVisual`.
+  - [ ] **R1.T5.2:** Test both scales stay constant as time advances.
+- [ ] **R1.T6: Stop dropping snapshots during the welcome font load** - covers: none
+  - [ ] **R1.T6.1:** Move `loadUiFont` into `Game.start` and keep `handleWelcome` synchronous, or handle the promise explicitly.
+- [ ] **R1.T7: Destroy the game on disconnect** - covers: none
+  - [ ] **R1.T7.1:** Call `game.destroy()` in `handleClose` and extend destroy to remove the ticker, app, canvas, and listeners.
+- [ ] **R1.T8: Correct the depth-sort claim** - covers: none
+  - [ ] **R1.T8.1:** Clarify that props sort against each other and actors draw above the arena layer.
