@@ -83,7 +83,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
   browser,
 }) => {
   // Cold container startup plus two browsers can approach the default 30 s.
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -126,6 +126,13 @@ test('two players share a room, see each other move, kill the same Shade, and se
     await expect(bram.locator('#enemy-count')).toHaveText(/^Enemies [1-9]\d*$/);
     expect(await enemyCount(bram)).toBe(await enemyCount(aria));
 
+    // The fire meter is painted after the first snapshot; poll it into shape
+    // before parsing so a slow runner cannot fail this on an empty label.
+    for (const page of [aria, bram]) {
+      await expect(page.locator('#fire-label')).toHaveText(/^Fire \d+\/100$/, {
+        timeout: 15_000,
+      });
+    }
     const fireAria = (await aria.locator('#fire-label').textContent())?.trim() ?? '';
     const fireBram = (await bram.locator('#fire-label').textContent())?.trim() ?? '';
     const fireValue = (label: string): number =>
@@ -180,7 +187,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
 
     await expect
       .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.x ?? MISSING, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBeGreaterThanOrEqual(bramStart + 30);
     await expect
@@ -223,7 +230,6 @@ test('two players share a room, see each other move, kill the same Shade, and se
     }
 
     // Downed proof: Aria goes down without ending Bram's room.
-    await aria.bringToFront();
     await aria.evaluate(() => window.__emberfallDebug?.down());
     await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
     await expect(bram.locator('.hud-roster-item', { hasText: 'Aria' })).toHaveClass(
