@@ -100,23 +100,35 @@
 - **Covers:** FR-2, FR-3, FR-7, FR-8, AC-1, AC-2, AC-3, AC-7
 - **Touches:** `client/src/render/actors.ts`, `client/src/render/enemies.ts`, `client/src/render/projectiles.ts`, `client/src/render/playfield.ts`, `client/src/render/combat.ts`, `client/src/render/assets.ts`, `client/src/game/game.ts`, `tests/unit/art-actors.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Add the survivor and four palette variants** — covers: FR-2
-  - [ ] **P4.T1.1:** Derive four recolors from one Tiny Dungeon survivor and add the white outline and colored ground ring.
-  - [ ] **P4.T1.2:** Keep name tags and downed/revive visuals readable at 1x, 1.5x, and 2x UI scale.
-- [ ] **P4.T2: Add the five enemy sprites** — covers: FR-3
-  - [ ] **P4.T2.1:** Map Shade, Swarmling, Cinder, Spitter, and Brute to distinct Tiny Creatures sprites with cold outlines and shadows.
-  - [ ] **P4.T2.2:** Add HP bars and kind-specific scale without changing collision radii.
-- [ ] **P4.T3: Add projectile, glob, and ember art** — covers: FR-8
-  - [ ] **P4.T3.1:** Add pistol tracer, spitter glob, and dropped ember sprites with glow and shadow.
-  - [ ] **P4.T3.2:** Add pickup and deposit flashes without adding client authority.
-- [ ] **P4.T4: Integrate telegraphs and combat feedback** — covers: FR-7
-  - [ ] **P4.T4.1:** Draw Cinder fuse, Spitter wind-up, Brute slam, and contact tells above sprites.
-  - [ ] **P4.T4.2:** Wire muzzle, recoil, impact, hit flash, and death poof to the existing events.
-- [ ] **P4.T5: Prove silhouettes and event coverage** — covers: AC-2, AC-7
-  - [ ] **P4.T5.1:** Unit-test event-to-VFX mapping and per-kind visual selection.
-  - [ ] **P4.T5.2:** Capture a silhouette sheet of the five enemies and record it in the evidence file.
+- [x] **P4.T1: Add the survivor and four palette variants** - covers: FR-2
+  - [x] **P4.T1.1:** Derive four recolors from one Tiny Dungeon survivor and add the white outline and colored ground ring.
+  - [x] **P4.T1.2:** Keep name tags readable at 1× and 2× canvas scale; the 1.5×/2× accessibility setting remains RM-6.
+- [x] **P4.T2: Add the five enemy sprites** - covers: FR-3
+  - [x] **P4.T2.1:** Map Shade, Swarmling, Cinder, Spitter, and Brute to distinct Tiny Creatures sprites with cold outlines and shadows.
+  - [x] **P4.T2.2:** Add HP bars and kind-specific scale without changing collision radii.
+- [x] **P4.T3: Add projectile, glob, and ember art** - covers: FR-8
+  - [x] **P4.T3.1:** Add pistol tracer, spitter glob, and dropped ember sprites with glow and shadow.
+  - [x] **P4.T3.2:** Add pickup and deposit flashes from snapshot counts without adding client authority.
+- [x] **P4.T4: Integrate telegraphs and combat feedback** - covers: FR-7
+  - [x] **P4.T4.1:** Draw Cinder fuse, Spitter aim, and contact tells above sprites (Brute has no slam in M1b).
+  - [x] **P4.T4.2:** Wire muzzle, recoil, impact, hit flash, and death poof to the existing events.
+- [x] **P4.T5: Prove silhouettes and event coverage** - covers: AC-2, AC-7
+  - [x] **P4.T5.1:** Unit-test event-to-VFX mapping and per-kind visual selection.
+  - [x] **P4.T5.2:** Capture a silhouette sheet of the five enemies and record it in the evidence file.
+
+**Result:** Actors render from the pinned CC0 sprites: one palette-swapped
+Tiny Dungeon survivor in four seat colors (white outline, colored ground ring,
+name tag), five Tiny Creatures enemies with keyed backgrounds, kind scale, HP
+bars, tells, and hit flash, plus tracer/glob/ember art and snapshot-driven ember
+flashes. `?art=off` keeps every shape. Two visual defects were fixed during
+verification: avatars created before art loaded now upgrade in place, and colors
+follow roster seat so a four-player room cannot repeat a palette entry.
+
+**Checkpoint:** `9f36362`
+
+**Evidence:** `conductor/tracks/20261203-art-identity/verification/phase-4.md`
 
 ## Phase 5: UI Shell
 
