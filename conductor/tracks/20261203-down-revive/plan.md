@@ -76,23 +76,27 @@
   `tests/unit/client-health.test.ts`, `tests/unit/client-control.test.ts`,
   `tests/unit/client-movement.test.ts`, `tests/unit/client-revive.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Wisp control** - covers: FR-1
-  - [ ] **P3.T1.1:** Split movement from action gating; wisp speed 0.4; block fire, reload, and dash.
-  - [ ] **P3.T1.2:** Expose bleedout/wisp state to the debug bridge for E2E.
-- [ ] **P3.T2: Bleedout and spectate** - covers: FR-2, FR-6
-  - [ ] **P3.T2.1:** Adopt `bleedoutMs`; derive spectating at 0; freeze input.
-  - [ ] **P3.T2.2:** Restore input and 50% HP on the dawn revive.
-- [ ] **P3.T3: Revive channel** - covers: FR-3
-  - [ ] **P3.T3.1:** Select the nearest downed ally within 24 px + tolerance and the party-size duration.
-  - [ ] **P3.T3.2:** Progress on held `E`, decay at 0.75/s on release, cancel on damage, block fire/dash, emit one intent on completion.
-- [ ] **P3.T4: Last Ember** - covers: FR-5
-  - [ ] **P3.T4.1:** Apply 1.25x damage while 2+ are down.
-  - [ ] **P3.T4.2:** Apply 1.5x revive speed while 2+ are down.
-- [ ] **P3.T5: Tests** - covers: AC-1, AC-3, AC-5, AC-6
-  - [ ] **P3.T5.1:** New `client-revive` suite: duration, decay, interrupt, one intent.
-  - [ ] **P3.T5.2:** Update health/control/movement suites for wisp and spectate.
+- [x] **P3.T1: Wisp control** - covers: FR-1
+  - [x] **P3.T1.1:** Split movement from action gating; wisp speed 0.4; block fire, reload, and dash.
+  - [x] **P3.T1.2:** Expose bleedout/wisp state to the debug bridge for E2E.
+- [x] **P3.T2: Bleedout and spectate** - covers: FR-2, FR-6
+  - [x] **P3.T2.1:** Adopt `bleedoutMs`; derive spectating at 0; freeze input.
+  - [x] **P3.T2.2:** Restore input and 50% HP on the dawn revive.
+- [x] **P3.T3: Revive channel** - covers: FR-3
+  - [x] **P3.T3.1:** Select the nearest downed ally within 24 px + tolerance and the party-size duration.
+  - [x] **P3.T3.2:** Progress on held `E`, decay at 0.75/s on release, cancel on damage, block fire/dash, emit one intent on completion.
+- [x] **P3.T4: Last Ember** - covers: FR-5
+  - [x] **P3.T4.1:** Apply 1.25x damage while 2+ are down.
+  - [x] **P3.T4.2:** Apply 1.5x revive speed while 2+ are down.
+- [x] **P3.T5: Tests** - covers: AC-1, AC-3, AC-5, AC-6
+  - [x] **P3.T5.1:** New `client-revive` suite: duration, decay, interrupt, one intent.
+  - [x] **P3.T5.2:** Update health/control/movement suites for wisp and spectate.
+
+**Result:** verified
+**Checkpoint:** 52ec403
+**Evidence:** conductor/tracks/20261203-down-revive/verification/phase-3.md
 
 ## Phase 4: Client Presentation and Summary
 
