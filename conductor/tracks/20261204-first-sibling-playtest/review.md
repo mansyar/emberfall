@@ -3,9 +3,9 @@
 **Track:** Run the first sibling playtest on the co-op build
 **Type:** chore
 **Branch:** `chore/20261204-first-sibling-playtest`
-**Range:** `a44a3b2..0feea7e`
+**Range:** `a44a3b2..068424d`
 **Date:** 2026-12-04
-**Verdict:** BLOCK (round 2)
+**Verdict:** PASS WITH FINDINGS (round 3)
 
 ## Summary
 
@@ -15,7 +15,7 @@ satisfied by the host's night-4 report, but AC-3 still unmet as written while th
 fix labelled it "pass (duration only)". It also found an uncommitted acceptance
 edit (N1), stale progress counters (N2), a wrong section citation (N3), and a
 "fire HP at dawn" contradiction in the defeat row (N4). All were resolved in R2;
-the final verdict is PASS WITH FINDINGS with AC-3 carried as accepted debt.
+round 3 verified the delta as PASS WITH FINDINGS: no High or Medium code defect, AC-3 carried as accepted debt, and four traceability nits (N2 recurrence, N5-N7) corrected in this record.
 
 ## Verification
 
@@ -39,8 +39,8 @@ committed in R2.
 | --- | --- | --- | --- |
 | FR-1 | P1.T1.1/T1.2 | `log.md` deploy proof; `findings.md` copy | covered |
 | FR-2 | P1.T2.1 | `protocol.md` §1–§7 | covered |
-| FR-3 | P2.T1.1 | `log.md` Header — ~5 minutes, night-4 defeat | covered (far under the 40–60 min window; recorded) |
-| FR-4 | P2.T2.1/T2.2 | `log.md` Nights 1–4 | covered (revive counts not captured) |
+| FR-3 | P2.T1.1 | `log.md` Header — ~5 minutes, night-4 defeat | partial — recorded, far under the 40–60 min window |
+| FR-4 | P2.T2.1/T2.2 | `log.md` Nights 1–4 | partial — revive counts/timestamps not captured |
 | FR-5 | P2.T3.1/T3.2 | host report; P2–P4 reason stated | partial (AC-5 passes) |
 | FR-6 | P3.T1.1 | `findings.md` F1–F4 | covered |
 | FR-7 | P3.T2.1/T2.2 | `roadmap.md` RM-12/RM-13; RM-1 dependency cleared | covered |
@@ -147,7 +147,7 @@ VFX scale) and RM-13 (end-of-run restart), not this track's work.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 1 | 6 | 3 | 9 in R1 |
 | 2 | BLOCK | 0 | 1 | 2 | 2 | 5 in R2 |
-| 3 | pending delta verification | — | — | — | — | — |
+| 3 | PASS WITH FINDINGS | 0 | 0 | 0 | 0 | 5 resolved |
 
 ## Doc sync
 

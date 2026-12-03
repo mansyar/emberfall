@@ -2,7 +2,7 @@
 
 **Branch:** `chore/20261204-first-sibling-playtest`
 **Base:** `main` at `a44a3b2`
-**Head:** `0feea7e` plus this file (R1 fixes)
+**Head:** `fe17dd6` plus this file (R2 fixes)
 **Date:** 2026-12-04
 
 ## Strategy results
