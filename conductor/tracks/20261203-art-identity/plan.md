@@ -14,20 +14,26 @@
 - **Covers:** FR-1, FR-10, NFR-4, NFR-5, NFR-6, AC-9, AC-12
 - **Touches:** `client/public/art/**`, `scripts/fetch-assets.ts`, `package.json`, `client/src/render/assets.ts`, `tests/unit/art-manifest.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Pin the CC0 subset and write the manifest** — covers: FR-1
-  - [ ] **P1.T1.1:** Select the Tiny Town ground/tree/fence tiles, Tiny Dungeon props and survivor, five Tiny Creatures enemies, Particle Pack effect textures, Pixel UI 9-slice pieces, and the pixel font.
-  - [ ] **P1.T1.2:** Write `client/public/art/manifest.json` with source pack, source URL, license, checksum, dimensions, and sprite id for every file.
-- [ ] **P1.T2: Add the fetch, checksum, and license pipeline** — covers: FR-1
-  - [ ] **P1.T2.1:** Add `scripts/fetch-assets.ts` to download pinned sources to a temporary directory, extract the selected files, and verify checksums.
-  - [ ] **P1.T2.2:** Add `bun run fetch-assets` and `bun run fetch-assets:check`; write `client/public/art/LICENSES.md`.
-- [ ] **P1.T3: Add the runtime loader and art toggle** — covers: FR-1, FR-10
-  - [ ] **P1.T3.1:** Add `client/src/render/assets.ts` with manifest loading, deterministic preload, and a typed sprite lookup.
-  - [ ] **P1.T3.2:** Add `?art=off` selection and a per-asset fallback that keeps the shape renderer usable when a texture is missing.
-- [ ] **P1.T4: Prove the manifest and fallback** — covers: AC-9, AC-12
-  - [ ] **P1.T4.1:** Unit-test manifest validation, checksum rejection, missing-texture fallback, and art-on/art-off selection.
-  - [ ] **P1.T4.2:** Record the asset count and committed byte size in the phase evidence.
+- [x] **P1.T1: Pin the CC0 subset and write the manifest** - covers: FR-1
+  - [x] **P1.T1.1:** Select the Tiny Town ground/tree/fence tiles, Tiny Dungeon props and survivor, five Tiny Creatures enemies, Particle Pack effect textures, Pixel UI 9-slice pieces, and the pixel font.
+  - [x] **P1.T1.2:** Write `client/public/art/manifest.json` with source pack, source URL, license, checksum, dimensions, and sprite id for every file.
+- [x] **P1.T2: Add the fetch, checksum, and license pipeline** - covers: FR-1
+  - [x] **P1.T2.1:** Add `scripts/fetch-assets.ts` to download pinned sources to a temporary directory, extract the selected files, and verify checksums.
+  - [x] **P1.T2.2:** Add `bun run fetch-assets` and `bun run fetch-assets:check`; write `client/public/art/LICENSES.md`.
+- [x] **P1.T3: Add the runtime loader and art toggle** - covers: FR-1, FR-10
+  - [x] **P1.T3.1:** Add `client/src/render/assets.ts` with manifest loading, deterministic preload, and a typed sprite lookup.
+  - [x] **P1.T3.2:** Add `?art=off` selection and a per-asset fallback that keeps the shape renderer usable when a texture is missing.
+- [x] **P1.T4: Prove the manifest and fallback** - covers: AC-9, AC-12
+  - [x] **P1.T4.1:** Unit-test manifest validation, checksum rejection, missing-texture fallback, and art-on/art-off selection.
+  - [x] **P1.T4.2:** Record the asset count and committed byte size in the phase evidence.
+
+**Result:** 55 pinned CC0 assets (1,399,306 bytes) across six packs are committed under `client/public/art` with a checksummed manifest, six license texts, `LICENSES.md`, reproducible `fetch-assets` / `fetch-assets:check`, a pure manifest loader/`AssetLoader`, `?art=off`, and per-asset shape fallback. The live Tiny Town archive had been repacked; the pin was refreshed after confirming the selected sprite bytes were unchanged.
+
+**Checkpoint:** `99fc520`
+
+**Evidence:** `conductor/tracks/20261203-art-identity/verification/phase-1.md`
 
 ## Phase 2: Motion and VFX Foundation
 
