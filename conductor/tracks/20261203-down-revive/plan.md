@@ -139,7 +139,7 @@
 - **Touches:** `tests/e2e/**`, `README.md`, `docs/GDD.md`,
   `conductor/tracks/20261203-down-revive/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: E2E revive** - covers: AC-13
   - [ ] **P5.T1.1:** Two clients: down B, hold `E` as A in range, assert B is up at 50% and the summary counts one revive.
