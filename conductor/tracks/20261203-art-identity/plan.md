@@ -98,9 +98,9 @@
 - **Goal:** Every player, enemy, projectile, and pickup is a readable sprite with correct feedback.
 - **Depends on:** Phase 3
 - **Covers:** FR-2, FR-3, FR-7, FR-8, AC-1, AC-2, AC-3, AC-7
-- **Touches:** `client/src/render/actors.ts`, `client/src/render/enemies.ts`, `client/src/render/projectiles.ts`, `client/src/game/game.ts`, `tests/unit/art-actors.test.ts`
+- **Touches:** `client/src/render/actors.ts`, `client/src/render/enemies.ts`, `client/src/render/projectiles.ts`, `client/src/render/playfield.ts`, `client/src/render/combat.ts`, `client/src/render/assets.ts`, `client/src/game/game.ts`, `tests/unit/art-actors.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Add the survivor and four palette variants** — covers: FR-2
   - [ ] **P4.T1.1:** Derive four recolors from one Tiny Dungeon survivor and add the white outline and colored ground ring.
