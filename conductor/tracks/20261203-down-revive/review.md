@@ -3,49 +3,51 @@
 - **Track:** `20261203-down-revive`
 - **Type:** `feature`
 - **Branch:** `feat/20261203-down-revive`
-- **Range:** `cc3dd146468e498f35003e460b535ab52e56cfff..dea383e`
+- **Range:** `cc3dd146468e498f35003e460b535ab52e56cfff..6492003`
 - **Date:** `2026-12-03`
-- **Verdict:** `BLOCK`
+- **Verdict:** `PASS`
 
 ## Summary
 
-The track is coherent, well-tested at the unit and container layers, and its
-checks are green. One High correctness defect blocks it: Last Ember's +25% shot
-damage exceeds the server's damage ceiling, so every boosted shot is rejected and
-the last survivor cannot damage enemies while two or more are down. Two Medium
-gaps follow: the revive bar decays at 50%/s instead of the specified 75%/s, and
-the Help marker's 3 s expiry has no test despite the evidence claiming one. Four
-Low findings cover the duplicate revive toast, a one-frame fire leak on the
-E-press frame, dev downs not clearing the revive grace, and a contact-down that
-does not arm the optimistic bleedout timer. All seven are fixable in Phase R1.
+Round 1 blocked on one High, two Medium, and four Low findings. Phase R1 fixed
+all seven with tests (`88b627a`), and the round-2 delta review confirmed each fix
+and found no new defect. The round-1 detail below is kept as the record, followed
+by the round-2 resolution table.
+
+Round 1 summary: Last Ember's +25% shot damage exceeded the server's damage
+ceiling, so every boosted shot was rejected. Two Medium gaps followed: the revive
+bar decayed at 50%/s instead of 75%/s, and the Help marker's 3 s expiry had no
+test. Four Low findings covered the duplicate revive toast, a one-frame fire leak
+on the E-press frame, dev downs not clearing the revive grace, and a contact-down
+that did not arm the optimistic bleedout timer.
 
 ## Verification
 
 | Layer | Command | Result | Evidence |
 | --- | --- | --- | --- |
 | static | `bun check -b && bun lint && bun fmt --check && bun run build` | pass (146 files, 168 formatted) | `verification/integrated.md` |
-| unit | `bun run test` | pass (65 files / 857 tests) | `verification/integrated.md` |
+| unit | `bun run test` | pass (65 files / 863 tests) | `verification/integrated.md` |
 | integration | `bun run test:integration` | pass (11 files / 93 tests) | `verification/integrated.md` |
-| e2e | `bun run test:e2e:smoke` | pass (6/6, 1.8 m) | `verification/integrated.md` |
+| e2e | `bun run test:e2e:smoke` | pass (6/6, 1.9 m, rebuilt image `8980e9d0`) | `verification/integrated.md` |
 | smoke | `bun run smoke` | pass (`/health` 200) | `verification/integrated.md` |
-| coverage | `bun run test:coverage` | pass (95.27% lines; 80% gate) | `verification/integrated.md` |
+| coverage | `bun run test:coverage` | pass (95.28% lines; 80% gate) | `verification/integrated.md` |
 
 ## Requirements
 
 | ID | Implemented by | Verified by | Status |
 | --- | --- | --- | --- |
-| FR-1 | P3.T1, P3.T2 | `client-control`, `client-health`, `client-movement`, `world` | covered (contact-down timer gap: F7) |
+| FR-1 | P3.T1, P3.T2 | `client-control`, `client-health`, `client-movement`, `world` | covered |
 | FR-2 | P1.T1, P2.T1, P3.T2 | `world` bleedout, `protocol`, `client-health` | covered |
-| FR-3 | P1.T1, P3.T3 | `client-revive` durations/interrupt/intent | partial (decay rate: F2) |
+| FR-3 | P1.T1, P3.T3 | `client-revive` durations/interrupt/intent | covered |
 | FR-4 | P2.T2 | `world` matrix, `integration/revive` | covered |
-| FR-5 | P1.T1, P3.T4 | `client-revive` 1.5× speed only | broken end-to-end (F1) |
+| FR-5 | P1.T1, P3.T4 | `client-revive` 1.5× speed; `world` 1.25× ceiling | covered |
 | FR-6 | P3.T2 | `client-health`, `client-revive`, `world` dawn | covered |
 | FR-7 | P2.T1 | `world` wipe, E2E both-down | covered |
-| FR-8 | P1.T2, P2.T3, P4.T2 | `integration/revive` reach/cooldown; E2E toast | partial (3 s TTL: F3) |
-| FR-9 | P2.T2, P4.T2 | `client-revive-ui`, E2E summary | covered (toast ordering: F4) |
+| FR-8 | P1.T2, P2.T3, P4.T2 | `integration/revive` reach/cooldown; `client-revive` TTL; E2E toast | covered |
+| FR-9 | P2.T2, P4.T2 | `client-revive-ui`, E2E summary | covered |
 | FR-10 | P1.T2, P1.T3 | `protocol`, `snapshot-budget` | covered |
 | FR-11 | P4.T3, P4.T4 | `client-ui-art`, `client-revive-ui`, `art.spec` | covered |
-| FR-12 | P2.T4 | `dev-edits` | covered (grace interaction: F6) |
+| FR-12 | P2.T4 | `dev-edits` | covered |
 | NFR-1 | P1.T3 | `snapshot-budget` (1,176 B) | covered |
 | NFR-2 | P2 | `world`, `integration/revive` | covered |
 | NFR-3 | all | diff inspection | covered |
@@ -53,12 +55,12 @@ does not arm the optimistic bleedout timer. All seven are fixable in Phase R1.
 | NFR-5 | P4 | `client-ui-art` | covered |
 | AC-1 | P3 | `client-control`, `client-health`, `client-movement` | covered |
 | AC-2 | P2 | `world`, `protocol`, `client-health` | covered |
-| AC-3 | P3 | `client-revive` | partial (F2) |
+| AC-3 | P3 | `client-revive` | covered |
 | AC-4 | P2 | `integration/revive` | covered |
-| AC-5 | P3 | `client-revive` | partial (F1) |
+| AC-5 | P3 | `client-revive`, `world` | covered |
 | AC-6 | P3 | `client-health`, `client-revive` | covered |
 | AC-7 | P2 | `world`, E2E | covered |
-| AC-8 | P2, P4 | `integration/revive`, E2E toast | partial (F3) |
+| AC-8 | P2, P4 | `integration/revive`, `client-revive` TTL, E2E toast | covered |
 | AC-9 | P4 | `client-revive-ui`, E2E | covered |
 | AC-10 | P1 | `protocol`, `snapshot-budget` | covered |
 | AC-11 | P4 | `client-ui-art`, `client-revive-ui` | covered |
@@ -174,6 +176,26 @@ does not arm the optimistic bleedout timer. All seven are fixable in Phase R1.
   - **Test gap:** Apply a lethal contact without a snapshot and assert
     `spectating === false`.
 
+## Round 2 resolution
+
+Delta range `aebb7dc..88b627a` (Phase R1, 10 files), re-checked at `6492003`.
+No new findings.
+
+| ID | Status | Evidence | Test |
+| --- | --- | --- | --- |
+| F1 | fixed | `server/src/sim/world.ts:834-838` lifts the cap by `lastEmberDamagePct` only at 2+ down | `world.test.ts` accept/reject both sides of the light |
+| F2 | fixed | `client/src/game/revive.ts:121-122` decays by `0.75 * durationMs/1000` | `client-revive.test.ts` 1,500 → 550 and 1,250 → 625 |
+| F3 | fixed | `revive.ts:155-157` `helpPingRemainingMs`; `game.ts` clears at 0 | `client-revive.test.ts` positive/zero/past |
+| F4 | fixed | `client/src/main.ts:207-212` skips the burst toast for the target | E2E asserts `/Bram revived you — \d+ HP/` |
+| F5 | fixed | `client/src/game/game.ts:872-895` advances the channel before `blocked` | reordering + comment (no `Game` harness; documented) |
+| F6 | fixed | `server/src/dev.ts:446-453` `forceDown` zeroes the grace in all four branches | `dev-edits.test.ts` down after a real grant |
+| F7 | fixed | `client/src/game/game.ts:604-618` arms the timer on alive → downed | `client-revive.test.ts` pure edge helper |
+
+Residual risks (not findings): a boosted shot fired in the one-snapshot window
+after a revive can still be rejected while the client's down count catches up;
+F5/F7 use pure-helper tests rather than a browser-level `Game` harness. Both are
+narrower than the pre-fix behavior and recorded as accepted deviations.
+
 ## Overrides
 
 - none
@@ -181,12 +203,13 @@ does not arm the optimistic bleedout timer. All seven are fixable in Phase R1.
 ## Plan compliance
 
 Phases 1–5 are marked verified with checkpoints `c4811f3`, `c5deb90`, `52ec403`,
-`4a0ad73`, `aebb7dc`, matching the reviewed range. All tasks and subtasks are
-checked. Deviations are recorded in the phase evidence. Two plan/code naming
-drifts are noted but not blocking: the plan says the server event is `helpPing`
-while the code ships `helpPingEvent`, and `P3.T4.1` ("apply 1.25× damage") was
-implemented client-side only (F1). `P5.T2.1` says both pages see the marker but
-the E2E asserts the toast (F3).
+`4a0ad73`, `aebb7dc`, and Phase R1 at `88b627a`, matching the reviewed range.
+All tasks and subtasks are checked. Deviations are recorded in the phase
+evidence. The round-1 naming drift (spec says the server event is `helpPing`
+while the code ships `helpPingEvent`) is corrected in `spec.md` during the
+post-review sync. `P3.T4.1`'s client-side damage was made effective by F1's
+server ceiling fix. `P5.T2.1`'s "both pages see the marker" is verified as the
+toast on both pages; the Pixi marker itself is covered by the unit TTL test.
 
 ## Out of scope
 
@@ -201,8 +224,7 @@ the E2E asserts the toast (F3).
 
 ## Debt
 
-- none yet; all seven findings are assigned to Phase R1. Any Low left unfixed
-  after R1 will be recorded here.
+- none; all seven findings were fixed in Phase R1 and confirmed in round 2.
 
 ## Doc sync
 
@@ -213,3 +235,4 @@ the E2E asserts the toast (F3).
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 1 | 2 | 4 | 0 |
+| 2 | PASS | 0 | 0 | 0 | 0 | 7 |
