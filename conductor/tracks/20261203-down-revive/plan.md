@@ -105,10 +105,11 @@
 - **Depends on:** Phase 3
 - **Covers:** FR-9, FR-11, NFR-5, AC-9, AC-11
 - **Touches:** `client/src/net/**`, `client/src/ui/**`, `client/src/render/**`,
-  `client/src/styles/**`, `client/src/main.ts`, `client/index.html`,
-  `tests/unit/client-ui-art.test.ts`, `tests/unit/client-revive-ui.test.ts`
+  `client/src/game/game.ts`, `client/src/styles/**`, `client/src/main.ts`,
+  `client/index.html`, `tests/unit/client-ui-art.test.ts`,
+  `tests/unit/client-revive-ui.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Net wiring** - covers: FR-10
   - [ ] **P4.T1.1:** Handle `revived`, `reviveBurst`, `helpPing`; feed snapshot bleedout/revives into the game.
