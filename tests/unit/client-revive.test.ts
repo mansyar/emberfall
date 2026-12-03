@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import { REVIVE } from '@emberfall/content';
+
 import {
+  bleedoutOnDown,
   channelDurationMs,
   countDowned,
   findReviveTarget,
+  helpPingRemainingMs,
   IDLE_REVIVE,
   lastEmberDamageMultiplier,
   lastEmberSpeedMultiplier,
@@ -107,11 +111,21 @@ describe('stepRevive', () => {
     expect(stillHeld.state.progressMs).toBe(0);
   });
 
-  it('decays at 0.75 of the progress per second after release', () => {
+  it('decays the bar at 75% per second after release', () => {
     const result = stepRevive(channeling(1_000), tick({ held: false, target: TARGET_A }), 400);
 
     expect(result.targetId).toBeNull();
-    expect(result.state.progressMs).toBeCloseTo(700);
+    expect(result.state.progressMs).toBeCloseTo(550);
+  });
+
+  it('scales the decay rate with a 1,250 ms channel', () => {
+    const result = stepRevive(
+      channeling(1_000, { durationMs: 1_250 }),
+      tick({ held: false, target: TARGET_A }),
+      400,
+    );
+
+    expect(result.state.progressMs).toBeCloseTo(625);
   });
 
   it('locks and decays when damage lands mid-channel', () => {
@@ -119,7 +133,7 @@ describe('stepRevive', () => {
 
     expect(result.targetId).toBeNull();
     expect(result.state.locked).toBe(true);
-    expect(result.state.progressMs).toBeCloseTo(850);
+    expect(result.state.progressMs).toBeCloseTo(775);
   });
 
   it('clears the damage lock when E is released', () => {
@@ -145,7 +159,7 @@ describe('stepRevive', () => {
 
     expect(result.targetId).toBeNull();
     expect(result.state.targetId).toBe('a');
-    expect(result.state.progressMs).toBeCloseTo(850);
+    expect(result.state.progressMs).toBeCloseTo(775);
   });
 
   it('clamps decay at zero', () => {
@@ -183,5 +197,21 @@ describe('Last Ember multipliers', () => {
   it('grants nothing while fewer than two are down', () => {
     expect(lastEmberDamageMultiplier(false)).toBe(1);
     expect(lastEmberSpeedMultiplier(false)).toBe(1);
+  });
+});
+
+describe('helpPingRemainingMs', () => {
+  it('reports the remaining TTL, exactly zero, and clamps past expiry', () => {
+    expect(helpPingRemainingMs(8_000, 5_000)).toBe(3_000);
+    expect(helpPingRemainingMs(5_000, 5_000)).toBe(0);
+    expect(helpPingRemainingMs(5_000, 6_000)).toBe(0);
+  });
+});
+
+describe('bleedoutOnDown', () => {
+  it('arms the optimistic clock only on the alive-to-down edge', () => {
+    expect(bleedoutOnDown(false, true, REVIVE.bleedoutMs)).toBe(REVIVE.bleedoutMs);
+    expect(bleedoutOnDown(true, true, REVIVE.bleedoutMs)).toBeNull();
+    expect(bleedoutOnDown(false, false, REVIVE.bleedoutMs)).toBeNull();
   });
 });

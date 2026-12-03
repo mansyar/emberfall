@@ -22,6 +22,7 @@ import {
   applyReport,
   createWorld,
   ensurePlayer,
+  revivePlayer,
   startCombat,
 } from '../../server/src/sim/world.ts';
 
@@ -833,6 +834,28 @@ describe('dev edits: bleedout', () => {
     dataOf(executeDevCommand('down', context));
     dataOf(executeDevCommand('heal', context));
     expect(combatOf(context, 'p1').bleedoutMs).toBe(0);
+  });
+
+  it('clears the post-revive grace so a dev down sticks', () => {
+    const context = makeContext([
+      ['p1', 'Ada'],
+      ['p2', 'Bo'],
+    ]);
+    const state = combatOf(context, 'p1');
+    const positions = new Map([
+      ['p1', { x: 120, y: 140 }],
+      ['p2', { x: 120, y: 140 }],
+    ]);
+
+    for (const command of ['down', 'bleedout 5', 'hp 0']) {
+      dataOf(executeDevCommand('down', context));
+      expect(revivePlayer(context.world, 'p2', 'p1', positions)).toMatchObject({ ok: true });
+      expect(state.reviveGraceUntilMs).toBeGreaterThan(context.world.simTimeMs);
+
+      dataOf(executeDevCommand(command, context));
+
+      expect(state).toMatchObject({ hp: 0, downed: true, reviveGraceUntilMs: 0 });
+    }
   });
 
   it('targets another player and rejects bad values', () => {

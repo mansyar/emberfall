@@ -3,11 +3,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { MAX_HP, NIGHT_PHASE, createRng } from '@emberfall/shared';
-import { CAMPSITE, REVIVE } from '@emberfall/content';
+import { CAMPSITE, CARDS, REVIVE, SHADE } from '@emberfall/content';
 
+import { statsFor } from '../../server/src/sim/loadout.ts';
 import {
   BASE_PLAYER_MAX_HP,
   PLAYER_RADIUS_PX,
+  acceptHit,
   applyReport,
   createWorld,
   damageFire,
@@ -21,6 +23,7 @@ import {
   startCombat,
   stepWorld,
   tickBleedout,
+  type EnemyState,
   type PlayerCombatState,
   type StateReport,
   type WorldState,
@@ -437,6 +440,68 @@ describe('stale reports after a revive', () => {
 
     expect(state).toMatchObject({ hp, downed: false, bleedoutMs: 0 });
     expect(state.reviveGraceUntilMs).toBeGreaterThan(world.simTimeMs);
+  });
+});
+
+describe('acceptHit Last Ember ceiling', () => {
+  function worldWithShade(): { world: WorldState; enemy: EnemyState } {
+    const world = createWorld(createRng(1));
+    const shooter = ensurePlayer(world, 'shooter');
+    shooter.loadout = { night_eyes: 1 };
+    const enemy: EnemyState = {
+      id: 1,
+      kind: SHADE.kind,
+      x: 100,
+      y: 300,
+      hp: 10_000,
+      maxHp: 10_000,
+      behavior: SHADE.behavior,
+      nextContactAtMs: 0,
+      nextAttackAtMs: 0,
+      fuseAtMs: 0,
+    };
+    world.enemies = [enemy];
+    return { world, enemy };
+  }
+
+  function lastEmberDamage(loadout: Record<string, number>): number {
+    const stats = statsFor(loadout, CARDS);
+    return stats.damage * stats.outsideLightDamageMultiplier * (1 + REVIVE.lastEmberDamagePct);
+  }
+
+  it('accepts a 1.25x hit while two are down, inside and outside the light', () => {
+    const { world, enemy } = worldWithShade();
+    downPlayer(world, 'p2');
+    downPlayer(world, 'p3');
+    const loadout = { night_eyes: 1 };
+    const inside = statsFor(loadout, CARDS).damage * (1 + REVIVE.lastEmberDamagePct);
+    const outside = lastEmberDamage(loadout);
+
+    expect(acceptHit(world, 'shooter', enemy.id, inside, { x: 100, y: 300 }, 0)).toMatchObject({
+      accepted: true,
+    });
+    expect(acceptHit(world, 'shooter', enemy.id, outside, { x: 100, y: 300 }, 1)).toMatchObject({
+      accepted: true,
+    });
+  });
+
+  it('rejects the same hit with only one player down', () => {
+    const { world, enemy } = worldWithShade();
+    ensurePlayer(world, 'p3');
+    downPlayer(world, 'p2');
+    const loadout = { night_eyes: 1 };
+    const inside = statsFor(loadout, CARDS).damage * (1 + REVIVE.lastEmberDamagePct);
+    const outside = lastEmberDamage(loadout);
+
+    expect(acceptHit(world, 'shooter', enemy.id, inside, { x: 100, y: 300 }, 0)).toEqual({
+      accepted: false,
+      reason: 'damage',
+      enemyHp: enemy.hp,
+    });
+    expect(acceptHit(world, 'shooter', enemy.id, outside, { x: 100, y: 300 }, 1)).toMatchObject({
+      accepted: false,
+      reason: 'damage',
+    });
   });
 });
 

@@ -75,7 +75,8 @@ export interface ReviveTick {
 /**
  * Advances the channel one frame. A new target starts at zero, holding
  * accumulates (1.5x during Last Ember), and every non-accumulating frame decays
- * by 0.75 of the progress per second. Damage locks the channel until release.
+ * by 75% of the channel's duration per second. Damage locks the channel until
+ * release.
  */
 export function stepRevive(
   state: ReviveState,
@@ -117,7 +118,8 @@ export function stepRevive(
     return { state: { ...current, progressMs, locked: false }, targetId: null };
   }
 
-  const progressMs = Math.max(0, current.progressMs - dt * REVIVE.releaseDecayPerSecond);
+  const decayPerMs = REVIVE.releaseDecayPerSecond * (current.durationMs / 1000);
+  const progressMs = Math.max(0, current.progressMs - dt * decayPerMs);
   return { state: { ...current, progressMs, locked }, targetId: null };
 }
 
@@ -144,4 +146,26 @@ export function lastEmberDamageMultiplier(active: boolean): number {
 /** Last Ember: survivors revive 50% faster while two or more players are down. */
 export function lastEmberSpeedMultiplier(active: boolean): number {
   return active ? 1 + REVIVE.lastEmberSpeedPct : 1;
+}
+
+/**
+ * Milliseconds left on a Help marker. Zero means it has expired, so the caller
+ * clears it instead of rendering a negative sweep.
+ */
+export function helpPingRemainingMs(untilMs: number, nowMs: number): number {
+  return Math.max(0, untilMs - nowMs);
+}
+
+/**
+ * A lethal contact that takes the local avatar from alive to downed arms the
+ * optimistic bleedout clock. Returns the ms to assign, or null when the
+ * transition did not happen (already down, or still alive); without this the
+ * wisp would read `{ downed: true, bleedoutMs: 0 }` until the next snapshot.
+ */
+export function bleedoutOnDown(
+  wasDowned: boolean,
+  downed: boolean,
+  bleedoutMs: number,
+): number | null {
+  return !wasDowned && downed ? bleedoutMs : null;
 }

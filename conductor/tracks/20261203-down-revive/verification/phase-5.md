@@ -50,12 +50,12 @@ Running 6 tests using 1 worker
 | AC / FR | Result | Evidence |
 |---|---|---|
 | AC-13 — `verify`, `test:integration`, and the container E2E pass, including two-client down-and-revive | Pass | Command 1 exit 0, command 2 exit 0, command 3 exit 0 (6/6 container specs incl. both `revive.spec.ts` cases). |
-| AC-8 — Help ping reaches all clients once; cooldown rejects a second; expires at 3 s | Pass | `tests/integration/revive.test.ts` covers the cooldown/TTL; container `revive.spec.ts` test 2 shows `/needs help/` on both clients. |
+| AC-8 — Help ping reaches all clients once; cooldown rejects a second; expires at 3 s | Pass | `tests/integration/revive.test.ts` covers reach and the 2 s cooldown; the 3 s TTL is covered by the `helpPingRemainingMs` unit test (R1, F3); container `revive.spec.ts` test 2 shows `/needs help/` on both clients. |
 | FR-1 — wisp speed/light/no action/ember drop | Delivered in Phase 3 | `client/src/game/**` unit suites pass in command 1. |
 | FR-2 — 20 s bleedout, half speed in light, per-snapshot time | Delivered in Phases 1–3 | `content`, codec, server, and client tests pass in command 1. |
 | FR-3 — 24 px + 8 px, 1.5/1.25/1.0 s, decay, interrupt | Delivered in Phases 1–3 | `client-revive` suite passes in command 1. |
 | FR-4 — server-validated revive grant at 50% max HP | Delivered in Phase 2 | `tests/integration/revive.test.ts` passes in command 2. |
-| FR-5 — Last Ember damage/revive speed | Delivered in Phases 1–3 | Unit suites pass in command 1. |
+| FR-5 — Last Ember damage/revive speed | Delivered in Phases 1–3; server damage ceiling fixed in R1 | `client-revive` and `world` Last Ember tests pass in command 1. |
 | FR-6 — spectate at 0, dawn auto-revive | Delivered in Phase 3 | Unit suites pass in command 1. |
 | FR-7 — all-down wipe preserved | Pass | Server unit/integration pass; container `revive.spec.ts` test 1 ends the run with both down and shows `#ended`. |
 | FR-8 — `Q` Help ping, 2 s cooldown, 3 s TTL | Pass | Integration + client tests pass; container `revive.spec.ts` test 2 shows the ping on both clients. |
@@ -92,12 +92,10 @@ Running 6 tests using 1 worker
 
 ## Deviations
 
-- `tests/e2e/revive.spec.ts` toast assertion accepts
-  `/Bram revived (you — \d+ HP|Aria)/` instead of only `/revived you — \d+ HP/`.
-  The server sends `revived` to the target and then broadcasts `reviveBurst` to
-  the whole room, so the target's personal toast is immediately replaced by the
-  shared burst toast. Both handlers run; the test would be flaky against the
-  transient text. This is a UX ordering nit for the primary, not an app change.
+- `tests/e2e/revive.spec.ts` originally accepted the personal or shared toast
+  text because the burst broadcast immediately replaced the target's personal
+  toast. Review F4 fixed the ordering (the target keeps its personal toast), and
+  R1 tightened the assertion to `/Bram revived you — \d+ HP/`.
 - The revive E2E reads HP as `≥ 50` instead of exactly 50 because light regen can
   add HP between the grant and the assertion. The exact 50% grant is covered by
   `tests/integration/revive.test.ts`.
@@ -125,11 +123,10 @@ Running 6 tests using 1 worker
 | Phase gate | `bun run verify` | Exit 0: 146 typecheck files, lint, 168 files formatted, 65 files / 857 tests, client + server builds. |
 | Integration | `bun run test:integration` | Exit 0: 11 files / 93 tests. |
 | Container E2E | `bun run test:e2e:smoke` | Exit 0: 6 passed in 1.8 m against `emberfall:test` (`sha256:e65524795d2e...`), including both `revive.spec.ts` tests. |
-| AC-13 / AC-8 | Read of `tests/e2e/revive.spec.ts` and the E2E output | The revive spec proves down → hold E → up at HP ≥ 50 → movement → `Revives 1`/`0`; the ping spec proves `/needs help/` on both clients. Cooldown and TTL stay covered by the integration suite. |
+| AC-13 / AC-8 | Read of `tests/e2e/revive.spec.ts` and the E2E output | The revive spec proves down → hold E → up at HP ≥ 50 → movement → `Revives 1`/`0`; the ping spec proves `/needs help/` on both clients. Cooldown is covered by the integration suite; the 3 s TTL is covered by the R1 `helpPingRemainingMs` unit test. |
 | Docs | `git diff d367fa8..HEAD -- README.md docs/GDD.md` | README controls/limits/dev verbs and GDD §5.1/§8/§17.3 match shipped behavior; locked numbers unchanged. |
 
-Accepted deviations: the revive toast accepts either the personal or the shared
-burst text (the burst broadcast immediately follows the direct `revived` event);
-HP is asserted `≥ 50` because light regen can add HP after the grant; the
-movement key is chosen from the spawn side; the wipe waits 1.2 s for the
-stale-report grace; the spec uses the existing `?dev=1` fixtures.
+Accepted deviations: the revive toast was later tightened by R1/F4; HP is
+asserted `≥ 50` because light regen can add HP after the grant; the movement key
+is chosen from the spawn side; the wipe waits 1.2 s for the stale-report grace;
+the spec uses the existing `?dev=1` fixtures.

@@ -110,8 +110,10 @@ import { directionFromInput, stepMovement, type MovementState } from './movement
 import { createPlayerColors, type PlayerColors } from './player-color';
 import { advanceProjectile, type Projectile, type ProjectileTarget } from './projectiles';
 import {
+  bleedoutOnDown,
   countDowned,
   findReviveTarget,
+  helpPingRemainingMs,
   IDLE_REVIVE,
   lastEmberDamageMultiplier,
   stepRevive,
@@ -602,12 +604,19 @@ export class Game {
     if (this.ended || this.debugInvulnerable) {
       return;
     }
+    const wasDowned = this.health.downed;
     const next = applyContact(
       this.health,
       { x: this.localState.x, y: this.localState.y },
       message,
       PLAYER_RADIUS_PX,
     );
+    // Arm the optimistic bleedout on the alive-to-down edge; until the next
+    // snapshot a zeroed timer would read as spectating and freeze the wisp.
+    const armedMs = bleedoutOnDown(wasDowned, next.downed, REVIVE.bleedoutMs);
+    if (armedMs !== null) {
+      this.bleedoutMs = armedMs;
+    }
     if (next !== this.health) {
       this.lastDamageAtMs = performance.now();
       this.vfx?.emit('hit', this.localState.x, this.localState.y);
@@ -860,8 +869,30 @@ export class Game {
     const spectating = isSpectating({ downed, bleedoutMs: this.bleedoutMs });
     const frozen = !canPlayerMove({ downed, bleedoutMs: this.bleedoutMs, ended: this.ended });
     const held = this.input.readInteract();
-    // Holding E on a target is its own action gate: the channel blocks fire,
-    // reload, and dash, but never movement.
+    // Advance the channel before the action gate so the E-press frame is armed
+    // with this frame's target; reading the previous frame's id here would leak
+    // one shot. Holding E on a target blocks fire, reload, and dash, never
+    // movement.
+    const downedCount = countDowned(this.latestPlayers, this.localPlayerId, downed);
+    const lastEmber = downedCount >= 2;
+    const target = downed
+      ? null
+      : findReviveTarget(this.localState, this.latestPlayers, this.localPlayerId);
+    const step = stepRevive(
+      this.revive,
+      {
+        held: held && !downed,
+        damaged: this.damagedThisFrame,
+        target,
+        partySize: this.latestPlayers.length,
+        lastEmber,
+      },
+      deltaMS,
+    );
+    this.revive = step.state;
+    if (step.targetId !== null) {
+      this.callbacks.sendRevive?.(step.targetId);
+    }
     const channeling = held && this.revive.targetId !== null;
     const blocked = !canPlayerAct({ downed, ended: this.ended }) || channeling;
     const movement = frozen
@@ -957,27 +988,6 @@ export class Game {
       if (dx !== 0 || dy !== 0) {
         this.aimRad = Math.atan2(dy, dx);
       }
-    }
-
-    const downedCount = countDowned(this.latestPlayers, this.localPlayerId, downed);
-    const lastEmber = downedCount >= 2;
-    const target = downed
-      ? null
-      : findReviveTarget(this.localState, this.latestPlayers, this.localPlayerId);
-    const step = stepRevive(
-      this.revive,
-      {
-        held: held && !downed,
-        damaged: this.damagedThisFrame,
-        target,
-        partySize: this.latestPlayers.length,
-        lastEmber,
-      },
-      deltaMS,
-    );
-    this.revive = step.state;
-    if (step.targetId !== null) {
-      this.callbacks.sendRevive?.(step.targetId);
     }
 
     this.ammo = stepAmmo(this.ammo, nowMs);
@@ -1285,8 +1295,8 @@ export class Game {
     if (ping === null) {
       return;
     }
-    const remainingMs = ping.untilMs - nowMs;
-    if (remainingMs <= 0) {
+    const remainingMs = helpPingRemainingMs(ping.untilMs, nowMs);
+    if (remainingMs === 0) {
       this.clearHelpPing();
       return;
     }

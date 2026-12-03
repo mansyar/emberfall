@@ -206,6 +206,10 @@ const connection = new GameConnection({
   },
   onReviveBurst: (message) => {
     game?.showReviveBurst(message.targetId);
+    if (message.targetId === playerId) {
+      // The target already has the personal revive toast with its HP detail.
+      return;
+    }
     const by = game?.getPlayerName(message.byId) ?? 'An ally';
     const target = game?.getPlayerName(message.targetId) ?? 'a teammate';
     hud.setToast(`${by} revived ${target}`);

@@ -135,9 +135,8 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     const revivedHp = Number(/^HP (\d+)$/.exec(hpLabel)?.[1] ?? Number.NaN);
     expect(revivedHp).toBeGreaterThanOrEqual(50);
     // The server sends `revived` to the target and then broadcasts
-    // `reviveBurst` to the room, so the target's personal toast is immediately
-    // followed by the shared burst toast. Either text proves the handler ran.
-    await expect(aria.locator('#hud-toast')).toHaveText(/Bram revived (you — \d+ HP|Aria)/, {
+    // `reviveBurst` to the room; the target keeps its personal toast.
+    await expect(aria.locator('#hud-toast')).toHaveText(/Bram revived you — \d+ HP/, {
       timeout: 5000,
     });
     await expect
@@ -191,8 +190,8 @@ test('a downed player is revived by an ally and the summary counts the revive', 
 /**
  * AC-8 / FR-8: a downed player's Q tap broadcasts one Help ping, and the same
  * event handler raises the toast on both clients. The marker itself is a Pixi
- * object; the server cooldown and expiration are covered by the integration
- * suite.
+ * object; the server cooldown is covered by the integration suite and the 3 s
+ * marker TTL by the `helpPingRemainingMs` unit test.
  */
 test('a downed player Help ping reaches both clients', async ({ browser }) => {
   test.setTimeout(60_000);

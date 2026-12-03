@@ -797,10 +797,11 @@ function findEnemy(world: WorldState, enemyId: number): EnemyState | undefined {
  *    accepted hits per {@link HIT_RATE_WINDOW_MS}; only accepted hits count.
  * 5. `no_enemy` — the id must still name a live enemy.
  * 6. `damage` — finite, positive, and no more than the shooter's loadout
- *    ceiling: `stats.damage * stats.outsideLightDamageMultiplier`. Night Eyes
- *    is trusted outside the light, so the outside-light multiplier is the cap
- *    rather than a penalty the server re-checks; the client owns its own
- *    distance to the fire.
+ *    ceiling: `stats.damage * stats.outsideLightDamageMultiplier`, lifted by
+ *    `revive.lastEmberDamagePct` only while two or more roster players are
+ *    downed. Night Eyes is trusted outside the light, so the outside-light
+ *    multiplier is the cap rather than a penalty the server re-checks; the
+ *    client owns its own distance to the fire.
  * 7. `range` — the hit must be within pistol range plus the collision radii of
  *    the accepted shot origin for its sequence; a hit without a matching shot
  *    is measured from the reporter's position.
@@ -830,7 +831,11 @@ export function acceptHit(
   }
 
   const stats = statsFor(shooter.loadout, CARDS);
-  const maxDamage = stats.damage * stats.outsideLightDamageMultiplier;
+  // Last Ember is roster state: only the server's down count may lift the
+  // ceiling, by the same bonus the client applies to its damage report.
+  const downedCount = [...world.players.values()].filter((player) => player.downed).length;
+  const lastEmber = downedCount >= 2 ? 1 + world.revive.lastEmberDamagePct : 1;
+  const maxDamage = stats.damage * stats.outsideLightDamageMultiplier * lastEmber;
 
   if (seq !== undefined) {
     const bodies = world.hitBodies.get(playerId)?.get(seq);
