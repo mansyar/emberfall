@@ -98,3 +98,30 @@ accepted debt in `review.md`.
 **Result:** verified
 **Checkpoint:** f15724f
 **Evidence:** conductor/tracks/20261204-first-sibling-playtest/verification/phase-3.md
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1-F10.
+- **Depends on:** Phase 3
+- **Covers:** F1, F2, F3, F4, F5, F6, F7, F8, F9, F10
+- **Touches:** `docs/playtest/session-1/log.md`, `docs/playtest/session-1/findings.md`, `conductor/roadmap.md`, `conductor/tracks/20261204-first-sibling-playtest/verification/phase-1.md`, `conductor/tracks/20261204-first-sibling-playtest/verification/phase-R1.md`
+- **Verification:** `bun fmt --check`, section and link check, and a re-read of the AC table against the artefacts.
+- **Status:** in_progress
+
+- [ ] **R1.T1: Record the defeat night and the run's start and end** - covers: F1
+  - [ ] **R1.T1.1:** Ask the host for the night the fire went out and approximate
+        start/end, or amend AC-3/AC-4 with explicit approval.
+  - [ ] **R1.T1.2:** Fill the Header and the Nights row, then re-check the Phase 2
+        gate.
+- [ ] **R1.T2: Add the findings header, deploy proof, and AC table** - covers: F2
+- [ ] **R1.T3: Mark restarts and drops as none** - covers: F3
+- [ ] **R1.T4: Clear RM-1's dependency in the roadmap** - covers: F4
+- [ ] **R1.T5: Note the GDD D04 supersession in F2** - covers: F5
+- [ ] **R1.T6: Correct the projectile citation** - covers: F6
+- [ ] **R1.T7: Record NFR-1 evidence in the deploy proof** - covers: F7
+- [ ] **R1.T8: Correct the VFX ranges and the restart grep claim** - covers: F8, F9
+- [ ] **R1.T9: Fix the phase-1 commit ids** - covers: F10
+
+**Result:** -
+**Checkpoint:** -
+**Evidence:** -
