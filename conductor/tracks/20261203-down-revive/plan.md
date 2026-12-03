@@ -76,7 +76,7 @@
   `tests/unit/client-health.test.ts`, `tests/unit/client-control.test.ts`,
   `tests/unit/client-movement.test.ts`, `tests/unit/client-revive.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Wisp control** - covers: FR-1
   - [ ] **P3.T1.1:** Split movement from action gating; wisp speed 0.4; block fire, reload, and dash.
