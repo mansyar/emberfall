@@ -17,7 +17,7 @@
   `tests/unit/content.test.ts`, `tests/unit/tuning.test.ts`,
   `tests/unit/protocol.test.ts`, `tests/unit/snapshot-budget.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Add ReviveSettings and REVIVE tuning** - covers: FR-2, FR-3, FR-5, FR-8
   - [ ] **P1.T1.1:** Add `reviveSchema`, wire it into `contentSchema` and the content index, strict-validated.
