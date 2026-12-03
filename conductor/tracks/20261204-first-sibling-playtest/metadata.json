@@ -22,7 +22,7 @@
   },
   "last_checkpoint": "0feea7e",
   "review_verdict": "BLOCK",
-  "review_rounds": 1,
+  "review_rounds": 2,
   "doc_sync": "pending",
   "pr_url": null,
   "reverted_at": null,
