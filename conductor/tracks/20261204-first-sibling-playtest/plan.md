@@ -9,28 +9,28 @@
 - **Touches:** `docs/playtest/protocol.md`, `docs/playtest/session-1/log.md`
 - **Verification:** `bun fmt --check` plus a recorded production probe
   (`/health` and bundle markers).
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Verify the deployed build** - covers: FR-1
-  - [ ] **P1.T1.1:** Request `/health` and the served page, then fetch the
+- [x] **P1.T1: Verify the deployed build** - covers: FR-1
+  - [x] **P1.T1.1:** Request `/health` and the served page, then fetch the
         referenced bundle and confirm it contains `Revives` and `Bleedout`.
-  - [ ] **P1.T1.2:** Paste the status, byte counts, and marker results into the
+  - [x] **P1.T1.2:** Paste the status, byte counts, and marker results into the
         log header as deploy proof.
-- [ ] **P1.T2: Write the reusable facilitator protocol** - covers: FR-2, FR-8, NFR-3
-  - [ ] **P1.T2.1:** Write `docs/playtest/protocol.md` with the setup checklist,
+- [x] **P1.T2: Write the reusable facilitator protocol** - covers: FR-2, FR-8, NFR-3
+  - [x] **P1.T2.1:** Write `docs/playtest/protocol.md` with the setup checklist,
         session script, controls card, known issues, restart procedure, five
         debrief questions, log template, and rerun notes (what carries over and
         what is replaced).
-  - [ ] **P1.T2.2:** State the blocker policy verbatim: log, restart the room,
+  - [x] **P1.T2.2:** State the blocker policy verbatim: log, restart the room,
         change no code or tuning mid-session.
-- [ ] **P1.T3: Create the session log from the template** - covers: FR-3, FR-4
-  - [ ] **P1.T3.1:** Create `docs/playtest/session-1/log.md` with date,
+- [x] **P1.T3: Create the session log from the template** - covers: FR-3, FR-4
+  - [x] **P1.T3.1:** Create `docs/playtest/session-1/log.md` with date,
         participants, start and end, outcome, and per-night rows left to fill.
-  - [ ] **P1.T3.2:** Add the debrief answer slots for all four participants.
+  - [x] **P1.T3.2:** Add the debrief answer slots for all four participants.
 
-**Result:** —
-**Checkpoint:** —
-**Evidence:** —
+**Result:** verified
+**Checkpoint:** 56b70d3
+**Evidence:** conductor/tracks/20261204-first-sibling-playtest/verification/phase-1.md
 
 ## Phase 2: Run the Session and Log It
 
