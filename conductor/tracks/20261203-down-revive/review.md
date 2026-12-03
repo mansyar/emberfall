@@ -228,7 +228,9 @@ toast on both pages; the Pixi marker itself is covered by the unit TTL test.
 
 ## Doc sync
 
-`pending`
+`none` — the README and GDD were reconciled in Phase 5; the R1 fixes changed
+the protocol event name in `spec.md` only. No product, guideline, or tech-stack
+change.
 
 ## History
 

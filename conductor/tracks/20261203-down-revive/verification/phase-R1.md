@@ -4,7 +4,7 @@ Track: `20261203-down-revive`
 Phase: R1 — Review Fixes (round 1)
 Branch: `feat/20261203-down-revive`
 Phase base: `6831740d029af245773570033022a9b468f9fc81`
-Verified HEAD: `d678dee`
+Verified HEAD: `88b627a` (the task commits named below were squashed)
 
 ## Commands
 
@@ -45,6 +45,9 @@ Verified HEAD: `d678dee`
 
 ## Notes
 
+- The task commits `258d8d5`, `6129ea4`, and `d678dee` were squashed into
+  `88b627a` at phase acceptance; the per-fix table keeps them as the original
+  task commits.
 - `verification/phase-5.md` still overclaims that integration covers the Help TTL; per the brief the primary corrects it. The E2E comment in `revive.spec.ts` now names the unit test.
 - The `tests/unit/world.test.ts` F1 cases use `statsFor` with one Night Eyes stack so the outside-light multiplier is distinct from the inside cap; both cap paths are asserted.
 - E2E is expected to pass unchanged except the tightened toast regex; the docker image must be rebuilt first.

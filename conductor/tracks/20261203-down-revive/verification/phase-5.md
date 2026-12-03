@@ -90,6 +90,8 @@ Running 6 tests using 1 worker
 - `02d1a0b` test(e2e): prove two-client down, revive, and help ping
 - `b1437c2` docs: reconcile revive controls, dev verb, and ping slice
 
+These task commits were squashed into `aebb7dc` at phase acceptance.
+
 ## Deviations
 
 - `tests/e2e/revive.spec.ts` originally accepted the personal or shared toast

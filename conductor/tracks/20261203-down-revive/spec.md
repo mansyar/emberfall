@@ -63,7 +63,7 @@ co-op mechanic. The first sibling playtest would be unrepresentative.
 | FR-7 | All players down still ends the run immediately, even if the fire lives. | must |
 | FR-8 | A downed player taps `Q` to broadcast a world-anchored Help ping, rate-limited to one per 2 s, visible for 3 s. | must |
 | FR-9 | The end-of-run summary shows the local player's revive count. | should |
-| FR-10 | Protocol v4 adds `revive`, `helpPing`, `revived`, `reviveBurst`, and `helpPing` messages plus `bleedoutMs` and `revives` per player; malformed payloads are rejected. | must |
+| FR-10 | Protocol v4 adds `revive`, `helpPing` (client), `revived`, `reviveBurst`, and `helpPingEvent` (server) messages plus `bleedoutMs` and `revives` per player; malformed payloads are rejected. | must |
 | FR-11 | Wisp and rings render with existing art (tinted survivor + glow) and with shapes under `?art=off`; reduced motion is respected. | must |
 | FR-12 | `dev bleedout <seconds>` sets a player's remaining bleedout (0 expires it) for QA and E2E. | should |
 
