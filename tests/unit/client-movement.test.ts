@@ -7,6 +7,7 @@ import {
   PLAYFIELD_WIDTH_PX,
 } from '../../client/src/game/constants.ts';
 import { stepMovement, type MovementInput } from '../../client/src/game/movement.ts';
+import { moveSpeedFor } from '../../client/src/game/control.ts';
 
 const IDLE: MovementInput = { up: false, down: false, left: false, right: false };
 
@@ -22,6 +23,15 @@ describe('client movement', () => {
     expect(next.y).toBeCloseTo(PLAYFIELD_HEIGHT_PX / 2);
     expect(next.vx).toBe(MOVE_SPEED_PX_PER_SEC);
     expect(next.vy).toBe(0);
+  });
+
+  it('steps a wisp at 60 px/s, 40% of the standing speed', () => {
+    const wispSpeed = moveSpeedFor(MOVE_SPEED_PX_PER_SEC, true);
+    const next = stepMovement(atCenter(), { ...IDLE, right: true }, 50, wispSpeed);
+
+    expect(wispSpeed).toBeCloseTo(60);
+    expect(next.x).toBeCloseTo(PLAYFIELD_WIDTH_PX / 2 + 3);
+    expect(next.vx).toBeCloseTo(60);
   });
 
   it('normalizes a diagonal so it is no faster than a straight line', () => {

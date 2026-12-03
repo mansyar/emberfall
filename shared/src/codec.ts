@@ -229,7 +229,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       for (const player of message.players) {
         size += stringByteLength(player.id, 'player id') + 2;
         size += 4 * 4;
-        size += 1 + 2 + 1 + 1;
+        size += 1 + 2 + 1 + 1 + 2 + 1;
         size += stringByteLength(player.name, 'player name') + 2;
       }
       size += 1;
@@ -281,6 +281,27 @@ function payloadByteLength(message: ProtocolMessage): number {
     case 'ping':
     case 'pong':
       return 4;
+    case 'revive':
+      return stringByteLength(message.targetId, 'targetId') + 2;
+    case 'helpPing':
+      return 0;
+    case 'revived':
+      return (
+        stringByteLength(message.byId, 'byId') +
+        2 +
+        stringByteLength(message.byName, 'byName') +
+        2 +
+        4
+      );
+    case 'reviveBurst':
+      return (
+        stringByteLength(message.byId, 'byId') +
+        2 +
+        stringByteLength(message.targetId, 'targetId') +
+        2
+      );
+    case 'helpPingEvent':
+      return stringByteLength(message.playerId, 'playerId') + 2 + 4 * 2;
     case 'error':
       return (
         stringByteLength(message.code, 'error code') +
@@ -381,6 +402,8 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.u16(player.kills);
         writer.u8(player.embers);
         writer.u8(player.tag);
+        writer.u16(player.bleedoutMs);
+        writer.u8(player.revives);
         writer.string(player.name);
       }
       writer.u8(message.embers.length);
@@ -470,6 +493,25 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
     case 'pong':
       writer.u32(message.nonce);
       return;
+    case 'revive':
+      writer.string(message.targetId);
+      return;
+    case 'helpPing':
+      return;
+    case 'revived':
+      writer.string(message.byId);
+      writer.string(message.byName);
+      writer.f32(message.hp);
+      return;
+    case 'reviveBurst':
+      writer.string(message.byId);
+      writer.string(message.targetId);
+      return;
+    case 'helpPingEvent':
+      writer.string(message.playerId);
+      writer.f32(message.x);
+      writer.f32(message.y);
+      return;
     case 'error':
       writer.string(message.code);
       writer.string(message.message);
@@ -536,6 +578,7 @@ function assertUint16Fields(message: ProtocolMessage): void {
   if (message.type === 'snapshot') {
     for (const player of message.players) {
       assertUint16(player.kills, 'kills');
+      assertUint16(player.bleedoutMs, 'bleedoutMs');
     }
     for (const ember of message.embers) {
       assertUint16(ember.id, 'ember id');
@@ -567,6 +610,9 @@ function assertHpFields(message: ProtocolMessage): void {
   }
   if (message.type === 'hitResult') {
     assertEnemyHp(message.enemyHp, 'enemyHp');
+  }
+  if (message.type === 'revived') {
+    assertHp(message.hp, 'hp');
   }
 }
 
@@ -641,6 +687,10 @@ function assertFiniteFields(message: ProtocolMessage): void {
     assertFinite(message.x, 'x');
     assertFinite(message.y, 'y');
   }
+  if (message.type === 'helpPingEvent') {
+    assertFinite(message.x, 'x');
+    assertFinite(message.y, 'y');
+  }
 }
 
 function assertSnapshotFieldRanges(message: ProtocolMessage): void {
@@ -652,6 +702,7 @@ function assertSnapshotFieldRanges(message: ProtocolMessage): void {
   for (const player of message.players) {
     assertIntInRange(player.embers, 0, MAX_CARRIED_EMBERS, 'player embers');
     assertIntInRange(player.tag, 0, MAX_TAG, 'player tag');
+    assertUint8(player.revives, 'revives');
   }
 }
 
@@ -962,6 +1013,8 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           kills: reader.u16(),
           embers: reader.carriedEmbers(),
           tag: reader.tagValue('player tag'),
+          bleedoutMs: reader.u16(),
+          revives: reader.u8(),
           name: reader.string(),
         });
       }
@@ -1097,6 +1150,26 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       return { type: 'ping', nonce: reader.u32() };
     case MESSAGE_TAG.pong:
       return { type: 'pong', nonce: reader.u32() };
+    case MESSAGE_TAG.revive:
+      return { type: 'revive', targetId: reader.string() };
+    case MESSAGE_TAG.helpPing:
+      return { type: 'helpPing' };
+    case MESSAGE_TAG.revived:
+      return {
+        type: 'revived',
+        byId: reader.string(),
+        byName: reader.string(),
+        hp: readHp(reader, 'hp'),
+      };
+    case MESSAGE_TAG.reviveBurst:
+      return { type: 'reviveBurst', byId: reader.string(), targetId: reader.string() };
+    case MESSAGE_TAG.helpPingEvent:
+      return {
+        type: 'helpPingEvent',
+        playerId: reader.string(),
+        x: reader.f32(),
+        y: reader.f32(),
+      };
     case MESSAGE_TAG.error:
       return { type: 'error', code: reader.string(), message: reader.string() };
     default:

@@ -166,6 +166,11 @@ const DEV_COMMANDS: readonly DevCommandInfo[] = [
   { verb: 'heal', usage: 'heal [target]', summary: 'Restore a player to full loadout HP.' },
   { verb: 'down', usage: 'down [target]', summary: 'Down a player.' },
   { verb: 'revive', usage: 'revive [target]', summary: 'Revive a player at half HP.' },
+  {
+    verb: 'bleedout',
+    usage: 'bleedout <0-20> [target]',
+    summary: "Set a player's remaining bleedout seconds.",
+  },
   { verb: 'hp', usage: 'hp <0-200> [target]', summary: 'Set a player HP; 0 downs them.' },
   {
     verb: 'teleport',
@@ -416,6 +421,8 @@ interface PlayerEditData {
   name: string;
   hp: number;
   downed: boolean;
+  bleedoutMs: number;
+  revives: number;
   invulnerable: boolean;
 }
 
@@ -425,8 +432,22 @@ function playerEditData(player: RoomPlayer, state: PlayerCombatState): PlayerEdi
     name: player.displayName,
     hp: state.hp,
     downed: state.downed,
+    bleedoutMs: state.bleedoutMs,
+    revives: state.revives,
     invulnerable: state.invulnerable === true,
   };
+}
+
+/**
+ * Downs a player for QA. Clearing the post-revive grace is what makes the down
+ * stick: an in-flight alive report from before the revive would otherwise be
+ * absorbed and silently undo the command.
+ */
+function forceDown(state: PlayerCombatState, bleedoutMs: number): void {
+  state.hp = 0;
+  state.downed = true;
+  state.bleedoutMs = bleedoutMs;
+  state.reviveGraceUntilMs = 0;
 }
 
 type TargetResult =
@@ -571,8 +592,13 @@ function setPlayerField(
         return invalidArgs(`player hp must be a number from 0 to ${MAX_HP}.`);
       }
       const state = ensurePlayer(context.world, target.player.id);
-      state.hp = value;
-      state.downed = value <= 0;
+      if (value <= 0) {
+        forceDown(state, context.world.revive.bleedoutMs);
+      } else {
+        state.hp = value;
+        state.downed = false;
+        state.bleedoutMs = 0;
+      }
       return {
         ok: true,
         output: `${target.player.displayName} hp ${state.hp}.`,
@@ -1031,6 +1057,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       const state = ensurePlayer(context.world, target.player.id);
       state.hp = statsFor(state.loadout, CARDS).maxHp;
       state.downed = false;
+      state.bleedoutMs = 0;
       return {
         ok: true,
         output: `${target.player.displayName} healed to ${state.hp} HP.`,
@@ -1047,8 +1074,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
         return target.result;
       }
       const state = ensurePlayer(context.world, target.player.id);
-      state.hp = 0;
-      state.downed = true;
+      forceDown(state, context.world.revive.bleedoutMs);
       return {
         ok: true,
         output: `${target.player.displayName} downed.`,
@@ -1069,9 +1095,35 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       state.hp = Math.floor(
         statsFor(state.loadout, CARDS).maxHp * context.world.run.reviveHpPercent,
       );
+      state.bleedoutMs = 0;
       return {
         ok: true,
         output: `${target.player.displayName} revived at ${state.hp} HP.`,
+        data: playerEditData(target.player, state),
+      };
+    }
+
+    case 'bleedout': {
+      if (tokens.length < 2 || tokens.length > 3) {
+        return invalidArgs('Usage: bleedout <0-20> [target].');
+      }
+      const seconds = parseNumberToken(tokens[1]);
+      if (seconds === null || seconds < 0 || seconds > 20) {
+        return invalidArgs('bleedout must be a number of seconds from 0 to 20.');
+      }
+      const target = resolveTarget(context, tokens[2]);
+      if (!target.ok) {
+        return target.result;
+      }
+      const state = ensurePlayer(context.world, target.player.id);
+      if (seconds > 0) {
+        forceDown(state, Math.round(seconds * 1000));
+      } else {
+        state.bleedoutMs = 0;
+      }
+      return {
+        ok: true,
+        output: `${target.player.displayName} bleedout ${state.bleedoutMs} ms.`,
         data: playerEditData(target.player, state),
       };
     }
@@ -1089,8 +1141,13 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
         return target.result;
       }
       const state = ensurePlayer(context.world, target.player.id);
-      state.hp = value;
-      state.downed = value <= 0;
+      if (value <= 0) {
+        forceDown(state, context.world.revive.bleedoutMs);
+      } else {
+        state.hp = value;
+        state.downed = false;
+        state.bleedoutMs = 0;
+      }
       return {
         ok: true,
         output: `${target.player.displayName} hp ${state.hp}.`,

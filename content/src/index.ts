@@ -11,11 +11,11 @@ import {
   type Night,
   type Weapon,
 } from './schemas.ts';
-import { EMBER, LIGHT, RUN } from './tuning.ts';
+import { EMBER, LIGHT, REVIVE, RUN } from './tuning.ts';
 import { PISTOL as PISTOL_CONTENT } from './weapons.ts';
 
 export * from './schemas.ts';
-export { EMBER, LIGHT, RUN, SIM } from './tuning.ts';
+export { EMBER, LIGHT, REVIVE, RUN, SIM } from './tuning.ts';
 
 function firstById<T extends { readonly id: string }>(items: readonly T[], id: string): T {
   const match = items.find((item) => item.id === id);
@@ -51,6 +51,7 @@ export const CONTENT: Content = loadContent({
   run: RUN,
   light: LIGHT,
   ember: EMBER,
+  revive: REVIVE,
   nights: NIGHTS_DATA,
   weapons: [PISTOL_CONTENT],
   enemies: ENEMIES_DATA,

@@ -9,6 +9,7 @@ import {
   applyDamage,
   FULL_HEALTH,
   isContactHit,
+  reviveAt,
   stepRegen,
 } from '../../client/src/game/health.ts';
 
@@ -76,6 +77,27 @@ describe('client health', () => {
     expect(adoptServerHealth(downed, 60, false, 120, true)).toEqual({ hp: 60, downed: false });
     expect(adoptServerHealth(downed, 200, false, 120, true)).toEqual({ hp: 120, downed: false });
     expect(adoptServerHealth(downed, 0, false, 120, true)).toEqual({ hp: 0, downed: true });
+  });
+
+  it('force-revives at the granted HP, clearing downed and never returning zero', () => {
+    const downed = { hp: 0, downed: true };
+    expect(reviveAt(downed, 60, 120)).toEqual({ hp: 60, downed: false });
+    expect(reviveAt(downed, 200, 120)).toEqual({ hp: 120, downed: false });
+    expect(reviveAt(downed, 0, 120)).toEqual({ hp: 1, downed: false });
+    expect(reviveAt(downed, -5, 120)).toEqual({ hp: 1, downed: false });
+  });
+
+  it('uses the base cap for malformed force-up inputs', () => {
+    const downed = { hp: 0, downed: true };
+    expect(reviveAt(downed, Number.NaN, 120).hp).toBe(120);
+    expect(reviveAt(downed, Number.POSITIVE_INFINITY, 120).hp).toBe(120);
+    expect(reviveAt(downed, 60, Number.NaN)).toEqual({ hp: 60, downed: false });
+  });
+
+  it('leaves an already-revived avatar unchanged at the same HP', () => {
+    const healthy = { hp: 60, downed: false };
+    expect(reviveAt(healthy, 60, 120)).toBe(healthy);
+    expect(reviveAt(healthy, 90, 120)).toEqual({ hp: 90, downed: false });
   });
 
   it('regenerates only inside the light and only after the delay', () => {

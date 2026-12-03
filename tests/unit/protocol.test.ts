@@ -14,6 +14,8 @@ import {
   encodeMessage,
   type ErrorMessage,
   type EnemyContactMessage,
+  type HelpPingEventMessage,
+  type HelpPingMessage,
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
@@ -24,6 +26,9 @@ import {
   type PongMessage,
   type ProtocolMessage,
   type ReadyMessage,
+  type ReviveBurstMessage,
+  type RevivedMessage,
+  type ReviveMessage,
   type ShotEventMessage,
   type ShotMessage,
   type SnapshotMessage,
@@ -75,6 +80,8 @@ const snapshot: SnapshotMessage = {
       kills: 3,
       embers: 2,
       tag: 1,
+      bleedoutMs: 12000,
+      revives: 1,
     },
   ],
   embers: [{ id: 4, x: 700, y: 300 }],
@@ -111,6 +118,20 @@ const enemyContact: EnemyContactMessage = {
 };
 const pick: PickMessage = { type: 'pick', playerId: 'p1', cardId: 'sharpened_embers' };
 const ready: ReadyMessage = { type: 'ready', playerId: 'p1', ready: true };
+const revive: ReviveMessage = { type: 'revive', targetId: 'p2' };
+const helpPing: HelpPingMessage = { type: 'helpPing' };
+const revived: RevivedMessage = { type: 'revived', byId: 'p1', byName: 'Ada', hp: 50 };
+const reviveBurst: ReviveBurstMessage = {
+  type: 'reviveBurst',
+  byId: 'p1',
+  targetId: 'p2',
+};
+const helpPingEvent: HelpPingEventMessage = {
+  type: 'helpPingEvent',
+  playerId: 'p2',
+  x: 640,
+  y: 360,
+};
 const offer: OfferMessage = {
   type: 'offer',
   cards: [
@@ -143,6 +164,11 @@ const messages: readonly ProtocolMessage[] = [
   enemyContact,
   pick,
   ready,
+  revive,
+  helpPing,
+  revived,
+  reviveBurst,
+  helpPingEvent,
   offer,
   loadout,
   ping,
@@ -205,6 +231,8 @@ interface RawSnapshotOptions {
   readonly ended?: number;
   readonly carriedEmbers?: number;
   readonly tag?: number;
+  readonly bleedoutMs?: number;
+  readonly revives?: number;
   readonly emberCount?: number;
   readonly enemyCount?: number;
   readonly enemyHp?: number;
@@ -236,6 +264,8 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
   writer.u16(0);
   writer.u8(options.carriedEmbers ?? 0);
   writer.u8(options.tag ?? 0);
+  writer.u16(options.bleedoutMs ?? 12000);
+  writer.u8(options.revives ?? 0);
   writer.string('Ada');
 
   const emberCount = options.emberCount ?? 0;
@@ -437,6 +467,8 @@ describe('protocol codec', () => {
           kills: index,
           embers: 3,
           tag: 4,
+          bleedoutMs: 0,
+          revives: index,
         })),
         embers: Array.from({ length: MAX_EMBERS }, (_, index) => ({
           id: index,
@@ -480,6 +512,8 @@ describe('protocol codec', () => {
           kills: 99,
           embers: 3,
           tag: 4,
+          bleedoutMs: 20000,
+          revives: 255,
         })),
         embers: [],
         enemies: Array.from({ length: MAX_ENEMIES }, (_, index) => ({
@@ -1179,5 +1213,107 @@ describe('enemy contact frames', () => {
     expect(() => encodeMessage({ ...enemyContact, radius: -1 })).toThrow();
     expect(() => encodeMessage({ ...enemyContact, damage: -1 })).toThrow();
     expect(() => encodeMessage({ ...enemyContact, x: Number.NaN })).toThrow();
+  });
+});
+
+describe('v4 revive and help ping messages', () => {
+  it('uses protocol version 4', () => {
+    expect(PROTOCOL_VERSION).toBe(4);
+  });
+
+  it('uses tags 17 through 21 for the revive intents and events', () => {
+    expect(encodeMessage(revive).at(5)).toBe(17);
+    expect(encodeMessage(helpPing).at(5)).toBe(18);
+    expect(encodeMessage(revived).at(5)).toBe(19);
+    expect(encodeMessage(reviveBurst).at(5)).toBe(20);
+    expect(encodeMessage(helpPingEvent).at(5)).toBe(21);
+  });
+
+  it('writes the documented payload sizes', () => {
+    const declared = (encoded: Uint8Array): number =>
+      new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
+
+    // The declared length includes the version and tag bytes, then the payload.
+    expect(declared(encodeMessage(revive))).toBe(2 + (2 + 2));
+    expect(declared(encodeMessage(helpPing))).toBe(2);
+    expect(declared(encodeMessage(revived))).toBe(2 + (2 + 2 + 3 + 2 + 4));
+    expect(declared(encodeMessage(reviveBurst))).toBe(2 + (2 + 2 + 2 + 2));
+    expect(declared(encodeMessage(helpPingEvent))).toBe(2 + (2 + 2 + 4 * 2));
+  });
+
+  it('round-trips both new snapshot fields at their wire limits', () => {
+    const player = {
+      id: 'p1',
+      name: 'Ada',
+      x: 0,
+      y: 0,
+      aim: 0,
+      hp: 0,
+      downed: true,
+      kills: 0,
+      embers: 0,
+      tag: 0,
+      bleedoutMs: 20000,
+      revives: 255,
+    };
+    const message: SnapshotMessage = { ...snapshot, players: [player] };
+
+    expect(decodeMessage(encodeMessage(message))).toEqual({ ok: true, message });
+  });
+
+  it('rejects a bleedout outside uint16 or revives outside uint8 before encoding', () => {
+    const [player] = snapshot.players;
+    if (player === undefined) {
+      throw new Error('The snapshot fixture must carry a player.');
+    }
+
+    expect(() =>
+      encodeMessage({ ...snapshot, players: [{ ...player, bleedoutMs: 0x10000 }] }),
+    ).toThrow();
+    expect(() =>
+      encodeMessage({ ...snapshot, players: [{ ...player, bleedoutMs: -1 }] }),
+    ).toThrow();
+    expect(() => encodeMessage({ ...snapshot, players: [{ ...player, revives: 256 }] })).toThrow();
+  });
+
+  it('rejects a revived message whose HP is outside the wire range', () => {
+    const writer = new RawWriter();
+    writer.u8(PROTOCOL_VERSION);
+    writer.u8(MESSAGE_TAG.revived);
+    writer.string('p1');
+    writer.string('Ada');
+    writer.f32(-1);
+
+    const result = decodeMessage(writer.frame());
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('invalid_payload');
+    }
+  });
+
+  it('rejects a revived message whose names run past the frame', () => {
+    const writer = new RawWriter();
+    writer.u8(PROTOCOL_VERSION);
+    writer.u8(MESSAGE_TAG.revived);
+    writer.string('p1');
+    writer.u16(5);
+    writer.u8(0x41);
+
+    const result = decodeMessage(writer.frame());
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('truncated');
+    }
+  });
+
+  it('rejects an unknown tag after the v4 range', () => {
+    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 22]));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('unknown_type');
+    }
   });
 });

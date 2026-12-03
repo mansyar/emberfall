@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CAMPSITE, CARDS, EMBER, SHADE, SIM } from '@emberfall/content';
+import { CAMPSITE, CARDS, EMBER, REVIVE, SHADE, SIM } from '@emberfall/content';
 import {
   MAX_ENEMIES,
   MAX_HP,
@@ -22,6 +22,7 @@ import {
   applyReport,
   createWorld,
   ensurePlayer,
+  revivePlayer,
   startCombat,
 } from '../../server/src/sim/world.ts';
 
@@ -797,6 +798,88 @@ describe('dev edits: seed and restart', () => {
   });
 });
 
+describe('dev edits: bleedout', () => {
+  it('sets the remaining seconds and downs the target', () => {
+    const context = makeContext();
+    const state = combatOf(context, 'p1');
+
+    const data = dataOf<{ bleedoutMs: number; downed: boolean; hp: number; revives: number }>(
+      executeDevCommand('bleedout 5', context),
+    );
+
+    expect(data).toMatchObject({ bleedoutMs: 5000, downed: true, hp: 0, revives: 0 });
+    expect(state).toMatchObject({ bleedoutMs: 5000, downed: true, hp: 0 });
+  });
+
+  it('expires at zero and leaves the target downed', () => {
+    const context = makeContext();
+    dataOf(executeDevCommand('down', context));
+
+    const data = dataOf<{ bleedoutMs: number; downed: boolean }>(
+      executeDevCommand('bleedout 0', context),
+    );
+
+    expect(data).toMatchObject({ bleedoutMs: 0, downed: true });
+    expect(combatOf(context, 'p1')).toMatchObject({ bleedoutMs: 0, downed: true });
+  });
+
+  it('clears the clock on revive and heal while down re-arms it', () => {
+    const context = makeContext();
+    dataOf(executeDevCommand('down', context));
+    expect(combatOf(context, 'p1').bleedoutMs).toBe(REVIVE.bleedoutMs);
+
+    dataOf(executeDevCommand('revive', context));
+    expect(combatOf(context, 'p1').bleedoutMs).toBe(0);
+
+    dataOf(executeDevCommand('down', context));
+    dataOf(executeDevCommand('heal', context));
+    expect(combatOf(context, 'p1').bleedoutMs).toBe(0);
+  });
+
+  it('clears the post-revive grace so a dev down sticks', () => {
+    const context = makeContext([
+      ['p1', 'Ada'],
+      ['p2', 'Bo'],
+    ]);
+    const state = combatOf(context, 'p1');
+    const positions = new Map([
+      ['p1', { x: 120, y: 140 }],
+      ['p2', { x: 120, y: 140 }],
+    ]);
+
+    for (const command of ['down', 'bleedout 5', 'hp 0']) {
+      dataOf(executeDevCommand('down', context));
+      expect(revivePlayer(context.world, 'p2', 'p1', positions)).toMatchObject({ ok: true });
+      expect(state.reviveGraceUntilMs).toBeGreaterThan(context.world.simTimeMs);
+
+      dataOf(executeDevCommand(command, context));
+
+      expect(state).toMatchObject({ hp: 0, downed: true, reviveGraceUntilMs: 0 });
+    }
+  });
+
+  it('targets another player and rejects bad values', () => {
+    const context = makeContext([
+      ['p1', 'Ada'],
+      ['p2', 'Bo'],
+    ]);
+
+    dataOf(executeDevCommand('bleedout 3 bo', context));
+    expect(combatOf(context, 'p2')).toMatchObject({ bleedoutMs: 3000, downed: true });
+    expect(combatOf(context, 'p1').downed).toBe(false);
+
+    for (const command of [
+      'bleedout',
+      'bleedout 21',
+      'bleedout -1',
+      'bleedout abc',
+      'bleedout 1 2 3',
+    ]) {
+      expectRejected(executeDevCommand(command, context), 'invalid_args');
+    }
+  });
+});
+
 describe('dev edits: state and help', () => {
   it('reports seed, collision, and per-player invulnerability in state', () => {
     const context = makeContext();
@@ -825,6 +908,7 @@ describe('dev edits: state and help', () => {
       'heal',
       'down',
       'revive',
+      'bleedout',
       'hp',
       'teleport',
       'invuln',

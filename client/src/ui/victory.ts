@@ -3,6 +3,8 @@
  * and the room code as the shareable seed. Copy confirms visibly and falls back
  * to a selectable line when the clipboard is unavailable.
  */
+import { formatSummary } from './hud';
+
 export interface VictoryElements {
   readonly container: HTMLElement;
   readonly summary: HTMLElement;
@@ -13,6 +15,7 @@ export interface VictoryElements {
 export interface VictorySummary {
   readonly night: number;
   readonly kills: number;
+  readonly revives: number;
   readonly seed: string;
 }
 
@@ -28,13 +31,13 @@ export class VictoryOverlay {
   show(summary: VictorySummary): void {
     // Snapshots arrive 20×/s; only re-render when the summary changes so the
     // `Copied` confirmation is not wiped immediately.
-    const signature = `${summary.night}:${summary.kills}:${summary.seed}`;
+    const signature = `${summary.night}:${summary.kills}:${summary.revives}:${summary.seed}`;
     if (!this.elements.container.hidden && signature === this.signature) {
       return;
     }
     this.signature = signature;
     this.elements.container.hidden = false;
-    this.elements.summary.textContent = `Nights ${summary.night} · Kills ${summary.kills}`;
+    this.elements.summary.textContent = formatSummary(summary);
     this.elements.seed.textContent = summary.seed;
     this.elements.copy.textContent = 'Copy seed';
   }

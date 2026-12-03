@@ -287,6 +287,84 @@
   color: var(--color-fire-mid);
 }
 
+/* Down, bleedout, and revive presentation (FR-9, FR-11). The timer is text,
+   so the state never relies on the ring or color alone. */
+.hud-overlay-meter {
+  margin-top: var(--space-3);
+}
+
+.hud-overlay-meter .hud-meter-fill {
+  background-color: var(--color-cold-highlight);
+}
+
+.hud-overlay-timer {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-prompt {
+  position: absolute;
+  bottom: calc(var(--space-4) + var(--space-8) + 40px);
+  left: 50%;
+  min-width: 220px;
+  padding: var(--space-2) var(--space-4);
+  text-align: center;
+  transform: translateX(-50%);
+  transition: opacity 120ms linear;
+}
+
+.hud-prompt[hidden] {
+  display: none;
+}
+
+.hud-prompt-text {
+  margin-bottom: var(--space-1);
+  color: var(--color-text);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-prompt-meter {
+  height: 3px;
+}
+
+.hud-toast {
+  position: absolute;
+  top: calc(var(--space-4) + var(--space-8) + var(--space-4));
+  left: 50%;
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-text);
+  text-align: center;
+  text-shadow: 1px 1px 0 var(--color-night);
+  transform: translateX(-50%);
+  animation: hud-toast-in 160ms ease-out;
+}
+
+.hud-toast[hidden] {
+  display: none;
+}
+
+@keyframes hud-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-prompt,
+  .hud-toast,
+  .hud-overlay-timer {
+    transition: none;
+    animation: none;
+  }
+}
+
 .disconnect {
   position: fixed;
   inset: 0;

@@ -1,7 +1,8 @@
 /**
  * Client-owned HP (GDD §16). The server only tells us about contacts and its
  * view of our HP; damage applies locally, and snapshots may only ever confirm
- * damage we already have — never heal or resurrect.
+ * damage we already have. Snapshots never resurrect: only the server's revive
+ * event (an ally's channel) or dawn restores a downed avatar.
  */
 import { BASE_MAX_HP } from '@emberfall/shared';
 
@@ -96,7 +97,7 @@ export function adoptServerHealth(
 
 /**
  * Adds one frame of light regeneration, capped at `maxHp`. It never revives:
- * a downed avatar stays down until dawn.
+ * a downed avatar stays down until an ally's revive or dawn.
  */
 export function stepRegen(
   state: HealthState,
@@ -113,6 +114,20 @@ export function stepRegen(
     return state;
   }
   return { hp, downed: false };
+}
+
+/**
+ * The one force-up: the server's `revived` event (or dawn) restores at least
+ * one HP and clears downed, clamped to the current loadout's max HP.
+ */
+export function reviveAt(state: HealthState, hp: number, maxHp: number): HealthState {
+  const cap = wellFormedMax(maxHp);
+  const requested = Number.isFinite(hp) ? hp : cap;
+  const next = Math.max(1, Math.min(requested, cap));
+  if (!state.downed && state.hp === next) {
+    return state;
+  }
+  return { hp: next, downed: false };
 }
 
 function wellFormedMax(maxHp: number): number {

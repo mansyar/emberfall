@@ -260,7 +260,7 @@ A run you can finish in 12–18 minutes, laugh through, lose together, and immed
 | Fire | Hold left mouse |
 | Dash | `Space` |
 | Interact / revive / stoke | Hold `E` |
-| Ping wheel | `Q` (hold, then flick direction) |
+| Ping wheel | `Q` — Help ping while downed (wheel later) |
 | Reload | Automatic |
 | Pause / menu | `Esc` |
 
@@ -409,7 +409,9 @@ Every enemy attack has a wind-up ≥ 0.25 s and a distinct shape tell. Telegraph
   - **Enemies ignore wisps** (D14).
   - **Drops carried embers at the wisp's position** (D41).
 - Bleed-out timer: **20 s**. Timer slows 50% while the wisp is inside the light (D12).
+- The server owns the bleedout clock and broadcasts the remaining time in every snapshot, so every client draws the same ring.
 - An ally holds `E` within 24 px to revive at 50% HP. Revive time is **1.5 / 1.25 / 1.0 s** for 2 / 3 / 4 players (D13).
+- The server validates the revive grant — alive requester, downed and unexpired target, both in range, night phase — before awarding **50% max HP**.
 - Reviving is interrupted by damage; progress decays rather than resetting instantly.
 - When bleed-out expires: the player **spectates** until dawn, then auto-revives at 50% HP for free (D15).
 - **All players down simultaneously → run ends**, even if the fire still lives (D16).
@@ -834,6 +836,8 @@ Hold `Q`, flick in a direction:
 - **Nice** — "Good job."
 
 Pings are world-anchored, audible, and visible to all players. 2 s cooldown per player.
+
+**M1b slice:** only **Help** ships, as a tap of `Q` by a downed player with the 2 s cooldown. The four-intent hold-and-flick wheel is planned, not shipped.
 
 ### 17.4 Feedback rules
 

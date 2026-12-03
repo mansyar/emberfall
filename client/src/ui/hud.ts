@@ -3,6 +3,7 @@
  * code, controls hint, ping, and non-blocking status. The roster DOM is rebuilt
  * only when its visible state changes.
  */
+import { REVIVE } from '@emberfall/content';
 import { MAX_PLAYERS } from '@emberfall/shared';
 
 import { playerColor } from '../game/player-color';
@@ -38,8 +39,46 @@ export interface HudElements {
   readonly embersLabel: HTMLElement;
   readonly killsLabel: HTMLElement;
   readonly downed: HTMLElement;
+  readonly downedTitle: HTMLElement;
+  readonly downedText: HTMLElement;
+  readonly downedTimer: HTMLElement;
+  readonly downedFill: HTMLElement;
+  readonly prompt: HTMLElement;
+  readonly promptText: HTMLElement;
+  readonly promptFill: HTMLElement;
+  readonly toast: HTMLElement;
   readonly ended: HTMLElement;
   readonly endedTitle: HTMLElement;
+  readonly endedSummary: HTMLElement;
+}
+
+export interface DownedState {
+  readonly downed: boolean;
+  readonly bleedoutMs: number;
+  readonly spectating: boolean;
+}
+
+export interface RevivePromptState {
+  readonly name: string | null;
+  readonly channeling: boolean;
+  readonly ratio: number;
+}
+
+export interface DownedView {
+  readonly title: string;
+  readonly text: string;
+  readonly timer: string;
+}
+
+export interface RevivePromptView {
+  readonly text: string;
+  readonly visible: boolean;
+}
+
+export interface RunSummary {
+  readonly night: number;
+  readonly kills: number;
+  readonly revives: number;
 }
 
 function barWidth(hp: number, maxHp: number): string {
@@ -50,10 +89,52 @@ function barWidth(hp: number, maxHp: number): string {
   return `${ratio * 100}%`;
 }
 
+/** `Bleedout 12.4s`; the timer is text, never ring-only. */
+export function formatBleedout(ms: number): string {
+  const remainingMs = Number.isFinite(ms) ? Math.max(0, ms) : 0;
+  return `Bleedout ${(remainingMs / 1000).toFixed(1)}s`;
+}
+
+export function formatDownedState(state: DownedState): DownedView | null {
+  if (!state.downed) {
+    return null;
+  }
+  if (state.spectating) {
+    return {
+      title: 'Spectating',
+      text: 'Dawn is the only way back. Your team fights on.',
+      timer: 'Waiting for dawn',
+    };
+  }
+  return {
+    title: 'You are down',
+    text: 'An ally can revive you — hold E beside you.',
+    timer: formatBleedout(state.bleedoutMs),
+  };
+}
+
+export function formatRevivePrompt(state: RevivePromptState): RevivePromptView {
+  if (state.name === null) {
+    return { text: '', visible: false };
+  }
+  if (state.channeling) {
+    return { text: `Reviving ${state.name}`, visible: true };
+  }
+  if (state.ratio > 0) {
+    return { text: 'Revive interrupted — hold E', visible: true };
+  }
+  return { text: `Hold E to revive ${state.name}`, visible: true };
+}
+
+export function formatSummary(summary: RunSummary): string {
+  return `Nights ${summary.night} · Kills ${summary.kills} · Revives ${summary.revives}`;
+}
+
 export class Hud {
   private readonly elements: HudElements;
   private rosterSignature = '';
   private ended = false;
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(elements: HudElements) {
     this.elements = elements;
@@ -163,13 +244,62 @@ export class Hud {
     this.elements.downed.hidden = !downed || this.ended;
   }
 
-  setEnded(ended: boolean, fireHp: number): void {
+  /** Refines the downed panel: wisp timer or the spectate-until-dawn copy. */
+  setDownedState(state: DownedState): void {
+    const view = formatDownedState(state);
+    if (view === null) {
+      this.elements.downed.hidden = true;
+      return;
+    }
+    this.elements.downedTitle.textContent = view.title;
+    this.elements.downedText.textContent = view.text;
+    this.elements.downedTimer.textContent = view.timer;
+    const bleedoutMs = state.spectating ? 0 : state.bleedoutMs;
+    const fill = barWidth(bleedoutMs, REVIVE.bleedoutMs);
+    this.elements.downedFill.style.setProperty('--meter-fill', fill);
+    this.elements.downed.hidden = this.ended;
+  }
+
+  /** The hold-E prompt for the nearest downed ally, with its channel bar. */
+  setRevivePrompt(state: RevivePromptState): void {
+    const view = formatRevivePrompt(state);
+    this.elements.promptText.textContent = view.text;
+    this.elements.promptFill.style.setProperty('--meter-fill', barWidth(state.ratio, 1));
+    this.elements.prompt.hidden = !view.visible || this.ended;
+  }
+
+  /** Non-blocking one-line notice; a new toast replaces the pending timer. */
+  setToast(message: string, ttlMs = 2500): void {
+    if (this.toastTimer !== null) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+    const text = message.trim();
+    if (text.length === 0) {
+      this.elements.toast.textContent = '';
+      this.elements.toast.hidden = true;
+      return;
+    }
+    this.elements.toast.textContent = text;
+    this.elements.toast.hidden = false;
+    const clear = (): void => {
+      this.toastTimer = null;
+      this.elements.toast.textContent = '';
+      this.elements.toast.hidden = true;
+    };
+    this.toastTimer = setTimeout(clear, Math.max(0, ttlMs));
+  }
+
+  setEnded(ended: boolean, fireHp: number, revives = 0): void {
     this.ended = ended;
     this.elements.ended.hidden = !ended;
+    this.elements.endedSummary.textContent = `Revives ${revives}`;
+    this.elements.endedSummary.hidden = !ended;
     if (!ended) {
       return;
     }
     this.elements.downed.hidden = true;
+    this.elements.prompt.hidden = true;
     this.elements.endedTitle.textContent = fireHp <= 0 ? 'The fire is out' : 'The night is lost';
   }
 
