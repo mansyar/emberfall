@@ -9,7 +9,7 @@
 - **Touches:** `docs/playtest/protocol.md`, `docs/playtest/session-1/log.md`
 - **Verification:** `bun fmt --check` plus a recorded production probe
   (`/health` and bundle markers).
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Verify the deployed build** - covers: FR-1
   - [ ] **P1.T1.1:** Request `/health` and the served page, then fetch the
