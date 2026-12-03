@@ -152,6 +152,10 @@ Obstacle collision rectangles, spawn points, and fire HP were not modified.
 
 ## Primary verification
 
+Squash note: the phase range `0c8c894..d5a546f` was squashed into checkpoint
+`8245893`; the task hashes above are pre-squash and are mapped to that
+checkpoint.
+
 Base `0c8c894`; code head before the evidence-only commit is `28a2c92` (the fix
 commit below). Diff audit: 8 files, `world.ts`, `fire.ts`, `light.ts`,
 `playfield.ts`, `combat.ts`, `game.ts`, the unit test, and this evidence. No
