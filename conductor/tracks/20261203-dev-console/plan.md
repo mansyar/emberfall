@@ -187,13 +187,22 @@ and dev logs are per room. `bun run verify`, integration, and coverage are green
 - **Covers:** FR-2, FR-12, NFR-2
 - **Touches:** `shared/src/codec.ts`, `client/src/dev/console.ts`, `client/src/main.ts`, `tests/unit/**`, `conductor/tracks/20261203-dev-console/verification/phase-R1.md`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R2.T1: Reject NaN enemy HP in the codec** - covers: F10, FR-2, NFR-2
-  - [ ] **R2.T1.1: Add a finite check to `readEnemyHp`**
-  - [ ] **R2.T1.2: Cover raw NaN enemy hp bytes in the protocol tests**
-- [ ] **R2.T2: Test the gate-off disabled notice wiring** - covers: F7, FR-12
-  - [ ] **R2.T2.1: Extract and unit-test the disabled-error predicate**
-  - [ ] **R2.T2.2: Keep `main.ts` calling `failPending` through the predicate**
-- [ ] **R2.T3: Restore evidence traceability** - covers: F8
-  - [ ] **R2.T3.1: Map the R1 pre-squash commits to `abc46e0` in `verification/phase-R1.md`**
+- [x] **R2.T1: Reject NaN enemy HP in the codec** - covers: F10, FR-2, NFR-2
+  - [x] **R2.T1.1: Add a finite check to `readEnemyHp`**
+  - [x] **R2.T1.2: Cover raw NaN enemy hp bytes in the protocol tests**
+- [x] **R2.T2: Test the gate-off disabled notice wiring** - covers: F7, FR-12
+  - [x] **R2.T2.1: Extract and unit-test the disabled-error predicate**
+  - [x] **R2.T2.2: Keep `main.ts` calling `failPending` through the predicate**
+- [x] **R2.T3: Restore evidence traceability** - covers: F8
+  - [x] **R2.T3.1: Map the R1 pre-squash commits to `abc46e0` in `verification/phase-R1.md`**
+
+
+**Result:** Closed F7, F8, and F10: enemy HP now rejects non-finite values when
+decoded, the gate-off notice is driven by a tested exact-match predicate, and the
+R1 evidence maps its squashed commits to `abc46e0`. F9 remains accepted debt.
+
+**Checkpoint:** `0b03061`
+
+**Evidence:** `verification/phase-R2.md`
