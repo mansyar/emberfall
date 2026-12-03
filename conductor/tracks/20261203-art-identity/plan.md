@@ -42,23 +42,27 @@
 - **Covers:** FR-6, FR-7, FR-11, AC-6, AC-10
 - **Touches:** `client/src/render/motion.ts`, `client/src/render/vfx.ts`, `client/src/render/particles.ts`, `client/src/render/assets.ts`, `client/src/render/playfield.ts`, `client/src/render/combat.ts`, `client/src/game/game.ts`, `tests/unit/**`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Add the pure motion math** — covers: FR-6
-  - [ ] **P2.T1.1:** Implement 2-frame step cadence, 1 px idle bob, movement lean, and down-beat dust timing as pure functions.
-  - [ ] **P2.T1.2:** Implement reduced-motion variants that keep hit feedback but remove bob, lean, and sway.
-- [ ] **P2.T2: Add the VFX and particle pools** — covers: FR-7
-  - [ ] **P2.T2.1:** Add pooled one-shot sprites and a bounded particle emitter with deterministic seeds.
-  - [ ] **P2.T2.2:** Add trauma-based shake and the existing shake-slider hook; keep allocations out of the frame loop.
-- [ ] **P2.T3: Apply motion to the local and remote players** — covers: FR-6
-  - [ ] **P2.T3.1:** Apply step, bob, lean, shadow, and dust to player visuals without moving logical positions.
-  - [ ] **P2.T3.2:** Apply the same language to remote players using interpolated positions.
-- [ ] **P2.T4: Add dash, spawn, hit, and death feedback** — covers: FR-6, FR-7
-  - [ ] **P2.T4.1:** Add dash afterimages and dust; add spawn puff, hit flash, and death poof.
-  - [ ] **P2.T4.2:** Wire the feedback to existing client events without changing hit authority.
-- [ ] **P2.T5: Prove motion and reduced-motion behavior** — covers: FR-11, AC-6, AC-10
-  - [ ] **P2.T5.1:** Unit-test cadence, phase offsets, reduced-motion output, pool bounds, and particle caps.
-  - [ ] **P2.T5.2:** Capture a short motion clip and record it in the phase evidence.
+- [x] **P2.T1: Add the pure motion math** — covers: FR-6
+  - [x] **P2.T1.1:** Implement 2-frame step cadence, 1 px idle bob, movement lean, and down-beat dust timing as pure functions.
+  - [x] **P2.T1.2:** Implement reduced-motion variants that keep hit feedback but remove bob, lean, and sway.
+- [x] **P2.T2: Add the VFX and particle pools** — covers: FR-7
+  - [x] **P2.T2.1:** Add pooled one-shot sprites and a bounded particle emitter with deterministic seeds.
+  - [x] **P2.T2.2:** Add trauma-based shake and the existing shake-slider hook; keep allocations out of the frame loop.
+- [x] **P2.T3: Apply motion to the local and remote players** — covers: FR-6
+  - [x] **P2.T3.1:** Apply step, bob, lean, shadow, and dust to player visuals without moving logical positions.
+  - [x] **P2.T3.2:** Apply the same language to remote players using interpolated positions.
+- [x] **P2.T4: Add dash, spawn, hit, and death feedback** — covers: FR-6, FR-7
+  - [x] **P2.T4.1:** Add dash afterimages and dust; add spawn puff, hit flash, and death poof.
+  - [x] **P2.T4.2:** Wire the feedback to existing client events without changing hit authority.
+- [x] **P2.T5: Prove motion and reduced-motion behavior** — covers: FR-11, AC-6, AC-10
+  - [x] **P2.T5.1:** Unit-test cadence, phase offsets, reduced-motion output, pool bounds, and particle caps.
+  - [x] **P2.T5.2:** Capture a short motion clip and record it in the phase evidence.
+
+**Result:** Pure 7 Hz motion clock, 192-sprite pool, burst/shake/afterimage systems, alpha-keyed Particle Pack FX, and ground shadows.
+**Checkpoint:** `66cd3f2`
+**Evidence:** `verification/phase-2.md`
 
 ## Phase 3: World and Fire
 
