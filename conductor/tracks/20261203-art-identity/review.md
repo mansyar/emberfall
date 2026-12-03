@@ -5,7 +5,7 @@
 **Branch:** `feat/20261203-art-identity`
 **Range:** `572f6d5..3c9c20f`
 **Date:** 2026-12-03
-**Verdict:** BLOCK
+**Verdict:** PASS WITH FINDINGS
 
 ## Summary
 
@@ -171,8 +171,52 @@ Bosses, other arenas, audio, gameplay/protocol changes, PWA/mobile.
 Tech-stack corrected to `client/public/art/`, the expanded CC0 pack list, and the
 font-subset note. No product or GDD change needed.
 
+## Round 2 — delta re-review
+
+Range `75e2de4..ad4b409`. **PASS WITH FINDINGS** under `strict:false`.
+
+All eight round-1 findings are confirmed fixed: the 340 ms gate mathematically
+cannot exceed 3 Hz in any rolling second; reduced motion returns identity before
+any kind branch; the color registry pins per id, reclaims, and falls forward;
+nearest sampling is applied before first render; both fire paths freeze; welcome
+is synchronous; teardown is idempotent; and the depth comment matches the layer
+order. New findings:
+
+### N1 — Medium — destroy during `Game.start` can resurrect a Pixi app
+
+- **File:** `client/src/game/game.ts:228-265`
+- **What:** `start` guards only `this.app !== undefined` at entry, then awaits the
+  font, `app.init`, and art with no `this.destroyed` re-check. A socket close in
+  that window runs `destroy()` while `this.app` is still undefined; the resumed
+  start then creates and appends a live canvas and ticker that nobody owns.
+- **Why:** Leaves a renderer and loop running behind the disconnect overlay until
+  reload; the new `.catch` only covers rejections.
+- **Fix:** Re-check `destroyed` at entry and after every await; destroy any
+  locally-created app before returning.
+
+### N2 — Low — first name tags are measured before the font resolves
+
+- **File:** `client/src/game/game.ts:233-235`
+- **What:** `handleWelcome` calls `setRoster` before `start`, so the first
+  `PlayerVisual` name tags are created and measured against the fallback face;
+  `start` awaits the font afterwards.
+- **Why:** Cold-cache joins can mis-size the first roster's tags; the comment
+  claiming the opposite is false.
+- **Fix:** Defer the first roster visual creation until `start` has loaded the
+  font, or re-measure the labels after resolution.
+
+### N3 — Low — E2E does not prove teardown
+
+- **File:** `tests/e2e/art.spec.ts:101-104`
+- **What:** Closing a Playwright context discards the browser; it does not
+  deterministically run the client close handler.
+- **Why:** F7's runtime evidence is inspection/typecheck only; phrase it that way.
+- **Fix:** Correct the evidence claim (and optionally add an app-level close
+  proof later).
+
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 |---|---|---|---|---|---|---|
 | 1 | BLOCK | 0 | 1 | 2 | 5 | 0 |
+| 2 | PASS WITH FINDINGS | 0 | 0 | 1 | 2 | 8 |

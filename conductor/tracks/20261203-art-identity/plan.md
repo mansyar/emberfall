@@ -244,3 +244,19 @@ on close; and the depth-sort comment matches the renderer. Container E2E: 4
 passed.
 **Checkpoint:** `59989e9`
 **Evidence:** `conductor/tracks/20261203-art-identity/verification/phase-R1.md`
+
+## Phase R2: Round-2 Review Fixes
+
+- **Goal:** Close the delta findings N1-N3: no Pixi resurrection if the socket closes during startup, first name tags measured after the font resolves, and honest teardown evidence.
+- **Depends on:** Phase R1
+- **Covers:** AC-13, FR-2
+- **Touches:** `client/src/game/game.ts`, `client/src/render/playfield.ts`, `conductor/tracks/20261203-art-identity/verification/**`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** in_progress
+
+- [ ] **R2.T1: Make start safe against destroy during an await** - covers: AC-13
+  - [ ] **R2.T1.1:** Re-check `destroyed` at entry and after every await; tear down any local app before returning.
+- [ ] **R2.T2: Build the first roster after the font resolves** - covers: FR-2
+  - [ ] **R2.T2.1:** Defer pre-start roster visuals until `start` has loaded the font, then apply the stored roster.
+- [ ] **R2.T3: Correct the teardown evidence** - covers: none
+  - [ ] **R2.T3.1:** State that F7 is proven by typecheck/inspection, not by the container E2E context close.
