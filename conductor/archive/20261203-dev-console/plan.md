@@ -55,7 +55,7 @@ a dev transition out of dawn now pushes the auto-picked loadouts. Verified with
 
 **Checkpoint:** `dac8ecb`
 
-**Evidence:** `conductor/tracks/20261203-dev-console/verification/phase-2.md`
+**Evidence:** `conductor/archive/20261203-dev-console/verification/phase-2.md`
 
 ## Phase 3: Entity, Player, Loadout, and World Edits
 
@@ -87,7 +87,7 @@ are deterministic; `restart` resets in place and preserves sockets.
 
 **Checkpoint:** `e279d95`
 
-**Evidence:** `conductor/tracks/20261203-dev-console/verification/phase-3.md`
+**Evidence:** `conductor/archive/20261203-dev-console/verification/phase-3.md`
 
 ## Phase 4: Client Overlay and Window API
 
@@ -99,7 +99,7 @@ are deterministic; `restart` resets in place and preserves sockets.
 - **Status:** verified
 - **Result:** `?dev=1` creates a backtick overlay after joining, with a 200-line transcript, 100-entry history, Tab completion from the verb/card/enemy tables, request correlation, and the same path through `window.__emberfallDebug.dev()`. Text frames are parsed tolerantly on the client; the server still gates them. `?debug=1` keeps its original six-member hook. Verified by 632 unit tests, 83 integration tests, and a real browser run that drove `state`, `help`, `night 4`, and `invuln on`.
 - **Checkpoint:** `8314578`
-- **Evidence:** `conductor/tracks/20261203-dev-console/verification/phase-4.md`
+- **Evidence:** `conductor/archive/20261203-dev-console/verification/phase-4.md`
 
 - [x] **P4.T1: Add dev command send/receive to the connection and debug hooks** — covers: FR-12
   - [x] **P4.T1.1: Send JSON text frames only when `?dev=1` is active**
@@ -185,7 +185,7 @@ and dev logs are per room. `bun run verify`, integration, and coverage are green
 - **Goal:** close the Low codec and traceability findings from the delta re-review.
 - **Depends on:** Phase R1
 - **Covers:** FR-2, FR-12, NFR-2
-- **Touches:** `shared/src/codec.ts`, `client/src/dev/console.ts`, `client/src/main.ts`, `tests/unit/**`, `conductor/tracks/20261203-dev-console/verification/phase-R1.md`
+- **Touches:** `shared/src/codec.ts`, `client/src/dev/console.ts`, `client/src/main.ts`, `tests/unit/**`, `conductor/archive/20261203-dev-console/verification/phase-R1.md`
 - **Verification:** `bun run verify && bun run test:integration`
 - **Status:** verified
 
@@ -206,3 +206,4 @@ R1 evidence maps its squashed commits to `abc46e0`. F9 remains accepted debt.
 **Checkpoint:** `0b03061`
 
 **Evidence:** `verification/phase-R2.md`
+

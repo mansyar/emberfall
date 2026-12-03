@@ -74,7 +74,7 @@ verify flaked.
 
 ### F5 — Low — stale SHAs in plan/evidence
 
-- **File:** `conductor/tracks/20261203-dev-console/plan.md:141`,
+- **File:** `conductor/archive/20261203-dev-console/plan.md:141`,
   `verification/phase-5.md`, `verification/integrated.md`
 - **What:** evidence cites pre-squash commits absent from the branch.
 - **Fix:** add a squash mapping note and point checkpoints at `ac660be`; refresh
@@ -121,3 +121,4 @@ change beyond the disclosed enemy-HP codec fix and launcher.
 - **Previous findings:** F1-F6 fixed; F7, F8, F10 fixed; F9 accepted Low debt.
 - **New findings:** none (no Critical/High/Medium).
 - **Decision:** track may proceed to PR and completion.
+
