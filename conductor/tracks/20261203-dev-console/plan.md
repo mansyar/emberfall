@@ -138,6 +138,35 @@ launches both dev servers with `DEV_TOOLS=1`, README and workflow document it,
 and `server/src/dev.ts` clears the 80% coverage gate. The E2E surfaced and fixed
 a latent M1b enemy-HP wire bound.
 
-**Checkpoint:** `351f98b`
+**Checkpoint:** `ac660be`
 
 **Evidence:** `verification/phase-5.md`
+
+> Commit note: the phase work was squashed into `ac660be`; commit names in the
+> evidence that predate the squash (`351f98b`, `6dba634`, `0240bd6`, `a57aeb4`,
+> `437c2f1`, `a0a23eb`, `a38b3a9`) map to that checkpoint.
+
+## Phase R1: Review Fixes
+
+- **Goal:** resolve the round-1 review findings without weakening the gate or the suite.
+- **Depends on:** Phase 5
+- **Covers:** FR-5, FR-11, FR-12, NFR-4, NFR-8, AC-3, AC-11
+- **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `client/src/dev/console.ts`, `client/src/main.ts`, `tests/unit/**`, `tests/integration/dev-console.test.ts`, `tests/unit/client-dev-console.test.ts`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** in_progress
+
+- [ ] **R1.T1: Fix the flaky pause snapshot assertion** - covers: F1, AC-3
+  - [ ] **R1.T1.1: Match a strictly later tick with the frozen remaining time**
+- [ ] **R1.T2: Prove the timescale effect** - covers: F2, AC-3
+  - [ ] **R1.T2.1: Unit-test that a scaled `dtMs` slows the night clock**
+  - [ ] **R1.T2.2: Integration-test measured drift at 1x versus 0.25x**
+- [ ] **R1.T3: Drive absolute sim deadlines from a scaled simulation clock** - covers: F3, FR-5
+  - [ ] **R1.T3.1: Replace wall-clock deadlines for attacks, contacts, fuses, globs, and fields**
+  - [ ] **R1.T3.2: Regression-test pause past a cooldown with no burst on resume**
+- [ ] **R1.T4: Report a gated-off server in the console** - covers: F4, FR-12
+  - [ ] **R1.T4.1: Fail pending dev requests with an explicit disabled message on the gate-off error**
+  - [ ] **R1.T4.2: Unit-test the disabled notice and the pending-request failure**
+- [ ] **R1.T5: Scope the dev log to its room** - covers: F6, FR-11
+  - [ ] **R1.T5.1: Per-room `DevLog` with cleanup and a two-room isolation test**
+- [ ] **R1.T6: Correct evidence SHAs and record this phase** - covers: F5
+  - [ ] **R1.T6.1: Add the squash mapping, refresh `verification/phase-R1.md`, and keep README accurate**
