@@ -82,3 +82,6 @@ unchanged `protocol_error` ("Frames must be binary.") and has no effect.
 - **Round-2 fixes.** `readEnemyHp` rejects non-finite values on decode; the
   gate-off notice uses a tested exact-match predicate; `verification/phase-R1.md`
   maps its squashed commits to `abc46e0`.
+- **CI container gate.** The PR docker job starts the test container with
+  `DEV_TOOLS=1` so the dev-console E2E can run; production behavior is still
+  proven by the gate-off integration test, and no deploy container receives it.

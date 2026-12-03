@@ -83,7 +83,8 @@ jobs:
 
       - name: Run the container and check health
         run: |
-          docker run -d --rm --name emberfall-ci -p 3000:3000 emberfall:test
+          # The dev-console E2E needs the gate on; the gate-off path is covered by integration tests.
+          docker run -d --rm --name emberfall-ci -e DEV_TOOLS=1 -p 3000:3000 emberfall:test
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3000/health >/dev/null; then exit 0; fi
             sleep 1
