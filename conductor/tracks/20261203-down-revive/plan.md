@@ -17,20 +17,24 @@
   `tests/unit/content.test.ts`, `tests/unit/tuning.test.ts`,
   `tests/unit/protocol.test.ts`, `tests/unit/snapshot-budget.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Add ReviveSettings and REVIVE tuning** - covers: FR-2, FR-3, FR-5, FR-8
-  - [ ] **P1.T1.1:** Add `reviveSchema`, wire it into `contentSchema` and the content index, strict-validated.
-  - [ ] **P1.T1.2:** Add 20,000 ms bleedout, 0.5 light factor, 24 px range + 8 px tolerance, 1,500/1,250/1,000 ms channels, 0.75/s decay, 25%/50% Last Ember, 0.4 wisp speed, 20 px wisp light, 2,000 ms ping cooldown, 3,000 ms TTL.
-- [ ] **P1.T2: Protocol v4** - covers: FR-10
-  - [ ] **P1.T2.1:** Bump `PROTOCOL_VERSION` to 4; add `revive`/`helpPing` client messages and `revived`/`reviveBurst`/`helpPing` server messages.
-  - [ ] **P1.T2.2:** Add `bleedoutMs` and `revives` to `SnapshotPlayer`.
-- [ ] **P1.T3: Codec** - covers: FR-10, NFR-1
-  - [ ] **P1.T3.1:** Encode/decode/validate the new messages and fields (u16 bleedout, u8 revives).
-  - [ ] **P1.T3.2:** Update the snapshot budget test for <=3 bytes/player growth.
-- [ ] **P1.T4: Tests** - covers: AC-10
-  - [ ] **P1.T4.1:** Content/tuning validation tests.
-  - [ ] **P1.T4.2:** Protocol/codec round-trip and malformed-payload tests.
+- [x] **P1.T1: Add ReviveSettings and REVIVE tuning** - covers: FR-2, FR-3, FR-5, FR-8
+  - [x] **P1.T1.1:** Add `reviveSchema`, wire it into `contentSchema` and the content index, strict-validated.
+  - [x] **P1.T1.2:** Add 20,000 ms bleedout, 0.5 light factor, 24 px range + 8 px tolerance, 1,500/1,250/1,000 ms channels, 0.75/s decay, 25%/50% Last Ember, 0.4 wisp speed, 20 px wisp light, 2,000 ms ping cooldown, 3,000 ms TTL.
+- [x] **P1.T2: Protocol v4** - covers: FR-10
+  - [x] **P1.T2.1:** Bump `PROTOCOL_VERSION` to 4; add `revive`/`helpPing` client messages and `revived`/`reviveBurst`/`helpPing` server messages.
+  - [x] **P1.T2.2:** Add `bleedoutMs` and `revives` to `SnapshotPlayer`.
+- [x] **P1.T3: Codec** - covers: FR-10, NFR-1
+  - [x] **P1.T3.1:** Encode/decode/validate the new messages and fields (u16 bleedout, u8 revives).
+  - [x] **P1.T3.2:** Update the snapshot budget test for <=3 bytes/player growth.
+- [x] **P1.T4: Tests** - covers: AC-10
+  - [x] **P1.T4.1:** Content/tuning validation tests.
+  - [x] **P1.T4.2:** Protocol/codec round-trip and malformed-payload tests.
+
+**Result:** verified
+**Checkpoint:** c4811f3
+**Evidence:** conductor/tracks/20261203-down-revive/verification/phase-1.md
 
 ## Phase 2: Server Authority
 
