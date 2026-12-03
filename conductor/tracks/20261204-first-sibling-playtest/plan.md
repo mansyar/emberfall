@@ -125,3 +125,32 @@ accepted debt in `review.md`.
 **Result:** verified
 **Checkpoint:** 0feea7e
 **Evidence:** conductor/tracks/20261204-first-sibling-playtest/verification/phase-R1.md
+
+## Phase R2: Round-2 Review Fixes
+
+- **Goal:** Resolve round-2 findings: settle AC-3 once, commit the acceptance
+  record, refresh progress counters, and fix the two log/findings citations.
+- **Depends on:** Phase R1
+- **Covers:** F1 (residual), N1, N2, N3, N4
+- **Touches:** `docs/playtest/session-1/findings.md`,
+  `docs/playtest/session-1/log.md`,
+  `conductor/tracks/20261204-first-sibling-playtest/verification/integrated.md`,
+  `conductor/tracks/20261204-first-sibling-playtest/verification/phase-R2.md`,
+  `conductor/tracks/20261204-first-sibling-playtest/metadata.json`
+- **Verification:** `bun fmt --check`, `bun run verify`, relative-link check,
+  and an AC-status consistency check across `findings.md`, `integrated.md`, and
+  `review.md`.
+- **Status:** in_progress
+
+- [ ] **R2.T1: Settle AC-3 as partial accepted debt everywhere** - covers: F1, N1
+  - [ ] **R2.T1.1:** Mark AC-3 partial in `findings.md` and `integrated.md`, with
+        the same wording, and commit both.
+  - [ ] **R2.T1.2:** Keep the accepted-debt entry in `review.md` naming the host's
+        unavailable clock times as the cause.
+- [ ] **R2.T2: Refresh the progress counters** - covers: N2
+- [ ] **R2.T3: Correct the AC-4 citation** - covers: N3
+- [ ] **R2.T4: Correct the night-4 fire HP cell** - covers: N4
+
+**Result:** -
+**Checkpoint:** -
+**Evidence:** -
