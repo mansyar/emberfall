@@ -69,9 +69,9 @@
 - **Goal:** The campsite and campfire read as a finished place at every fire HP state.
 - **Depends on:** Phase 2
 - **Covers:** FR-4, FR-5, AC-4, AC-5
-- **Touches:** `client/src/render/world.ts`, `client/src/render/fire.ts`, `client/src/render/light.ts`, `client/src/render/playfield.ts`, `client/src/game/game.ts`, `tests/unit/art-world.test.ts`
+- **Touches:** `client/src/render/world.ts`, `client/src/render/fire.ts`, `client/src/render/light.ts`, `client/src/render/playfield.ts`, `client/src/render/combat.ts`, `client/src/game/game.ts`, `tests/unit/art-world.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Build the campsite ground and edge** — covers: FR-5
   - [ ] **P3.T1.1:** Replace the flat background with deterministic Tiny Town ground variation and a readable arena edge.
