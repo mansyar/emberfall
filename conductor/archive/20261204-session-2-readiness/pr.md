@@ -122,3 +122,7 @@ the interpolation timeline discarded the fresh post-restart frame.
 
 Revert the merge commit. Protocol v5 is breaking: an old server and a new client (or the
 reverse) refuse to connect by design, so deploy both together.
+
+![shot-trace](https://github.com/user-attachments/assets/d97cb7cf-e4dd-423c-a4dd-8a155c1f5be8)
+
+![end-of-run](https://github.com/user-attachments/assets/7a2557be-65df-417a-93c6-0e147ee7ab49)

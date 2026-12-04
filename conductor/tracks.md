@@ -9,4 +9,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Art Identity: CC0 Sprites, Tiles, and Lighting** - [20261203-art-identity](./archive/20261203-art-identity/index.md) - feature - high
 - [x] **Track: Down, Bleedout, and Revive** - [20261203-down-revive](./archive/20261203-down-revive/index.md) - feature - high
 - [x] **Track: Run the first sibling playtest on the co-op build** - [20261204-first-sibling-playtest](./archive/20261204-first-sibling-playtest/index.md) - chore - high
-- [~] **Track: Session-2 readiness: legibility and end-of-run actions** - [20261204-session-2-readiness](./tracks/20261204-session-2-readiness/index.md) - feature - high
+- [x] **Track: Session-2 readiness: legibility and end-of-run actions** - [20261204-session-2-readiness](./archive/20261204-session-2-readiness/index.md) - feature - high
