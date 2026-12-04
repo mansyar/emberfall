@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   EDGE_INSET_PX,
   MOVE_SPEED_PX_PER_SEC,
+  PLAYER_RADIUS_PX,
+  PLAYER_VISUAL_RADIUS_PX,
   PLAYFIELD_HEIGHT_PX,
   PLAYFIELD_WIDTH_PX,
 } from '../../client/src/game/constants.ts';
+import { moveWithCollision } from '../../client/src/game/collision.ts';
 import { stepMovement, type MovementInput } from '../../client/src/game/movement.ts';
 import { moveSpeedFor } from '../../client/src/game/control.ts';
 
@@ -99,5 +102,20 @@ describe('client movement', () => {
 
     expect(next.x).toBe(start.x);
     expect(next.y).toBe(start.y);
+  });
+
+  it('keeps collision at the 6 px radius, not the larger visual radius', () => {
+    const arena = { width: 200, height: 200, obstacles: [] };
+
+    const resolved = moveWithCollision(
+      { x: 100, y: 100 },
+      { x: -50, y: 100 },
+      PLAYER_RADIUS_PX,
+      arena,
+    );
+
+    expect(PLAYER_RADIUS_PX).toBe(6);
+    expect(PLAYER_VISUAL_RADIUS_PX).toBe(10);
+    expect(resolved.x).toBe(PLAYER_RADIUS_PX);
   });
 });

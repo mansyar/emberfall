@@ -18,7 +18,7 @@ import {
   COLOR_PLAYER_OUTLINE,
   COLOR_TEXT,
   GRID_SPACING_PX,
-  PLAYER_RADIUS_PX,
+  PLAYER_VISUAL_RADIUS_PX,
   PLAYFIELD_HEIGHT_PX,
   PLAYFIELD_WIDTH_PX,
 } from '../game/constants';
@@ -124,12 +124,12 @@ export class PlayerVisual {
     this.colorHex = color;
 
     this.aimLine
-      .moveTo(PLAYER_RADIUS_PX + 2, 0)
-      .lineTo(PLAYER_RADIUS_PX + 2 + AIM_LINE_LENGTH_PX, 0)
+      .moveTo(PLAYER_VISUAL_RADIUS_PX + 2, 0)
+      .lineTo(PLAYER_VISUAL_RADIUS_PX + 2 + AIM_LINE_LENGTH_PX, 0)
       .stroke({ width: 2, color: COLOR_FIRE_CORE });
 
     this.shadow
-      .ellipse(0, PLAYER_RADIUS_PX - 1, PLAYER_RADIUS_PX + 2, 2.5)
+      .ellipse(0, PLAYER_VISUAL_RADIUS_PX - 1, PLAYER_VISUAL_RADIUS_PX + 2, 2.5)
       .fill({ color: COLOR_NIGHT, alpha: 0.45 });
 
     // Revive overlays are Graphics, so `?art=off` and art-on share one path.
@@ -154,7 +154,7 @@ export class PlayerVisual {
       },
     });
     this.label.anchor.set(0.5, 1);
-    this.label.position.set(0, -PLAYER_RADIUS_PX - 4);
+    this.label.position.set(0, -PLAYER_VISUAL_RADIUS_PX - 4);
 
     // Aim line and name tag stay outside the body so they never bob or lean.
     this.container.addChild(
@@ -192,7 +192,7 @@ export class PlayerVisual {
 
     if (texture === null) {
       this.shapeBody
-        .circle(0, 0, PLAYER_RADIUS_PX)
+        .circle(0, 0, PLAYER_VISUAL_RADIUS_PX)
         .fill(color)
         .stroke({ width: 1, color: COLOR_PLAYER_OUTLINE });
       this.body.addChild(this.shapeBody);
@@ -200,12 +200,17 @@ export class PlayerVisual {
     }
 
     const groundRing = new Graphics();
-    groundRing.ellipse(0, PLAYER_RADIUS_PX - 1, 8, 3).stroke({ width: 1.5, color, alpha: 0.9 });
+    groundRing
+      .ellipse(0, PLAYER_VISUAL_RADIUS_PX - 1, PLAYER_VISUAL_RADIUS_PX + 2, 3)
+      .stroke({ width: 1.5, color, alpha: 0.9 });
     const outline = new Graphics();
-    outline.circle(0, 0, 8).stroke({ width: 1.5, color: COLOR_PLAYER_OUTLINE });
+    outline
+      .circle(0, 0, PLAYER_VISUAL_RADIUS_PX + 2)
+      .stroke({ width: 1.5, color: COLOR_PLAYER_OUTLINE });
     const sprite = new Sprite(texture);
     sprite.anchor.set(0.5);
     sprite.roundPixels = true;
+    sprite.scale.set((PLAYER_VISUAL_RADIUS_PX * 2) / texture.width);
     this.sprite = sprite;
     this.body.addChild(groundRing, outline, sprite);
   }
@@ -257,7 +262,7 @@ export class PlayerVisual {
     this.bleedoutRing.clear();
     this.bleedoutRing.visible = state.downed && bleedout > 0;
     if (this.bleedoutRing.visible) {
-      const radius = PLAYER_RADIUS_PX + 6;
+      const radius = PLAYER_VISUAL_RADIUS_PX + 6;
       this.bleedoutRing
         .moveTo(0, -radius)
         .arc(0, 0, radius, -Math.PI / 2, -Math.PI / 2 + bleedout * Math.PI * 2)
@@ -268,7 +273,7 @@ export class PlayerVisual {
     this.reviveBar.clear();
     this.reviveBar.visible = channel > 0;
     if (channel > 0) {
-      const barY = -PLAYER_RADIUS_PX - 26;
+      const barY = -PLAYER_VISUAL_RADIUS_PX - 26;
       this.reviveBar.rect(-10, barY, 20, 3).fill({ color: COLOR_NIGHT, alpha: 0.85 });
       this.reviveBar.rect(-10, barY, 20 * channel, 3).fill(COLOR_FIRE_MID);
     }

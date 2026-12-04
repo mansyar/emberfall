@@ -22,6 +22,7 @@ import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
 import { createPlayerColors } from './game/player-color';
 import { GameConnection } from './net/connection';
+import { readCameraMode } from './render/camera';
 import { DawnOverlay } from './ui/dawn';
 import { Hud } from './ui/hud';
 import { LobbyForm, type JoinRequest } from './ui/lobby';
@@ -369,7 +370,7 @@ function handleWelcome(message: WelcomeMessage): void {
       sendRevive: (targetId) => connection.sendRevive(targetId),
       sendHelpPing: () => connection.sendHelpPing(),
     },
-    { playerColors },
+    { playerColors, cameraMode: readCameraMode(window.location.search) },
   );
   session.setRoster(message.roster);
   game = session;

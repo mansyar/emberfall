@@ -48,6 +48,7 @@ import {
   readArtMode,
 } from '../render/assets';
 import { resolveTell, type EnemyTell } from '../render/actors';
+import { FollowCamera, type CameraMode } from '../render/camera';
 import {
   createArena,
   EmberVisual,
@@ -144,6 +145,8 @@ export interface GameCallbacks {
 export interface GameOptions {
   /** Shared with the HUD so a player's color matches in both places. */
   readonly playerColors?: PlayerColors;
+  /** `?camera=fixed` restores the shipped static view; the default is follow. */
+  readonly cameraMode?: CameraMode;
 }
 
 interface Trail {
@@ -248,6 +251,7 @@ export class Game {
   private debugInvulnerable = false;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly shake = new ScreenShake(this.reducedMotion);
+  private readonly camera: FollowCamera;
   private readonly localMotion: MotionState;
   private lastLocalX = 0;
   private lastLocalY = 0;
@@ -262,6 +266,10 @@ export class Game {
     this.callbacks = callbacks;
     this.playerColors = options.playerColors ?? createPlayerColors();
     this.localMotion = createMotionState(motionOffsetForId(localPlayerId));
+    this.camera = new FollowCamera(options.cameraMode ?? 'follow', {
+      width: PLAYFIELD_WIDTH_PX,
+      height: PLAYFIELD_HEIGHT_PX,
+    });
   }
 
   async start(host: HTMLElement): Promise<void> {
@@ -309,6 +317,8 @@ export class Game {
       this.effectLayer,
     );
     app.stage.addChild(this.world);
+    // Open on the player instead of panning in from the world origin.
+    this.camera.snap({ x: this.localState.x, y: this.localState.y }, CAMPSITE);
     app.canvas.classList.add('playfield-canvas');
     host.append(app.canvas);
 
@@ -580,6 +590,12 @@ export class Game {
     reviveProgressMs: number;
     reviveDurationMs: number;
     downed: boolean;
+    camera: {
+      mode: CameraMode;
+      zoom: number;
+      x: number;
+      y: number;
+    };
   } {
     return {
       night: this.night,
@@ -596,6 +612,12 @@ export class Game {
       reviveProgressMs: this.revive.progressMs,
       reviveDurationMs: this.revive.durationMs,
       downed: this.health.downed,
+      camera: {
+        mode: this.camera.mode,
+        zoom: this.camera.zoom,
+        x: this.camera.offset.x,
+        y: this.camera.offset.y,
+      },
     };
   }
 
@@ -983,8 +1005,11 @@ export class Game {
     }
 
     if (!this.health.downed && this.pointer !== null) {
-      const dx = this.pointer.x - this.localState.x;
-      const dy = this.pointer.y - this.localState.y;
+      // The pointer is stored in design space; the world is zoomed and panned,
+      // so invert the camera (with this frame's shake) before aiming.
+      const aimPoint = this.camera.screenToWorld(this.pointer, this.shake.sample(nowMs));
+      const dx = aimPoint.x - this.localState.x;
+      const dy = aimPoint.y - this.localState.y;
       if (dx !== 0 || dy !== 0) {
         this.aimRad = Math.atan2(dy, dx);
       }
@@ -1303,7 +1328,7 @@ export class Game {
     ping.marker.setProgress(remainingMs / REVIVE.pingTtlMs);
   }
 
-  private render(nowMs: number): void {
+  private render(nowMs: number, deltaMS: number): void {
     for (const [id, untilMs] of this.reviveBursts) {
       if (untilMs <= nowMs) {
         this.reviveBursts.delete(id);
@@ -1351,8 +1376,14 @@ export class Game {
     this.syncGlobs();
     this.arena?.fire.update(nowMs);
 
+    this.camera.update(
+      { x: this.localState.x, y: this.localState.y },
+      CAMPSITE,
+      deltaMS,
+      this.reducedMotion,
+    );
     const shake = this.shake.sample(nowMs);
-    this.world.position.set(shake.x, shake.y);
+    this.camera.applyTo(this.world, shake);
   }
 
   private readonly handleTick = (): void => {
@@ -1367,7 +1398,7 @@ export class Game {
     if (nowMs >= this.hitStopUntilMs) {
       this.simulate(nowMs, deltaMS);
     }
-    this.render(nowMs);
+    this.render(nowMs, deltaMS);
   };
 
   /** One-shot teardown; safe to call twice. Keeps art failure non-fatal. */

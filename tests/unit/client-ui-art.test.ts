@@ -1,8 +1,10 @@
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { PISTOL } from '@emberfall/content';
 import { describe, expect, it } from 'vitest';
 
+import { PLAYER_RADIUS_PX, PLAYER_VISUAL_RADIUS_PX } from '../../client/src/game/constants';
 import { validateManifest } from '../../client/src/render/assets';
 import { loadUiFont, type UiFontSet } from '../../client/src/ui/font';
 
@@ -25,6 +27,23 @@ function stylesheet(name: (typeof STYLE_SHEETS)[number]): Promise<string> {
 function indexHtml(): Promise<string> {
   return readFile(join(process.cwd(), 'client', 'index.html'), 'utf8');
 }
+
+describe('legibility constants', () => {
+  it('keeps the collision radius at 6 and draws the body at 10', () => {
+    expect(PLAYER_RADIUS_PX).toBe(6);
+    expect(PLAYER_VISUAL_RADIUS_PX).toBe(10);
+    expect(PLAYER_VISUAL_RADIUS_PX / PLAYER_RADIUS_PX).toBeCloseTo(1.67, 2);
+  });
+
+  it('freezes the pistol values FR-4 and FR-10 depend on', () => {
+    expect(PISTOL.damage).toBe(8);
+    expect(PISTOL.fireRatePerSecond).toBe(3);
+    expect(PISTOL.projectileSpeed).toBe(600);
+    expect(PISTOL.projectileRadius).toBe(3);
+    expect(PISTOL.reloadMs).toBe(1200);
+    expect(PISTOL.magazineSize).toBe(12);
+  });
+});
 
 describe('pixel UI styles', () => {
   it('declares the Kenpixel face with a swap fallback', async () => {

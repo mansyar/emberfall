@@ -6,6 +6,7 @@
  */
 import type { DevResultFrame } from './dev/frames';
 import type { Game } from './game/game';
+import type { CameraMode } from './render/camera';
 
 /** True only when the page URL explicitly opts in with `?debug=1`. */
 export function isDebugEnabled(search: string): boolean {
@@ -48,6 +49,13 @@ export interface EmberfallDebugState {
   readonly reviveProgressMs: number;
   readonly reviveDurationMs: number;
   readonly downed: boolean;
+  readonly camera: {
+    readonly mode: CameraMode;
+    readonly zoom: number;
+    /** World coordinate of the visible rect's top-left corner. */
+    readonly x: number;
+    readonly y: number;
+  };
 }
 
 export interface EmberfallDebug {
