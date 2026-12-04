@@ -185,3 +185,21 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 **Result:** Round-1 review fixes closed. The fire now owns one channel clock, so concurrent stokers share the 3 s rate (two at 1,500 ms grant 50, four cannot beat the ceiling) and `stokeChannelGranted` stops the stack; the wall clock is supplied by `stepWorld` and no file under `server/src/sim/` reads `Date.now(` (source-scan test added beside the `Math.random` scan); a `stop` that arrives after dawn, a down, or fire death is a silent no-op instead of an error banner; the stoke arc builds its guide ring once and redraws only on a whole-percent change, and `getStokeState` reuses one object; the 8 px range allowance is documented and tested at both bounds; the zero-charge toast and GDD row now match dawn, which removes every leftover regardless of charge. The primary rewrote the integration payout assertion to stage three Swarmlings and check `cleared === 3` / `emberHeal === 15` against the field rather than the reply's own tier (F5), and tightened spec FR-6/FR-7/NFR-2 and plan P3.T1.1 (F7). 1,005 unit, 106 integration, 11 of 11 container E2E on `sha256:149132fb`; NFR-1 unchanged at 238.1 fps single client and 120.5 fps with four.
 **Checkpoint:** 4eb084f
 **Evidence:** `conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-R1.md`
+## Phase R2: Review Fixes (Round 2)
+
+- **Goal:** Close the High that round-1's tick-clock fix introduced (a room created between ticks had a 1970 receipt and could fill the gauge in one tap), and make the requirement text and the integrated evidence name what the code actually does.
+- **Depends on:** Phase R1
+- **Covers:** NFR-2, AC-4, FR-7, FR-12
+- **Touches:** `server/src/sim/world.ts`, `tests/unit/world.test.ts`, `conductor/tracks/20261205-stoke-and-dawn-flare/spec.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
+- **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
+- **Status:** in_progress
+
+- [ ] **R2.T1: A channel opened before the first tick bills from the sim clock** — covers: NFR-2, AC-4
+  - [ ] **R2.T1.1: Store a null receipt while `wallClockMs` is 0 and backfill it on the first tick**
+  - [ ] **R2.T1.2: Test that a pre-tick session grants 33 at 1,000 ms instead of saturating at 100; red before the fix**
+- [ ] **R2.T2: The written requirement names the constant the code pays** — covers: FR-7
+  - [ ] **R2.T2.1: FR-7 cites `STOKE.emberHealPerCleared` and notes it equals `EMBER.healPerEmber`**
+- [ ] **R2.T3: The integrated evidence stops crediting tests that do not exist** — covers: AC-4, FR-12
+  - [ ] **R2.T3.1: AC-4 points at the concurrency and pre-tick cases; FR-12 says no existing constant changed**
+- [ ] **R2.T4: Attribution of a shared channel is recorded** — covers: NFR-2
+  - [ ] **R2.T4.1: Record why the last-stoker credit is accepted (rate-correct, needs a modified client) in `review.md` debt**
