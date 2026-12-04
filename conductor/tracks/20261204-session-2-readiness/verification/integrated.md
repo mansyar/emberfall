@@ -3,8 +3,8 @@
 - Track: Session-2 readiness: legibility and end-of-run actions
 - Branch: `feat/20261204-session-2-readiness`
 - Base: `fc9146d33c29e0c7df94d9ae11121a7bd7f8b00a`
-- Head at verification: `1800b14` (runtime code `b930ed4`; the two commits after it
-  are plan/metadata/evidence only)
+- Head at verification: `2fe4aa9` (runtime code `e517ec9` after the review-fix phase; the
+  trailing commits are plan/metadata/evidence only)
 - Date: 2026-12-05
 
 ## Strategy
@@ -12,10 +12,10 @@
 | Layer | Command | Result |
 | --- | --- | --- |
 | Static | `bun check -b`, `oxlint`, `bun fmt --check` (inside `bun run verify`) | exit 0 — no type errors in 150 files; 172 files formatted |
-| Unit | `bun run test` (inside `bun run verify`) | exit 0 — 901 tests in 67 files |
+| Unit | `bun run test` (inside `bun run verify`) | exit 0 — 913 tests in 67 files |
 | Build | `bun run build` (inside `bun run verify`) | exit 0 — client 258.91 kB entry; server 168.69 kB |
-| Integration | `bun run test:integration` | exit 0 — 100 tests in 12 files |
-| E2E (container) | `docker build -t emberfall:test .` then `bun run test:e2e:smoke` | exit 0 — 9 passed in 2.6 min, image `sha256:e03019d5e680…` |
+| Integration | `bun run test:integration` | exit 0 — 101 tests in 12 files |
+| E2E (container) | `docker build -t emberfall:test .` then `bun run test:e2e:smoke` | exit 0 — 9 passed in 2.8 min, image `sha256:b372c37d99d8…` (rebuilt after the review-fix phase) |
 | Smoke | `bun run smoke` | exit 0 — `/health` 200 on port 55859 |
 | Coverage | `bun run test:coverage` | exit 0 — 95.3% lines (2,050/2,151), 95.39% statements, 90.21% branches (gate 80, server/shared scope) |
 | Performance | `.conductor/evidence/perf-240.mjs`, four players / 40 enemies headed | one client 238 fps (refresh cap); four renderers 120 fps tier; base matches — see below |
@@ -43,7 +43,7 @@ green at 9/9 including both restart flows and the camera fallback.
 | FR-10 aim, fire, reload, movement, dash, contact unchanged | covered | `PISTOL` values pinned by test; dash input untouched; camera transform only affects pointer→world inversion (`screenToWorld`) with existing `stepAim` maths |
 | FR-11 reduced motion snaps the camera | covered | `FollowCamera.update` snap path; `tests/unit/client-camera.test.ts` |
 | FR-12 debug camera mode/zoom, restart/leave, README | covered | `getDebugState().camera`; `window.__emberfallDebug.restartRun()` / `leaveRoom()`; README controls, ending, dev surface |
-| NFR-1 no frame-rate regression | covered (parity) | branch 120.5 fps vs base 119.0 at matched four-renderer settings; single client 238 fps on both sides of the change |
+| NFR-1 no frame-rate regression | covered (parity) | matched alternating four-client runs put both commits on the same 80/120 vsync tiers; single client 238.1 fps on both; see the matched table below |
 | NFR-2 v4 client rejected with `version_mismatch` | covered | `tests/unit/protocol.test.ts` — "rejects a v4-tagged restart with version_mismatch", "rejects a version mismatch and reports the received version" |
 | NFR-3 camera never reveals the void or clips overlays | covered | clamp in `camera.ts` with arena bounds from the design space; camera applies to `world` only, HUD and overlays are DOM siblings outside it |
 | NFR-4 no new art assets | covered | no `client/public/art/**` change; `fetch-assets:check` untouched by this track |
@@ -65,23 +65,29 @@ green at 9/9 including both restart flows and the camera fallback.
 ## Performance detail
 
 Environment: Intel Iris Xe driving a 2560×1440 display at 239 Hz, RTX 3070 Ti
-Laptop GPU present, Windows, Playwright 1.65.2 Chromium (build 1255), server =
-branch container built from `b930ed4`, `DEV_TOOLS=1`. rAF deltas quantise to the
-display's vsync tiers (238 / 120 / 80 = 240 per 1 / 2 / 3 frames).
+Laptop GPU present, Playwright 1.65.2 Chromium headed with
+`--disable-backgrounding-occluded-windows --disable-renderer-backgrounding
+--disable-background-timer-throttling`, server = container built from each commit,
+`DEV_TOOLS=1`, four 1280×720 clients in one room with 40 enemies, 5 s sample.
 
-| Configuration | Branch | Base `fc9146d` |
+Matched A/B runs, alternating order, identical probe settings:
+
+| Run | Branch `e517ec9` (fps per client) | Base `fc9146d` (fps per client) |
 | --- | --- | --- |
-| 1 client, 40 enemies | 238.1 (1%-low 229.4) | — |
-| 2 clients | 238.1 each | — |
-| 4 players, measured 720p, teammates 160×90 | 120.5 (59.8) | 119.0 (52.0) |
-| 4 players, measured 720p, teammates 360×202 | 120.5 (57.3) | — |
-| 4 clients at 720p | 80.0 each | 119.0 each |
+| A | 81.3 / 117.6 / 117.6 / 119.0 | 80.0 / 80.0 / 80.0 / 80.0 |
+| B | 80.6 / 80.6 / 80.6 / 80.6 | 117.6 / 80.6 / 81.3 / 81.3 |
+| C | 80.0 / 80.0 / 80.0 / 80.0 | 80.0 / 80.0 / 80.0 / 80.0 |
+| Single client | 238.1 (1%-low 220.6) | 238.1 (1%-low 223.9) |
 
-`?camera=fixed` also measures 80 in the four-window case and `?art=off` restores
-120.5, so the four-window tier drop is fill-rate pressure from four full-size
-scenes on one integrated GPU, not the camera transform. Per-client parity with the
-base commit is the regression test NFR-1 asks for; the absolute AC-13 number is
-platform-limited and stated as such.
+Per-client frame rate in the four-window configuration lands on the display's 80 or
+120 vsync tier depending on window compositing on the integrated GPU, and the same
+build produces both tiers across runs. The earlier "80 branch vs 119 base" pair was
+an unmatched single sample; at matched settings the two commits share one
+distribution, so **NFR-1 is covered as parity**. `?camera=fixed` also measures on
+those tiers and `?art=off` restores the 120 tier, so the tier split is integrated
+GPU fill rate from four full-size scenes, not the camera transform. AC-13 stays
+partial: four full-size clients cannot reach the 240 fps single-client baseline on
+this hardware, while a single client holds the 238 fps refresh cap on both commits.
 
 ## Notes carried forward
 
