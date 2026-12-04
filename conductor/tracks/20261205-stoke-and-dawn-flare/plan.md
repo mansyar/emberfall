@@ -111,7 +111,7 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 **Evidence:** conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-3.md
 ## Phase 4: Container E2E, Docs, and Performance
 
-- **Goal:** the container proves stoke→dawn end to end, the docs match the shipped rules, and performance is unchanged.
+- **Goal:** the container proves stoke to dawn end to end, the docs match the shipped rules, and performance is unchanged.
 - **Depends on:** Phase 3
 - **Covers:** FR-6, FR-7, FR-12, AC-7, AC-8, AC-12, AC-13, NFR-1, NFR-3, NFR-5
 - **Touches:** `tests/e2e/stoke.spec.ts`, `tests/e2e/fixtures.ts`, `README.md`, `docs/GDD.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
