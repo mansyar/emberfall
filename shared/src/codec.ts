@@ -285,6 +285,10 @@ function payloadByteLength(message: ProtocolMessage): number {
       return stringByteLength(message.targetId, 'targetId') + 2;
     case 'helpPing':
       return 0;
+    case 'restart':
+    case 'leave':
+    case 'runRestarted':
+      return 0;
     case 'revived':
       return (
         stringByteLength(message.byId, 'byId') +
@@ -497,6 +501,10 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.string(message.targetId);
       return;
     case 'helpPing':
+      return;
+    case 'restart':
+    case 'leave':
+    case 'runRestarted':
       return;
     case 'revived':
       writer.string(message.byId);
@@ -1154,6 +1162,12 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       return { type: 'revive', targetId: reader.string() };
     case MESSAGE_TAG.helpPing:
       return { type: 'helpPing' };
+    case MESSAGE_TAG.restart:
+      return { type: 'restart' };
+    case MESSAGE_TAG.leave:
+      return { type: 'leave' };
+    case MESSAGE_TAG.runRestarted:
+      return { type: 'runRestarted' };
     case MESSAGE_TAG.revived:
       return {
         type: 'revived',

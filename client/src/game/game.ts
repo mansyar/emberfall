@@ -506,6 +506,51 @@ export class Game {
     return this.health;
   }
 
+  /**
+   * In-place reset after the server restarts the run. The room, roster, and Pixi
+   * app stay; local combat state returns to the start of night one. Snapshots
+   * alone cannot do this: `adoptServerHealth` ratchets HP down during a night
+   * and only accepts a revive at dawn, so a downed client would stay down.
+   */
+  resetRun(): void {
+    this.loadout = {};
+    this.stats = computeStats(BASE_PLAYER_STATS, this.loadout, CARDS);
+    this.conditions = resolveConditions(this.stats, false, 0);
+    this.health = FULL_HEALTH;
+    this.bleedoutMs = 0;
+    this.revive = IDLE_REVIVE;
+    this.ammo = createAmmo(PISTOL.magazineSize);
+    this.dash = IDLE_DASH;
+    this.localState = centeredState();
+    this.aimRad = 0;
+    this.ended = false;
+    this.firing = false;
+    this.pointer = null;
+    this.nextFireAtMs = 0;
+    this.lastDamageAtMs = Number.NEGATIVE_INFINITY;
+    this.damagedThisFrame = false;
+    this.hitStopUntilMs = 0;
+    this.night = 1;
+    this.phase = NIGHT_PHASE.night;
+    this.remainingMs = 0;
+
+    this.projectiles = [];
+    for (const visual of this.projectileVisuals.values()) {
+      visual.container.removeFromParent();
+      visual.destroy();
+    }
+    this.projectileVisuals.clear();
+
+    for (const trail of this.trails) {
+      trail.visual.container.removeFromParent();
+      trail.visual.destroy();
+    }
+    this.trails = [];
+
+    this.reviveBursts.clear();
+    this.clearHelpPing();
+  }
+
   /** Phase 4's `revived` handler: the server grants the force-up, we apply it. */
   applyRevive(hp: number): void {
     this.health = reviveAt(this.health, hp, this.stats.maxHp);

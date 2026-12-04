@@ -287,6 +287,13 @@
   color: var(--color-fire-mid);
 }
 
+.hud-overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 /* Down, bleedout, and revive presentation (FR-9, FR-11). The timer is text,
    so the state never relies on the ring or color alone. */
 .hud-overlay-meter {

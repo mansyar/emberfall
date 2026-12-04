@@ -15,12 +15,14 @@ import {
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
+  type LeaveMessage,
   type LoadoutMessage,
   type OfferMessage,
   type PickMessage,
   type PingMessage,
   type ProtocolMessage,
   type ReadyMessage,
+  type RestartMessage,
   type ReviveBurstMessage,
   type ReviveMessage,
   type RevivedMessage,
@@ -56,6 +58,7 @@ export interface ConnectionHandlers {
   readonly onRevived: (message: RevivedMessage) => void;
   readonly onReviveBurst: (message: ReviveBurstMessage) => void;
   readonly onHelpPing: (message: HelpPingEventMessage) => void;
+  readonly onRunRestarted: () => void;
   readonly onDevResult?: (frame: DevResultFrame) => void;
   readonly onDevEvent?: (frame: DevEventFrame) => void;
   readonly onClose: () => void;
@@ -163,6 +166,18 @@ export class GameConnection {
     this.send(message);
   }
 
+  /** The run has ended; ask the server to restart it in place. */
+  sendRestart(): void {
+    const message: RestartMessage = { type: 'restart' };
+    this.send(message);
+  }
+
+  /** Leave the room; the server removes the player and closes the socket. */
+  sendLeave(): void {
+    const message: LeaveMessage = { type: 'leave' };
+    this.send(message);
+  }
+
   /**
    * Sends one `dev` verb as a JSON text frame. Returns false (without sending)
    * when the socket is closed or the command is empty or too long. The `?dev=1`
@@ -260,6 +275,8 @@ export class GameConnection {
       case 'ready':
       case 'revive':
       case 'helpPing':
+      case 'restart':
+      case 'leave':
         // Client-only messages; a server must not send them.
         return;
       case 'shot':
@@ -289,6 +306,9 @@ export class GameConnection {
         return;
       case 'helpPingEvent':
         this.handlers.onHelpPing(message);
+        return;
+      case 'runRestarted':
+        this.handlers.onRunRestarted();
         return;
       default: {
         const unhandled: never = message;

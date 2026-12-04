@@ -111,6 +111,7 @@ let playerId: string | null = null;
 const playerColors = createPlayerColors();
 let pendingJoin: JoinRequest | null = null;
 let joined = false;
+let leaving = false;
 let devConsole: DevConsole | null = null;
 let stateTimer: number | null = null;
 let pingTimer: number | null = null;
@@ -219,6 +220,7 @@ const connection = new GameConnection({
     game?.showHelpPing(message.playerId, message.x, message.y);
     hud.setToast(`${game?.getPlayerName(message.playerId) ?? 'A teammate'} needs help`);
   },
+  onRunRestarted: handleRunRestarted,
   onDevResult: (frame) => devConsole?.handleResult(frame),
   onDevEvent: (frame) => {
     if (devConsole === null) {
@@ -236,9 +238,10 @@ reloadButton.addEventListener('click', () => {
   window.location.reload();
 });
 
-requireElement<HTMLButtonElement>('#victory-restart').addEventListener('click', () => {
-  window.location.reload();
-});
+requireElement<HTMLButtonElement>('#victory-restart').addEventListener('click', requestRestart);
+requireElement<HTMLButtonElement>('#victory-lobby').addEventListener('click', leaveRoom);
+requireElement<HTMLButtonElement>('#ended-restart').addEventListener('click', requestRestart);
+requireElement<HTMLButtonElement>('#ended-lobby').addEventListener('click', leaveRoom);
 
 hud.setPing(null);
 
@@ -267,7 +270,7 @@ function requestDevCommand(command: string): Promise<DevResultFrame> {
 /**
  * Drives the dawn and end overlays from the authoritative phase. Victory hides
  * the downed card and never offers a way to keep playing; defeat keeps the two
- * existing title variants.
+ * existing title variants. Both end states offer restart and lobby buttons.
  */
 function applyPhase(
   clock: { night: number; phase: number; remainingMs: number },
@@ -275,11 +278,13 @@ function applyPhase(
   kills: number,
   revives: number,
 ): void {
+  const summary = { night: clock.night, kills, revives };
+
   if (clock.phase === NIGHT_PHASE.victory) {
     dawn.hide();
-    hud.setEnded(false, message.fireHp, revives);
+    hud.setEnded(false, message.fireHp);
     hud.setDowned(false);
-    victory.show({ night: clock.night, kills, revives, seed: message.roomCode });
+    victory.show({ ...summary, seed: message.roomCode });
     return;
   }
 
@@ -287,11 +292,11 @@ function applyPhase(
 
   if (clock.phase === NIGHT_PHASE.defeat) {
     dawn.hide();
-    hud.setEnded(true, message.fireHp, revives);
+    hud.setEnded(true, message.fireHp, summary);
     return;
   }
 
-  hud.setEnded(false, message.fireHp, revives);
+  hud.setEnded(false, message.fireHp);
 
   if (clock.phase === NIGHT_PHASE.dawn) {
     dawn.showWaiting();
@@ -314,6 +319,7 @@ function requestJoin(request: JoinRequest): void {
 
 function handleWelcome(message: WelcomeMessage): void {
   joined = true;
+  leaving = false;
   pendingJoin = null;
   playerId = message.playerId;
 
@@ -338,7 +344,7 @@ function handleWelcome(message: WelcomeMessage): void {
   hud.setDowned(false);
   hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
   hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
-  hud.setEnded(false, CAMPSITE.fire.hp, 0);
+  hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
   hud.setToast('');
   dawn.hide();
   victory.hide();
@@ -392,7 +398,10 @@ function handleWelcome(message: WelcomeMessage): void {
   }
 
   if (isDebugEnabled(window.location.search) || devEnabled) {
-    installDebugHook(session, devEnabled ? requestDevCommand : undefined);
+    installDebugHook(session, devEnabled ? requestDevCommand : undefined, {
+      restartRun: requestRestart,
+      leaveRoom,
+    });
   }
 
   void session.start(playfieldHost).catch((error: unknown) => {
@@ -431,7 +440,69 @@ function handleError(message: ErrorMessage): void {
   connection.close();
 }
 
+/** Shared by both end overlays and the debug hook; restart needs a joined room. */
+function requestRestart(): void {
+  if (!joined) {
+    return;
+  }
+  connection.sendRestart();
+}
+
+/** Leaves in place; the server removes the player and closes the socket. */
+function leaveRoom(): void {
+  if (!joined) {
+    return;
+  }
+  leaving = true;
+  connection.sendLeave();
+}
+
+/** The server restarted the run: reset local combat state and every overlay. */
+function handleRunRestarted(): void {
+  const session = game;
+  if (!joined || session === null) {
+    return;
+  }
+
+  session.resetRun();
+  hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
+  hud.setDowned(false);
+  hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
+  hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+  hud.setSelfHp(Math.round(session.getHealth().hp), session.getMaxHp(), false);
+  hud.setAmmo(session.getAmmoStatus(performance.now()));
+  hud.setDash(0);
+  hud.setNight(1, session.getNight().remainingMs);
+  hud.setKills(0);
+  hud.setEmbers(0, EMBER.carryCap);
+  hud.setToast('');
+  dawn.hide();
+  victory.hide();
+  disconnectOverlay.hidden = true;
+}
+
+/** Returns the DOM to a clean lobby without reloading the page. */
+function showLobbyScreen(): void {
+  lobbySection.hidden = false;
+  gameSection.hidden = true;
+  disconnectOverlay.hidden = true;
+  hud.setRoomCode('');
+  hud.setStatus('');
+  hud.setEnded(false, 0);
+  hud.setDowned(false);
+  hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+  hud.setToast('');
+  dawn.hide();
+  victory.hide();
+  lobby.clearError();
+  lobby.setBusy(false);
+  requireElement<HTMLInputElement>('#room-code').value = '';
+  requireElement<HTMLInputElement>('#display-name').focus();
+}
+
 function handleClose(): void {
+  const wasLeaving = leaving;
+  leaving = false;
   stopTimers();
   game?.destroy();
   game = null;
@@ -441,6 +512,11 @@ function handleClose(): void {
 
   if (joined) {
     joined = false;
+    playerId = null;
+    if (wasLeaving) {
+      showLobbyScreen();
+      return;
+    }
     disconnectOverlay.hidden = false;
     reloadButton.focus();
     return;

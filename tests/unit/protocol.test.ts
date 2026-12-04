@@ -1217,8 +1217,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('uses protocol version 4', () => {
-    expect(PROTOCOL_VERSION).toBe(4);
+  it('keeps the v4 tags under protocol version 5', () => {
+    expect(PROTOCOL_VERSION).toBe(5);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -1308,12 +1308,63 @@ describe('v4 revive and help ping messages', () => {
     }
   });
 
-  it('rejects an unknown tag after the v4 range', () => {
-    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 22]));
+  it('rejects an unknown tag after the v5 range', () => {
+    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 25]));
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe('unknown_type');
+    }
+  });
+});
+
+describe('v5 end-of-run messages', () => {
+  it('uses tags 22 through 24 for restart, leave, and runRestarted', () => {
+    expect(encodeMessage({ type: 'restart' }).at(5)).toBe(22);
+    expect(encodeMessage({ type: 'leave' }).at(5)).toBe(23);
+    expect(encodeMessage({ type: 'runRestarted' }).at(5)).toBe(24);
+  });
+
+  it('writes the documented two-byte frames', () => {
+    const declared = (encoded: Uint8Array): number =>
+      new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
+
+    for (const message of [
+      { type: 'restart' } as const,
+      { type: 'leave' } as const,
+      { type: 'runRestarted' } as const,
+    ]) {
+      const encoded = encodeMessage(message);
+      expect(declared(encoded)).toBe(2);
+      expect(encoded.byteLength).toBe(6);
+    }
+  });
+
+  it('round-trips restart and leave', () => {
+    expect(decodeMessage(encodeMessage({ type: 'restart' }))).toEqual({
+      ok: true,
+      message: { type: 'restart' },
+    });
+    expect(decodeMessage(encodeMessage({ type: 'leave' }))).toEqual({
+      ok: true,
+      message: { type: 'leave' },
+    });
+  });
+
+  it('round-trips the runRestarted broadcast', () => {
+    expect(decodeMessage(encodeMessage({ type: 'runRestarted' }))).toEqual({
+      ok: true,
+      message: { type: 'runRestarted' },
+    });
+  });
+
+  it('rejects a v4-tagged restart with version_mismatch', () => {
+    const result = decodeMessage(rawFrame([4, MESSAGE_TAG.restart]));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('version_mismatch');
+      expect(result.error.receivedVersion).toBe(4);
     }
   });
 });

@@ -180,8 +180,8 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     await aria.evaluate(() => window.__emberfallDebug?.down());
     await expect(bram.locator('#ended')).toBeVisible({ timeout: 5000 });
     await expect(aria.locator('#ended')).toBeVisible({ timeout: 5000 });
-    await expect(bram.locator('#ended-summary')).toHaveText('Revives 1', { timeout: 5000 });
-    await expect(aria.locator('#ended-summary')).toHaveText('Revives 0', { timeout: 5000 });
+    await expect(bram.locator('#ended-summary')).toContainText('Revives 1', { timeout: 5000 });
+    await expect(aria.locator('#ended-summary')).toContainText('Revives 0', { timeout: 5000 });
 
     expect(pageErrors).toEqual([]);
   } finally {

@@ -290,10 +290,12 @@ export class Hud {
     this.toastTimer = setTimeout(clear, Math.max(0, ttlMs));
   }
 
-  setEnded(ended: boolean, fireHp: number, revives = 0): void {
+  setEnded(ended: boolean, fireHp: number, summary?: RunSummary): void {
     this.ended = ended;
     this.elements.ended.hidden = !ended;
-    this.elements.endedSummary.textContent = `Revives ${revives}`;
+    if (summary !== undefined) {
+      this.elements.endedSummary.textContent = formatSummary(summary);
+    }
     this.elements.endedSummary.hidden = !ended;
     if (!ended) {
       return;

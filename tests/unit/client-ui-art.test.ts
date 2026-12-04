@@ -162,6 +162,26 @@ describe('down and revive HUD markup', () => {
     expect(html).toMatch(/id="hud-toast"[^>]*role="status"|role="status"[^>]*id="hud-toast"/);
   });
 
+  it('offers restart and lobby controls with a summary in both end states', async () => {
+    const html = await indexHtml();
+    const victoryStart = html.indexOf('id="victory"');
+    const endedSection = html.slice(html.indexOf('id="ended"'), victoryStart);
+    const victorySection = html.slice(victoryStart);
+
+    const overlays = [
+      [endedSection, 'ended-restart', 'ended-lobby', 'ended-summary'],
+      [victorySection, 'victory-restart', 'victory-lobby', 'victory-summary'],
+    ] as const;
+    for (const [section, restartId, lobbyId, summaryId] of overlays) {
+      expect(section).toContain(`id="${restartId}"`);
+      expect(section).toContain(`id="${lobbyId}"`);
+      expect(section).toContain(`id="${summaryId}"`);
+    }
+
+    const hudSource = await readFile(join(process.cwd(), 'client', 'src', 'ui', 'hud.ts'), 'utf8');
+    expect(hudSource).toContain('formatSummary(summary)');
+  });
+
   it('styles the prompt, toast, and overlay timer with no new art URLs', async () => {
     const hud = await stylesheet('hud.css');
     for (const selector of ['.hud-prompt', '.hud-toast', '.hud-overlay-timer']) {
