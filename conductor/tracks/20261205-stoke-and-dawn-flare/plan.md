@@ -14,7 +14,7 @@
 - **Covers:** FR-5, FR-10, AC-6, AC-10
 - **Touches:** `content/src/tuning.ts`, `content/src/schemas.ts`, `content/src/index.ts`, `shared/src/protocol.ts`, `shared/src/codec.ts`, `server/src/server.ts`, `client/src/net/connection.ts`, `tests/unit/content.test.ts`, `tests/unit/tuning.test.ts`, `tests/unit/protocol.test.ts`, `tests/unit/snapshot-budget.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Add the `STOKE` content block** — covers: FR-1
   - [ ] **P1.T1.1: Schema and defaults** — `chargePerMs` (100 per 3,000 ms), `rangePx` 40, tier breakpoints 34 and 67, `emberHealPerCleared`, cap 100
