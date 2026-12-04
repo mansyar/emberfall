@@ -19,8 +19,12 @@ import {
   type WelcomeMessage,
 } from '@emberfall/shared';
 
-/** A frame should land within a few ticks; generous enough for a loaded CI box. */
-export const FRAME_TIMEOUT_MS = 2000;
+/**
+ * A frame should land within a few ticks. The budget is sized for a loaded box: the
+ * full suite runs every file in parallel, and under `test:coverage` a starved child
+ * server can take seconds to answer a report. A real stall still fails, just slower.
+ */
+export const FRAME_TIMEOUT_MS = 6000;
 
 /** Bun boots in well under a second; ten seconds means something is wrong. */
 const BOOT_TIMEOUT_MS = 10_000;

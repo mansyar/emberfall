@@ -4,6 +4,7 @@ import { CAMPSITE, STOKE } from '@emberfall/content';
 import { MAX_HP, NIGHT_PHASE, type ProtocolMessage, type SnapshotMessage } from '@emberfall/shared';
 
 import {
+  FRAME_TIMEOUT_MS,
   TestClient,
   asError,
   asSnapshot,
@@ -46,7 +47,7 @@ function reportState(client: TestClient, playerId: string, x: number, y: number)
 function snapshotWhere(
   client: TestClient,
   predicate: (snapshot: SnapshotMessage) => boolean,
-  timeoutMs = 4000,
+  timeoutMs = FRAME_TIMEOUT_MS,
 ): Promise<SnapshotMessage> {
   return client
     .waitFor(
@@ -62,7 +63,7 @@ async function dev(client: TestClient, command: string): Promise<void> {
   client.sendText(JSON.stringify({ type: 'dev', command, requestId }));
   const reply = await client.waitForText(
     (text) => text.includes(`"requestId":"${requestId}"`),
-    4000,
+    FRAME_TIMEOUT_MS,
   );
   expect(JSON.parse(reply)).toMatchObject({ type: 'devResult', requestId, ok: true });
 }
@@ -151,7 +152,7 @@ describe('stoke channel', () => {
     await dev(client, 'spawn brute 1');
     await dev(client, 'skip');
 
-    const flare = await client.waitForType('flareFired', 4000);
+    const flare = await client.waitForType('flareFired', FRAME_TIMEOUT_MS);
     expect(flare.type).toBe('flareFired');
     if (flare.type !== 'flareFired') {
       throw new Error('expected a flareFired frame');

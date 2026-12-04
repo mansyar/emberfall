@@ -8,7 +8,14 @@ import type {
 } from '@emberfall/shared';
 import { NIGHT_PHASE } from '@emberfall/shared';
 
-import { TestClient, asSnapshot, asWelcome, startServer, type RunningServer } from './helpers.ts';
+import {
+  FRAME_TIMEOUT_MS,
+  TestClient,
+  asSnapshot,
+  asWelcome,
+  startServer,
+  type RunningServer,
+} from './helpers.ts';
 
 let harness: RunningServer;
 const clients: TestClient[] = [];
@@ -43,7 +50,7 @@ function asLoadout(message: ProtocolMessage): LoadoutMessage {
 function snapshotWhere(
   client: TestClient,
   predicate: (snapshot: SnapshotMessage) => boolean,
-  timeoutMs = 4000,
+  timeoutMs = FRAME_TIMEOUT_MS,
 ): Promise<SnapshotMessage> {
   return client
     .waitFor(
@@ -71,8 +78,8 @@ describe('dawn cards (AC-2, AC-3)', { timeout: 15_000 }, () => {
     expect(bram.welcome.roomCode).toBe(aria.welcome.roomCode);
 
     const [ariaOffer, bramOffer] = await Promise.all([
-      aria.client.waitForType('offer', 4000).then(asOffer),
-      bram.client.waitForType('offer', 4000).then(asOffer),
+      aria.client.waitForType('offer', FRAME_TIMEOUT_MS).then(asOffer),
+      bram.client.waitForType('offer', FRAME_TIMEOUT_MS).then(asOffer),
     ]);
 
     expect(ariaOffer.cards).toHaveLength(3);

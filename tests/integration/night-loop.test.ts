@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LIGHT } from '@emberfall/content';
 import { NIGHT_PHASE, type ProtocolMessage, type SnapshotMessage } from '@emberfall/shared';
 
-import { TestClient, asSnapshot, asWelcome, startServer, type RunningServer } from './helpers.ts';
+import {
+  FRAME_TIMEOUT_MS,
+  TestClient,
+  asSnapshot,
+  asWelcome,
+  startServer,
+  type RunningServer,
+} from './helpers.ts';
 
 let harness: RunningServer;
 const clients: TestClient[] = [];
@@ -24,7 +31,7 @@ async function join(displayName: string, roomCode = '') {
 function snapshotWhere(
   client: TestClient,
   predicate: (snapshot: SnapshotMessage) => boolean,
-  timeoutMs = 4000,
+  timeoutMs = FRAME_TIMEOUT_MS,
 ): Promise<SnapshotMessage> {
   return client
     .waitFor(
