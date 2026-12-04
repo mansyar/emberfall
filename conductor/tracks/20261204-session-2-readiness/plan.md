@@ -14,7 +14,7 @@
   `client/src/debug.ts`, `tests/unit/client-camera.test.ts` (new),
   `tests/unit/client-ui-art.test.ts`, `tests/unit/client-movement.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Build the pure camera module** - covers: FR-1, NFR-3
   - [ ] **P1.T1.1:** Add `client/src/render/camera.ts` with a `FollowCamera`
