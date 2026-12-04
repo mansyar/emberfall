@@ -253,3 +253,25 @@ tier split is compositing-dependent on both commits, so NFR-1 is parity; AC-13 s
 partial.
 **Checkpoint:** e517ec9
 **Evidence:** conductor/tracks/20261204-session-2-readiness/verification/phase-R1.md
+## Phase R2: Review Fixes (Round 2)
+
+- **Goal:** Resolve the two Low findings from the round-2 review: keep the fresh post-restart snapshot when the timeline resets, and give the restart debounce an error exit so a refused restart cannot strand the defeat card.
+- **Depends on:** Phase R1
+- **Covers:** NFR-5, FR-9
+- **Touches:** `client/src/game/interpolation.ts`, `client/src/game/game.ts`, `client/src/main.ts`, `tests/unit/client-interpolation.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** in_progress
+
+### Tasks
+
+- [ ] **R2.T1: Keep the fresh frame across a timeline reset** - covers: NFR-5
+  - [ ] R2.T1.1: In `SnapshotTimeline.reset`, when no buffered frame is newer than the boundary, retain the newest existing frame instead of dropping the whole buffer.
+  - [ ] R2.T1.2: Add a test in the real call order (push a frame, then `reset(performance.now())`) asserting `frameCount === 1` and that `sample()` returns the pushed positions.
+  - [ ] R2.T1.3: Keep the existing "drops every pre-restart frame" case green; a frame older than a newer kept frame must still go.
+- [ ] **R2.T2: Re-arm the end-of-run actions after a refused restart** - covers: FR-9
+  - [ ] R2.T2.1: Clear `restartInFlight` and call `setEndActionsBusy(false)` in `handleError` when joined, so a refused restart re-enables Restart and Back to lobby.
+  - [ ] R2.T2.2: Cover the transition with a test if it extracts cleanly; otherwise record in the evidence why `main.ts` is not unit-testable (browser globals) and what was read instead.
+
+**Result:**
+**Checkpoint:**
+**Evidence:**
