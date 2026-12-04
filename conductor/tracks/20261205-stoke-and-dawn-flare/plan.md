@@ -43,7 +43,7 @@ no-behaviour placeholders. `bun run verify` exit 0 with 67 files / 929 tests.
 - **Goal:** the server credits charge under an elapsed-time ceiling, persists it across nights, resolves the dawn tier, pays embers and pity, broadcasts `flareFired`, and exposes a dev verb.
 - **Depends on:** Phase 1
 - **Covers:** FR-1, FR-2, FR-3, FR-6, FR-7, FR-8, FR-11, NFR-2, NFR-4
-- **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `server/src/dev.ts`, `tests/unit/world.test.ts`, `tests/unit/dev-edits.test.ts`, `tests/unit/dev-inspect.test.ts`, `tests/integration/stoke.test.ts`
+- **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `server/src/dev.ts`, `tests/unit/world.test.ts`, `tests/unit/dev-edits.test.ts`, `tests/unit/dev-inspect.test.ts`, `tests/integration/stoke.test.ts`, `tests/integration/stoke-entry.ts`
 - **Verification:** `bun run verify && bun run test:integration`
 - **Status:** verified
 
@@ -82,25 +82,33 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 - **Goal:** holding `E` at the fire channels with revive priority, the charge is legible in art-on and `?art=off`, and the dawn flare is visible to both clients.
 - **Depends on:** Phase 2
 - **Covers:** FR-1, FR-2, FR-4, FR-9, FR-11, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-9, AC-11
-- **Touches:** `client/src/game/input.ts`, `client/src/game/game.ts`, `client/src/game/control.ts`, `client/src/game/constants.ts`, `client/src/game/stoke.ts`, `client/src/game/revive.ts`, `client/src/render/playfield.ts`, `client/src/ui/hud.ts`, `client/src/net/connection.ts`, `client/src/main.ts`, `client/src/debug.ts`, `client/index.html`, `client/src/styles/hud.css`, `tests/unit/client-stoke.test.ts`, `tests/unit/client-revive.test.ts`, `tests/unit/client-ui-art.test.ts`
+- **Touches:** `client/src/game/input.ts`, `client/src/game/game.ts`, `client/src/game/control.ts`, `client/src/game/constants.ts`, `client/src/game/stoke.ts`, `client/src/game/revive.ts`, `client/src/render/playfield.ts`, `client/src/ui/hud.ts`, `client/src/net/connection.ts`, `client/src/main.ts`, `client/src/debug.ts`, `client/index.html`, `client/src/styles/hud.css`, `tests/unit/client-stoke.test.ts`, `tests/unit/client-revive.test.ts`, `tests/unit/client-ui-art.test.ts`, `server/src/sim/world.ts`, `tests/integration/stoke.test.ts`, `tests/integration/stoke-entry.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Pure channel module** — covers: FR-1, FR-2, FR-4
-  - [ ] **P3.T1.1: `stepStoke` (charge per ms, range, interrupt set) and `stokeTarget` with revive priority**
-  - [ ] **P3.T1.2: Unit tests for the rate, release, damage, out-of-range, downed, and priority cases**
-- [ ] **P3.T2: Wire `E` into the frame** — covers: FR-1, FR-4
-  - [ ] **P3.T2.1: Channel runs before the action gate; firing and dashing are blocked while channeling; `sendStoke` start/stop on the edges**
-  - [ ] **P3.T2.2: Releasing, damage, and range exit send the earned total exactly once**
-- [ ] **P3.T3: Presentation** — covers: FR-9
-  - [ ] **P3.T3.1: Fire-anchored charge arc, dawn burst, and reduced-motion handling in `playfield.ts`**
-  - [ ] **P3.T3.2: HUD gauge, percentage, prompt (`Hold E to stoke`), and the flare toast; `?art=off` parity**
-- [ ] **P3.T4: Messaging and debug** — covers: FR-5, FR-8, FR-11
-  - [ ] **P3.T4.1: `flareFired` handler drives the burst and toast; snapshot adoption of `flareCharge` with a reset on restart**
-  - [ ] **P3.T4.2: Debug state exposes `flareCharge` and `stoking`**
-- [ ] **P3.T5: Verify the layer** — covers: AC-4, AC-5, AC-9
-  - [ ] **P3.T5.1: Formatter and art tests updated; `bun run verify` green**
+- [x] **P3.T1: Pure channel module** — covers: FR-1, FR-2, FR-4
+  - [x] **P3.T1.1: `stepStoke` (charge per ms, range, interrupt set) and `stokeTarget` with revive priority**
+  - [x] **P3.T1.2: Unit tests for the rate, release, damage, out-of-range, downed, and priority cases**
+- [x] **P3.T2: Wire `E` into the frame** — covers: FR-1, FR-4
+  - [x] **P3.T2.1: Channel runs before the action gate; firing and dashing are blocked while channeling; `sendStoke` start/stop on the edges**
+  - [x] **P3.T2.2: Releasing, damage, and range exit send the earned total exactly once**
+- [x] **P3.T3: Presentation** — covers: FR-9
+  - [x] **P3.T3.1: Fire-anchored charge arc, dawn burst, and reduced-motion handling in `playfield.ts`**
+  - [x] **P3.T3.2: HUD gauge, percentage, prompt (`Hold E to stoke`), and the flare toast; `?art=off` parity**
+- [x] **P3.T4: Messaging and debug** — covers: FR-5, FR-8, FR-11
+  - [x] **P3.T4.1: `flareFired` handler drives the burst and toast; snapshot adoption of `flareCharge` with a reset on restart**
+  - [x] **P3.T4.2: Debug state exposes `flareCharge` and `stoking`**
+- [x] **P3.T5: Verify the layer** — covers: AC-4, AC-5, AC-9
+  - [x] **P3.T5.1: Formatter and art tests updated; `bun run verify` green**
+- [x] **P3.T6: Bill the channel on the wall clock** - covers: FR-1, FR-2, NFR-2
+  - [x] **P3.T6.1: Replace the `simTimeMs` session stamp with a receipt-time stamp so a starved tick loop cannot bill a real hold as zero; keep the ceiling and duplicate-stop guards**
+  - [x] **P3.T6.2: Integration test holds the channel, asserts a nonzero grant and no second credit**
+- [x] **P3.T7: Give the stoke tests a night long enough to be deterministic** - covers: NFR-2
+  - [x] **P3.T7.1: Dedicated fixture with a 1,500 ms night (the shared 400 ms night expires before the stop under load); assertions unchanged**
 
+**Result:** verified. `E` channels only at the fire with revive priority (`stepStoke` shares the revive target and closes when one appears), is edge-triggered on the wire, and blocks fire/dash/reload while movement stays free. The gauge reconciles snapshot `flareCharge` with the local rate, restart clears channel/gauge/arc/bursts, and the dawn flare is a tier-scaled Graphics ring plus the three verbatim toasts, identical under `?art=off` and static under reduced motion. Rework made server billing wall-clock based (`max(sim, wall)` from a `Date.now()` receipt stamp) after tick starvation billed a real 120 ms hold as zero, and moved the stoke integration suite onto a dedicated 1,500 ms-night fixture after the shared 400 ms night expired before the stop under full-suite load.
+**Checkpoint:** f870134
+**Evidence:** conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-3.md
 ## Phase 4: Container E2E, Docs, and Performance
 
 - **Goal:** the container proves stoke→dawn end to end, the docs match the shipped rules, and performance is unchanged.
