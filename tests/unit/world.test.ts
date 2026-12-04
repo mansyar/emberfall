@@ -772,6 +772,17 @@ describe('simulation determinism', () => {
       expect(source, `${file} must use the seeded RNG`).not.toContain('Math.random');
     }
   });
+
+  it('never reads Date.now in the simulation source', () => {
+    const directory = new URL('../../server/src/sim/', import.meta.url);
+    const files = readdirSync(directory).filter((name) => name.endsWith('.ts'));
+
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
+      const source = readFileSync(new URL(file, directory), 'utf8');
+      expect(source, `${file} must take its clock from the tick loop`).not.toContain('Date.now(');
+    }
+  });
 });
 
 /** A live night-one room with one player standing at the fire. */
@@ -844,6 +855,67 @@ describe('stoke sessions', () => {
     expect(world.flareCharge).toBe(100);
   });
 
+  it('shares one 3 s channel between two concurrent stokers', () => {
+    const world = stokeWorld();
+    ensurePlayer(world, 'p2');
+    expect(startStoke(world, 'p1')).toBeNull();
+    expect(startStoke(world, 'p2')).toBeNull();
+
+    world.simTimeMs = 1500;
+    expect(stopStoke(world, 'p1', 100)).toBeNull();
+    expect(stopStoke(world, 'p2', 100)).toBeNull();
+    expect(world.flareCharge).toBe(50);
+  });
+
+  it('lets two concurrent stokers finish at 100 only at 3 s', () => {
+    const world = stokeWorld();
+    ensurePlayer(world, 'p2');
+    expect(startStoke(world, 'p1')).toBeNull();
+    expect(startStoke(world, 'p2')).toBeNull();
+
+    world.simTimeMs = 2999;
+    expect(stopStoke(world, 'p1', 100)).toBeNull();
+    expect(stopStoke(world, 'p2', 100)).toBeNull();
+    expect(world.flareCharge).toBe(99);
+
+    expect(startStoke(world, 'p1')).toBeNull();
+    expect(startStoke(world, 'p2')).toBeNull();
+    world.simTimeMs = 6000;
+    expect(stopStoke(world, 'p1', 100)).toBeNull();
+    expect(stopStoke(world, 'p2', 100)).toBeNull();
+    expect(world.flareCharge).toBe(100);
+  });
+
+  it('gives a later stoker a fresh channel once the previous one closed', () => {
+    const world = stokeWorld();
+    ensurePlayer(world, 'p2');
+    startStoke(world, 'p1');
+    world.simTimeMs = 1500;
+    stopStoke(world, 'p1', 100);
+    expect(world.flareCharge).toBe(50);
+
+    startStoke(world, 'p2');
+    world.simTimeMs = 3000;
+    stopStoke(world, 'p2', 100);
+    expect(world.flareCharge).toBe(100);
+  });
+
+  it('does not let four concurrent stokers beat the shared ceiling', () => {
+    const world = stokeWorld();
+    for (const id of ['p2', 'p3', 'p4']) {
+      ensurePlayer(world, id);
+    }
+    for (const id of ['p1', 'p2', 'p3', 'p4']) {
+      expect(startStoke(world, id)).toBeNull();
+    }
+
+    world.simTimeMs = 1500;
+    for (const id of ['p1', 'p2', 'p3', 'p4']) {
+      expect(stopStoke(world, id, 100)).toBeNull();
+    }
+    expect(world.flareCharge).toBe(50);
+  });
+
   it('refuses a second stop without crediting anything', () => {
     const world = stokeWorld();
     startStoke(world, 'p1');
@@ -879,6 +951,22 @@ describe('stoke sessions', () => {
 
     expect(startStoke(world, 'p1')).toBe('range');
     expect(world.players.get('p1')?.stokeStartMs).toBeNull();
+  });
+
+  it('accepts one pixel past the reported range but refuses past the latency allowance', () => {
+    const near = stokeWorld();
+    ensurePlayer(near, 'p1').lastPosition = {
+      x: CAMPSITE.fire.x + STOKE.rangePx + 1,
+      y: CAMPSITE.fire.y,
+    };
+    expect(startStoke(near, 'p1')).toBeNull();
+
+    const late = stokeWorld();
+    ensurePlayer(late, 'p1').lastPosition = {
+      x: CAMPSITE.fire.x + STOKE.rangePx + STOKE.rangeTolerancePx + 1,
+      y: CAMPSITE.fire.y,
+    };
+    expect(startStoke(late, 'p1')).toBe('range');
   });
 
   it('refuses downed, missing, paused, ended, dead-fire, and non-night starters', () => {

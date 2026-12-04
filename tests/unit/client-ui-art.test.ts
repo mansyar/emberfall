@@ -11,6 +11,7 @@ import {
   flareBurstRadiusPx,
   flareBurstWidthPx,
   reviveBurstRadiusPx,
+  StokeArcVisual,
   WISP_GLOW_RADIUS_PX,
 } from '../../client/src/render/playfield';
 import { loadUiFont, type UiFontSet } from '../../client/src/ui/font';
@@ -85,7 +86,7 @@ describe('dawn-flare presentation', () => {
 
   it('uses the exact three dawn toast strings', () => {
     expect(formatFlareToast({ charge: 0, cleared: 0, emberHeal: 0 })).toBe(
-      'The flare sputters — nothing to burn.',
+      'Dawn flare: no charge — no embers earned.',
     );
     expect(formatFlareToast({ charge: 67, cleared: 2, emberHeal: 10 })).toBe(
       'Dawn flare: cleared 2 — fire +10.',
@@ -93,6 +94,31 @@ describe('dawn-flare presentation', () => {
     expect(formatFlareToast({ charge: 33, cleared: 0, emberHeal: 0 })).toBe(
       'Dawn flare: nothing left to burn.',
     );
+  });
+});
+
+describe('stoke arc redraws', () => {
+  it('draws the guide once and the arc only when the whole percent or visibility changes', () => {
+    const visual = new StokeArcVisual();
+    expect(visual.guideDraws).toBe(1);
+    expect(visual.arcRedraws).toBe(0);
+
+    visual.setProgress(0.3, true);
+    expect(visual.guideDraws).toBe(1);
+    expect(visual.arcRedraws).toBe(1);
+
+    visual.setProgress(0.301, true);
+    expect(visual.arcRedraws).toBe(1);
+    visual.setProgress(0.31, true);
+    expect(visual.arcRedraws).toBe(2);
+
+    visual.setProgress(0.31, false);
+    expect(visual.arcRedraws).toBe(3);
+    visual.setProgress(0.31, true);
+    expect(visual.guideDraws).toBe(1);
+    expect(visual.arcRedraws).toBe(4);
+
+    visual.destroy();
   });
 });
 

@@ -70,8 +70,8 @@ line). The consequences:
 | FR-3 | The fire holds one shared charge: it persists across nights, no two stokers stack the rate, and it resets to 0 only when a dawn flare spends it or the run restarts. | must |
 | FR-4 | If a downed ally is in range, `E` revives; the fire is stoked only when no downed ally is in reach. | must |
 | FR-5 | Every snapshot carries `flareCharge` (integer 0–100) so both clients show the same value. | must |
-| FR-6 | At dawn the flare clears by tier: below 34 clears Swarmling and Spitter only; 34–66 also clears Shade and Cinder; 67 and above also clears Brute. Every leftover enemy is removed either way. | must |
-| FR-7 | Each enemy the flare actually clears deposits its ember value into fire HP (clamped to max) and advances the ember pity counter; leftovers above the tier are removed with no payout. | must |
+| FR-6 | At dawn the flare clears by tier: below 34 clears Swarmling and Spitter only; 34-66 also clears Shade and Cinder; 67 and above also clears Brute. Every leftover enemy is removed either way, including at zero charge — the tier only decides what pays. | must |
+| FR-7 | Each enemy the flare clears inside the tier pays exactly one ember — `EMBER.healPerEmber`, the same for every kind — into fire HP, clamped to the maximum, and advances the ember pity counter without also paying the pity drop. Leftovers above the tier are removed with no payout. | must |
 | FR-8 | A `flareFired` event carrying the tier and cleared count reaches every client and drives the burst and toast. | must |
 | FR-9 | Charge is legible: an arc at the fire while channeling, a HUD percentage and prompt when in range, and identical clarity with `?art=off` and reduced motion. | must |
 | FR-10 | Protocol v6 with a `stoke` message and a `flareFired` event; a v5 frame is rejected at join with `version_mismatch`. | must |
@@ -83,7 +83,7 @@ line). The consequences:
 | ID | Requirement |
 | --- | --- |
 | NFR-1 | No frame-rate regression: the 240 fps single-client baseline and the existing 120/80 vsync tiers stay as measured, and the channel adds no per-frame allocation. |
-| NFR-2 | A client cannot gain charge it did not earn: the server bounds each grant by elapsed channel time and by fire proximity, and refuses stoke from downed, dead, or out-of-range players. |
+| NFR-2 | A client cannot gain charge it did not earn: the server bounds each grant by elapsed channel time and by fire proximity (the start gate is `STOKE.rangePx` plus one stated latency allowance), and refuses stoke from downed, dead, or out-of-range players. |
 | NFR-3 | No new art assets; the arc, gauge, and burst are Graphics/CSS only. |
 | NFR-4 | Dawn resolution is atomic: a charge is spent exactly once, and a reconnect or duplicate message cannot double-pay embers. |
 | NFR-5 | Coverage stays at or above the configured gate (80% on new `shared/` and `server/` code, `client/` excluded). |

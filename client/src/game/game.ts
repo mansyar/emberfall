@@ -284,6 +284,8 @@ export class Game {
   private stoke: StokeState = IDLE_STOKE;
   private stokeEligible = false;
   private flareCharge = 0;
+  /** One presentation object mutated per frame; callers read it synchronously. */
+  private readonly stokeState = { charge: 0, charging: false };
   /** Last fire HP adopted from a snapshot; no visual reads in the frame loop. */
   private fireAlive = true;
   private readonly flareBursts: FlareBurst[] = [];
@@ -679,16 +681,15 @@ export class Game {
    * Read-only stoke presentation: snapshot charge unless this client is
    * charging, in which case the local gauge leads (the server only reports on
    * dawn). The value is integer 0..`STOKE.maxCharge` and never goes backwards
-   * while a channel is open.
+   * while a channel is open. Returns one reused object, so callers must read it
+   * synchronously and must never store it.
    */
   getStokeState(nowMs: number = performance.now()): { charge: number; charging: boolean } {
-    if (!this.stoke.charging) {
-      return { charge: this.flareCharge, charging: false };
-    }
-    return {
-      charge: Math.max(this.flareCharge, stokeChargeAt(nowMs, this.stoke)),
-      charging: true,
-    };
+    this.stokeState.charge = this.stoke.charging
+      ? Math.max(this.flareCharge, stokeChargeAt(nowMs, this.stoke))
+      : this.flareCharge;
+    this.stokeState.charging = this.stoke.charging;
+    return this.stokeState;
   }
 
   /** Whether E would open a channel this frame (for the idle prompt). */

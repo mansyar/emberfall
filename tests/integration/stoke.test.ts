@@ -95,7 +95,7 @@ describe('stoke channel', () => {
     expect(charged.flareCharge).toBeLessThanOrEqual(100);
   });
 
-  it('does not credit a duplicate stop and echoes the credited charge', async () => {
+  it('does not credit a duplicate stop while the night is still running', async () => {
     const { client, welcome } = await join();
     reportState(client, welcome.playerId, CAMPSITE.fire.x, CAMPSITE.fire.y);
 
@@ -109,14 +109,39 @@ describe('stoke channel', () => {
     expect(credited).toBeLessThanOrEqual(100);
 
     client.send({ type: 'stoke', phase: 'stop', charge: 100 });
-    const error = asError(await client.waitForType('error'));
-    expect(error.code).toBe('invalid_message');
+    await expect(client.waitForType('error', 200)).rejects.toThrow();
 
     const afterDuplicate = await snapshotWhere(
       client,
       (snapshot) => snapshot.flareCharge === credited,
     );
     expect(afterDuplicate.flareCharge).toBe(credited);
+    await expect(client.waitForType('flareFired', 200)).rejects.toThrow();
+  });
+
+  it('settles a held session at dawn without erroring the late stop', async () => {
+    const { client, welcome } = await join();
+    reportState(client, welcome.playerId, CAMPSITE.fire.x, CAMPSITE.fire.y);
+    await dev(client, 'clock 600');
+
+    client.send({ type: 'stoke', phase: 'start', charge: 0 });
+    await delay(120);
+    // Dawn settles the held session first; the client's in-flight stop arrives
+    // afterwards and must be a silent no-op rather than an error banner.
+    await dev(client, 'skip');
+
+    const flare = await client.waitForType('flareFired', FRAME_TIMEOUT_MS);
+    expect(flare.type).toBe('flareFired');
+
+    client.send({ type: 'stoke', phase: 'stop', charge: 100 });
+    await expect(client.waitForType('error', 200)).rejects.toThrow();
+    await expect(client.waitForType('flareFired', 200)).rejects.toThrow();
+
+    const afterFlare = await snapshotWhere(
+      client,
+      (snapshot) => snapshot.phase === NIGHT_PHASE.dawn && snapshot.flareCharge === 0,
+    );
+    expect(afterFlare.flareCharge).toBe(0);
   });
 
   it('refuses a start reported outside the fire range', async () => {
@@ -147,9 +172,11 @@ describe('stoke channel', () => {
     await dev(client, 'pause on');
     await dev(client, 'clear');
     await dev(client, 'set fire - hp 40');
-    await dev(client, 'spawn swarmling 1');
-    await dev(client, 'spawn shade 1');
-    await dev(client, 'spawn brute 1');
+    // Three Swarmlings sit inside every tier, so the payout is deterministic
+    // whatever the exact charge: three clears, three embers, nothing above the
+    // tier in the field to muddy the count. Asserted against the field we
+    // spawned rather than against the tier the reply reports.
+    await dev(client, 'spawn swarmling 3');
     await dev(client, 'skip');
 
     const flare = await client.waitForType('flareFired', FRAME_TIMEOUT_MS);
@@ -158,13 +185,8 @@ describe('stoke channel', () => {
       throw new Error('expected a flareFired frame');
     }
     expect(flare.charge).toBeGreaterThan(0);
-    expect(flare.tier).toBeGreaterThanOrEqual(0);
-    expect(flare.tier).toBeLessThanOrEqual(2);
-    // Tier 0 clears only the Swarmling, tier 1 adds the Shade, tier 2 adds the
-    // Brute. Each in-tier clear pays exactly one ember.
-    const expectedCleared = flare.tier + 1;
-    expect(flare.cleared).toBe(expectedCleared);
-    expect(flare.emberHeal).toBe(expectedCleared * STOKE.emberHealPerCleared);
+    expect(flare.cleared).toBe(3);
+    expect(flare.emberHeal).toBe(3 * STOKE.emberHealPerCleared);
 
     const afterFlare = await snapshotWhere(
       client,

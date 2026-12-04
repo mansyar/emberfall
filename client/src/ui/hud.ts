@@ -144,7 +144,7 @@ export interface FlareResult {
 /** The three player-facing dawn messages, verbatim (no font-icon substitutions). */
 export function formatFlareToast(result: FlareResult): string {
   if (result.charge === 0) {
-    return 'The flare sputters — nothing to burn.';
+    return 'Dawn flare: no charge — no embers earned.';
   }
   if (result.cleared > 0) {
     return `Dawn flare: cleared ${result.cleared} — fire +${result.emberHeal}.`;

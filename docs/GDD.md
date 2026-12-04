@@ -338,12 +338,13 @@ Only three enemies can hurt the fire. This prevents 40 swarmlings from deleting 
 ### 6.3 Stoking & the dawn flare
 
 - Holding `E` at the fire channels a **flare charge** (0–100 over ~3 s). Taking damage interrupts the channel; the charge earned so far is retained. Revive always wins `E`.
-- The charge is shared by the room, owned by the server, and persists across nights. It is spent exactly once at dawn; a session bills `max(simulated, real)` elapsed time (D08).
+- The charge is shared by the room, owned by the server, and persists across nights. It is spent exactly once at dawn; an open channel bills `max(simulated, real)` elapsed time (D08), so concurrent stokers cannot stack charge.
+- The client gates stoking at `STOKE.rangePx` (40 px). The server accepts up to `STOKE.rangePx + STOKE.rangeTolerancePx` (48 px) as a latency allowance: a position report that lands a few pixels late should not be refused.
 - At dawn the fire always pulses and removes every leftover enemy, whatever the tier (no hunting phase). Only enemies inside the tier's kinds pay out; above-tier leftovers are removed for free.
 
 | Flare charge | Kinds cleared and paid |
 |---|---|
-| 0 | Nothing — the flare sputters. |
+| 0 | Pays nothing by tier; dawn still removes every leftover. |
 | 1–33 | Swarmling, Spitter |
 | 34–66 | The above plus Shade, Cinder |
 | 67–100 | The above plus Brute |

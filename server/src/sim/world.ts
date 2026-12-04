@@ -161,19 +161,11 @@ export interface PlayerCombatState {
   /** Last accepted report position, used for server-side range checks. */
   lastPosition: Vec2;
   /**
-   * Sim-time stamp for the open stoke session, null when not stoking. Kept for
-   * fixed-step fixtures that advance {@link WorldState.simTimeMs} by hand; live
-   * billing uses the wall-clock receipt stamp below.
+   * Sim-time stamp for this player's open stoke session, null when not stoking.
+   * Billing uses the fire's shared channel clock on {@link WorldState}, not this
+   * per-player stamp: many players may channel the same fire at once.
    */
   stokeStartMs: number | null;
-  /**
-   * Receipt-time `Date.now()` stamp for the open stoke session. This is
-   * deliberately NOT `simTimeMs`: the 20 Hz tick loop can be starved on a loaded
-   * event loop, and a 120 ms real hold would then bill zero even though the
-   * client's own gauge bills real elapsed milliseconds. Optional and deleted
-   * when idle so pre-existing player-state fixtures stay shape-compatible.
-   */
-  stokeStartedAtMs?: number;
   /**
    * Dev-only override: while on, a reported HP/downed pair is ignored. Optional
    * so a state created before the dev console existed stays a valid literal.
@@ -315,6 +307,17 @@ export interface WorldState {
   flareCharge: number;
   /** Player credited with the last charge grant, or null when none was earned. */
   flareLastStokerId: string | null;
+  /**
+   * Sim time when the fire's one shared channel opened, null when no session is
+   * open. Concurrent stokers bill this clock, never their own session clocks.
+   */
+  stokeChannelStartMs: number | null;
+  /** Tick-loop wall clock when the shared channel opened, null when idle. */
+  stokeChannelReceiptMs: number | null;
+  /** Charge already granted by the open channel, so sessions cannot stack. */
+  stokeChannelGranted: number;
+  /** Last wall clock given to the sim by the tick loop, 0 before the first tick. */
+  wallClockMs: number;
   /** Dawn resolution awaiting one broadcast, or null once drained. */
   lastFlare: FlareResolution | null;
 
@@ -347,11 +350,22 @@ function clamp(value: number, min: number, max: number): number {
   return value;
 }
 
+/** Closes the fire's one channel so the next session bills from zero. */
+function closeStokeChannel(world: WorldState): void {
+  world.stokeChannelStartMs = null;
+  world.stokeChannelReceiptMs = null;
+  world.stokeChannelGranted = 0;
+}
+
 /** Why a stoke request was refused; the caller maps this to an error code. */
 export type StokeRejection =
   'ended' | 'paused' | 'phase' | 'downed' | 'fire' | 'range' | 'not_stoking';
 
-/** Credits an earned session. Repeated calls on a closed session do nothing. */
+/**
+ * Credits an earned session against the fire's one shared channel. A second
+ * stoker can only claim what the first has not already earned in this window;
+ * repeated calls on a closed session do nothing.
+ */
 function creditStoke(
   world: WorldState,
   playerId: string,
@@ -361,24 +375,33 @@ function creditStoke(
   if (state.stokeStartMs === null) {
     return;
   }
-  const simElapsedMs =
-    state.stokeStartMs === null ? 0 : Math.max(0, world.simTimeMs - state.stokeStartMs);
-  const receipt = state.stokeStartedAtMs;
-  const receiptElapsedMs = receipt === undefined ? 0 : Math.max(0, Date.now() - receipt);
-  // The wall clock is authoritative for real holds; the sim clock term keeps
-  // fixed-step fixtures (which advance simTimeMs, not Date.now()) meaningful.
+  const channelStartMs = world.stokeChannelStartMs;
+  const channelReceiptMs = world.stokeChannelReceiptMs;
+  // The tick-owned wall clock covers starved 20 Hz loops; the sim clock keeps
+  // fixed-step fixtures (which advance simTimeMs, never the wall clock) useful.
+  const simElapsedMs = channelStartMs === null ? 0 : Math.max(0, world.simTimeMs - channelStartMs);
+  const receiptElapsedMs =
+    channelReceiptMs === null ? 0 : Math.max(0, world.wallClockMs - channelReceiptMs);
   const elapsed = Math.max(simElapsedMs, receiptElapsedMs);
   const ceiling = clamp(
     Math.floor((elapsed / STOKE.chargeMs) * STOKE.maxCharge),
     0,
     STOKE.maxCharge,
   );
-  const granted = clamp(Math.min(requested, ceiling), 0, STOKE.maxCharge - world.flareCharge);
-  state.stokeStartMs = null;
-  delete state.stokeStartedAtMs;
+  const remaining = STOKE.maxCharge - world.flareCharge;
+  const allowance = clamp(ceiling - world.stokeChannelGranted, 0, remaining);
+  const granted = clamp(Math.min(requested, allowance), 0, remaining);
+
+  world.stokeChannelGranted += granted;
   world.flareCharge += granted;
   if (granted > 0) {
     world.flareLastStokerId = playerId;
+  }
+  state.stokeStartMs = null;
+
+  const anyOpen = [...world.players.values()].some((player) => player.stokeStartMs !== null);
+  if (!anyOpen) {
+    closeStokeChannel(world);
   }
 }
 
@@ -406,7 +429,11 @@ export function startStoke(world: WorldState, playerId: string): StokeRejection 
   }
   if (state.stokeStartMs === null) {
     state.stokeStartMs = world.simTimeMs;
-    state.stokeStartedAtMs = Date.now();
+    if (world.stokeChannelStartMs === null) {
+      world.stokeChannelStartMs = world.simTimeMs;
+      world.stokeChannelReceiptMs = world.wallClockMs;
+      world.stokeChannelGranted = 0;
+    }
   }
   return null;
 }
@@ -533,6 +560,10 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     offersIssued: false,
     flareCharge: 0,
     flareLastStokerId: null,
+    stokeChannelStartMs: null,
+    stokeChannelReceiptMs: null,
+    stokeChannelGranted: 0,
+    wallClockMs: 0,
     lastFlare: null,
     nights,
     run,
@@ -1256,8 +1287,8 @@ export function startCombat(world: WorldState, players: Iterable<ChaseablePlayer
   world.carriedPoints = 0;
   for (const state of world.players.values()) {
     state.stokeStartMs = null;
-    delete state.stokeStartedAtMs;
   }
+  closeStokeChannel(world);
   world.lightRadius = lightRadiusForNight(
     world.light.baseRadiusPx,
     world.light.shrinkPerNightPx,
@@ -1319,8 +1350,8 @@ export function jumpToNight(world: WorldState, night: number): boolean {
     state.picksRemaining = 0;
     state.ready = false;
     state.stokeStartMs = null;
-    delete state.stokeStartedAtMs;
   }
+  closeStokeChannel(world);
 
   return true;
 }
@@ -1365,11 +1396,11 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
   world.hitTimes.clear();
   for (const state of world.players.values()) {
     state.stokeStartMs = null;
-    delete state.stokeStartedAtMs;
   }
   world.players.clear();
   world.flareCharge = 0;
   world.flareLastStokerId = null;
+  closeStokeChannel(world);
   world.lastFlare = null;
 
   world.nextEnemyId = 1;
@@ -1862,6 +1893,7 @@ export function endNight(world: WorldState): void {
   world.lastFlare = { charge, tier, cleared: clearedEnemies.length, emberHeal };
   world.flareCharge = 0;
   world.flareLastStokerId = null;
+  closeStokeChannel(world);
 
   world.enemies = [];
   world.spawnQueue = [];
@@ -2065,16 +2097,19 @@ export function startNextNight(world: WorldState): void {
  * One simulation tick. An ended room clears its field once and stays quiet; an
  * empty roster or an unstarted room freezes every clock.
  *
- * `_nowMs` is the wall clock and is deliberately ignored: every deadline in the
- * simulation runs on {@link WorldState.simTimeMs}, so a paused or scaled room
- * cannot let a wall-clock jump rush an enemy attack, a fuse, or a projectile.
+ * `nowMs` is supplied by the tick loop and stored on the world before any work:
+ * no simulation code reads the wall clock directly. Gameplay deadlines still run on
+ * {@link WorldState.simTimeMs}, so a paused or scaled room cannot let a wall-clock
+ * jump rush an enemy attack, a fuse, or a projectile. The wall clock is only a
+ * receipt-time fallback for stoke billing when the tick loop is starved.
  */
 export function stepWorld(
   world: WorldState,
   players: Iterable<ChaseablePlayer>,
-  _nowMs: number,
+  nowMs: number,
   dtMs: number,
 ): EnemyContactEvent[] {
+  world.wallClockMs = nowMs;
   if (world.ended) {
     world.enemies = [];
     world.spawnQueue = [];

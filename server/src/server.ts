@@ -531,6 +531,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
     if (rejection === null) {
       return;
     }
+    // Dawn, a down, fire death, or a disconnect can settle a held session before
+    // the client's stop reaches us. The credit already happened, so the late
+    // stop is a silent no-op; replying with an error would show a spurious banner.
+    if (message.phase === 'stop' && rejection === 'not_stoking') {
+      return;
+    }
 
     if (rejection === 'range') {
       sendError(socket, 'out_of_range', 'Move closer to the fire to stoke.');

@@ -360,22 +360,39 @@ export class FlareBurstVisual {
 export class StokeArcVisual {
   readonly container = new Container();
   private readonly ring = new Graphics();
+  private readonly arc = new Graphics();
+  private lastPercent = -1;
+  /** Redraw counters for the node-side no-per-frame-allocation assertion. */
+  guideDraws = 0;
+  arcRedraws = 0;
 
   constructor() {
-    this.container.addChild(this.ring);
+    this.ring.circle(0, 0, STOKE.rangePx).stroke({ width: 2, color: COLOR_FIRE_DEEP, alpha: 0.45 });
+    this.container.addChild(this.ring, this.arc);
+    this.guideDraws = 1;
     this.reset();
   }
 
   setProgress(progress: number, visible: boolean): void {
     this.container.visible = visible;
-    this.ring.clear();
     if (!visible) {
+      if (this.lastPercent !== -1) {
+        this.arc.clear();
+        this.arcRedraws += 1;
+        this.lastPercent = -1;
+      }
       return;
     }
-    const ratio = clamp01(progress);
-    this.ring.circle(0, 0, STOKE.rangePx).stroke({ width: 2, color: COLOR_FIRE_DEEP, alpha: 0.45 });
-    if (ratio > 0) {
-      this.ring
+    const percent = Math.round(clamp01(progress) * 100);
+    if (percent === this.lastPercent) {
+      return;
+    }
+    this.lastPercent = percent;
+    this.arc.clear();
+    this.arcRedraws += 1;
+    if (percent > 0) {
+      const ratio = percent / 100;
+      this.arc
         .arc(0, 0, STOKE.rangePx, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2)
         .stroke({ width: 4, color: COLOR_FIRE_MID });
     }
