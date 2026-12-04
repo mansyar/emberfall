@@ -9,7 +9,7 @@
     "20261204-first-sibling-playtest"
   ],
   "created_at": "2026-12-04T14:05:00Z",
-  "updated_at": "2026-12-05T11:30:00Z",
+  "updated_at": "2026-12-05T12:10:00Z",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261204-session-2-readiness",
@@ -21,7 +21,7 @@
     "tasks_total": 18,
     "tasks_done": 18
   },
-  "last_checkpoint": "e517ec9",
+  "last_checkpoint": "118f800",
   "review_verdict": "PASS WITH FINDINGS",
   "review_rounds": 1,
   "doc_sync": "pending",

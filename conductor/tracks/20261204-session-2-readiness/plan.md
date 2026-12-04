@@ -260,18 +260,26 @@ partial.
 - **Covers:** NFR-5, FR-9
 - **Touches:** `client/src/game/interpolation.ts`, `client/src/game/game.ts`, `client/src/main.ts`, `tests/unit/client-interpolation.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
 ### Tasks
 
-- [ ] **R2.T1: Keep the fresh frame across a timeline reset** - covers: NFR-5
-  - [ ] R2.T1.1: In `SnapshotTimeline.reset`, when no buffered frame is newer than the boundary, retain the newest existing frame instead of dropping the whole buffer.
-  - [ ] R2.T1.2: Add a test in the real call order (push a frame, then `reset(performance.now())`) asserting `frameCount === 1` and that `sample()` returns the pushed positions.
-  - [ ] R2.T1.3: Keep the existing "drops every pre-restart frame" case green; a frame older than a newer kept frame must still go.
-- [ ] **R2.T2: Re-arm the end-of-run actions after a refused restart** - covers: FR-9
-  - [ ] R2.T2.1: Clear `restartInFlight` and call `setEndActionsBusy(false)` in `handleError` when joined, so a refused restart re-enables Restart and Back to lobby.
-  - [ ] R2.T2.2: Cover the transition with a test if it extracts cleanly; otherwise record in the evidence why `main.ts` is not unit-testable (browser globals) and what was read instead.
+- [x] **R2.T1: Keep the fresh frame across a timeline reset** - covers: NFR-5
+  - [x] R2.T1.1: In `SnapshotTimeline.reset`, when no buffered frame is newer than the boundary, retain the newest existing frame instead of dropping the whole buffer.
+  - [x] R2.T1.2: Add a test in the real call order (push a frame, then `reset(performance.now())`) asserting `frameCount === 1` and that `sample()` returns the pushed positions.
+  - [x] R2.T1.3: Keep the existing "drops every pre-restart frame" case green; a frame older than a newer kept frame must still go.
+- [x] **R2.T2: Re-arm the end-of-run actions after a refused restart** - covers: FR-9
+  - [x] R2.T2.1: Clear `restartInFlight` and call `setEndActionsBusy(false)` in `handleError` when joined, so a refused restart re-enables Restart and Back to lobby.
+  - [x] R2.T2.2: Cover the transition with a test if it extracts cleanly; otherwise record in the evidence why `main.ts` is not unit-testable (browser globals) and what was read instead.
 
-**Result:**
-**Checkpoint:**
-**Evidence:**
+**Result:** verified. F9: `SnapshotTimeline.reset` keeps the newest buffered frame when no
+frame is newer than the boundary, so the post-restart snapshot that arrived moments
+before `runRestarted` survives the reset and remote avatars no longer freeze for up to
+50 ms; a test in the real order (push, then reset) asserts `frameCount === 1`, and the
+older-than-kept-frame drop still holds. F10: `handleError`'s joined branch clears
+`restartInFlight` and re-arms the end actions, so a refused restart cannot strand the
+defeat card with dead buttons; `main.ts` is not unit-testable (browser globals at module
+load), so the five transitions were verified by reading and recorded in the evidence.
+Container E2E re-ran 9/9 on an image rebuilt from this phase's client code.
+**Checkpoint:** 118f800
+**Evidence:** conductor/tracks/20261204-session-2-readiness/verification/phase-R2.md

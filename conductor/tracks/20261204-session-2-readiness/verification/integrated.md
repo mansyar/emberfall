@@ -3,7 +3,7 @@
 - Track: Session-2 readiness: legibility and end-of-run actions
 - Branch: `feat/20261204-session-2-readiness`
 - Base: `fc9146d33c29e0c7df94d9ae11121a7bd7f8b00a`
-- Head at verification: `2fe4aa9` (runtime code `e517ec9` after the review-fix phase; the
+- Head at verification: `118f800` (runtime code after both review-fix phases; the
   trailing commits are plan/metadata/evidence only)
 - Date: 2026-12-05
 
@@ -12,10 +12,10 @@
 | Layer | Command | Result |
 | --- | --- | --- |
 | Static | `bun check -b`, `oxlint`, `bun fmt --check` (inside `bun run verify`) | exit 0 — no type errors in 150 files; 172 files formatted |
-| Unit | `bun run test` (inside `bun run verify`) | exit 0 — 913 tests in 67 files |
+| Unit | `bun run test` (inside `bun run verify`) | exit 0 — 914 tests in 67 files |
 | Build | `bun run build` (inside `bun run verify`) | exit 0 — client 258.91 kB entry; server 168.69 kB |
 | Integration | `bun run test:integration` | exit 0 — 101 tests in 12 files |
-| E2E (container) | `docker build -t emberfall:test .` then `bun run test:e2e:smoke` | exit 0 — 9 passed in 2.8 min, image `sha256:b372c37d99d8…` (rebuilt after the review-fix phase) |
+| E2E (container) | `docker build -t emberfall:test .` then `bun run test:e2e:smoke` | exit 0 - 9 passed in 2.7 min, image `sha256:a6b4c9cff41d` (rebuilt after both review-fix phases) |
 | Smoke | `bun run smoke` | exit 0 — `/health` 200 on port 55859 |
 | Coverage | `bun run test:coverage` | exit 0 — 95.3% lines (2,050/2,151), 95.39% statements, 90.21% branches (gate 80, server/shared scope) |
 | Performance | `.conductor/evidence/perf-240.mjs`, four players / 40 enemies headed | one client 238 fps (refresh cap); four renderers 120 fps tier; base matches — see below |
