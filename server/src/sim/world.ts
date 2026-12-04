@@ -160,8 +160,20 @@ export interface PlayerCombatState {
   ready: boolean;
   /** Last accepted report position, used for server-side range checks. */
   lastPosition: Vec2;
-  /** Sim time when the current stoke session opened, null when not stoking. */
+  /**
+   * Sim-time stamp for the open stoke session, null when not stoking. Kept for
+   * fixed-step fixtures that advance {@link WorldState.simTimeMs} by hand; live
+   * billing uses the wall-clock receipt stamp below.
+   */
   stokeStartMs: number | null;
+  /**
+   * Receipt-time `Date.now()` stamp for the open stoke session. This is
+   * deliberately NOT `simTimeMs`: the 20 Hz tick loop can be starved on a loaded
+   * event loop, and a 120 ms real hold would then bill zero even though the
+   * client's own gauge bills real elapsed milliseconds. Optional and deleted
+   * when idle so pre-existing player-state fixtures stay shape-compatible.
+   */
+  stokeStartedAtMs?: number;
   /**
    * Dev-only override: while on, a reported HP/downed pair is ignored. Optional
    * so a state created before the dev console existed stays a valid literal.
@@ -349,7 +361,13 @@ function creditStoke(
   if (state.stokeStartMs === null) {
     return;
   }
-  const elapsed = world.simTimeMs - state.stokeStartMs;
+  const simElapsedMs =
+    state.stokeStartMs === null ? 0 : Math.max(0, world.simTimeMs - state.stokeStartMs);
+  const receipt = state.stokeStartedAtMs;
+  const receiptElapsedMs = receipt === undefined ? 0 : Math.max(0, Date.now() - receipt);
+  // The wall clock is authoritative for real holds; the sim clock term keeps
+  // fixed-step fixtures (which advance simTimeMs, not Date.now()) meaningful.
+  const elapsed = Math.max(simElapsedMs, receiptElapsedMs);
   const ceiling = clamp(
     Math.floor((elapsed / STOKE.chargeMs) * STOKE.maxCharge),
     0,
@@ -357,6 +375,7 @@ function creditStoke(
   );
   const granted = clamp(Math.min(requested, ceiling), 0, STOKE.maxCharge - world.flareCharge);
   state.stokeStartMs = null;
+  delete state.stokeStartedAtMs;
   world.flareCharge += granted;
   if (granted > 0) {
     world.flareLastStokerId = playerId;
@@ -387,6 +406,7 @@ export function startStoke(world: WorldState, playerId: string): StokeRejection 
   }
   if (state.stokeStartMs === null) {
     state.stokeStartMs = world.simTimeMs;
+    state.stokeStartedAtMs = Date.now();
   }
   return null;
 }
@@ -1236,6 +1256,7 @@ export function startCombat(world: WorldState, players: Iterable<ChaseablePlayer
   world.carriedPoints = 0;
   for (const state of world.players.values()) {
     state.stokeStartMs = null;
+    delete state.stokeStartedAtMs;
   }
   world.lightRadius = lightRadiusForNight(
     world.light.baseRadiusPx,
@@ -1298,6 +1319,7 @@ export function jumpToNight(world: WorldState, night: number): boolean {
     state.picksRemaining = 0;
     state.ready = false;
     state.stokeStartMs = null;
+    delete state.stokeStartedAtMs;
   }
 
   return true;
@@ -1343,6 +1365,7 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
   world.hitTimes.clear();
   for (const state of world.players.values()) {
     state.stokeStartMs = null;
+    delete state.stokeStartedAtMs;
   }
   world.players.clear();
   world.flareCharge = 0;

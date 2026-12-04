@@ -183,6 +183,43 @@
   background-color: var(--color-danger);
 }
 
+.hud-meter-fill--flare {
+  background-color: var(--color-fire-core);
+}
+
+.hud-stoke {
+  position: absolute;
+  top: calc(var(--space-4) + 48px);
+  left: 50%;
+  width: 220px;
+  pointer-events: none;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.hud-stoke-label,
+.hud-stoke-value {
+  color: var(--color-text-muted);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-stoke-prompt {
+  position: absolute;
+  bottom: calc(var(--space-4) + var(--space-8) + 72px);
+  left: 50%;
+  padding: var(--space-1) var(--space-3);
+  pointer-events: none;
+  color: var(--color-fire-core);
+  text-align: center;
+  text-shadow: 1px 1px 0 var(--color-night);
+  transform: translateX(-50%);
+  transition: opacity 120ms linear;
+}
+
+.hud-stoke-prompt[hidden] {
+  display: none;
+}
+
 .hud-meter-label {
   margin-top: var(--space-1);
   color: var(--color-text);
@@ -371,6 +408,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hud-prompt,
+  .hud-stoke-prompt,
+  .hud-meter-fill--flare,
   .hud-toast,
   .hud-overlay-timer {
     transition: none;

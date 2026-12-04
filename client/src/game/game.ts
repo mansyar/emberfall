@@ -14,6 +14,7 @@ import {
   REVIVE,
   SHADE,
   SPITTER,
+  STOKE,
 } from '@emberfall/content';
 import type {
   EnemyContactMessage,
@@ -69,7 +70,10 @@ import { createAfterimageSink, ParticleSystem } from '../render/particles';
 import {
   bleedoutRingRatio,
   createPlayfieldBackground,
+  FlareBurstVisual,
+  FLARE_BURST_MS,
   PlayerVisual,
+  StokeArcVisual,
   type PlayerReviveState,
 } from '../render/playfield';
 import { AfterimagePool, ScreenShake, VfxSystem } from '../render/vfx';
@@ -120,6 +124,7 @@ import {
   stepRevive,
   type ReviveState,
 } from './revive';
+import { canStartStoke, IDLE_STOKE, stokeChargeAt, stepStoke, type StokeState } from './stoke';
 
 export interface LocalState {
   readonly x: number;
@@ -140,6 +145,8 @@ export interface GameCallbacks {
   readonly sendRevive?: (targetId: string) => void;
   /** Phase 4 wires this to the `helpPing` message. */
   readonly sendHelpPing?: () => void;
+  /** Edge-triggered dawn-flare channel: one start and one stop per hold. */
+  readonly sendStoke?: (phase: 'start' | 'stop', charge: number) => void;
 }
 
 export interface GameOptions {
@@ -151,6 +158,12 @@ export interface GameOptions {
 
 interface Trail {
   readonly visual: ShotTrailVisual;
+}
+
+interface FlareBurst {
+  readonly visual: FlareBurstVisual;
+  readonly untilMs: number;
+  readonly tier: number;
 }
 
 /** Smoothed rendered velocity for one actor, fed to the pure motion clock. */
@@ -268,6 +281,13 @@ export class Game {
   private damagedThisFrame = false;
   private revive: ReviveState = IDLE_REVIVE;
   private readonly reviveBursts = new Map<string, number>();
+  private stoke: StokeState = IDLE_STOKE;
+  private stokeEligible = false;
+  private flareCharge = 0;
+  /** Last fire HP adopted from a snapshot; no visual reads in the frame loop. */
+  private fireAlive = true;
+  private readonly flareBursts: FlareBurst[] = [];
+  private readonly stokeArc = new StokeArcVisual();
   private helpPing: { readonly marker: HelpPingMarker; readonly untilMs: number } | null = null;
   private ended = false;
   private debugInvulnerable = false;
@@ -339,6 +359,8 @@ export class Game {
       this.effectLayer,
     );
     app.stage.addChild(this.world);
+    this.stokeArc.container.position.set(CAMPSITE.fire.x, CAMPSITE.fire.y);
+    this.effectLayer.addChild(this.stokeArc.container);
     // Open on the player instead of panning in from the world origin.
     this.camera.snap({ x: this.localState.x, y: this.localState.y }, CAMPSITE);
     app.canvas.classList.add('playfield-canvas');
@@ -478,6 +500,10 @@ export class Game {
       this.ammo = cancelReload(this.ammo);
     }
     this.arena?.fire.setHp(message.fireHp, message.fireMaxHp);
+    this.fireAlive = message.fireHp > 0;
+    this.flareCharge = Number.isFinite(message.flareCharge)
+      ? Math.max(0, Math.min(STOKE.maxCharge, Math.floor(message.flareCharge)))
+      : 0;
   }
 
   /**
@@ -541,6 +567,11 @@ export class Game {
     this.health = FULL_HEALTH;
     this.bleedoutMs = 0;
     this.revive = IDLE_REVIVE;
+    this.stoke = IDLE_STOKE;
+    this.stokeEligible = false;
+    this.flareCharge = 0;
+    this.fireAlive = true;
+    this.stokeArc.reset();
     this.ammo = createAmmo(PISTOL.magazineSize);
     this.dash = IDLE_DASH;
     this.localState = centeredState();
@@ -599,6 +630,11 @@ export class Game {
     this.lastCarriedEmbers = 0;
 
     this.reviveBursts.clear();
+    for (const burst of this.flareBursts) {
+      burst.visual.container.removeFromParent();
+      burst.visual.destroy();
+    }
+    this.flareBursts.length = 0;
     this.clearHelpPing();
   }
 
@@ -637,6 +673,43 @@ export class Game {
   /** A revive completed: ring the target's avatar for 450 ms. */
   showReviveBurst(targetId: string): void {
     this.reviveBursts.set(targetId, performance.now() + REVIVE_BURST_MS);
+  }
+
+  /**
+   * Read-only stoke presentation: snapshot charge unless this client is
+   * charging, in which case the local gauge leads (the server only reports on
+   * dawn). The value is integer 0..`STOKE.maxCharge` and never goes backwards
+   * while a channel is open.
+   */
+  getStokeState(nowMs: number = performance.now()): { charge: number; charging: boolean } {
+    if (!this.stoke.charging) {
+      return { charge: this.flareCharge, charging: false };
+    }
+    return {
+      charge: Math.max(this.flareCharge, stokeChargeAt(nowMs, this.stoke)),
+      charging: true,
+    };
+  }
+
+  /** Whether E would open a channel this frame (for the idle prompt). */
+  getStokeEligible(): boolean {
+    return this.stokeEligible;
+  }
+
+  /** A dawn flare fired: show one fire-anchored ring for ~450 ms. */
+  showFlareBurst(charge: number, tier: number): void {
+    if (!Number.isFinite(charge) || charge <= 0) {
+      return;
+    }
+    const visual = new FlareBurstVisual();
+    visual.container.position.set(CAMPSITE.fire.x, CAMPSITE.fire.y);
+    visual.setProgress(1, tier, this.reducedMotion);
+    this.effectLayer.addChild(visual.container);
+    this.flareBursts.push({
+      visual,
+      untilMs: performance.now() + FLARE_BURST_MS,
+      tier,
+    });
   }
 
   /** A downed player pinged: replace the previous marker, anchored in the world. */
@@ -686,6 +759,8 @@ export class Game {
     reviveProgressMs: number;
     reviveDurationMs: number;
     downed: boolean;
+    flareCharge: number;
+    stoking: boolean;
     camera: {
       mode: CameraMode;
       zoom: number;
@@ -708,6 +783,8 @@ export class Game {
       reviveProgressMs: this.revive.progressMs,
       reviveDurationMs: this.revive.durationMs,
       downed: this.health.downed,
+      flareCharge: this.flareCharge,
+      stoking: this.stoke.charging,
       camera: {
         mode: this.camera.mode,
         zoom: this.camera.zoom,
@@ -1011,8 +1088,30 @@ export class Game {
     if (step.targetId !== null) {
       this.callbacks.sendRevive?.(step.targetId);
     }
+    // Revive stepped first, so a downed ally always owns E. The stoke gates
+    // block fire/reload/dash only (`blocked`); movement still uses `frozen`.
+    const atFire =
+      Math.hypot(this.localState.x - CAMPSITE.fire.x, this.localState.y - CAMPSITE.fire.y) <=
+      STOKE.rangePx;
+    const stokeConditions = {
+      held,
+      reviveTargetId: target?.id ?? null,
+      downed,
+      ended: this.ended,
+      phase: this.phase,
+      atFire,
+      fireAlive: this.fireAlive,
+      damaged: this.damagedThisFrame,
+    };
+    const stokeStep = stepStoke(this.stoke, stokeConditions, nowMs);
+    this.stoke = stokeStep.state;
+    this.stokeEligible = stokeStep.charging || canStartStoke(stokeConditions);
+    if (stokeStep.send !== null) {
+      this.callbacks.sendStoke?.(stokeStep.send.phase, stokeStep.send.charge);
+    }
     const channeling = held && this.revive.targetId !== null;
-    const blocked = !canPlayerAct({ downed, ended: this.ended }) || channeling;
+    const blocked =
+      !canPlayerAct({ downed, ended: this.ended }) || channeling || stokeStep.charging;
     const movement = frozen
       ? { up: false, down: false, left: false, right: false }
       : this.input.read();
@@ -1439,6 +1538,24 @@ export class Game {
       }
     }
 
+    for (let index = this.flareBursts.length - 1; index >= 0; index -= 1) {
+      const burst = this.flareBursts[index];
+      if (burst === undefined) {
+        continue;
+      }
+      const ratio = (burst.untilMs - nowMs) / FLARE_BURST_MS;
+      if (ratio <= 0) {
+        burst.visual.container.removeFromParent();
+        burst.visual.destroy();
+        this.flareBursts.splice(index, 1);
+        continue;
+      }
+      burst.visual.setProgress(ratio, burst.tier, this.reducedMotion);
+    }
+
+    const stoke = this.getStokeState(nowMs);
+    this.stokeArc.setProgress(stoke.charge / STOKE.maxCharge, stoke.charging || this.stokeEligible);
+
     const localVisual = this.visuals.get(this.localPlayerId);
     if (localVisual !== undefined) {
       localVisual.setPosition(this.localState.x, this.localState.y);
@@ -1554,6 +1671,11 @@ export class Game {
     }
     this.trails = [];
     this.reviveBursts.clear();
+    for (const burst of this.flareBursts) {
+      burst.visual.destroy();
+    }
+    this.flareBursts.length = 0;
+    this.stokeArc.destroy();
     this.clearHelpPing();
 
     this.arena?.container.destroy({ children: true });

@@ -10,6 +10,7 @@ import {
   type ClientMessage,
   type EnemyContactMessage,
   type ErrorMessage,
+  type FlareFiredMessage,
   type HelpPingEventMessage,
   type HelpPingMessage,
   type HitMessage,
@@ -30,6 +31,7 @@ import {
   type ShotMessage,
   type SnapshotMessage,
   type StateMessage,
+  type StokeMessage,
   type WelcomeMessage,
 } from '@emberfall/shared';
 import {
@@ -58,6 +60,7 @@ export interface ConnectionHandlers {
   readonly onRevived: (message: RevivedMessage) => void;
   readonly onReviveBurst: (message: ReviveBurstMessage) => void;
   readonly onHelpPing: (message: HelpPingEventMessage) => void;
+  readonly onFlareFired: (message: FlareFiredMessage) => void;
   readonly onRunRestarted: () => void;
   readonly onDevResult?: (frame: DevResultFrame) => void;
   readonly onDevEvent?: (frame: DevEventFrame) => void;
@@ -163,6 +166,12 @@ export class GameConnection {
   /** A downed player's Q ping; the server rate-limits and broadcasts it. */
   sendHelpPing(): void {
     const message: HelpPingMessage = { type: 'helpPing' };
+    this.send(message);
+  }
+
+  /** One edge of the hold-E dawn-flare channel. Charge is integer 0..100. */
+  sendStoke(phase: 'start' | 'stop', charge: number): void {
+    const message: StokeMessage = { type: 'stoke', phase, charge };
     this.send(message);
   }
 
@@ -312,7 +321,7 @@ export class GameConnection {
         this.handlers.onRunRestarted();
         return;
       case 'flareFired':
-        // Phase 3 wires the dawn-flare burst to the client effects layer.
+        this.handlers.onFlareFired(message);
         return;
       default: {
         const unhandled: never = message;

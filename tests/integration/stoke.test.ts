@@ -56,7 +56,7 @@ function snapshotWhere(
 }
 
 beforeEach(async () => {
-  harness = await startServer('tests/integration/night-entry.ts');
+  harness = await startServer('tests/integration/stoke-entry.ts');
 });
 
 afterEach(async () => {
@@ -78,6 +78,30 @@ describe('stoke channel', () => {
     const charged = await snapshotWhere(client, (snapshot) => snapshot.flareCharge > 0);
     expect(charged.flareCharge).toBeGreaterThan(0);
     expect(charged.flareCharge).toBeLessThanOrEqual(100);
+  });
+
+  it('does not credit a duplicate stop and echoes the credited charge', async () => {
+    const { client, welcome } = await join();
+    reportState(client, welcome.playerId, CAMPSITE.fire.x, CAMPSITE.fire.y);
+
+    client.send({ type: 'stoke', phase: 'start', charge: 0 });
+    await delay(120);
+    client.send({ type: 'stoke', phase: 'stop', charge: 100 });
+
+    const charged = await snapshotWhere(client, (snapshot) => snapshot.flareCharge > 0);
+    const credited = charged.flareCharge;
+    expect(credited).toBeGreaterThan(0);
+    expect(credited).toBeLessThanOrEqual(100);
+
+    client.send({ type: 'stoke', phase: 'stop', charge: 100 });
+    const error = asError(await client.waitForType('error'));
+    expect(error.code).toBe('invalid_message');
+
+    const afterDuplicate = await snapshotWhere(
+      client,
+      (snapshot) => snapshot.flareCharge === credited,
+    );
+    expect(afterDuplicate.flareCharge).toBe(credited);
   });
 
   it('refuses a start reported outside the fire range', async () => {

@@ -24,7 +24,7 @@ import { createPlayerColors } from './game/player-color';
 import { GameConnection } from './net/connection';
 import { readCameraMode } from './render/camera';
 import { DawnOverlay } from './ui/dawn';
-import { Hud } from './ui/hud';
+import { formatFlareToast, formatStokePrompt, Hud } from './ui/hud';
 import { LobbyForm, type JoinRequest } from './ui/lobby';
 import { VictoryOverlay } from './ui/victory';
 
@@ -50,6 +50,10 @@ const hud = new Hud({
   status: requireElement<HTMLElement>('#hud-status'),
   fireFill: requireElement<HTMLElement>('#fire-fill'),
   fireLabel: requireElement<HTMLElement>('#fire-label'),
+  flareFill: requireElement<HTMLElement>('#flare-fill'),
+  flareValue: requireElement<HTMLElement>('#flare-value'),
+  stokePrompt: requireElement<HTMLElement>('#stoke-prompt'),
+  stokePromptText: requireElement<HTMLElement>('#stoke-prompt-text'),
   nightLabel: requireElement<HTMLElement>('#night-label'),
   nightTimer: requireElement<HTMLElement>('#night-timer'),
   enemyCount: requireElement<HTMLElement>('#enemy-count'),
@@ -172,6 +176,7 @@ const connection = new GameConnection({
       channeling: revive.channeling,
       ratio: revive.durationMs > 0 ? Math.min(1, revive.progressMs / revive.durationMs) : 0,
     });
+    refreshStoke(performance.now());
     hud.setEnemyCount(message.enemies.length);
     hud.setKills(localPlayer?.kills ?? 0);
     hud.setEmbers(localPlayer?.embers ?? 0, EMBER.carryCap);
@@ -222,6 +227,10 @@ const connection = new GameConnection({
   onHelpPing: (message) => {
     game?.showHelpPing(message.playerId, message.x, message.y);
     hud.setToast(`${game?.getPlayerName(message.playerId) ?? 'A teammate'} needs help`);
+  },
+  onFlareFired: (message) => {
+    game?.showFlareBurst(message.charge, message.tier);
+    hud.setToast(formatFlareToast(message));
   },
   onRunRestarted: handleRunRestarted,
   onDevResult: (frame) => devConsole?.handleResult(frame),
@@ -368,6 +377,8 @@ function handleWelcome(message: WelcomeMessage): void {
   hud.setDowned(false);
   hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
   hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+  hud.setStokeGauge(0);
+  hud.setStokePrompt(false);
   hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
   hud.setToast('');
   dawn.hide();
@@ -399,6 +410,7 @@ function handleWelcome(message: WelcomeMessage): void {
       },
       sendRevive: (targetId) => connection.sendRevive(targetId),
       sendHelpPing: () => connection.sendHelpPing(),
+      sendStoke: (phase, charge) => connection.sendStoke(phase, charge),
     },
     { playerColors, cameraMode: readCameraMode(window.location.search) },
   );
@@ -512,6 +524,8 @@ function handleRunRestarted(): void {
   hud.setDowned(false);
   hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
   hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+  hud.setStokeGauge(0);
+  hud.setStokePrompt(false);
   hud.setSelfHp(Math.round(session.getHealth().hp), session.getMaxHp(), false);
   hud.setAmmo(session.getAmmoStatus(performance.now()));
   hud.setDash(0);
@@ -537,6 +551,8 @@ function showLobbyScreen(): void {
   hud.setEnded(false, 0);
   hud.setDowned(false);
   hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+  hud.setStokeGauge(0);
+  hud.setStokePrompt(false);
   hud.setToast('');
   dawn.hide();
   victory.hide();
@@ -594,6 +610,17 @@ function stopTimers(): void {
   pingSentAt.clear();
 }
 
+/** Flare gauge and hold-E prompt advance on snapshots and the 20 Hz state timer. */
+function refreshStoke(nowMs: number): void {
+  const session = game;
+  if (session === null) {
+    return;
+  }
+  const stoke = session.getStokeState(nowMs);
+  hud.setStokeGauge(stoke.charge);
+  hud.setStokePrompt(stoke.charging || session.getStokeEligible(), formatStokePrompt(stoke));
+}
+
 function sendState(): void {
   const session = game;
   const id = playerId;
@@ -607,6 +634,7 @@ function sendState(): void {
   hud.setSelfHp(hp, session.getMaxHp(), health.downed);
   hud.setDash(session.getDashCooldownMs(performance.now()));
   hud.setAmmo(session.getAmmoStatus(performance.now()));
+  refreshStoke(performance.now());
   connection.sendState({
     playerId: id,
     x: local.x,

@@ -96,6 +96,14 @@
               <p class="hud-enemy-count" id="enemy-count">Enemies 0</p>
             </div>
 
+            <div class="hud-stoke pixel-backing" id="flare-meter" aria-label="Dawn flare charge">
+              <p class="hud-stoke-label">Flare</p>
+              <div class="hud-meter">
+                <div class="hud-meter-fill hud-meter-fill--flare" id="flare-fill"></div>
+              </div>
+              <p class="hud-stoke-value" id="flare-value">0%</p>
+            </div>
+
             <div class="hud-self pixel-backing" aria-label="Your status">
               <p class="hud-meter-label" id="hp-label">HP 100</p>
               <div class="hud-meter">
@@ -213,6 +221,10 @@
                 </div>
               </div>
             </div>
+
+            <p class="hud-stoke-prompt pixel-backing" id="stoke-prompt" hidden>
+              <span id="stoke-prompt-text">Hold E to stoke the fire</span>
+            </p>
 
             <div class="hud-prompt pixel-backing" id="hud-prompt" hidden>
               <p class="hud-prompt-text" id="hud-prompt-text"></p>

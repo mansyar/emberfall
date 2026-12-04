@@ -4,7 +4,7 @@
  * Nothing here reads game state; the game loop owns positions and calls these
  * setters once per frame.
  */
-import { CAMPSITE } from '@emberfall/content';
+import { CAMPSITE, STOKE } from '@emberfall/content';
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 
 import {
@@ -13,6 +13,7 @@ import {
   COLOR_COOL_MID,
   COLOR_DEEP_SHADOW,
   COLOR_FIRE_CORE,
+  COLOR_FIRE_DEEP,
   COLOR_FIRE_MID,
   COLOR_NIGHT,
   COLOR_PLAYER_OUTLINE,
@@ -297,6 +298,91 @@ export class PlayerVisual {
         .circle(0, 0, reviveBurstRadiusPx(burst))
         .stroke({ width: 2, color: COLOR_COLD_HIGHLIGHT, alpha: reviveBurstAlpha(burst) });
     }
+  }
+
+  destroy(): void {
+    this.container.destroy({ children: true });
+  }
+}
+
+/** The dawn-flare ring lives as long as the revive burst. */
+export const FLARE_BURST_MS = 450;
+
+/** Tier 0 is the smallest ring; each tier widens it by 35%. */
+export function flareBurstRadiusPx(tier: number, ratio: number, reducedMotion: boolean): number {
+  const strength = 1 + Math.max(0, Math.min(2, Math.floor(tier))) * 0.35;
+  if (reducedMotion) {
+    return STOKE.rangePx * strength;
+  }
+  const progress = 1 - clamp01(ratio);
+  return STOKE.rangePx * strength * (0.35 + 0.65 * progress);
+}
+
+/** Each tier adds 2 px of stroke; tier 0 stays a thin 2 px ring. */
+export function flareBurstWidthPx(tier: number): number {
+  return 2 + Math.max(0, Math.min(2, Math.floor(tier))) * 2;
+}
+
+export function flareBurstAlpha(ratio: number): number {
+  return 0.8 * clamp01(ratio);
+}
+
+/**
+ * One expanding dawn-flare ring. Graphics only, so art-on and `?art=off` share
+ * this path. Reduced motion keeps the radius fixed: a static flash, no growth.
+ */
+export class FlareBurstVisual {
+  readonly container = new Container();
+  private readonly ring = new Graphics();
+
+  constructor() {
+    this.container.addChild(this.ring);
+  }
+
+  setProgress(ratio: number, tier: number, reducedMotion: boolean): void {
+    this.ring.clear();
+    this.ring.circle(0, 0, flareBurstRadiusPx(tier, ratio, reducedMotion)).stroke({
+      width: flareBurstWidthPx(tier),
+      color: COLOR_FIRE_CORE,
+      alpha: flareBurstAlpha(ratio),
+    });
+  }
+
+  destroy(): void {
+    this.container.destroy({ children: true });
+  }
+}
+
+/**
+ * Fire-anchored charge gauge: a 40 px ring with a warm arc sweeping clockwise
+ * from the top. It is Graphics, so it renders identically without art assets.
+ */
+export class StokeArcVisual {
+  readonly container = new Container();
+  private readonly ring = new Graphics();
+
+  constructor() {
+    this.container.addChild(this.ring);
+    this.reset();
+  }
+
+  setProgress(progress: number, visible: boolean): void {
+    this.container.visible = visible;
+    this.ring.clear();
+    if (!visible) {
+      return;
+    }
+    const ratio = clamp01(progress);
+    this.ring.circle(0, 0, STOKE.rangePx).stroke({ width: 2, color: COLOR_FIRE_DEEP, alpha: 0.45 });
+    if (ratio > 0) {
+      this.ring
+        .arc(0, 0, STOKE.rangePx, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2)
+        .stroke({ width: 4, color: COLOR_FIRE_MID });
+    }
+  }
+
+  reset(): void {
+    this.setProgress(0, false);
   }
 
   destroy(): void {

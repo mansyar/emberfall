@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { REVIVE } from '@emberfall/content';
+import { CAMPSITE, REVIVE, STOKE } from '@emberfall/content';
+import { NIGHT_PHASE } from '@emberfall/shared';
 
+import { IDLE_STOKE, stepStoke } from '../../client/src/game/stoke';
 import {
   bleedoutOnDown,
   channelDurationMs,
@@ -213,5 +215,41 @@ describe('bleedoutOnDown', () => {
     expect(bleedoutOnDown(false, true, REVIVE.bleedoutMs)).toBe(REVIVE.bleedoutMs);
     expect(bleedoutOnDown(true, true, REVIVE.bleedoutMs)).toBeNull();
     expect(bleedoutOnDown(false, false, REVIVE.bleedoutMs)).toBeNull();
+  });
+});
+
+describe('revive priority over stoking (FR-4)', () => {
+  it('blocks a stoke start at the revive boundary inside the fire range', () => {
+    const self = { x: CAMPSITE.fire.x, y: CAMPSITE.fire.y };
+    const players = [
+      {
+        id: 'ally',
+        x: self.x + REVIVE.rangePx,
+        y: self.y,
+        downed: true,
+        bleedoutMs: 5_000,
+      },
+    ];
+    expect(REVIVE.rangePx).toBeLessThanOrEqual(STOKE.rangePx);
+
+    const target = findReviveTarget(self, players, 'self');
+    expect(target).not.toBeNull();
+    const result = stepStoke(
+      IDLE_STOKE,
+      {
+        held: true,
+        reviveTargetId: target?.id ?? null,
+        downed: false,
+        ended: false,
+        phase: NIGHT_PHASE.night,
+        atFire: true,
+        fireAlive: true,
+        damaged: false,
+      },
+      0,
+    );
+
+    expect(result.charging).toBe(false);
+    expect(result.send).toBeNull();
   });
 });
