@@ -114,15 +114,32 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 - **Goal:** the container proves stoke to dawn end to end, the docs match the shipped rules, and performance is unchanged.
 - **Depends on:** Phase 3
 - **Covers:** FR-6, FR-7, FR-12, AC-7, AC-8, AC-12, AC-13, NFR-1, NFR-3, NFR-5
-- **Touches:** `tests/e2e/stoke.spec.ts`, `tests/e2e/fixtures.ts`, `README.md`, `docs/GDD.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
+- **Touches:** `tests/e2e/stoke.spec.ts`, `tests/e2e/fixtures.ts`, `tests/e2e/dev-fixtures.ts`, `tests/e2e/revive.spec.ts`, `tests/e2e/smoke.spec.ts`, `tests/e2e/run-smoke.ts`, `README.md`, `docs/GDD.md`, `server/src/sim/world.ts`, `client/src/game/stoke.ts`, `client/src/game/game.ts`, `tests/unit/world.test.ts`, `tests/unit/client-stoke.test.ts`, `tests/integration/stoke.test.ts`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Two-client container E2E** — covers: AC-13
-  - [ ] **P4.T1.1: Fill the charge, end a night with leftover heavies, assert the fire heal, the toast, and `flareCharge` 0**
-  - [ ] **P4.T1.2: A sub-34 run clears trash but pays nothing for heavies**
-- [ ] **P4.T2: Docs reconciliation** — covers: AC-12
-  - [ ] **P4.T2.1: README controls, limits line, and dev verbs**
-  - [ ] **P4.T2.2: GDD §6.3 final tier table and payout, §5.1 control row, D08 note**
-- [ ] **P4.T3: Performance and evidence** — covers: NFR-1
-  - [ ] **P4.T3.1: Headed frame-rate check against the recorded baseline; write `verification/phase-4.md` with numbers**
+- [x] **P4.T1: Two-client container E2E** — covers: AC-13
+  - [x] **P4.T1.1: Fill the charge, end a night with leftover heavies, assert the fire heal, the toast, and `flareCharge` 0**
+  - [x] **P4.T1.2: A sub-34 run clears trash but pays nothing for heavies**
+- [x] **P4.T2: Docs reconciliation** — covers: AC-12
+  - [x] **P4.T2.1: README controls, limits line, and dev verbs**
+  - [x] **P4.T2.2: GDD §6.3 final tier table and payout, §5.1 control row, D08 note**
+- [x] **P4.T4: Flare payout is one ember per cleared enemy** - covers: FR-7, AC-8, AC-13
+  - [x] **P4.T4.1: `endNight` pays `STOKE.emberHealPerCleared` per in-tier cleared enemy, reports the applied heal, and advances pity without double-paying its drops**
+  - [x] **P4.T4.2: Unit and integration tests pin exact heals; the E2E asserts the literal toast heal**
+- [x] **P4.T5: Every E2E room gets its long clock before the second client loads** - covers: AC-13
+  - [x] **P4.T5.1: `setLongClock` helper in `dev-fixtures.ts`; called once combat has started in the stoke, revive, and smoke specs (placement refined by T7)**
+  - [x] **P4.T5.2: The stoke spec walks the local player to the fire instead of teleporting (a teleport of the local player is overwritten by its own state report)**
+- [x] **P4.T6: The idle stoke prompt shows before the key is held** - covers: AC-9
+  - [x] **P4.T6.1: Split the start gate so availability (every gate but `held`) drives the idle HUD prompt while the wire intent still needs the held key**
+  - [x] **P4.T6.2: Unit test the availability gate near the fire and its absence when downed, ended, out of range, off-night, with a dead fire, or with a revive target**
+- [x] **P4.T7: The room's long clock survives combat start** - covers: AC-13
+  - [x] **P4.T7.1: `setLongClock` runs after `joinDevRoom` and recovers an already-ended room with `restart` before retrying**
+- [x] **P4.T8: Each spec file gets its own browser process** - covers: AC-13
+  - [x] **P4.T8.1: `run-smoke` runs every `tests/e2e/*.spec.ts` file in its own Playwright process so one hung renderer cannot poison later specs**
+- [x] **P4.T3: Performance and evidence** - covers: NFR-1
+  - [x] **P4.T3.1: Headed frame-rate check against the recorded baseline; write `verification/phase-4.md` with numbers**
+
+**Result:** verified. Two-client container E2E proves the loop (hold E to 100%, pause, two Brutes, skip to dawn, literal `Dawn flare: cleared 2 - fire +10.` on both clients, charge back to 0) and that a sub-34 charge burns only trash. The primary found and fixed four defects behind the phase's own evidence: the pity-gated payout (a flare that cleared enemies healed 0, contradicting FR-7/AC-8/AC-13), an E2E clock overwritten by `startCombat`, a `dev teleport` that only moved the server copy, an idle prompt gated on the held key (AC-9), and a single-browser harness that let one hung renderer poison later specs. Final: `bun run verify` 69 files / 997 tests, `bun run test:integration` 13 files / 105 tests, container 11 of 11 specs green on `sha256:e83f8df928fd`, NFR-1 parity with the `e6ff9bd` baseline (238.1 median single client; 120.5 with four clients, both).
+**Checkpoint:** eea797c
+**Evidence:** `conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-4.md`
