@@ -14,45 +14,49 @@
   `client/src/debug.ts`, `tests/unit/client-camera.test.ts` (new),
   `tests/unit/client-ui-art.test.ts`, `tests/unit/client-movement.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Build the pure camera module** - covers: FR-1, NFR-3
-  - [ ] **P1.T1.1:** Add `client/src/render/camera.ts` with a `FollowCamera`
+- [x] **P1.T1: Build the pure camera module** - covers: FR-1, NFR-3
+  - [x] **P1.T1.1:** Add `client/src/render/camera.ts` with a `FollowCamera`
         that takes the local player position, viewport, zoom, dead zone, and a
         smoothing factor, and returns the clamped world offset.
-  - [ ] **P1.T1.2:** Clamp so the visible rect never leaves the arena on either
+  - [x] **P1.T1.2:** Clamp so the visible rect never leaves the arena on either
         axis; when the arena is smaller than the view, centre instead.
-  - [ ] **P1.T1.3:** Unit-test dead zone, smoothing step, edge clamping, and the
+  - [x] **P1.T1.3:** Unit-test dead zone, smoothing step, edge clamping, and the
         smaller-than-view case.
-- [ ] **P1.T2: Wire the camera into the renderer** - covers: FR-1, FR-11
-  - [ ] **P1.T2.1:** Apply the camera to the world/player layers only; leave the
+- [x] **P1.T2: Wire the camera into the renderer** - covers: FR-1, FR-11
+  - [x] **P1.T2.1:** Apply the camera to the world/player layers only; leave the
         HUD, markers, and overlays screen-space.
-  - [ ] **P1.T2.2:** Read `reducedMotion` and snap instead of smoothing, keeping
+  - [x] **P1.T2.2:** Read `reducedMotion` and snap instead of smoothing, keeping
         zoom and dead zone.
-  - [ ] **P1.T2.3:** Keep aim conversion correct: pointer -> world must invert
+  - [x] **P1.T2.3:** Keep aim conversion correct: pointer -> world must invert
         the camera transform so shots land where the crosshair points.
-- [ ] **P1.T3: Add the fixed-camera fallback** - covers: FR-2
-  - [ ] **P1.T3.1:** Parse `?camera=fixed` in `main.ts` and pass a mode to the
+- [x] **P1.T3: Add the fixed-camera fallback** - covers: FR-2
+  - [x] **P1.T3.1:** Parse `?camera=fixed` in `main.ts` and pass a mode to the
         renderer; fixed mode is the current transform unchanged.
-  - [ ] **P1.T3.2:** Unit-test that the flag does not alter any gameplay value
+  - [x] **P1.T3.2:** Unit-test that the flag does not alter any gameplay value
         (speed, damage, cooldowns) and that both modes share the same arena
         bounds.
-- [ ] **P1.T4: Scale the player body** - covers: FR-3, AC-1
-  - [ ] **P1.T4.1:** Raise the visual radius to ~10 px and scale the sprite or
+- [x] **P1.T4: Scale the player body** - covers: FR-3, AC-1
+  - [x] **P1.T4.1:** Raise the visual radius to ~10 px and scale the sprite or
         shape to match while leaving the collision/movement radius at 6.
-  - [ ] **P1.T4.2:** Check the wisp, spectate, and downed poses still read at the
+  - [x] **P1.T4.2:** Check the wisp, spectate, and downed poses still read at the
         new size.
-- [ ] **P1.T5: Widen the shot** - covers: FR-4, AC-3
-  - [ ] **P1.T5.1:** Widen the projectile core from 3 px and lengthen the trail,
+- [x] **P1.T5: Widen the shot** - covers: FR-4, AC-3
+  - [x] **P1.T5.1:** Widen the projectile core from 3 px and lengthen the trail,
         keeping the content-owned damage, speed, and cadence.
-  - [ ] **P1.T5.2:** Assert the weapon content values are unchanged.
-- [ ] **P1.T6: Expose camera state to the debug bridge** - covers: FR-12
-  - [ ] **P1.T6.1:** Add camera mode, zoom, and the resolved offset to
+  - [x] **P1.T5.2:** Assert the weapon content values are unchanged.
+- [x] **P1.T6: Expose camera state to the debug bridge** - covers: FR-12
+  - [x] **P1.T6.1:** Add camera mode, zoom, and the resolved offset to
         `getDebugState()`.
 
-**Result:**
-**Checkpoint:**
-**Evidence:**
+**Result:** verified. Follow camera at zoom 1.75 with a 48 px dead zone, 90 ms
+smoothing (dt clamped at 64 ms), arena clamping, and `?camera=fixed`; body
+visual radius 10 with collision still 6; shot core 5 px with a 24x2 trail;
+camera state in `getDebugState()`. `bun run verify` exit 0 with 66 files / 884
+tests and both builds.
+**Checkpoint:** 879e425
+**Evidence:** conductor/tracks/20261204-session-2-readiness/verification/phase-1.md
 
 ## Phase 2: VFX Scale
 
