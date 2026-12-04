@@ -3,9 +3,9 @@
 - Track: Session-2 readiness: legibility and end-of-run actions
 - Branch: `feat/20261204-session-2-readiness`
 - Base: `fc9146d33c29e0c7df94d9ae11121a7bd7f8b00a`
-- Head under review: `f3834c0` (`b930ed4` is the runtime head)
+- Head under review: `2f18487` (`38ab3d5` is the runtime head; the review-fix phases are R1 `e517ec9` and R2 `38ab3d5`)
 - Reviewer: `conductor-reviewer` subagent, read-only
-- Round: 1
+- Round: 2 (delta re-review of R1; round 3 delta covers R2)
 - Verdict: **PASS WITH FINDINGS**
 
 ## Verification run
@@ -13,10 +13,10 @@
 | Check | Command | Result |
 | --- | --- | --- |
 | Static | `bun check -b`, `oxlint`, `bun fmt --check` (via `bun run verify`) | pass — 150 files typecheck clean, 172 formatted |
-| Unit | `bun run test` (via `bun run verify`) | pass — 901 tests in 67 files |
+| Unit | `bun run test` (via `bun run verify`) | pass - 914 tests in 67 files |
 | Build | `bun run build` | pass — client 258.91 kB, server 168.69 kB |
-| Integration | `bun run test:integration` | pass — 100 tests in 12 files |
-| E2E | `bun run test:e2e:smoke` (container `emberfall:test` `sha256:e03019d5e680…`) | pass — 9/9 in 2.6 min |
+| Integration | `bun run test:integration` | pass - 101 tests in 12 files |
+| E2E | `bun run test:e2e:smoke` (container `emberfall:test` `sha256:a6b4c9cff41d.`) | pass - 9/9 in 2.7 min |
 | Smoke | `bun run smoke` | pass — `/health` 200 |
 | Coverage | `bun run test:coverage` | pass — 95.3% lines (2,050/2,151) |
 | Performance | `.conductor/evidence/perf-240.mjs` | recorded, NFR-1 comparison questioned (F4) |
@@ -74,6 +74,23 @@ sources and the recorded evidence.
 | F7 | Low | `tests/integration/restart-leave.test.ts:211` | Suite labels cite the wrong requirements (stale-grace labelled FR-9/AC-8; leaving labelled FR-8/AC-9). | Relabel to `(FR-7, FR-10, NFR-5)` and `(FR-8, AC-8)`. |
 | F8 | Low | `tests/integration/restart-leave.test.ts:102` | Reaches `TestClient`'s private socket with a double assertion, which the TS style guide forbids. | Add a public `closed()`/`waitForClose()` to `TestClient`. |
 
+## Round 2 - delta confirmations and new findings
+
+The round-2 reviewer confirmed all eight round-1 findings fixed, with the tests named
+in the table below, and raised two new Low findings in the R1 code.
+
+| ID | Status | Evidence at the round-2 head |
+| --- | --- | --- |
+| F1 | fixed | `client/src/game/game.ts` `resetRun` destroys the four visual maps, resets the `latest*` caches, and calls `timeline.reset`; `tests/unit/client-interpolation.test.ts` |
+| F2 | fixed | `client/src/main.ts` `requestRestart` guard + `setEndActionsBusy`; `server/src/server.ts` `restartedRooms`; `tests/integration/restart-leave.test.ts` "treats a restart inside the post-restart grace as an idempotent no-op" |
+| F3 | fixed | `aimRadFromPointer` at `game.ts`; `tests/unit/client-camera.test.ts` aim suite (1.75, zoom 1, shake, clamped edge, pointer-on-player) |
+| F4 | fixed | matched alternating A/B in `verification/phase-R1.md`; both commits appear on both the 80 and 120 tiers, so NFR-1 is parity and AC-13 stays partial |
+| F5 | fixed | `client/index.html` dialog + `aria-labelledby`; `tests/unit/client-ui-art.test.ts`; focus move at `hud.ts` is read-only |
+| F6 | fixed | `FollowCamera` clamps a supplied zoom; `tests/unit/client-camera.test.ts` bounds |
+| F7 | fixed | suites relabelled `(FR-7, FR-10, NFR-5)` and `(FR-8, AC-8)` |
+| F8 | fixed | `TestClient.closed()` in `tests/integration/helpers.ts` |
+| F9 | Low, fixed in Phase R2 | `SnapshotTimeline.reset` dropped the fresh post-restart frame (`firstKept === -1`), freezing remote avatars up to 50 ms; now keeps the newest frame as the anchor, with a real-order test |
+| F10 | Low, fixed in Phase R2 | `handleError` did not clear `restartInFlight`, so a refused restart stranded the defeat card; now clears the flag and re-arms the end actions |
 ## Plan compliance
 
 - Every phase contract was followed; the Phase 4 Touches were amended twice
@@ -98,6 +115,7 @@ sources and the recorded evidence.
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 4 | 4 | 0 |
+| 2 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 | 8 |
 
 ## Doc sync
 
