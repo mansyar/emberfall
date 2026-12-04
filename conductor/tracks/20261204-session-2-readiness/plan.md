@@ -156,7 +156,7 @@ and `bun run test:integration` exit 0 (100 tests).
 - **Touches:** `tests/e2e/restart.spec.ts` (new), `tests/e2e/smoke.spec.ts`,
   `README.md`, `docs/GDD.md`, `conductor/tracks/20261204-session-2-readiness/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Prove the restart loop end to end** - covers: AC-6, AC-11
   - [ ] **P4.T1.1:** Two clients: wipe, restart from the overlay, assert night 1,
