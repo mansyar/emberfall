@@ -154,27 +154,38 @@ and `bun run test:integration` exit 0 (100 tests).
 - **Depends on:** Phases 1-3
 - **Covers:** FR-12, NFR-1, NFR-4, AC-11, AC-12, AC-13
 - **Touches:** `tests/e2e/restart.spec.ts` (new), `tests/e2e/smoke.spec.ts`,
-  `README.md`, `docs/GDD.md`, `conductor/tracks/20261204-session-2-readiness/verification/**`
+  `client/src/styles/hud.css`, `README.md`, `docs/GDD.md`,
+  `conductor/tracks/20261204-session-2-readiness/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Prove the restart loop end to end** - covers: AC-6, AC-11
-  - [ ] **P4.T1.1:** Two clients: wipe, restart from the overlay, assert night 1,
+- [x] **P4.T1: Prove the restart loop end to end** - covers: AC-6, AC-11
+  - [x] **P4.T1.1:** Two clients: wipe, restart from the overlay, assert night 1,
         full HP, same room code, and a readable canvas.
-  - [ ] **P4.T1.2:** Leave from the lobby action and assert the lobby screen and
+  - [x] **P4.T1.2:** Leave from the lobby action and assert the lobby screen and
         the remaining roster.
-- [ ] **P4.T2: Update the docs** - covers: AC-12
-  - [ ] **P4.T2.1:** README controls and limits: `?camera=fixed`, restart,
+  - [x] **P4.T1.3:** Make the defeat-card actions reachable: the overlay sits in
+        the `pointer-events: none` HUD, so the canvas currently eats the clicks.
+- [x] **P4.T2: Update the docs** - covers: AC-12
+  - [x] **P4.T2.1:** README controls and limits: `?camera=fixed`, restart,
         back to lobby, and the dev surface.
-  - [ ] **P4.T2.2:** GDD D04 and §5.4: replace the fixed-view description with
+  - [x] **P4.T2.2:** GDD D04 and §5.4: replace the fixed-view description with
         the follow camera, dead zone, zoom range, and clamp rule.
-- [ ] **P4.T3: Measure the frame-rate budget** - covers: AC-13, NFR-1
-  - [ ] **P4.T3.1:** Run four players and forty enemies headed at the same
-        settings as the 240 fps baseline and record the result.
-- [ ] **P4.T4: Write the phase evidence** - covers: AC-11 to AC-13
-  - [ ] **P4.T4.1:** Record commands, numbers, image, and deviations in
+- [x] **P4.T3: Measure the frame-rate budget** - covers: AC-13, NFR-1
+  - [x] **P4.T3.1:** Run four players and forty enemies headed at the same
+        settings as the 240 fps baseline and record the result. Measured
+        238 fps for one client, 120 fps tier with four renderers on the iGPU;
+        base commit matches, AC-13 absolute target recorded as partial.
+- [x] **P4.T4: Write the phase evidence** - covers: AC-11 to AC-13
+  - [x] **P4.T4.1:** Record commands, numbers, image, and deviations in
         `verification/phase-4.md`.
 
-**Result:**
-**Checkpoint:**
+**Result:** verified — container E2E green at 9/9 after the defeat-card hit-test
+fix; static, unit (901), and integration (100) green. AC-13 is partial: a single
+client holds the 238 fps refresh cap and the base commit matches the branch at
+matched four-renderer settings, but four full-size clients on the laptop iGPU sit
+on the 120 fps vsync tier, so the literal "every client ≥ 240 with four players"
+cannot be reproduced on this hardware.
+**Checkpoint:** b930ed4
+**Evidence:** conductor/tracks/20261204-session-2-readiness/verification/phase-4.md
 **Evidence:**
