@@ -1851,9 +1851,11 @@ export function endNight(world: WorldState): void {
       world.fireHp,
       world.fireMaxHp,
     );
+    // The flare pays one ember per clear; the pity counter still advances so a
+    // later ordinary kill can drop. Ignore award.drops here to avoid double-paying.
     receiver.emberPity = award.pity;
-    const heal = award.drops * STOKE.emberHealPerCleared;
-    world.fireHp = clamp(world.fireHp + heal, 0, world.fireMaxHp);
+    const heal = Math.max(0, Math.min(world.fireMaxHp - world.fireHp, STOKE.emberHealPerCleared));
+    world.fireHp += heal;
     emberHeal += heal;
   }
 

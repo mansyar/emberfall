@@ -32,6 +32,32 @@ export async function joinDevRoom(
 }
 
 /**
+ * Pins the room's clock after both clients have joined. The first state report
+ * calls `startCombat`, which resets the night clock, so a pre-join `clock` is
+ * overwritten. On a slow runner the night may already have ended, and `clock`
+ * refuses an ended run; restart the room in place and pin the fresh night.
+ */
+export async function setLongClock(page: Page, seconds = 300): Promise<void> {
+  const setClock = (value: number) =>
+    page.evaluate((v) => window.__emberfallDebug?.dev?.(`clock ${v}`), value);
+
+  const first = await setClock(seconds);
+  if (first?.ok === true) {
+    return;
+  }
+
+  const restarted = await page.evaluate(() => window.__emberfallDebug?.dev?.('restart'));
+  if (restarted?.ok !== true) {
+    throw new Error(restarted?.error ?? 'the restart dev verb was rejected');
+  }
+
+  const second = await setClock(seconds);
+  if (second?.ok !== true) {
+    throw new Error(second?.error ?? 'the clock dev verb was rejected');
+  }
+}
+
+/**
  * Opens the overlay with backtick only when it is hidden. Toggling an already
  * open console would close it and lose the next command.
  */

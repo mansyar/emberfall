@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { CAMPSITE } from '@emberfall/content';
+import { CAMPSITE, STOKE } from '@emberfall/content';
 import { MAX_HP, NIGHT_PHASE, type ProtocolMessage, type SnapshotMessage } from '@emberfall/shared';
 
 import {
@@ -15,6 +15,7 @@ import {
 
 let harness: RunningServer;
 const clients: TestClient[] = [];
+let devRequestId = 0;
 
 async function connect(): Promise<TestClient> {
   const client = await TestClient.connect(harness.port);
@@ -55,8 +56,21 @@ function snapshotWhere(
     .then(asSnapshot);
 }
 
+/** Dev text frames share the socket with the binary protocol. */
+async function dev(client: TestClient, command: string): Promise<void> {
+  const requestId = `stoke-${++devRequestId}`;
+  client.sendText(JSON.stringify({ type: 'dev', command, requestId }));
+  const reply = await client.waitForText(
+    (text) => text.includes(`"requestId":"${requestId}"`),
+    4000,
+  );
+  expect(JSON.parse(reply)).toMatchObject({ type: 'devResult', requestId, ok: true });
+}
+
 beforeEach(async () => {
-  harness = await startServer('tests/integration/stoke-entry.ts');
+  // The dev channel is needed to stage the enemies the flare must pay for;
+  // the fixture itself is shared with other suites and stays unchanged.
+  harness = await startServer('tests/integration/stoke-entry.ts', { DEV_TOOLS: '1' });
 });
 
 afterEach(async () => {
@@ -117,10 +131,25 @@ describe('stoke channel', () => {
   it('spends the charge exactly once at dawn', async () => {
     const { client, welcome } = await join();
     reportState(client, welcome.playerId, CAMPSITE.fire.x, CAMPSITE.fire.y);
+    // Keep the night alive while dev commands stage a known field; `skip`
+    // below ends it rather than racing the fixture's short clock.
+    await dev(client, 'clock 600');
 
     client.send({ type: 'stoke', phase: 'start', charge: 0 });
     await delay(120);
     client.send({ type: 'stoke', phase: 'stop', charge: 100 });
+
+    const charged = await snapshotWhere(client, (snapshot) => snapshot.flareCharge > 0);
+    expect(charged.flareCharge).toBeGreaterThan(0);
+
+    // One staged enemy per tier, with fire HP room so every payout is applied.
+    await dev(client, 'pause on');
+    await dev(client, 'clear');
+    await dev(client, 'set fire - hp 40');
+    await dev(client, 'spawn swarmling 1');
+    await dev(client, 'spawn shade 1');
+    await dev(client, 'spawn brute 1');
+    await dev(client, 'skip');
 
     const flare = await client.waitForType('flareFired', 4000);
     expect(flare.type).toBe('flareFired');
@@ -130,8 +159,11 @@ describe('stoke channel', () => {
     expect(flare.charge).toBeGreaterThan(0);
     expect(flare.tier).toBeGreaterThanOrEqual(0);
     expect(flare.tier).toBeLessThanOrEqual(2);
-    expect(flare.cleared).toBeGreaterThanOrEqual(0);
-    expect(flare.emberHeal).toBeGreaterThanOrEqual(0);
+    // Tier 0 clears only the Swarmling, tier 1 adds the Shade, tier 2 adds the
+    // Brute. Each in-tier clear pays exactly one ember.
+    const expectedCleared = flare.tier + 1;
+    expect(flare.cleared).toBe(expectedCleared);
+    expect(flare.emberHeal).toBe(expectedCleared * STOKE.emberHealPerCleared);
 
     const afterFlare = await snapshotWhere(
       client,

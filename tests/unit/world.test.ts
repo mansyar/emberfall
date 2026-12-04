@@ -1082,7 +1082,7 @@ describe('dawn flare tiers', () => {
     ]);
   });
 
-  it('pays five HP per drop to the last stoker and advances their pity', () => {
+  it('pays one ember per cleared enemy to the last stoker and advances their pity', () => {
     const world = flareWorld(
       Array.from({ length: 7 }, () => SHADE.kind),
       80,
@@ -1092,9 +1092,9 @@ describe('dawn flare tiers', () => {
 
     endNight(world);
 
-    expect(world.lastFlare).toEqual({ charge: 80, tier: 2, cleared: 7, emberHeal: 5 });
+    expect(world.lastFlare).toEqual({ charge: 80, tier: 2, cleared: 7, emberHeal: 35 });
     expect(stoker.emberPity).toBe(2);
-    expect(world.fireHp).toBe(80);
+    expect(world.fireHp).toBe(100);
     expect(world.enemies).toEqual([]);
     expect(world.flareCharge).toBe(0);
     expect(world.flareLastStokerId).toBeNull();
@@ -1114,7 +1114,7 @@ describe('dawn flare tiers', () => {
     endNight(world);
 
     expect(first.emberPity).toBe(0);
-    expect(world.lastFlare?.emberHeal).toBe(5);
+    expect(world.lastFlare?.emberHeal).toBe(25);
   });
 
   it('removes above-tier enemies without paying for them', () => {
@@ -1125,12 +1125,46 @@ describe('dawn flare tiers', () => {
       ],
       20,
     );
+    // A low fire leaves room for all ten in-tier embers, so the total is
+    // unambiguous and the three above-tier Shades are the only unpaid clears.
+    world.fireHp = 20;
 
     endNight(world);
 
-    expect(world.lastFlare).toEqual({ charge: 20, tier: 0, cleared: 10, emberHeal: 5 });
-    expect(world.fireHp).toBe(80);
+    expect(world.lastFlare).toEqual({ charge: 20, tier: 0, cleared: 10, emberHeal: 50 });
+    expect(world.fireHp).toBe(85);
     expect(world.enemies).toEqual([]);
+  });
+
+  it('adds three embers of fire HP for three Shade-class clears and advances pity three times', () => {
+    const world = flareWorld(
+      Array.from({ length: 3 }, () => SHADE.kind),
+      100,
+    );
+    const stoker = ensurePlayer(world, 'p1');
+
+    endNight(world);
+
+    expect(world.lastFlare).toEqual({ charge: 100, tier: 2, cleared: 3, emberHeal: 15 });
+    expect(stoker.emberPity).toBe(3);
+    expect(world.fireHp).toBe(90);
+  });
+
+  it('reports only the heal the fire could absorb and still advances pity when clamped', () => {
+    const world = flareWorld(
+      Array.from({ length: 3 }, () => SHADE.kind),
+      100,
+    );
+    const stoker = ensurePlayer(world, 'p1');
+    world.fireHp = 95;
+
+    endNight(world);
+
+    // Five HP of room at 95/100, so three clears pay 15 nominally but only
+    // five is applied. The pity counter still advances for all three clears.
+    expect(world.lastFlare).toEqual({ charge: 100, tier: 2, cleared: 3, emberHeal: 5 });
+    expect(stoker.emberPity).toBe(3);
+    expect(world.fireHp).toBe(100);
   });
 
   it('spends nothing at zero charge even with tier-zero enemies on the field', () => {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom } from './dev-fixtures';
+import { createDevRoom, joinDevRoom, setLongClock } from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -101,6 +101,8 @@ test('two players share a room, see each other move, kill the same Shade, and se
 
     const code = await createDevRoom(aria, 'Aria', false);
     await joinDevRoom(bram, 'Bram', code, false);
+    // startCombat resets the clock on the first state report, so pin it now.
+    await setLongClock(aria);
 
     // E2E only: keep both avatars up from the first frame. Night one now fields
     // five Swarmlings plus the Shade, and stacked contact would otherwise end the
@@ -110,13 +112,6 @@ test('two players share a room, see each other move, kill the same Shade, and se
         .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
         .toBe(true);
       await page.evaluate(() => window.__emberfallDebug?.invulnerable());
-    }
-
-    // A loaded runner can spend most of one 60 s night inside a single
-    // assertion. Ten minutes of night keeps the whole scenario inside night one.
-    const clock = await aria.evaluate(() => window.__emberfallDebug?.dev?.('clock 600'));
-    if (clock?.ok !== true) {
-      throw new Error(clock?.error ?? 'the clock dev verb was rejected');
     }
 
     await expect(aria.locator('#room-code-display')).toHaveText(code);

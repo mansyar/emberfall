@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom } from './dev-fixtures';
+import { createDevRoom, joinDevRoom, setLongClock } from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -54,6 +54,8 @@ async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> 
     await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
     const code = await createDevRoom(aria, 'Aria', false);
     await joinDevRoom(bram, 'Bram', code, false);
+    // startCombat resets the clock on the first state report, so pin it now.
+    await setLongClock(aria);
 
     for (const page of [aria, bram]) {
       await expect
@@ -61,14 +63,6 @@ async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> 
         .toBe(true);
       await page.evaluate(() => window.__emberfallDebug?.invulnerable());
       await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 5000 });
-    }
-
-    // A loaded runner can spend most of one 60 s night inside a single
-    // assertion. The revive proofs need the night to still be running, so give
-    // the room ten minutes of it.
-    const clock = await aria.evaluate(() => window.__emberfallDebug?.dev?.('clock 600'));
-    if (clock?.ok !== true) {
-      throw new Error(clock?.error ?? 'the clock dev verb was rejected');
     }
 
     return { aria, bram, contexts: [contextA, contextB] };

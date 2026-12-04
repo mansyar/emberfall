@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   IDLE_STOKE,
+  isStokeAvailable,
   stokeChargeAt,
   stepStoke,
   type StokeConditions,
@@ -27,6 +28,23 @@ function eligible(overrides: Partial<StokeConditions> = {}): StokeConditions {
 function charging(startedAtMs = 0, chargeAtStart = 0): StokeState {
   return { charging: true, startedAtMs, chargeAtStart };
 }
+
+describe('isStokeAvailable', () => {
+  it('is available at the fire while idle, without holding E', () => {
+    expect(isStokeAvailable(eligible({ held: false }))).toBe(true);
+  });
+
+  it.each([
+    ['downed', { downed: true }],
+    ['ended', { ended: true }],
+    ['not night', { phase: NIGHT_PHASE.dawn }],
+    ['away from the fire', { atFire: false }],
+    ['fire out', { fireAlive: false }],
+    ['revive target', { reviveTargetId: 'ally' }],
+  ] as const)('is unavailable when %s', (_label, override) => {
+    expect(isStokeAvailable(eligible({ held: false, ...override }))).toBe(false);
+  });
+});
 
 describe('stokeChargeAt', () => {
   it('earns 100 at 3 s, 33 at 1 s, and 16 at 500 ms', () => {

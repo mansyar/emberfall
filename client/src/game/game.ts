@@ -124,7 +124,7 @@ import {
   stepRevive,
   type ReviveState,
 } from './revive';
-import { canStartStoke, IDLE_STOKE, stokeChargeAt, stepStoke, type StokeState } from './stoke';
+import { IDLE_STOKE, isStokeAvailable, stokeChargeAt, stepStoke, type StokeState } from './stoke';
 
 export interface LocalState {
   readonly x: number;
@@ -1105,7 +1105,7 @@ export class Game {
     };
     const stokeStep = stepStoke(this.stoke, stokeConditions, nowMs);
     this.stoke = stokeStep.state;
-    this.stokeEligible = stokeStep.charging || canStartStoke(stokeConditions);
+    this.stokeEligible = stokeStep.charging || isStokeAvailable(stokeConditions);
     if (stokeStep.send !== null) {
       this.callbacks.sendStoke?.(stokeStep.send.phase, stokeStep.send.charge);
     }

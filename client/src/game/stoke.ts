@@ -55,10 +55,9 @@ export function stokeChargeAt(nowMs: number, state: StokeState): number {
   return clampCharge(start + (elapsedMs / STOKE.chargeMs) * STOKE.maxCharge);
 }
 
-/** The exact gate for opening a channel; also drives the idle HUD prompt. */
-export function canStartStoke(conditions: StokeConditions): boolean {
+/** Every gate except the key itself: the fire is interactable right now. */
+export function isStokeAvailable(conditions: StokeConditions): boolean {
   return (
-    conditions.held &&
     !conditions.downed &&
     !conditions.ended &&
     conditions.phase === NIGHT_PHASE.night &&
@@ -66,6 +65,11 @@ export function canStartStoke(conditions: StokeConditions): boolean {
     conditions.fireAlive &&
     conditions.reviveTargetId === null
   );
+}
+
+/** The exact gate for opening a channel: availability plus a held key. */
+export function canStartStoke(conditions: StokeConditions): boolean {
+  return conditions.held && isStokeAvailable(conditions);
 }
 
 function mustClose(conditions: StokeConditions): boolean {

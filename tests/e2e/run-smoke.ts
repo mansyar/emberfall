@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
  * text channel; the smoke spec keeps using the normal `?debug=1` surface.
  */
 const IMAGE = 'emberfall:test';
-const SPECS = 'tests/e2e';
+const SPEC_GLOB = 'tests/e2e/*.spec.ts';
 const container = `emberfall-e2e-${process.pid}`;
 let started = false;
 
@@ -40,16 +40,42 @@ async function waitForHealth(baseUrl: string): Promise<void> {
   throw new Error(`container did not become healthy at ${baseUrl}/health`);
 }
 
-async function runPlaywright(baseUrl: string): Promise<number> {
-  const child = spawn(process.execPath, ['x', 'playwright', 'test', SPECS], {
+function specFiles(): string[] {
+  // Playwright matches the argument as a regex against forward-slash paths.
+  return [...new Bun.Glob(SPEC_GLOB).scanSync({ cwd: process.cwd() })]
+    .map((spec) => spec.split('\\').join('/'))
+    .sort();
+}
+
+function runSpec(baseUrl: string, spec: string): Promise<number> {
+  const child = spawn(process.execPath, ['x', 'playwright', 'test', spec], {
     stdio: 'inherit',
     env: { ...process.env, E2E_BASE_URL: baseUrl },
   });
 
-  return await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     child.on('error', reject);
     child.on('exit', (code) => resolve(code ?? 1));
   });
+}
+
+/**
+ * One browser process per spec file. Every spec opens two WebGL clients, and
+ * churning a dozen contexts through a single browser has hung a renderer on
+ * low-end GPUs: the page stops consuming snapshots and the spec times out on a
+ * frozen clock. A fresh browser per file keeps a hang inside one spec.
+ */
+async function runPlaywright(baseUrl: string): Promise<number> {
+  const failed: string[] = [];
+  for (const spec of specFiles()) {
+    console.log(`\n=== ${spec} ===`);
+    if ((await runSpec(baseUrl, spec)) !== 0) failed.push(spec);
+  }
+  if (failed.length > 0) {
+    console.error(`\nfailed: ${failed.join(', ')}`);
+    return 1;
+  }
+  return 0;
 }
 
 async function main(): Promise<number> {
