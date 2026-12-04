@@ -67,24 +67,29 @@ tests and both builds.
 - **Touches:** `client/src/render/vfx.ts`, `client/src/render/playfield.ts`,
   `tests/unit/client-ui-art.test.ts`, `tests/unit/art-vfx.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Introduce one effect scale factor** - covers: FR-5
-  - [ ] **P2.T1.1:** Derive the factor from the body radius so future size
+- [x] **P2.T1: Introduce one effect scale factor** - covers: FR-5
+  - [x] **P2.T1.1:** Derive the factor from the body radius so future size
         changes carry the effects with them.
-  - [ ] **P2.T1.2:** Apply it to the muzzle, impact, hit, and death groups and
+  - [x] **P2.T1.2:** Apply it to the muzzle, impact, hit, and death groups and
         cap the largest spawn at the proportional budget.
-- [ ] **P2.T2: Bring the revive visuals into proportion** - covers: FR-5
-  - [ ] **P2.T2.1:** Scale the revive burst ring and the wisp glow with the same
+- [x] **P2.T2: Bring the revive visuals into proportion** - covers: FR-5
+  - [x] **P2.T2.1:** Scale the revive burst ring and the wisp glow with the same
         factor.
-  - [ ] **P2.T2.2:** Keep the bleedout arc and revive bar legible at the new
+  - [x] **P2.T2.2:** Keep the bleedout arc and revive bar legible at the new
         size.
-- [ ] **P2.T3: Pin the budget in tests** - covers: AC-5
-  - [ ] **P2.T3.1:** Unit-test the factor and the per-group clamp.
+- [x] **P2.T3: Pin the budget in tests** - covers: AC-5
+  - [x] **P2.T3.1:** Unit-test the factor and the per-group clamp.
 
-**Result:**
-**Checkpoint:**
-**Evidence:**
+**Result:** verified. `fx.*` textures are 512x512 and were sized by texture
+fraction, so a 0.5 muzzle drew 256 px; all groups now size from the 20 px body
+via `bodyScale()`. Largest group is death smoke at 22 px, spawn ring ends at
+32 px, ceiling 40 px. Revive burst 8-26 px -> 10-20 px radius; wisp glow stays
+20 px, now derived and pinned to `REVIVE.wispLightRadiusPx`. `bun run verify`
+exit 0 with 66 files / 887 tests and both builds.
+**Checkpoint:** 0abb129
+**Evidence:** conductor/tracks/20261204-session-2-readiness/verification/phase-2.md
 
 ## Phase 3: End-of-Run Actions
 
