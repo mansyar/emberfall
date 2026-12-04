@@ -67,7 +67,7 @@ tests and both builds.
 - **Touches:** `client/src/render/vfx.ts`, `client/src/render/playfield.ts`,
   `tests/unit/client-ui-art.test.ts`, `tests/unit/art-vfx.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Introduce one effect scale factor** - covers: FR-5
   - [ ] **P2.T1.1:** Derive the factor from the body radius so future size
