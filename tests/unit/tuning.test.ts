@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { REVIVE, SIM } from '@emberfall/content';
+import { REVIVE, SIM, STOKE } from '@emberfall/content';
 
 import {
   CARRIED_POINTS_CAP,
@@ -70,5 +70,26 @@ describe('revive tuning', () => {
       pingCooldownMs: 2000,
       pingTtlMs: 3000,
     });
+  });
+});
+
+describe('stoke tuning', () => {
+  it('preserves the shipped stoke values', () => {
+    expect(STOKE).toEqual({
+      maxCharge: 100,
+      chargeMs: 3000,
+      rangePx: 40,
+      rangeTolerancePx: 8,
+      clearsShadeCharge: 34,
+      clearsBruteCharge: 67,
+      emberHealPerCleared: 5,
+    });
+  });
+
+  it('reaches the 100-point cap after 3,000 ms of charging', () => {
+    expect((STOKE.maxCharge / STOKE.chargeMs) * 1000).toBeCloseTo(100 / 3, 6);
+    expect(STOKE.clearsShadeCharge).toBeLessThan(STOKE.clearsBruteCharge);
+    expect(STOKE.clearsBruteCharge).toBeLessThan(STOKE.maxCharge);
+    expect(STOKE.emberHealPerCleared).toBe(5);
   });
 });

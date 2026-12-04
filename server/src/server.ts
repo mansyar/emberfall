@@ -226,6 +226,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
             ? Math.max(0, Math.ceil(world.dawnRemainingMs))
             : 0,
       lightRadius: world.lightRadius,
+      // Phase 2 supplies the live dawn-flare charge; v6 snapshots carry the field.
+      flareCharge: 0,
       fireHp: world.fireHp,
       fireMaxHp: world.fireMaxHp,
       ended: world.ended,
@@ -871,6 +873,9 @@ export function createServer(options: ServerOptions = {}): GameServer {
         return;
       case 'pong':
         // The server does not probe clients in M0; an echo is harmless.
+        return;
+      case 'stoke':
+        // Stoke validation and charge state are implemented in Phase 2.
         return;
       default:
         sendError(socket, 'invalid_message', 'The server does not accept that message.');

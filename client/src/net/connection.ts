@@ -275,6 +275,7 @@ export class GameConnection {
       case 'ready':
       case 'revive':
       case 'helpPing':
+      case 'stoke':
       case 'restart':
       case 'leave':
         // Client-only messages; a server must not send them.
@@ -309,6 +310,9 @@ export class GameConnection {
         return;
       case 'runRestarted':
         this.handlers.onRunRestarted();
+        return;
+      case 'flareFired':
+        // Phase 3 wires the dawn-flare burst to the client effects layer.
         return;
       default: {
         const unhandled: never = message;

@@ -162,6 +162,24 @@ export const emberSchema = z.strictObject({
   carryCap: z.number().int().min(1).max(MAX_CARRIED_EMBERS),
 });
 
+/** Dawn-flare stoke tuning: charge needed to clear each enemy tier. */
+export const stokeSchema = z
+  .strictObject({
+    maxCharge: z.number().int().min(1).max(100),
+    chargeMs: positiveNumber,
+    rangePx: positiveNumber,
+    rangeTolerancePx: nonNegativeNumber,
+    clearsShadeCharge: z.number().int().min(0),
+    clearsBruteCharge: z.number().int().min(0),
+    emberHealPerCleared: nonNegativeNumber,
+  })
+  .refine(
+    (stoke) =>
+      stoke.clearsShadeCharge <= stoke.clearsBruteCharge &&
+      stoke.clearsBruteCharge <= stoke.maxCharge,
+    { message: 'clear thresholds must rise from Shade to Brute and fit within maxCharge' },
+  );
+
 export const reviveSchema = z.strictObject({
   bleedoutMs: positiveNumber,
   lightDrainFactor: percentFraction,
@@ -274,6 +292,7 @@ export const contentSchema = z
     run: runSchema,
     light: lightSchema,
     ember: emberSchema,
+    stoke: stokeSchema,
     revive: reviveSchema,
     nights: z.array(nightSchema).length(NIGHTS_PER_RUN),
     weapons: z.array(weaponSchema).min(1),
@@ -336,6 +355,7 @@ export type CardModifiers = z.infer<typeof cardModifiersSchema>;
 export type RunSettings = z.infer<typeof runSchema>;
 export type LightSettings = z.infer<typeof lightSchema>;
 export type EmberSettings = z.infer<typeof emberSchema>;
+export type StokeSettings = z.infer<typeof stokeSchema>;
 export type ReviveSettings = z.infer<typeof reviveSchema>;
 export type Night = z.infer<typeof nightSchema>;
 export type Content = z.infer<typeof contentSchema>;

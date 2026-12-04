@@ -47,6 +47,9 @@ const MAX_CARRIED_EMBERS = 3;
 const MAX_OFFER_CARDS = 3;
 const MAX_LOADOUT_CARDS = 8;
 const MAX_CATCH_UP = 3;
+const MAX_CHARGE = 100;
+const MAX_FLARE_TIER = 2;
+const MAX_STOKE_PHASE = 1;
 /** A scaled enemy max is a float32 in `(0, 10000]`; base HP is far below this. */
 const MAX_ENEMY_MAX_HP = 10_000;
 
@@ -224,7 +227,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       let size = 4;
       size += stringByteLength(message.roomCode, 'roomCode') + 2;
       size += 2 + 1 + 4;
-      size += 4 + 4 + 4;
+      size += 4 + 4 + 4 + 1;
       size += 1 + 1;
       for (const player of message.players) {
         size += stringByteLength(player.id, 'player id') + 2;
@@ -306,6 +309,10 @@ function payloadByteLength(message: ProtocolMessage): number {
       );
     case 'helpPingEvent':
       return stringByteLength(message.playerId, 'playerId') + 2 + 4 * 2;
+    case 'stoke':
+      return 2;
+    case 'flareFired':
+      return 1 + 1 + 2 + 1;
     case 'error':
       return (
         stringByteLength(message.code, 'error code') +
@@ -394,6 +401,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.fireHp);
       writer.f32(message.fireMaxHp);
       writer.f32(message.lightRadius);
+      writer.u8(message.flareCharge);
       writer.u8(message.ended ? 1 : 0);
       writer.u8(message.players.length);
       for (const player of message.players) {
@@ -520,6 +528,16 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.x);
       writer.f32(message.y);
       return;
+    case 'stoke':
+      writer.u8(message.phase === 'start' ? 0 : 1);
+      writer.u8(message.charge);
+      return;
+    case 'flareFired':
+      writer.u8(message.charge);
+      writer.u8(message.tier);
+      writer.u16(message.cleared);
+      writer.u8(message.emberHeal);
+      return;
     case 'error':
       writer.string(message.code);
       writer.string(message.message);
@@ -538,6 +556,7 @@ export function encodeMessage(message: ProtocolMessage): Uint8Array {
   assertBooleanFields(message);
   assertFiniteFields(message);
   assertSnapshotFieldRanges(message);
+  assertStokeAndFlareFields(message);
   assertOfferAndLoadoutFields(message);
 
   const payloadBytes = payloadByteLength(message);
@@ -707,10 +726,26 @@ function assertSnapshotFieldRanges(message: ProtocolMessage): void {
   }
   assertIntInRange(message.night, 1, MAX_NIGHT, 'night');
   assertIntInRange(message.phase, 0, MAX_PHASE, 'phase');
+  assertIntInRange(message.flareCharge, 0, MAX_CHARGE, 'flare charge');
   for (const player of message.players) {
     assertIntInRange(player.embers, 0, MAX_CARRIED_EMBERS, 'player embers');
     assertIntInRange(player.tag, 0, MAX_TAG, 'player tag');
     assertUint8(player.revives, 'revives');
+  }
+}
+
+function assertStokeAndFlareFields(message: ProtocolMessage): void {
+  if (message.type === 'stoke') {
+    if (message.phase !== 'start' && message.phase !== 'stop') {
+      throw new Error(`stoke phase must be start or stop, received ${String(message.phase)}`);
+    }
+    assertIntInRange(message.charge, 0, MAX_CHARGE, 'stoke charge');
+  }
+  if (message.type === 'flareFired') {
+    assertIntInRange(message.charge, 0, MAX_CHARGE, 'flare charge');
+    assertIntInRange(message.tier, 0, MAX_FLARE_TIER, 'flare tier');
+    assertUint16(message.cleared, 'cleared');
+    assertUint8(message.emberHeal, 'emberHeal');
   }
 }
 
@@ -853,6 +888,18 @@ class Reader {
       throw new DecodeError(
         'invalid_payload',
         `${field} must be between 0 and ${MAX_TAG}, received ${value}`,
+      );
+    }
+    return value;
+  }
+
+  /** Reads a u8 whose valid range is narrower than the byte itself. */
+  boundedU8(max: number, field: string): number {
+    const value = this.u8();
+    if (value > max) {
+      throw new DecodeError(
+        'invalid_payload',
+        `${field} must be between 0 and ${max}, received ${value}`,
       );
     }
     return value;
@@ -1007,6 +1054,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       const fireHp = readHp(reader, 'fireHp');
       const fireMaxHp = readHp(reader, 'fireMaxHp');
       const lightRadius = readNonNegative(reader, 'lightRadius');
+      const flareCharge = reader.boundedU8(MAX_CHARGE, 'flare charge');
       const ended = reader.booleanByte('ended');
       const count = reader.playerCount();
       const players: SnapshotPlayer[] = [];
@@ -1061,6 +1109,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         phase,
         remainingMs,
         lightRadius,
+        flareCharge,
         fireHp,
         fireMaxHp,
         ended,
@@ -1168,6 +1217,19 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       return { type: 'leave' };
     case MESSAGE_TAG.runRestarted:
       return { type: 'runRestarted' };
+    case MESSAGE_TAG.stoke: {
+      const phaseByte = reader.boundedU8(MAX_STOKE_PHASE, 'stoke phase');
+      const charge = reader.boundedU8(MAX_CHARGE, 'stoke charge');
+      return { type: 'stoke', phase: phaseByte === 0 ? 'start' : 'stop', charge };
+    }
+    case MESSAGE_TAG.flareFired:
+      return {
+        type: 'flareFired',
+        charge: reader.boundedU8(MAX_CHARGE, 'flare charge'),
+        tier: reader.boundedU8(MAX_FLARE_TIER, 'flare tier'),
+        cleared: reader.u16(),
+        emberHeal: reader.u8(),
+      };
     case MESSAGE_TAG.revived:
       return {
         type: 'revived',

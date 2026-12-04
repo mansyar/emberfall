@@ -14,6 +14,7 @@ import {
   encodeMessage,
   type ErrorMessage,
   type EnemyContactMessage,
+  type FlareFiredMessage,
   type HelpPingEventMessage,
   type HelpPingMessage,
   type HitMessage,
@@ -32,6 +33,7 @@ import {
   type ShotEventMessage,
   type ShotMessage,
   type SnapshotMessage,
+  type StokeMessage,
   type StateMessage,
   type WelcomeMessage,
 } from '@emberfall/shared';
@@ -65,6 +67,7 @@ const snapshot: SnapshotMessage = {
   phase: NIGHT_PHASE.night,
   remainingMs: 32000,
   lightRadius: 150,
+  flareCharge: 0,
   fireHp: 100,
   fireMaxHp: 100,
   ended: false,
@@ -151,6 +154,15 @@ const loadout: LoadoutMessage = {
   ],
 };
 const errorMessage: ErrorMessage = { type: 'error', code: 'room_full', message: 'Room is full' };
+const stokeStart: StokeMessage = { type: 'stoke', phase: 'start', charge: 0 };
+const stokeStop: StokeMessage = { type: 'stoke', phase: 'stop', charge: 67 };
+const flareFired: FlareFiredMessage = {
+  type: 'flareFired',
+  charge: 67,
+  tier: 2,
+  cleared: 9,
+  emberHeal: 45,
+};
 
 const messages: readonly ProtocolMessage[] = [
   join,
@@ -174,6 +186,9 @@ const messages: readonly ProtocolMessage[] = [
   ping,
   pong,
   errorMessage,
+  stokeStart,
+  stokeStop,
+  flareFired,
 ];
 
 /** Builds a frame by hand so malformed cases do not depend on the encoder. */
@@ -228,6 +243,7 @@ interface RawSnapshotOptions {
   readonly phase?: number;
   readonly remainingMs?: number;
   readonly lightRadius?: number;
+  readonly flareCharge?: number;
   readonly ended?: number;
   readonly carriedEmbers?: number;
   readonly tag?: number;
@@ -253,6 +269,7 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
   writer.f32(100);
   writer.f32(100);
   writer.f32(options.lightRadius ?? 160);
+  writer.u8(options.flareCharge ?? 0);
   writer.u8(options.ended ?? 0);
   writer.u8(1);
   writer.string('p1');
@@ -434,6 +451,7 @@ describe('protocol codec', () => {
         phase: NIGHT_PHASE.dawn,
         remainingMs: 0,
         lightRadius: 160,
+        flareCharge: 0,
         fireHp: 100,
         fireMaxHp: 100,
         ended: false,
@@ -539,6 +557,20 @@ describe('protocol codec', () => {
       expect(new DataView(encoded.buffer).getUint32(0, true)).toBe(encoded.byteLength - 4);
       expect(encoded.at(4)).toBe(PROTOCOL_VERSION);
       expect(encoded.at(5)).toBe(MESSAGE_TAG.join);
+    });
+
+    it('keeps all tags 1 through 24 encoding under protocol version 6', () => {
+      const legacy: readonly ProtocolMessage[] = [
+        ...messages.filter((message) => message.type !== 'stoke' && message.type !== 'flareFired'),
+        { type: 'restart' },
+        { type: 'leave' },
+        { type: 'runRestarted' },
+      ];
+
+      expect(legacy).toHaveLength(24);
+      for (const message of legacy) {
+        expect(encodeMessage(message).at(4)).toBe(6);
+      }
     });
   });
 
@@ -716,6 +748,19 @@ describe('protocol codec', () => {
       }
       expect(result.error.code).toBe('version_mismatch');
       expect(result.error.receivedVersion).toBe(nextVersion);
+    });
+
+    it('rejects a v5-tagged frame with version_mismatch', () => {
+      const encoded = encodeMessage(join);
+      encoded[4] = 5;
+      const result = decodeMessage(encoded);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) {
+        return;
+      }
+      expect(result.error.code).toBe('version_mismatch');
+      expect(result.error.receivedVersion).toBe(5);
     });
 
     it('rejects a version-1 frame with the version error path', () => {
@@ -1217,8 +1262,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('keeps the v4 tags under protocol version 5', () => {
-    expect(PROTOCOL_VERSION).toBe(5);
+  it('keeps the v4 tags under protocol version 6', () => {
+    expect(PROTOCOL_VERSION).toBe(6);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -1308,8 +1353,8 @@ describe('v4 revive and help ping messages', () => {
     }
   });
 
-  it('rejects an unknown tag after the v5 range', () => {
-    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 25]));
+  it('rejects an unknown tag after the v6 range', () => {
+    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 27]));
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -1365,6 +1410,87 @@ describe('v5 end-of-run messages', () => {
     if (!result.ok) {
       expect(result.error.code).toBe('version_mismatch');
       expect(result.error.receivedVersion).toBe(4);
+    }
+  });
+});
+
+describe('v6 stoke and dawn flare messages', () => {
+  const declared = (encoded: Uint8Array): number =>
+    new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
+
+  const stokeFrame = (phase: number, charge: number): Uint8Array => {
+    const writer = new RawWriter();
+    writer.u8(PROTOCOL_VERSION);
+    writer.u8(MESSAGE_TAG.stoke);
+    writer.u8(phase);
+    writer.u8(charge);
+    return writer.frame();
+  };
+
+  const flareFrame = (
+    charge: number,
+    tier: number,
+    cleared: number,
+    emberHeal: number,
+  ): Uint8Array => {
+    const writer = new RawWriter();
+    writer.u8(PROTOCOL_VERSION);
+    writer.u8(MESSAGE_TAG.flareFired);
+    writer.u8(charge);
+    writer.u8(tier);
+    writer.u16(cleared);
+    writer.u8(emberHeal);
+    return writer.frame();
+  };
+
+  it('uses tags 25 and 26', () => {
+    expect(MESSAGE_TAG.stoke).toBe(25);
+    expect(MESSAGE_TAG.flareFired).toBe(26);
+    expect(encodeMessage(stokeStart).at(5)).toBe(25);
+    expect(encodeMessage(flareFired).at(5)).toBe(26);
+  });
+
+  it('writes the documented payload sizes', () => {
+    expect(declared(encodeMessage(stokeStart))).toBe(2 + 2);
+    expect(declared(encodeMessage(stokeStop))).toBe(2 + 2);
+    expect(declared(encodeMessage(flareFired))).toBe(2 + 5);
+  });
+
+  it('round-trips stoke start, stoke stop, and flareFired', () => {
+    for (const message of [stokeStart, stokeStop, flareFired]) {
+      expect(decodeMessage(encodeMessage(message))).toEqual({ ok: true, message });
+    }
+  });
+
+  it('rejects out-of-range stoke phase and charge before encoding', () => {
+    expect(() =>
+      encodeMessage({ ...stokeStart, phase: 2 as unknown as StokeMessage['phase'] }),
+    ).toThrow();
+    expect(() => encodeMessage({ ...stokeStop, charge: 101 })).toThrow();
+    expect(() => encodeMessage({ ...stokeStop, charge: -1 })).toThrow();
+  });
+
+  it('rejects out-of-range flare fields before encoding', () => {
+    expect(() => encodeMessage({ ...flareFired, charge: 101 })).toThrow();
+    expect(() => encodeMessage({ ...flareFired, tier: 3 })).toThrow();
+    expect(() => encodeMessage({ ...flareFired, cleared: -1 })).toThrow();
+    expect(() => encodeMessage({ ...flareFired, emberHeal: 256 })).toThrow();
+    expect(() => encodeMessage({ ...snapshot, flareCharge: 101 })).toThrow();
+  });
+
+  it('rejects out-of-range stoke, flare, and snapshot fields on the wire', () => {
+    for (const frame of [
+      stokeFrame(2, 0),
+      stokeFrame(0, 101),
+      flareFrame(101, 2, 9, 45),
+      flareFrame(67, 3, 9, 45),
+      rawSnapshotFrame({ flareCharge: 101 }),
+    ]) {
+      const result = decodeMessage(frame);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
     }
   });
 });
