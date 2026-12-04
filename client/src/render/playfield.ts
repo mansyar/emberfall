@@ -4,7 +4,7 @@
  * Nothing here reads game state; the game loop owns positions and calls these
  * setters once per frame.
  */
-import { CAMPSITE, REVIVE } from '@emberfall/content';
+import { CAMPSITE } from '@emberfall/content';
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 
 import {
@@ -68,6 +68,17 @@ function clamp01(value: number): number {
     return 0;
   }
   return Math.max(0, Math.min(1, value));
+}
+
+/**
+ * Wisp glow radius: two body radii, matching the tuned
+ * `REVIVE.wispLightRadiusPx`. Kept derived so the glow tracks the drawn body.
+ */
+export const WISP_GLOW_RADIUS_PX = PLAYER_VISUAL_RADIUS_PX * 2;
+
+/** Revive burst ring radius in px: body-sized at full burst, 2x as it fades. */
+export function reviveBurstRadiusPx(ratio: number): number {
+  return PLAYER_VISUAL_RADIUS_PX * (1 + (1 - clamp01(ratio)));
 }
 
 /** Remaining bleedout as the ring sweep, 1 (full) down to 0 (expired). */
@@ -134,7 +145,7 @@ export class PlayerVisual {
 
     // Revive overlays are Graphics, so `?art=off` and art-on share one path.
     this.wispGlow
-      .circle(0, 0, REVIVE.wispLightRadiusPx)
+      .circle(0, 0, WISP_GLOW_RADIUS_PX)
       .fill({ color: COLOR_COLD_HIGHLIGHT, alpha: 0.12 });
     this.wispGlow.visible = false;
     this.bleedoutRing.visible = false;
@@ -283,7 +294,7 @@ export class PlayerVisual {
     if (state.burstRatio !== null) {
       const burst = clamp01(state.burstRatio);
       this.burstRing
-        .circle(0, 0, 8 + 18 * (1 - burst))
+        .circle(0, 0, reviveBurstRadiusPx(burst))
         .stroke({ width: 2, color: COLOR_COLD_HIGHLIGHT, alpha: reviveBurstAlpha(burst) });
     }
   }

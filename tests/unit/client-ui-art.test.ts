@@ -1,11 +1,12 @@
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PISTOL } from '@emberfall/content';
+import { PISTOL, REVIVE } from '@emberfall/content';
 import { describe, expect, it } from 'vitest';
 
 import { PLAYER_RADIUS_PX, PLAYER_VISUAL_RADIUS_PX } from '../../client/src/game/constants';
 import { validateManifest } from '../../client/src/render/assets';
+import { WISP_GLOW_RADIUS_PX, reviveBurstRadiusPx } from '../../client/src/render/playfield';
 import { loadUiFont, type UiFontSet } from '../../client/src/ui/font';
 
 const STYLE_DIR = join(process.cwd(), 'client', 'src', 'styles');
@@ -42,6 +43,20 @@ describe('legibility constants', () => {
     expect(PISTOL.projectileRadius).toBe(3);
     expect(PISTOL.reloadMs).toBe(1200);
     expect(PISTOL.magazineSize).toBe(12);
+  });
+});
+
+describe('revive presentation scale', () => {
+  it('keeps the wisp glow at two body radii without drifting from tuning', () => {
+    expect(WISP_GLOW_RADIUS_PX).toBe(20);
+    expect(WISP_GLOW_RADIUS_PX).toBe(PLAYER_VISUAL_RADIUS_PX * 2);
+    expect(WISP_GLOW_RADIUS_PX).toBe(REVIVE.wispLightRadiusPx);
+  });
+
+  it('keeps the revive burst inside the 40 px sprite budget', () => {
+    expect(reviveBurstRadiusPx(1)).toBe(10);
+    expect(reviveBurstRadiusPx(0)).toBe(20);
+    expect(reviveBurstRadiusPx(0) * 2).toBe(2 * PLAYER_VISUAL_RADIUS_PX * 2);
   });
 });
 
