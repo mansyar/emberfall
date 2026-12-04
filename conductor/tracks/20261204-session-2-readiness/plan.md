@@ -189,3 +189,59 @@ cannot be reproduced on this hardware.
 **Checkpoint:** b930ed4
 **Evidence:** conductor/tracks/20261204-session-2-readiness/verification/phase-4.md
 **Evidence:**
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1-F8: a clean client restart presentation, an
+  idempotent restart press, a game-level aim test, an honest NFR-1 measurement, and
+  the dialog/zoom/test-hygiene cleanup.
+- **Depends on:** Phases 1-4
+- **Covers:** FR-2, FR-10, NFR-1, NFR-5, AC-2
+- **Touches:** `client/src/game/game.ts`, `client/src/game/interpolation.ts`,
+  `client/src/main.ts`, `client/src/ui/hud.ts`, `client/src/render/camera.ts`,
+  `client/src/render/playfield.ts`, `client/index.html`,
+  `server/src/server.ts`, `tests/unit/client-camera.test.ts`,
+  `tests/unit/client-ui-art.test.ts`, `tests/integration/restart-leave.test.ts`,
+  `tests/integration/helpers.ts`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** in_progress
+
+- [ ] **R1.T1: Clear the leftover visuals on restart** - covers: NFR-5, FR-6
+  - [ ] **R1.T1.1:** `resetRun` destroys and clears `enemyVisuals`,
+        `enemyMotion`, `emberVisuals`, and `globVisuals`, and resets
+        `latestPlayers`, `latestEnemies`, `latestEmbers`, and `lastCarriedEmbers`.
+  - [ ] **R1.T1.2:** `SnapshotTimeline` gains `reset(nowMs)` so interpolation
+        cannot sample pre-restart frames.
+  - [ ] **R1.T1.3:** Rebuild a visual when its kind or maxHp changes for a
+        recycled id, and add a test for the clear-and-rebuild path.
+- [ ] **R1.T2: Make restart presses idempotent** - covers: FR-6, NFR-5
+  - [ ] **R1.T2.1:** Client: `requestRestart` ignores a press while one is in
+        flight and disables the overlay buttons until `runRestarted` or a new
+        ended state.
+  - [ ] **R1.T2.2:** Server: a `restart` inside the post-restart grace window is
+        an idempotent no-op; a genuinely live run still returns `invalid_phase`.
+  - [ ] **R1.T2.3:** Clear `#hud-status` on `runRestarted` so no error can
+        survive a successful restart.
+- [ ] **R1.T3: Test the aim inversion at game level** - covers: FR-2, FR-10, AC-2
+  - [ ] **R1.T3.1:** Extract `aimRadFromPointer(pointer, camera, local, shake)`
+        as a pure helper and use it in `Game.simulate`.
+  - [ ] **R1.T3.2:** Test zoom 1.75, zoom 1, shake, and a clamped arena edge.
+- [ ] **R1.T4: Re-measure NFR-1 at matched settings** - covers: NFR-1, AC-13
+  - [ ] **R1.T4.1:** Run base `fc9146d` and the branch at identical four-client
+        1280x720 tiling, alternating runs, and record both distributions.
+  - [ ] **R1.T4.2:** Record NFR-1 as covered only if the gap closes; otherwise
+        keep it partial and name the four-window cost as open debt.
+- [ ] **R1.T5: Dialog semantics for the defeat card** - covers: AC-9
+  - [ ] **R1.T5.1:** `#ended` gets `role="dialog"`, `aria-modal="true"`, and
+        `aria-labelledby`; focus moves to `#ended-restart` on show.
+- [ ] **R1.T6: Enforce the documented zoom range** - covers: FR-1
+  - [ ] **R1.T6.1:** Clamp the follow zoom against `CAMERA_MIN_ZOOM` /
+        `CAMERA_MAX_ZOOM` with a test at both bounds.
+- [ ] **R1.T7: Fix the test-hygiene findings** - covers: traceability
+  - [ ] **R1.T7.1:** Relabel the restart-leave suites to their real requirement
+        ids and replace the private-socket assertion with a public
+        `TestClient.closed()` helper.
+
+**Result:**
+**Checkpoint:**
+**Evidence:**
