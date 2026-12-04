@@ -186,3 +186,18 @@ Defects found and fixed by the primary during this phase, each now covered by a 
 | P4.T8 | One browser process for six spec files let a hung WebGL renderer freeze later specs, producing nondeterministic failures that did not reproduce in isolation. | `tests/e2e/run-smoke.ts` runs one spec file per Playwright process. | 11/11 green in one suite run |
 
 Carried, not a defect of this track: `tests/integration/revive.test.ts` intermittently fails `hp 50 vs 100` under full parallel load (pre-existing `TestClient.waitFor` ordering).
+
+## Stabilization - integration frame waits (P4.T9)
+
+The first integrated-verification run of `bun run test:coverage` failed with `Timed out after 4000 ms waiting for a frame`. The suite runs every integration file in parallel, and under instrumentation a starved child server can take seconds to answer a state report, so a 4 s budget was a coin flip. It was not caused by this track's code: the same class of failure had already appeared in `revive.test.ts` and `restart-leave.test.ts` earlier.
+
+Fix: `tests/integration/helpers.ts` owns `FRAME_TIMEOUT_MS`, raised from 2 s to 6 s with a comment explaining the budget, and the four files that had re-declared `4000` (`stoke.test.ts`, `night-loop.test.ts`, `full-run.test.ts`, `dawn-cards.test.ts`) now reference the constant instead of inventing their own number.
+
+Proof under load:
+
+| Command | Runs | Result |
+| --- | --- | --- |
+| `bun run test:coverage` | 3 | exit `0`, 69 files / **997 tests** each; lines **95.54%** (2,189/2,291), statements 95.63%, branches 90.64%, functions 97.64% |
+| `bun run test:integration` | 2 | exit `0`, 13 files / **105 tests** each |
+
+Committed as `5a91c39`; no assertion was loosened and no application code changed.

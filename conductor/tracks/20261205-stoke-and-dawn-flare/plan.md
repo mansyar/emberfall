@@ -114,7 +114,7 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 - **Goal:** the container proves stoke to dawn end to end, the docs match the shipped rules, and performance is unchanged.
 - **Depends on:** Phase 3
 - **Covers:** FR-6, FR-7, FR-12, AC-7, AC-8, AC-12, AC-13, NFR-1, NFR-3, NFR-5
-- **Touches:** `tests/e2e/stoke.spec.ts`, `tests/e2e/fixtures.ts`, `tests/e2e/dev-fixtures.ts`, `tests/e2e/revive.spec.ts`, `tests/e2e/smoke.spec.ts`, `tests/e2e/run-smoke.ts`, `README.md`, `docs/GDD.md`, `server/src/sim/world.ts`, `client/src/game/stoke.ts`, `client/src/game/game.ts`, `tests/unit/world.test.ts`, `tests/unit/client-stoke.test.ts`, `tests/integration/stoke.test.ts`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
+- **Touches:** `tests/e2e/stoke.spec.ts`, `tests/e2e/fixtures.ts`, `tests/e2e/dev-fixtures.ts`, `tests/e2e/revive.spec.ts`, `tests/e2e/smoke.spec.ts`, `tests/e2e/run-smoke.ts`, `README.md`, `docs/GDD.md`, `server/src/sim/world.ts`, `client/src/game/stoke.ts`, `client/src/game/game.ts`, `tests/unit/world.test.ts`, `tests/unit/client-stoke.test.ts`, `tests/integration/stoke.test.ts`, `tests/integration/helpers.ts`, `tests/integration/night-loop.test.ts`, `tests/integration/full-run.test.ts`, `tests/integration/dawn-cards.test.ts`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
 - **Status:** verified
 
@@ -137,9 +137,12 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
   - [x] **P4.T7.1: `setLongClock` runs after `joinDevRoom` and recovers an already-ended room with `restart` before retrying**
 - [x] **P4.T8: Each spec file gets its own browser process** - covers: AC-13
   - [x] **P4.T8.1: `run-smoke` runs every `tests/e2e/*.spec.ts` file in its own Playwright process so one hung renderer cannot poison later specs**
+- [x] **P4.T9: Integration frame waits survive a saturated runner** - covers: NFR-1
+  - [x] **P4.T9.1: One `FRAME_TIMEOUT_MS` budget (6 s) owned by `helpers.ts`; every per-file `4000` frame wait references it instead of re-declaring a number**
+  - [x] **P4.T9.2: Prove it under load - three full `test:coverage` runs and two `test:integration` runs green in a row**
 - [x] **P4.T3: Performance and evidence** - covers: NFR-1
   - [x] **P4.T3.1: Headed frame-rate check against the recorded baseline; write `verification/phase-4.md` with numbers**
 
 **Result:** verified. Two-client container E2E proves the loop (hold E to 100%, pause, two Brutes, skip to dawn, literal `Dawn flare: cleared 2 - fire +10.` on both clients, charge back to 0) and that a sub-34 charge burns only trash. The primary found and fixed four defects behind the phase's own evidence: the pity-gated payout (a flare that cleared enemies healed 0, contradicting FR-7/AC-8/AC-13), an E2E clock overwritten by `startCombat`, a `dev teleport` that only moved the server copy, an idle prompt gated on the held key (AC-9), and a single-browser harness that let one hung renderer poison later specs. Final: `bun run verify` 69 files / 997 tests, `bun run test:integration` 13 files / 105 tests, container 11 of 11 specs green on `sha256:e83f8df928fd`, NFR-1 parity with the `e6ff9bd` baseline (238.1 median single client; 120.5 with four clients, both).
-**Checkpoint:** eea797c
+**Checkpoint:** eea797c (code) / 5a91c39 (integration wait budget)
 **Evidence:** `conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-4.md`
