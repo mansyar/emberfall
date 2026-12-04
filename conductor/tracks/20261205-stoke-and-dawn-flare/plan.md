@@ -84,7 +84,7 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 - **Covers:** FR-1, FR-2, FR-4, FR-9, FR-11, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-9, AC-11
 - **Touches:** `client/src/game/input.ts`, `client/src/game/game.ts`, `client/src/game/control.ts`, `client/src/game/constants.ts`, `client/src/game/stoke.ts`, `client/src/game/revive.ts`, `client/src/render/playfield.ts`, `client/src/ui/hud.ts`, `client/src/net/connection.ts`, `client/src/main.ts`, `client/src/debug.ts`, `client/index.html`, `client/src/styles/hud.css`, `tests/unit/client-stoke.test.ts`, `tests/unit/client-revive.test.ts`, `tests/unit/client-ui-art.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Pure channel module** — covers: FR-1, FR-2, FR-4
   - [ ] **P3.T1.1: `stepStoke` (charge per ms, range, interrupt set) and `stokeTarget` with revive priority**
