@@ -182,6 +182,20 @@ describe('down and revive HUD markup', () => {
     expect(hudSource).toContain('formatSummary(summary)');
   });
 
+  it('marks the defeat card as a labelled modal dialog', async () => {
+    const html = await indexHtml();
+    const endedStart = html.indexOf('id="ended"');
+    const openTag = html.slice(
+      html.lastIndexOf('<', endedStart),
+      html.indexOf('>', endedStart) + 1,
+    );
+
+    expect(openTag).toContain('role="dialog"');
+    expect(openTag).toContain('aria-modal="true"');
+    expect(openTag).toContain('aria-labelledby="ended-title"');
+    expect(html).toContain('id="ended-title"');
+  });
+
   it('lets the defeat card receive clicks without waking the downed card', async () => {
     const hud = await stylesheet('hud.css');
     // `.hud` is pointer-events: none so the playfield keeps the mouse. The

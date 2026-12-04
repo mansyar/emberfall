@@ -63,6 +63,7 @@ import {
   pickCard,
   registerShot,
   removePlayer,
+  REVIVE_STALE_REPORT_GRACE_MS,
   restartRun,
   revivePlayer,
   setPlayerReady,
@@ -149,6 +150,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const socketsByRoom = new Map<string, Set<Socket>>();
   /** Combat state per room, created with the room and dropped by the sweep. */
   const worlds = new Map<string, WorldState>();
+  /** Rooms whose latest restart is still inside the stale-report grace. */
+  const restartedRooms = new Set<string>();
   const startedAtMs = Date.now();
   let tick = 0;
 
@@ -790,11 +793,19 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
     if (!world.ended) {
+      if (restartedRooms.has(room.code) && world.simTimeMs < REVIVE_STALE_REPORT_GRACE_MS) {
+        // A second press (or another player's press) inside the grace of a
+        // restart that already landed: no-op, and re-broadcast nothing.
+        return;
+      }
+      restartedRooms.delete(room.code);
       sendError(socket, 'invalid_phase', 'The run has not ended yet.');
       return;
     }
 
     restartRun(world, room.players.values());
+    // Arm the idempotent window: a second press a moment later must not error.
+    restartedRooms.add(room.code);
     broadcastSnapshot(room);
 
     const sockets = socketsByRoom.get(room.code);
@@ -1157,6 +1168,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       socketsByRoom.delete(code);
       worlds.delete(code);
       devLogs.delete(code);
+      restartedRooms.delete(code);
     }
   }, SWEEP_INTERVAL_MS);
 

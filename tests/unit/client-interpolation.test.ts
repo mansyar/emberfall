@@ -220,4 +220,30 @@ describe('snapshot interpolation', () => {
     expect(capped[0]?.x).toBeCloseTo(300);
     expect(farFuture[0]?.x).toBeCloseTo(300);
   });
+
+  it('drops every frame older than the reset', () => {
+    const timeline = new SnapshotTimeline();
+    timeline.push(frame(1, 1000, [player('p1', 0)]));
+    timeline.push(frame(2, 1100, [player('p1', 500)], [enemy(1, 10, 10)]));
+
+    timeline.reset(1150);
+
+    expect(timeline.frameCount).toBe(0);
+    expect(timeline.sample(1150)).toEqual([]);
+    expect(timeline.sampleEnemies(1150)).toEqual([]);
+  });
+
+  it('keeps frames from the reset onwards so pre-restart positions cannot bracket', () => {
+    const timeline = new SnapshotTimeline();
+    timeline.push(frame(1, 1000, [player('p1', 0)]));
+    timeline.push(frame(2, 1200, [player('p1', 400)]));
+
+    timeline.reset(1100);
+    expect(timeline.frameCount).toBe(1);
+
+    timeline.push(frame(3, 1250, [player('p1', 500)]));
+    expect(timeline.frameCount).toBe(2);
+    // With the 1000 ms frame dropped, the target clamps to the oldest kept frame.
+    expect(samples(timeline, 1150).get('p1')?.x).toBeCloseTo(400);
+  });
 });

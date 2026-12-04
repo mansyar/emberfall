@@ -188,6 +188,26 @@ function centeredState(): MovementState {
   };
 }
 
+/**
+ * World-space aim from a design-space pointer: inverts the camera transform
+ * (with this frame's shake) so the shot lands under the crosshair. `null` means
+ * the pointer sits exactly on the local player, where the previous aim is kept.
+ */
+export function aimRadFromPointer(
+  pointer: { readonly x: number; readonly y: number },
+  camera: Pick<FollowCamera, 'screenToWorld'>,
+  local: { readonly x: number; readonly y: number },
+  shake: { readonly x: number; readonly y: number },
+): number | null {
+  const aimPoint = camera.screenToWorld(pointer, shake);
+  const dx = aimPoint.x - local.x;
+  const dy = aimPoint.y - local.y;
+  if (dx === 0 && dy === 0) {
+    return null;
+  }
+  return Math.atan2(dy, dx);
+}
+
 export class Game {
   private readonly localPlayerId: string;
   private readonly callbacks: GameCallbacks;
@@ -197,6 +217,8 @@ export class Game {
   private readonly visuals = new Map<string, PlayerVisual>();
   private readonly rosterSlots = new Map<string, number>();
   private readonly enemyVisuals = new Map<number, EnemyVisual>();
+  /** Max HP each enemy visual was built with, so a recycled id rebuilds. */
+  private readonly enemyVisualMaxHp = new WeakMap<EnemyVisual, number>();
   private readonly projectileVisuals = new Map<number, ProjectileVisual>();
   private readonly emberVisuals = new Map<number, EmberVisual>();
   private readonly globVisuals = new Map<number, GlobVisual>();
@@ -546,6 +568,35 @@ export class Game {
       trail.visual.destroy();
     }
     this.trails = [];
+
+    for (const visual of this.enemyVisuals.values()) {
+      visual.container.removeFromParent();
+      visual.destroy();
+    }
+    this.enemyVisuals.clear();
+    this.enemyMotion.clear();
+
+    for (const visual of this.emberVisuals.values()) {
+      visual.container.removeFromParent();
+      visual.destroy();
+    }
+    this.emberVisuals.clear();
+
+    for (const visual of this.globVisuals.values()) {
+      visual.container.removeFromParent();
+      visual.destroy();
+    }
+    this.globVisuals.clear();
+
+    // Server ids restart at 1, so pre-restart frames and cached snapshot arrays
+    // would feed recycled ids into a fresh night (and a removed enemy would emit
+    // a death burst on it).
+    this.timeline.reset(performance.now());
+    this.latestPlayers = [];
+    this.latestEnemies = [];
+    this.latestEmbers = [];
+    this.latestGlobs = [];
+    this.lastCarriedEmbers = 0;
 
     this.reviveBursts.clear();
     this.clearHelpPing();
@@ -1050,13 +1101,14 @@ export class Game {
     }
 
     if (!this.health.downed && this.pointer !== null) {
-      // The pointer is stored in design space; the world is zoomed and panned,
-      // so invert the camera (with this frame's shake) before aiming.
-      const aimPoint = this.camera.screenToWorld(this.pointer, this.shake.sample(nowMs));
-      const dx = aimPoint.x - this.localState.x;
-      const dy = aimPoint.y - this.localState.y;
-      if (dx !== 0 || dy !== 0) {
-        this.aimRad = Math.atan2(dy, dx);
+      const aim = aimRadFromPointer(
+        this.pointer,
+        this.camera,
+        this.localState,
+        this.shake.sample(nowMs),
+      );
+      if (aim !== null) {
+        this.aimRad = aim;
       }
     }
 
@@ -1179,14 +1231,20 @@ export class Game {
     this.projectiles = survivors;
   }
 
-  /** Reuses one visual per enemy id, rebuilding it when the kind changes. */
+  /**
+   * Reuses one visual per enemy id, rebuilding it when the kind or max HP of a
+   * recycled id no longer matches.
+   */
   private syncEnemies(nowMs: number): void {
     const present = new Set<number>();
     for (const enemy of this.timeline.sampleEnemies(nowMs)) {
       present.add(enemy.id);
       const definition = enemyByKind(enemy.kind) ?? SHADE;
       let visual = this.enemyVisuals.get(enemy.id);
-      if (visual !== undefined && visual.kind !== definition.kind) {
+      if (
+        visual !== undefined &&
+        (visual.kind !== definition.kind || this.enemyVisualMaxHp.get(visual) !== enemy.maxHp)
+      ) {
         visual.container.removeFromParent();
         visual.destroy();
         visual = undefined;
@@ -1199,6 +1257,7 @@ export class Game {
           this.artLoader,
           this.reducedMotion,
         );
+        this.enemyVisualMaxHp.set(visual, enemy.maxHp);
         this.enemyVisuals.set(enemy.id, visual);
         this.enemyLayer.addChild(visual.container);
         this.vfx?.emit('spawn', enemy.x, enemy.y);

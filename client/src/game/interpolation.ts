@@ -271,6 +271,21 @@ export class SnapshotTimeline {
     this.trim();
   }
 
+  /**
+   * Drops every frame that arrived before `nowMs`, so a restarted run cannot
+   * interpolate from pre-restart positions.
+   */
+  reset(nowMs: number): void {
+    const firstKept = this.frames.findIndex((frame) => frame.receivedAtMs >= nowMs);
+    if (firstKept === -1) {
+      this.frames.length = 0;
+      return;
+    }
+    if (firstKept > 0) {
+      this.frames.splice(0, firstKept);
+    }
+  }
+
   /** Remote players to draw at `nowMs`, 100 ms behind the newest arrival. */
   sample(nowMs: number, localPlayerId: string | null = null): InterpolatedPlayer[] {
     const count = this.frames.length;

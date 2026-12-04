@@ -97,14 +97,6 @@ async function endRun(
   reportState(first.client, first.id, { hp: 0, downed: true });
 }
 
-/** Exposes the private socket so the test can await the server-initiated close. */
-function closedWhenServerCloses(client: TestClient): Promise<void> {
-  const socket = (client as unknown as { socket: WebSocket }).socket;
-  return new Promise<void>((resolve) => {
-    socket.addEventListener('close', () => resolve(), { once: true });
-  });
-}
-
 beforeEach(async () => {
   harness = await startServer('server/src/index.ts', { DEV_TOOLS: '1' });
 });
@@ -206,9 +198,39 @@ describe('restarting a finished run (FR-6, FR-7, AC-6, AC-7)', () => {
     expect(snapshot.ended).toBe(false);
     expect(playerIn(snapshot, bo.welcome.playerId)?.hp).toBe(BASE_MAX_HP);
   });
+
+  it('treats a restart inside the post-restart grace as an idempotent no-op', async () => {
+    const ada = await join('Ada');
+    const bo = await join('Bo', ada.welcome.roomCode);
+    await twoPlayerRoom(ada.client);
+
+    await endRun(ada.client, [
+      { client: ada.client, id: ada.welcome.playerId },
+      { client: bo.client, id: bo.welcome.playerId },
+    ]);
+    const ended = await snapshotWhere(ada.client, (snapshot) => snapshot.ended);
+
+    const restarted = ada.client.waitForType('runRestarted');
+    ada.client.send({ type: 'restart' });
+    await restarted;
+    const fresh = await snapshotWhere(
+      ada.client,
+      (snapshot) => snapshot.tick > ended.tick && !snapshot.ended && snapshot.night === 1,
+    );
+
+    // The double press lands while restartRun's stale-report grace is armed.
+    ada.client.send({ type: 'restart' });
+
+    const next = await snapshotWhere(ada.client, (snapshot) => snapshot.tick > fresh.tick);
+    expect(next.ended).toBe(false);
+    expect(next.night).toBe(1);
+    expect(playerIn(next, ada.welcome.playerId)?.downed).toBe(false);
+    await expect(ada.client.waitForType('error', 300)).rejects.toThrow();
+    await expect(ada.client.waitForType('runRestarted', 300)).rejects.toThrow();
+  }, 10_000);
 });
 
-describe('restart stale-report grace (FR-9, AC-8)', () => {
+describe('restart stale-report grace (FR-7, FR-10, NFR-5)', () => {
   it('absorbs an in-flight downed report and still applies a fresh down after the grace', async () => {
     const ada = await join('Ada');
     const bo = await join('Bo', ada.welcome.roomCode);
@@ -252,13 +274,13 @@ describe('restart stale-report grace (FR-9, AC-8)', () => {
   }, 10_000);
 });
 
-describe('leaving the room (FR-8, AC-9)', () => {
+describe('leaving the room (FR-8, AC-8)', () => {
   it('removes the leaver, broadcasts the smaller roster, and closes the socket', async () => {
     const ada = await join('Ada');
     const bo = await join('Bo', ada.welcome.roomCode);
     await twoPlayerRoom(ada.client);
 
-    const closed = closedWhenServerCloses(bo.client);
+    const closed = bo.client.closed();
     bo.client.send({ type: 'leave' });
 
     const remaining = await snapshotWhere(ada.client, (snapshot) => snapshot.players.length === 1);
@@ -270,7 +292,7 @@ describe('leaving the room (FR-8, AC-9)', () => {
     const ada = await join('Ada');
     await snapshotWhere(ada.client, (snapshot) => snapshot.players.length === 1);
 
-    const closed = closedWhenServerCloses(ada.client);
+    const closed = ada.client.closed();
     ada.client.send({ type: 'leave' });
 
     await expect(closed).resolves.toBeUndefined();
@@ -278,7 +300,7 @@ describe('leaving the room (FR-8, AC-9)', () => {
 
   it('closes a socket that leaves before joining', async () => {
     const stranger = await connect();
-    const closed = closedWhenServerCloses(stranger);
+    const closed = stranger.closed();
     stranger.send({ type: 'leave' });
 
     await expect(closed).resolves.toBeUndefined();

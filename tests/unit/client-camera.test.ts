@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { aimRadFromPointer } from '../../client/src/game/game.ts';
 import {
   CAMERA_DEAD_ZONE_PX,
   CAMERA_MAX_ZOOM,
@@ -258,5 +259,85 @@ describe('FollowCamera', () => {
     expect(follow.offset.x).toBeGreaterThanOrEqual(0);
     expect(follow.offset.x).toBeLessThanOrEqual(ARENA.width - VISIBLE_WIDTH + 1e-9);
     expect(follow.offset.y).toBeLessThanOrEqual(ARENA.height - VISIBLE_HEIGHT + 1e-9);
+  });
+
+  it('clamps a requested zoom to the documented minimum', () => {
+    expect(new FollowCamera('follow', VIEW, CAMERA_MIN_ZOOM / 2).zoom).toBe(CAMERA_MIN_ZOOM);
+  });
+
+  it('clamps a requested zoom to the documented maximum', () => {
+    expect(new FollowCamera('follow', VIEW, CAMERA_MAX_ZOOM * 2).zoom).toBe(CAMERA_MAX_ZOOM);
+  });
+
+  it('keeps the default zoom and the fixed mode identity', () => {
+    expect(new FollowCamera('follow', VIEW).zoom).toBe(DEFAULT_CAMERA_ZOOM);
+    expect(new FollowCamera('fixed', VIEW, CAMERA_MAX_ZOOM).zoom).toBe(1);
+  });
+});
+
+describe('aimRadFromPointer', () => {
+  /** The design-space point that shows `world` on screen, shake included. */
+  function screenPoint(
+    camera: FollowCamera,
+    world: CameraPoint,
+    shake: CameraPoint = { x: 0, y: 0 },
+  ): CameraPoint {
+    return {
+      x: (world.x - camera.offset.x) * camera.zoom + shake.x,
+      y: (world.y - camera.offset.y) * camera.zoom + shake.y,
+    };
+  }
+
+  it('aims at the world point under the pointer at the default zoom', () => {
+    const camera = new FollowCamera('follow', VIEW);
+    camera.snap({ x: 640, y: 360 }, ARENA);
+    const local = { x: 640, y: 360 };
+    const world = { x: 900, y: 300 };
+
+    const aim = aimRadFromPointer(screenPoint(camera, world), camera, local, { x: 0, y: 0 });
+
+    expect(aim ?? 0).toBeCloseTo(Math.atan2(world.y - local.y, world.x - local.x));
+  });
+
+  it('inverts the fixed mode exactly at zoom 1', () => {
+    const camera = new FollowCamera('fixed', VIEW);
+    const local = { x: 400, y: 300 };
+
+    const aim = aimRadFromPointer({ x: 400, y: 100 }, camera, local, { x: 0, y: 0 });
+
+    expect(aim ?? 0).toBeCloseTo(-Math.PI / 2);
+  });
+
+  it("cancels this frame's shake before aiming", () => {
+    const camera = new FollowCamera('follow', VIEW);
+    camera.snap({ x: 700, y: 400 }, ARENA);
+    const local = { x: 700, y: 400 };
+    const world = { x: 800, y: 420 };
+    const shake = { x: 5, y: -3 };
+
+    const aim = aimRadFromPointer(screenPoint(camera, world, shake), camera, local, shake);
+
+    expect(aim ?? 0).toBeCloseTo(Math.atan2(world.y - local.y, world.x - local.x));
+  });
+
+  it('aims correctly from a clamped arena edge', () => {
+    const camera = new FollowCamera('follow', VIEW);
+    camera.snap({ x: ARENA.width, y: ARENA.height }, ARENA);
+    expect(camera.offset.x).toBeCloseTo(ARENA.width - VISIBLE_WIDTH);
+    expect(camera.offset.y).toBeCloseTo(ARENA.height - VISIBLE_HEIGHT);
+    const local = { x: ARENA.width - 20, y: ARENA.height - 20 };
+    const world = { x: ARENA.width - 1, y: ARENA.height - 40 };
+
+    const aim = aimRadFromPointer(screenPoint(camera, world), camera, local, { x: 0, y: 0 });
+
+    expect(aim ?? 0).toBeCloseTo(Math.atan2(world.y - local.y, world.x - local.x));
+  });
+
+  it('keeps the current aim when the pointer sits on the player', () => {
+    const camera = new FollowCamera('follow', VIEW);
+    camera.snap({ x: 640, y: 360 }, ARENA);
+    const local = { x: 640, y: 360 };
+
+    expect(aimRadFromPointer(screenPoint(camera, local), camera, local, { x: 0, y: 0 })).toBeNull();
   });
 });

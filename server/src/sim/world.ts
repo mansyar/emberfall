@@ -119,8 +119,11 @@ export const HIT_RANGE_TOLERANCE_PX = PISTOL.projectileRadius + SHADE.radius;
  * packet that was already in flight when the grant (or dawn) landed. The
  * client sends state on an interval, so its first post-revive report may
  * predate the ack; the next report corrects it.
+ *
+ * `restartRun` arms the same window for every roster player, so the server
+ * shell also uses it to absorb a second Restart press.
  */
-const REVIVE_STALE_REPORT_GRACE_MS = 1000;
+export const REVIVE_STALE_REPORT_GRACE_MS = 1000;
 
 /** Per-player combat state that the server owns. */
 export interface PlayerCombatState {

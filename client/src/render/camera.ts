@@ -21,6 +21,11 @@ export const CAMERA_MIN_ZOOM = 1.6;
 /** Upper bound of the allowed follow zoom. */
 export const CAMERA_MAX_ZOOM = 2.0;
 
+/** Keep a requested follow zoom inside the documented window. */
+function clampZoom(zoom: number): number {
+  return Math.min(CAMERA_MAX_ZOOM, Math.max(CAMERA_MIN_ZOOM, zoom));
+}
+
 /** A long frame must not teleport the camera; clamp the step at 64 ms. */
 const MAX_CAMERA_STEP_MS = 64;
 
@@ -148,9 +153,11 @@ export class FollowCamera {
   private currentOffset: CameraPoint = ZERO;
   private readonly currentZoom: number;
 
-  constructor(mode: CameraMode = 'follow', view: CameraView) {
+  constructor(mode: CameraMode = 'follow', view: CameraView, zoom: number = DEFAULT_CAMERA_ZOOM) {
     this.cameraMode = mode;
-    this.currentZoom = mode === 'fixed' ? 1 : DEFAULT_CAMERA_ZOOM;
+    // Fixed mode is the shipped 1:1 view; follow mode can only sit inside the
+    // documented zoom window, so the invariant holds by construction.
+    this.currentZoom = mode === 'fixed' ? 1 : clampZoom(zoom);
     this.view = view;
   }
 
