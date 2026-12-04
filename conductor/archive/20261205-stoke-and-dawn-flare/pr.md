@@ -71,15 +71,15 @@ The container suite runs one browser per spec file: churning a dozen WebGL conte
 
 ## Media
 
-![The flare gauge at full charge](GAUGE_URL)
+![The flare gauge at full charge](https://github.com/user-attachments/assets/f031202b-de6c-42d0-b10e-974ea8b1a279)
 
 `FLARE 100%` while a channel is open.
 
-![The dawn flare toast](TOAST_URL)
+![The dawn flare toast](https://github.com/user-attachments/assets/c2c621a8-cb43-48a3-978b-e7bf27c64a45)
 
 `DAWN FLARE: CLEARED 8 — FIRE +40.` — eight leftovers burned, forty HP returned.
 
-![The dawn after the flare](DAWN_URL)
+![The dawn after the flare](https://github.com/user-attachments/assets/a32b000e-6e0f-4ed5-8189-ffc9ec177284)
 
 The dawn card opens over the fire; the flare banner is the top-centre toast.
 
