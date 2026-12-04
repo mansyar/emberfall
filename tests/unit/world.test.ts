@@ -863,11 +863,27 @@ describe('stoke sessions', () => {
     // The room's first tick stamps a real epoch clock; subtracting the sentinel
     // would read as 1970 and saturate the ceiling.
     stepWorld(world, [], 1_700_000_000_000, 50);
+    // The first tick backfills the receipt, so the channel is anchored to real
+    // time from that instant rather than staying on the sentinel forever.
+    expect(world.stokeChannelReceiptMs).toBe(1_700_000_000_000);
     world.simTimeMs = 1000;
     world.wallClockMs = 1_700_000_000_050;
 
     expect(stopStoke(world, 'p1', 100)).toBeNull();
     expect(world.flareCharge).toBe(33);
+  });
+
+  it('lets the backfilled receipt bound a hold starved of sim ticks', () => {
+    const world = stokeWorld();
+    expect(startStoke(world, 'p1')).toBeNull();
+    stepWorld(world, [], 1_700_000_000_000, 50);
+    // Three real seconds pass but the loop only manages 200 ms of sim time;
+    // without the backfill the receipt would stay null and this would credit 6.
+    world.simTimeMs = 200;
+    world.wallClockMs = 1_700_000_003_000;
+
+    expect(stopStoke(world, 'p1', 100)).toBeNull();
+    expect(world.flareCharge).toBe(100);
   });
 
   it('shares one 3 s channel between two concurrent stokers', () => {
