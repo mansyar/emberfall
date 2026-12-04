@@ -1,0 +1,99 @@
+# Stoke and the Dawn Flare — Implementation Plan
+
+> **Branch:** `feat/20261205-stoke-and-dawn-flare`
+> **Base:** `main` @ `e6ff9bda8b87e59212a497c67f8e028a4d73fa86`
+>
+> Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
+> Only the primary agent writes this file. Phase subagents report results and the
+> primary records them.
+
+## Phase 1: Tuning and Wire Protocol v6
+
+- **Goal:** `STOKE` tuning exists with the agreed numbers, and protocol v6 carries `stoke`, `flareFired`, and `SnapshotMessage.flareCharge` with symmetric codec support.
+- **Depends on:** none
+- **Covers:** FR-5, FR-10, AC-6, AC-10
+- **Touches:** `content/src/tuning.ts`, `content/src/schemas.ts`, `content/src/index.ts`, `shared/src/protocol.ts`, `shared/src/codec.ts`, `server/src/server.ts`, `client/src/net/connection.ts`, `tests/unit/content.test.ts`, `tests/unit/tuning.test.ts`, `tests/unit/protocol.test.ts`, `tests/unit/snapshot-budget.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P1.T1: Add the `STOKE` content block** — covers: FR-1
+  - [ ] **P1.T1.1: Schema and defaults** — `chargePerMs` (100 per 3,000 ms), `rangePx` 40, tier breakpoints 34 and 67, `emberHealPerCleared`, cap 100
+  - [ ] **P1.T1.2: Strict schema entry and `CONTENT` re-export**, with tests for the values and for rejecting an out-of-range tier
+- [ ] **P1.T2: Extend the protocol to v6** — covers: FR-5, FR-10
+  - [ ] **P1.T2.1: `PROTOCOL_VERSION = 6`, tags 25 `stoke` and 26 `flareFired`, message interfaces**
+  - [ ] **P1.T2.2: `SnapshotMessage.flareCharge` (u8) plus codec write/read/assert symmetry**
+  - [ ] **P1.T2.3: Protocol tests** — v5 rejected with `version_mismatch`, v6 round-trips both new messages, snapshot byte budget updated
+- [ ] **P1.T3: Keep both ends compiling** — covers: FR-10
+  - [ ] **P1.T3.1: `server.ts` emits placeholder `flareCharge: 0`; `connection.ts` dispatches `flareFired` as a no-op**
+  - [ ] **P1.T3.2: No behaviour wired; recorded as the smallest necessary placeholder**
+- [ ] **P1.T4: Verify the layer** — covers: AC-10
+  - [ ] **P1.T4.1: `bun run verify` green with the new tests**
+
+## Phase 2: Server Authority
+
+- **Goal:** the server credits charge under an elapsed-time ceiling, persists it across nights, resolves the dawn tier, pays embers and pity, broadcasts `flareFired`, and exposes a dev verb.
+- **Depends on:** Phase 1
+- **Covers:** FR-1, FR-2, FR-3, FR-6, FR-7, FR-8, FR-11, NFR-2, NFR-4
+- **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `server/src/dev.ts`, `tests/unit/world.test.ts`, `tests/unit/dev-edits.test.ts`, `tests/unit/dev-inspect.test.ts`, `tests/integration/stoke.test.ts`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** pending
+
+- [ ] **P2.T1: Stoke sessions and charge grants** — covers: FR-1, FR-2, NFR-2
+  - [ ] **P2.T1.1: `world.flareCharge` plus per-player session start time; grant bounded by `elapsed * STOKE.chargePerMs`**
+  - [ ] **P2.T1.2: Refuse a start when downed, ended, paused, unstarted, out of range, or the fire is dead; settle the earned portion when eligibility ends (down, leave, fire death, dawn)**
+  - [ ] **P2.T1.3: Duplicate or replayed stops credit at most the ceiling once**
+- [ ] **P2.T2: Dawn tier resolution and payout** — covers: FR-6, FR-7, NFR-4
+  - [ ] **P2.T2.1: Tier from charge; count only enemies at or below the tier as cleared**
+  - [ ] **P2.T2.2: Deposit ember value per cleared enemy into `fireHp` clamped to max, advance pity, spend the charge exactly once**
+  - [ ] **P2.T2.3: All leftovers removed as today, with no payout above the tier**
+- [ ] **P2.T3: Wire the server messages** — covers: FR-5, FR-8
+  - [ ] **P2.T3.1: `handleStoke` dispatch with typed errors for the refused cases**
+  - [ ] **P2.T3.2: `flareFired` broadcast on dawn with tier and cleared count; snapshot carries the real `flareCharge`**
+  - [ ] **P2.T3.3: Charge resets in `restartRun` and survives `startNextNight`**
+- [ ] **P2.T4: Dev verbs** — covers: FR-11
+  - [ ] **P2.T4.1: `charge <0-100>` with help entry; `state` and `players` report the charge**
+- [ ] **P2.T5: Tests** — covers: FR-2, FR-3, FR-6, FR-7, FR-11
+  - [ ] **P2.T5.1: Unit — grant ceiling, tier table, payout and pity, clamp, persistence, restart reset, dev verb**
+  - [ ] **P2.T5.2: Integration — a real socket stoke start/stop, an out-of-range refusal, and a dawn that pays once**
+
+## Phase 3: Client Channel and Presentation
+
+- **Goal:** holding `E` at the fire channels with revive priority, the charge is legible in art-on and `?art=off`, and the dawn flare is visible to both clients.
+- **Depends on:** Phase 2
+- **Covers:** FR-1, FR-2, FR-4, FR-9, FR-11, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-9, AC-11
+- **Touches:** `client/src/game/input.ts`, `client/src/game/game.ts`, `client/src/game/control.ts`, `client/src/game/constants.ts`, `client/src/game/stoke.ts`, `client/src/game/revive.ts`, `client/src/render/playfield.ts`, `client/src/ui/hud.ts`, `client/src/net/connection.ts`, `client/src/main.ts`, `client/src/debug.ts`, `client/index.html`, `client/src/styles/hud.css`, `tests/unit/client-stoke.test.ts`, `tests/unit/client-revive.test.ts`, `tests/unit/client-ui-art.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P3.T1: Pure channel module** — covers: FR-1, FR-2, FR-4
+  - [ ] **P3.T1.1: `stepStoke` (charge per ms, range, interrupt set) and `stokeTarget` with revive priority**
+  - [ ] **P3.T1.2: Unit tests for the rate, release, damage, out-of-range, downed, and priority cases**
+- [ ] **P3.T2: Wire `E` into the frame** — covers: FR-1, FR-4
+  - [ ] **P3.T2.1: Channel runs before the action gate; firing and dashing are blocked while channeling; `sendStoke` start/stop on the edges**
+  - [ ] **P3.T2.2: Releasing, damage, and range exit send the earned total exactly once**
+- [ ] **P3.T3: Presentation** — covers: FR-9
+  - [ ] **P3.T3.1: Fire-anchored charge arc, dawn burst, and reduced-motion handling in `playfield.ts`**
+  - [ ] **P3.T3.2: HUD gauge, percentage, prompt (`Hold E to stoke`), and the flare toast; `?art=off` parity**
+- [ ] **P3.T4: Messaging and debug** — covers: FR-5, FR-8, FR-11
+  - [ ] **P3.T4.1: `flareFired` handler drives the burst and toast; snapshot adoption of `flareCharge` with a reset on restart**
+  - [ ] **P3.T4.2: Debug state exposes `flareCharge` and `stoking`**
+- [ ] **P3.T5: Verify the layer** — covers: AC-4, AC-5, AC-9
+  - [ ] **P3.T5.1: Formatter and art tests updated; `bun run verify` green**
+
+## Phase 4: Container E2E, Docs, and Performance
+
+- **Goal:** the container proves stoke→dawn end to end, the docs match the shipped rules, and performance is unchanged.
+- **Depends on:** Phase 3
+- **Covers:** FR-6, FR-7, FR-12, AC-7, AC-8, AC-12, AC-13, NFR-1, NFR-3, NFR-5
+- **Touches:** `tests/e2e/stoke.spec.ts`, `tests/e2e/fixtures.ts`, `README.md`, `docs/GDD.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
+- **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
+- **Status:** pending
+
+- [ ] **P4.T1: Two-client container E2E** — covers: AC-13
+  - [ ] **P4.T1.1: Fill the charge, end a night with leftover heavies, assert the fire heal, the toast, and `flareCharge` 0**
+  - [ ] **P4.T1.2: A sub-34 run clears trash but pays nothing for heavies**
+- [ ] **P4.T2: Docs reconciliation** — covers: AC-12
+  - [ ] **P4.T2.1: README controls, limits line, and dev verbs**
+  - [ ] **P4.T2.2: GDD §6.3 final tier table and payout, §5.1 control row, D08 note**
+- [ ] **P4.T3: Performance and evidence** — covers: NFR-1
+  - [ ] **P4.T3.1: Headed frame-rate check against the recorded baseline; write `verification/phase-4.md` with numbers**
