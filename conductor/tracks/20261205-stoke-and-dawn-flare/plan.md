@@ -45,7 +45,7 @@ no-behaviour placeholders. `bun run verify` exit 0 with 67 files / 929 tests.
 - **Covers:** FR-1, FR-2, FR-3, FR-6, FR-7, FR-8, FR-11, NFR-2, NFR-4
 - **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `server/src/dev.ts`, `tests/unit/world.test.ts`, `tests/unit/dev-edits.test.ts`, `tests/unit/dev-inspect.test.ts`, `tests/integration/stoke.test.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Stoke sessions and charge grants** — covers: FR-1, FR-2, NFR-2
   - [ ] **P2.T1.1: `world.flareCharge` plus per-player session start time; grant bounded by `elapsed / STOKE.chargeMs * STOKE.maxCharge`**
