@@ -14,20 +14,29 @@
 - **Covers:** FR-5, FR-10, AC-6, AC-10
 - **Touches:** `content/src/tuning.ts`, `content/src/schemas.ts`, `content/src/index.ts`, `shared/src/protocol.ts`, `shared/src/codec.ts`, `server/src/server.ts`, `client/src/net/connection.ts`, `tests/unit/content.test.ts`, `tests/unit/tuning.test.ts`, `tests/unit/protocol.test.ts`, `tests/unit/snapshot-budget.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Add the `STOKE` content block** — covers: FR-1
-  - [ ] **P1.T1.1: Schema and defaults** — `chargePerMs` (100 per 3,000 ms), `rangePx` 40, tier breakpoints 34 and 67, `emberHealPerCleared`, cap 100
-  - [ ] **P1.T1.2: Strict schema entry and `CONTENT` re-export**, with tests for the values and for rejecting an out-of-range tier
-- [ ] **P1.T2: Extend the protocol to v6** — covers: FR-5, FR-10
-  - [ ] **P1.T2.1: `PROTOCOL_VERSION = 6`, tags 25 `stoke` and 26 `flareFired`, message interfaces**
-  - [ ] **P1.T2.2: `SnapshotMessage.flareCharge` (u8) plus codec write/read/assert symmetry**
-  - [ ] **P1.T2.3: Protocol tests** — v5 rejected with `version_mismatch`, v6 round-trips both new messages, snapshot byte budget updated
-- [ ] **P1.T3: Keep both ends compiling** — covers: FR-10
-  - [ ] **P1.T3.1: `server.ts` emits placeholder `flareCharge: 0`; `connection.ts` dispatches `flareFired` as a no-op**
-  - [ ] **P1.T3.2: No behaviour wired; recorded as the smallest necessary placeholder**
-- [ ] **P1.T4: Verify the layer** — covers: AC-10
-  - [ ] **P1.T4.1: `bun run verify` green with the new tests**
+- [x] **P1.T1: Add the `STOKE` content block** — covers: FR-1
+  - [x] **P1.T1.1: Schema and defaults** - `maxCharge` 100 over `chargeMs` 3,000, `rangePx` 40, tier breakpoints 34 and 67, `emberHealPerCleared`
+  - [x] **P1.T1.2: Strict schema entry and `CONTENT` re-export**, with tests for the values and for rejecting an out-of-range tier
+- [x] **P1.T2: Extend the protocol to v6** — covers: FR-5, FR-10
+  - [x] **P1.T2.1: `PROTOCOL_VERSION = 6`, tags 25 `stoke` and 26 `flareFired`, message interfaces**
+  - [x] **P1.T2.2: `SnapshotMessage.flareCharge` (u8) plus codec write/read/assert symmetry**
+  - [x] **P1.T2.3: Protocol tests** — v5 rejected with `version_mismatch`, v6 round-trips both new messages, snapshot byte budget updated
+- [x] **P1.T3: Keep both ends compiling** — covers: FR-10
+  - [x] **P1.T3.1: `server.ts` emits placeholder `flareCharge: 0`; `connection.ts` dispatches `flareFired` as a no-op**
+  - [x] **P1.T3.2: No behaviour wired; recorded as the smallest necessary placeholder**
+- [x] **P1.T4: Verify the layer** — covers: AC-10
+  - [x] **P1.T4.1: `bun run verify` green with the new tests**
+
+**Result:** verified — `STOKE` (100 / 3,000 ms / 40 px / 8 px / 34 / 67 / 5) exists as a strict
+schema block; protocol v6 adds `stoke` (25), `flareFired` (26), and `SnapshotMessage.flareCharge`
+with symmetric codec assertions; snapshot budget is 1,177 bytes; server and client carry
+no-behaviour placeholders. `bun run verify` exit 0 with 67 files / 929 tests.
+
+**Checkpoint:** `080f77c`
+
+**Evidence:** `conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-1.md`
 
 ## Phase 2: Server Authority
 
@@ -39,7 +48,7 @@
 - **Status:** pending
 
 - [ ] **P2.T1: Stoke sessions and charge grants** — covers: FR-1, FR-2, NFR-2
-  - [ ] **P2.T1.1: `world.flareCharge` plus per-player session start time; grant bounded by `elapsed * STOKE.chargePerMs`**
+  - [ ] **P2.T1.1: `world.flareCharge` plus per-player session start time; grant bounded by `elapsed / STOKE.chargeMs * STOKE.maxCharge`**
   - [ ] **P2.T1.2: Refuse a start when downed, ended, paused, unstarted, out of range, or the fire is dead; settle the earned portion when eligibility ends (down, leave, fire death, dawn)**
   - [ ] **P2.T1.3: Duplicate or replayed stops credit at most the ceiling once**
 - [ ] **P2.T2: Dawn tier resolution and payout** — covers: FR-6, FR-7, NFR-4
