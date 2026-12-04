@@ -6,12 +6,18 @@
  * it so Vitest can run them on Node.
  */
 
-/** M0 plays on one fixed screen; the camera never scrolls (GDD §5.4). */
+/** Design-space playfield; the follow camera scrolls within these bounds (GDD §5.4). */
 export const PLAYFIELD_WIDTH_PX = 1280;
 export const PLAYFIELD_HEIGHT_PX = 720;
 
-/** Players are 12×12, so the drawn radius is 6 px (GDD §5.2). */
+/**
+ * Players are 12×12, so the collision and movement radius is 6 px (GDD §5.2).
+ * The drawn body is larger; see `PLAYER_VISUAL_RADIUS_PX`.
+ */
 export const PLAYER_RADIUS_PX = 6;
+
+/** The avatar body renders at ~1.7x the collision radius (FR-3, AC-1). */
+export const PLAYER_VISUAL_RADIUS_PX = 10;
 
 /** Local positions stay this far inside the arena edge, beyond the radius. */
 export const EDGE_INSET_PX = 12;

@@ -257,6 +257,16 @@ export class TestClient {
     this.socket.close();
   }
 
+  /** Resolves once the server closes this socket. */
+  closed(): Promise<void> {
+    if (this.socket.readyState === WebSocket.CLOSED) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      this.socket.addEventListener('close', () => resolve(), { once: true });
+    });
+  }
+
   private receive(data: unknown): void {
     if (typeof data === 'string') {
       this.deliverText(data);

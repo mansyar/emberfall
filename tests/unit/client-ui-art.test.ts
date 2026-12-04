@@ -1,9 +1,12 @@
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { PISTOL, REVIVE } from '@emberfall/content';
 import { describe, expect, it } from 'vitest';
 
+import { PLAYER_RADIUS_PX, PLAYER_VISUAL_RADIUS_PX } from '../../client/src/game/constants';
 import { validateManifest } from '../../client/src/render/assets';
+import { WISP_GLOW_RADIUS_PX, reviveBurstRadiusPx } from '../../client/src/render/playfield';
 import { loadUiFont, type UiFontSet } from '../../client/src/ui/font';
 
 const STYLE_DIR = join(process.cwd(), 'client', 'src', 'styles');
@@ -25,6 +28,37 @@ function stylesheet(name: (typeof STYLE_SHEETS)[number]): Promise<string> {
 function indexHtml(): Promise<string> {
   return readFile(join(process.cwd(), 'client', 'index.html'), 'utf8');
 }
+
+describe('legibility constants', () => {
+  it('keeps the collision radius at 6 and draws the body at 10', () => {
+    expect(PLAYER_RADIUS_PX).toBe(6);
+    expect(PLAYER_VISUAL_RADIUS_PX).toBe(10);
+    expect(PLAYER_VISUAL_RADIUS_PX / PLAYER_RADIUS_PX).toBeCloseTo(1.67, 2);
+  });
+
+  it('freezes the pistol values FR-4 and FR-10 depend on', () => {
+    expect(PISTOL.damage).toBe(8);
+    expect(PISTOL.fireRatePerSecond).toBe(3);
+    expect(PISTOL.projectileSpeed).toBe(600);
+    expect(PISTOL.projectileRadius).toBe(3);
+    expect(PISTOL.reloadMs).toBe(1200);
+    expect(PISTOL.magazineSize).toBe(12);
+  });
+});
+
+describe('revive presentation scale', () => {
+  it('keeps the wisp glow at two body radii without drifting from tuning', () => {
+    expect(WISP_GLOW_RADIUS_PX).toBe(20);
+    expect(WISP_GLOW_RADIUS_PX).toBe(PLAYER_VISUAL_RADIUS_PX * 2);
+    expect(WISP_GLOW_RADIUS_PX).toBe(REVIVE.wispLightRadiusPx);
+  });
+
+  it('keeps the revive burst inside the 40 px sprite budget', () => {
+    expect(reviveBurstRadiusPx(1)).toBe(10);
+    expect(reviveBurstRadiusPx(0)).toBe(20);
+    expect(reviveBurstRadiusPx(0) * 2).toBe(2 * PLAYER_VISUAL_RADIUS_PX * 2);
+  });
+});
 
 describe('pixel UI styles', () => {
   it('declares the Kenpixel face with a swap fallback', async () => {
@@ -126,6 +160,51 @@ describe('down and revive HUD markup', () => {
       expect(html).toContain(`id="${id}"`);
     }
     expect(html).toMatch(/id="hud-toast"[^>]*role="status"|role="status"[^>]*id="hud-toast"/);
+  });
+
+  it('offers restart and lobby controls with a summary in both end states', async () => {
+    const html = await indexHtml();
+    const victoryStart = html.indexOf('id="victory"');
+    const endedSection = html.slice(html.indexOf('id="ended"'), victoryStart);
+    const victorySection = html.slice(victoryStart);
+
+    const overlays = [
+      [endedSection, 'ended-restart', 'ended-lobby', 'ended-summary'],
+      [victorySection, 'victory-restart', 'victory-lobby', 'victory-summary'],
+    ] as const;
+    for (const [section, restartId, lobbyId, summaryId] of overlays) {
+      expect(section).toContain(`id="${restartId}"`);
+      expect(section).toContain(`id="${lobbyId}"`);
+      expect(section).toContain(`id="${summaryId}"`);
+    }
+
+    const hudSource = await readFile(join(process.cwd(), 'client', 'src', 'ui', 'hud.ts'), 'utf8');
+    expect(hudSource).toContain('formatSummary(summary)');
+  });
+
+  it('marks the defeat card as a labelled modal dialog', async () => {
+    const html = await indexHtml();
+    const endedStart = html.indexOf('id="ended"');
+    const openTag = html.slice(
+      html.lastIndexOf('<', endedStart),
+      html.indexOf('>', endedStart) + 1,
+    );
+
+    expect(openTag).toContain('role="dialog"');
+    expect(openTag).toContain('aria-modal="true"');
+    expect(openTag).toContain('aria-labelledby="ended-title"');
+    expect(html).toContain('id="ended-title"');
+  });
+
+  it('lets the defeat card receive clicks without waking the downed card', async () => {
+    const hud = await stylesheet('hud.css');
+    // `.hud` is pointer-events: none so the playfield keeps the mouse. The
+    // defeat card has buttons and must opt back in, or the canvas under it
+    // intercepts every click on Restart and Back to lobby.
+    expect(hud).toMatch(/\.hud-overlay--ended \{[^}]*pointer-events: auto;/s);
+    // The down/revive card has no controls; leaving it pane-through keeps aim
+    // and mouse behaviour over the playfield unchanged.
+    expect(hud).not.toMatch(/\.hud-overlay \{[^}]*pointer-events: auto;/s);
   });
 
   it('styles the prompt, toast, and overlay timer with no new art URLs', async () => {

@@ -271,6 +271,26 @@ export class SnapshotTimeline {
     this.trim();
   }
 
+  /**
+   * Drops every frame that arrived before `nowMs`, so a restarted run cannot
+   * interpolate from pre-restart positions. When nothing is newer than the
+   * boundary — the normal order, since `resetRun` runs just after the restart
+   * snapshot arrived — the newest frame is kept as the anchor instead of being
+   * dropped, or remote avatars would freeze until the next snapshot.
+   */
+  reset(nowMs: number): void {
+    const firstKept = this.frames.findIndex((frame) => frame.receivedAtMs >= nowMs);
+    if (firstKept === -1) {
+      if (this.frames.length > 1) {
+        this.frames.splice(0, this.frames.length - 1);
+      }
+      return;
+    }
+    if (firstKept > 0) {
+      this.frames.splice(0, firstKept);
+    }
+  }
+
   /** Remote players to draw at `nowMs`, 100 ms behind the newest arrival. */
   sample(nowMs: number, localPlayerId: string | null = null): InterpolatedPlayer[] {
     const count = this.frames.length;

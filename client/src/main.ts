@@ -22,6 +22,7 @@ import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
 import { createPlayerColors } from './game/player-color';
 import { GameConnection } from './net/connection';
+import { readCameraMode } from './render/camera';
 import { DawnOverlay } from './ui/dawn';
 import { Hud } from './ui/hud';
 import { LobbyForm, type JoinRequest } from './ui/lobby';
@@ -70,6 +71,7 @@ const hud = new Hud({
   ended: requireElement<HTMLElement>('#ended'),
   endedTitle: requireElement<HTMLElement>('#ended-title'),
   endedSummary: requireElement<HTMLElement>('#ended-summary'),
+  endedRestart: requireElement<HTMLButtonElement>('#ended-restart'),
 });
 
 const lobby = new LobbyForm(
@@ -110,6 +112,9 @@ let playerId: string | null = null;
 const playerColors = createPlayerColors();
 let pendingJoin: JoinRequest | null = null;
 let joined = false;
+let leaving = false;
+let restartInFlight = false;
+let endShown = false;
 let devConsole: DevConsole | null = null;
 let stateTimer: number | null = null;
 let pingTimer: number | null = null;
@@ -218,6 +223,7 @@ const connection = new GameConnection({
     game?.showHelpPing(message.playerId, message.x, message.y);
     hud.setToast(`${game?.getPlayerName(message.playerId) ?? 'A teammate'} needs help`);
   },
+  onRunRestarted: handleRunRestarted,
   onDevResult: (frame) => devConsole?.handleResult(frame),
   onDevEvent: (frame) => {
     if (devConsole === null) {
@@ -235,9 +241,21 @@ reloadButton.addEventListener('click', () => {
   window.location.reload();
 });
 
-requireElement<HTMLButtonElement>('#victory-restart').addEventListener('click', () => {
-  window.location.reload();
-});
+const restartButtons = [
+  requireElement<HTMLButtonElement>('#victory-restart'),
+  requireElement<HTMLButtonElement>('#ended-restart'),
+];
+const lobbyButtons = [
+  requireElement<HTMLButtonElement>('#victory-lobby'),
+  requireElement<HTMLButtonElement>('#ended-lobby'),
+];
+const endActionButtons = [...restartButtons, ...lobbyButtons];
+for (const button of restartButtons) {
+  button.addEventListener('click', requestRestart);
+}
+for (const button of lobbyButtons) {
+  button.addEventListener('click', leaveRoom);
+}
 
 hud.setPing(null);
 
@@ -266,7 +284,7 @@ function requestDevCommand(command: string): Promise<DevResultFrame> {
 /**
  * Drives the dawn and end overlays from the authoritative phase. Victory hides
  * the downed card and never offers a way to keep playing; defeat keeps the two
- * existing title variants.
+ * existing title variants. Both end states offer restart and lobby buttons.
  */
 function applyPhase(
   clock: { night: number; phase: number; remainingMs: number },
@@ -274,11 +292,20 @@ function applyPhase(
   kills: number,
   revives: number,
 ): void {
+  const summary = { night: clock.night, kills, revives };
+  const ended = clock.phase === NIGHT_PHASE.victory || clock.phase === NIGHT_PHASE.defeat;
+  if (ended && !endShown) {
+    // A fresh end state is a new chance to press Restart.
+    restartInFlight = false;
+    setEndActionsBusy(false);
+  }
+  endShown = ended;
+
   if (clock.phase === NIGHT_PHASE.victory) {
     dawn.hide();
-    hud.setEnded(false, message.fireHp, revives);
+    hud.setEnded(false, message.fireHp);
     hud.setDowned(false);
-    victory.show({ night: clock.night, kills, revives, seed: message.roomCode });
+    victory.show({ ...summary, seed: message.roomCode });
     return;
   }
 
@@ -286,11 +313,11 @@ function applyPhase(
 
   if (clock.phase === NIGHT_PHASE.defeat) {
     dawn.hide();
-    hud.setEnded(true, message.fireHp, revives);
+    hud.setEnded(true, message.fireHp, summary);
     return;
   }
 
-  hud.setEnded(false, message.fireHp, revives);
+  hud.setEnded(false, message.fireHp);
 
   if (clock.phase === NIGHT_PHASE.dawn) {
     dawn.showWaiting();
@@ -313,6 +340,10 @@ function requestJoin(request: JoinRequest): void {
 
 function handleWelcome(message: WelcomeMessage): void {
   joined = true;
+  leaving = false;
+  restartInFlight = false;
+  endShown = false;
+  setEndActionsBusy(false);
   pendingJoin = null;
   playerId = message.playerId;
 
@@ -337,7 +368,7 @@ function handleWelcome(message: WelcomeMessage): void {
   hud.setDowned(false);
   hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
   hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
-  hud.setEnded(false, CAMPSITE.fire.hp, 0);
+  hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
   hud.setToast('');
   dawn.hide();
   victory.hide();
@@ -369,7 +400,7 @@ function handleWelcome(message: WelcomeMessage): void {
       sendRevive: (targetId) => connection.sendRevive(targetId),
       sendHelpPing: () => connection.sendHelpPing(),
     },
-    { playerColors },
+    { playerColors, cameraMode: readCameraMode(window.location.search) },
   );
   session.setRoster(message.roster);
   game = session;
@@ -391,7 +422,10 @@ function handleWelcome(message: WelcomeMessage): void {
   }
 
   if (isDebugEnabled(window.location.search) || devEnabled) {
-    installDebugHook(session, devEnabled ? requestDevCommand : undefined);
+    installDebugHook(session, devEnabled ? requestDevCommand : undefined, {
+      restartRun: requestRestart,
+      leaveRoom,
+    });
   }
 
   void session.start(playfieldHost).catch((error: unknown) => {
@@ -419,6 +453,10 @@ function handleError(message: ErrorMessage): void {
     ) {
       devConsole.failPending('Dev tools are disabled on this server (start it with DEV_TOOLS=1).');
     }
+    // A refused restart (`invalid_phase`) must not leave the defeat card with
+    // dead buttons: re-enable the end actions as the refusal surfaces.
+    restartInFlight = false;
+    setEndActionsBusy(false);
     hud.setStatus(message.message);
     return;
   }
@@ -430,7 +468,87 @@ function handleError(message: ErrorMessage): void {
   connection.close();
 }
 
+/** Shared by both end overlays and the debug hook; restart needs a joined room. */
+function requestRestart(): void {
+  if (!joined || restartInFlight) {
+    // Ignore a double press (or a second player's press) until the run restarts,
+    // so the server never answers with an `invalid_phase` banner.
+    return;
+  }
+  restartInFlight = true;
+  setEndActionsBusy(true);
+  connection.sendRestart();
+}
+
+/** Keeps the end-of-run actions from firing twice while a restart is pending. */
+function setEndActionsBusy(busy: boolean): void {
+  for (const button of endActionButtons) {
+    button.disabled = busy;
+  }
+}
+
+/** Leaves in place; the server removes the player and closes the socket. */
+function leaveRoom(): void {
+  if (!joined) {
+    return;
+  }
+  leaving = true;
+  connection.sendLeave();
+}
+
+/** The server restarted the run: reset local combat state and every overlay. */
+function handleRunRestarted(): void {
+  const session = game;
+  if (!joined || session === null) {
+    return;
+  }
+
+  session.resetRun();
+  restartInFlight = false;
+  endShown = false;
+  setEndActionsBusy(false);
+  hud.setStatus('');
+  hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
+  hud.setDowned(false);
+  hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
+  hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+  hud.setSelfHp(Math.round(session.getHealth().hp), session.getMaxHp(), false);
+  hud.setAmmo(session.getAmmoStatus(performance.now()));
+  hud.setDash(0);
+  hud.setNight(1, session.getNight().remainingMs);
+  hud.setKills(0);
+  hud.setEmbers(0, EMBER.carryCap);
+  hud.setToast('');
+  dawn.hide();
+  victory.hide();
+  disconnectOverlay.hidden = true;
+}
+
+/** Returns the DOM to a clean lobby without reloading the page. */
+function showLobbyScreen(): void {
+  restartInFlight = false;
+  endShown = false;
+  setEndActionsBusy(false);
+  lobbySection.hidden = false;
+  gameSection.hidden = true;
+  disconnectOverlay.hidden = true;
+  hud.setRoomCode('');
+  hud.setStatus('');
+  hud.setEnded(false, 0);
+  hud.setDowned(false);
+  hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+  hud.setToast('');
+  dawn.hide();
+  victory.hide();
+  lobby.clearError();
+  lobby.setBusy(false);
+  requireElement<HTMLInputElement>('#room-code').value = '';
+  requireElement<HTMLInputElement>('#display-name').focus();
+}
+
 function handleClose(): void {
+  const wasLeaving = leaving;
+  leaving = false;
   stopTimers();
   game?.destroy();
   game = null;
@@ -440,6 +558,11 @@ function handleClose(): void {
 
   if (joined) {
     joined = false;
+    playerId = null;
+    if (wasLeaving) {
+      showLobbyScreen();
+      return;
+    }
     disconnectOverlay.hidden = false;
     reloadButton.focus();
     return;

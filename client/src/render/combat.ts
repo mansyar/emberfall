@@ -542,7 +542,7 @@ function polygonPoints(sides: number, radius: number, rotation: number): number[
 }
 
 /**
- * A 3 px amber bullet with a short trail behind it, oriented along `aim`. With
+ * A 5 px amber bullet with a short trail behind it, oriented along `aim`. With
  * art, a small amber-tinted Particle Pack spark sits at the bullet nose; the
  * trail and the collision point do not move.
  */
@@ -553,11 +553,11 @@ export class ProjectileVisual {
   private readonly trail = new Graphics();
 
   constructor(aim: number, loader: AssetLoader | null = null) {
-    this.trail.rect(-14, -0.5, 14, 1).fill({ color: COLOR_AMBER, alpha: 0.35 });
+    this.trail.rect(-24, -1, 24, 2).fill({ color: COLOR_AMBER, alpha: 0.35 });
     const texture =
       loader !== null ? (loader.get('fx.trace_01') ?? loader.get('fx.spark_01')) : null;
     if (texture === null) {
-      this.core.circle(0, 0, 3).fill(COLOR_AMBER);
+      this.core.circle(0, 0, 5).fill(COLOR_AMBER);
       this.container.addChild(this.trail, this.core);
     } else {
       const spark = texture as Texture;
@@ -565,7 +565,7 @@ export class ProjectileVisual {
       sprite.anchor.set(0.5);
       sprite.tint = COLOR_AMBER;
       sprite.roundPixels = true;
-      sprite.scale.set(8 / Math.max(spark.width, spark.height));
+      sprite.scale.set(12 / Math.max(spark.width, spark.height));
       this.container.addChild(this.trail, sprite);
     }
     this.container.rotation = aim;
@@ -590,7 +590,7 @@ export class ShotTrailVisual {
     line
       .moveTo(0, 0)
       .lineTo(SHOT_TRAIL_LENGTH_PX, 0)
-      .stroke({ width: 1, color: COLOR_AMBER, alpha: 0.8 });
+      .stroke({ width: 2, color: COLOR_AMBER, alpha: 0.8 });
     this.container.addChild(line);
     this.container.position.set(x, y);
     this.container.rotation = aim;

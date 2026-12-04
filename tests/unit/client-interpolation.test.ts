@@ -220,4 +220,44 @@ describe('snapshot interpolation', () => {
     expect(capped[0]?.x).toBeCloseTo(300);
     expect(farFuture[0]?.x).toBeCloseTo(300);
   });
+
+  it('drops every pre-restart frame but keeps the newest as the anchor', () => {
+    const timeline = new SnapshotTimeline();
+    timeline.push(frame(1, 1000, [player('p1', 0)]));
+    timeline.push(frame(2, 1100, [player('p1', 500)], [enemy(1, 10, 10)]));
+
+    timeline.reset(1150);
+
+    expect(timeline.frameCount).toBe(1);
+    expect(samples(timeline, 1150).get('p1')?.x).toBeCloseTo(500);
+    expect(timeline.sampleEnemies(1150)[0]?.x).toBeCloseTo(10);
+  });
+
+  it('keeps the newest frame when the reset boundary is after every arrival', () => {
+    const timeline = new SnapshotTimeline();
+    timeline.push(frame(1, 1000, [player('p1', 0)]));
+    // The server sends the restart snapshot just before `runRestarted`, and
+    // `Game.resetRun` resets at `performance.now()` a moment after it arrived.
+    timeline.push(frame(2, 1040, [player('p1', 400)], [enemy(5, 60, 70)]));
+
+    timeline.reset(1045);
+
+    expect(timeline.frameCount).toBe(1);
+    expect(samples(timeline, 1045).get('p1')?.x).toBeCloseTo(400);
+    expect(timeline.sampleEnemies(1045)[0]?.x).toBeCloseTo(60);
+  });
+
+  it('keeps frames from the reset onwards so pre-restart positions cannot bracket', () => {
+    const timeline = new SnapshotTimeline();
+    timeline.push(frame(1, 1000, [player('p1', 0)]));
+    timeline.push(frame(2, 1200, [player('p1', 400)]));
+
+    timeline.reset(1100);
+    expect(timeline.frameCount).toBe(1);
+
+    timeline.push(frame(3, 1250, [player('p1', 500)]));
+    expect(timeline.frameCount).toBe(2);
+    // With the 1000 ms frame dropped, the target clamps to the oldest kept frame.
+    expect(samples(timeline, 1150).get('p1')?.x).toBeCloseTo(400);
+  });
 });

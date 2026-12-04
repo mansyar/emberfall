@@ -63,6 +63,8 @@ import {
   pickCard,
   registerShot,
   removePlayer,
+  REVIVE_STALE_REPORT_GRACE_MS,
+  restartRun,
   revivePlayer,
   setPlayerReady,
   startCombat,
@@ -148,6 +150,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const socketsByRoom = new Map<string, Set<Socket>>();
   /** Combat state per room, created with the room and dropped by the sweep. */
   const worlds = new Map<string, WorldState>();
+  /** Rooms whose latest restart is still inside the stale-report grace. */
+  const restartedRooms = new Set<string>();
   const startedAtMs = Date.now();
   let tick = 0;
 
@@ -772,6 +776,64 @@ export function createServer(options: ServerOptions = {}): GameServer {
     }
   }
 
+  /**
+   * Restarts the finished run in place for the whole room. Any attached player
+   * may ask, including one who is downed or spectating; there is no host vote.
+   */
+  function handleRestart(socket: Socket): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      sendError(socket, 'invalid_message', 'Join a room before restarting.');
+      return;
+    }
+    const room = registry.getRoom(roomCode);
+    const world = room === undefined ? undefined : worlds.get(room.code);
+    if (room === undefined || world === undefined) {
+      sendError(socket, 'invalid_message', 'Join a room before restarting.');
+      return;
+    }
+    if (!world.ended) {
+      if (restartedRooms.has(room.code) && world.simTimeMs < REVIVE_STALE_REPORT_GRACE_MS) {
+        // A second press (or another player's press) inside the grace of a
+        // restart that already landed: no-op, and re-broadcast nothing.
+        return;
+      }
+      restartedRooms.delete(room.code);
+      sendError(socket, 'invalid_phase', 'The run has not ended yet.');
+      return;
+    }
+
+    restartRun(world, room.players.values());
+    // Arm the idempotent window: a second press a moment later must not error.
+    restartedRooms.add(room.code);
+    broadcastSnapshot(room);
+
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage({ type: 'runRestarted' });
+    } catch (error) {
+      console.error(`Could not encode a run restart for room ${room.code}:`, error);
+      return;
+    }
+    for (const recipient of sockets) {
+      try {
+        recipient.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a run restart for room ${room.code}:`, error);
+      }
+    }
+  }
+
+  /** Leaves the room through the disconnect path, then closes the socket. */
+  function handleLeave(socket: Socket): void {
+    handleDisconnect(socket);
+    socket.close();
+  }
+
   function handleClientMessage(socket: Socket, message: ProtocolMessage): void {
     switch (message.type) {
       case 'join':
@@ -797,6 +859,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
         return;
       case 'helpPing':
         handleHelpPing(socket);
+        return;
+      case 'restart':
+        handleRestart(socket);
+        return;
+      case 'leave':
+        handleLeave(socket);
         return;
       case 'ping':
         send(socket, { type: 'pong', nonce: message.nonce });
@@ -1100,6 +1168,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       socketsByRoom.delete(code);
       worlds.delete(code);
       devLogs.delete(code);
+      restartedRooms.delete(code);
     }
   }, SWEEP_INTERVAL_MS);
 

@@ -50,6 +50,7 @@ export interface HudElements {
   readonly ended: HTMLElement;
   readonly endedTitle: HTMLElement;
   readonly endedSummary: HTMLElement;
+  readonly endedRestart: HTMLButtonElement;
 }
 
 export interface DownedState {
@@ -134,10 +135,20 @@ export class Hud {
   private readonly elements: HudElements;
   private rosterSignature = '';
   private ended = false;
+  private endedFocusReturn: Element | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(elements: HudElements) {
     this.elements = elements;
+  }
+
+  /** Returns focus to wherever it was before the defeat card took it. */
+  private restoreEndedFocus(): void {
+    const previous = this.endedFocusReturn;
+    this.endedFocusReturn = null;
+    if (previous instanceof HTMLElement && previous.isConnected) {
+      previous.focus();
+    }
   }
 
   updateRoster(roster: readonly HudRosterEntry[]): void {
@@ -290,17 +301,27 @@ export class Hud {
     this.toastTimer = setTimeout(clear, Math.max(0, ttlMs));
   }
 
-  setEnded(ended: boolean, fireHp: number, revives = 0): void {
+  setEnded(ended: boolean, fireHp: number, summary?: RunSummary): void {
+    const wasEnded = this.ended;
     this.ended = ended;
     this.elements.ended.hidden = !ended;
-    this.elements.endedSummary.textContent = `Revives ${revives}`;
+    if (summary !== undefined) {
+      this.elements.endedSummary.textContent = formatSummary(summary);
+    }
     this.elements.endedSummary.hidden = !ended;
     if (!ended) {
+      if (wasEnded) {
+        this.restoreEndedFocus();
+      }
       return;
     }
     this.elements.downed.hidden = true;
     this.elements.prompt.hidden = true;
     this.elements.endedTitle.textContent = fireHp <= 0 ? 'The fire is out' : 'The night is lost';
+    if (!wasEnded) {
+      this.endedFocusReturn = document.activeElement;
+      this.elements.endedRestart.focus();
+    }
   }
 
   setRoomCode(roomCode: string): void {

@@ -6,6 +6,7 @@
  */
 import type { DevResultFrame } from './dev/frames';
 import type { Game } from './game/game';
+import type { CameraMode } from './render/camera';
 
 /** True only when the page URL explicitly opts in with `?debug=1`. */
 export function isDebugEnabled(search: string): boolean {
@@ -48,6 +49,13 @@ export interface EmberfallDebugState {
   readonly reviveProgressMs: number;
   readonly reviveDurationMs: number;
   readonly downed: boolean;
+  readonly camera: {
+    readonly mode: CameraMode;
+    readonly zoom: number;
+    /** World coordinate of the visible rect's top-left corner. */
+    readonly x: number;
+    readonly y: number;
+  };
 }
 
 export interface EmberfallDebug {
@@ -63,6 +71,10 @@ export interface EmberfallDebug {
   down(): void;
   /** Ignores contact damage for the rest of the run (E2E only). */
   invulnerable(): void;
+  /** Restarts the finished run in place; a no-op before join or mid-run. */
+  restartRun(): void;
+  /** Leaves the room for the lobby; a no-op before join. */
+  leaveRoom(): void;
   /**
    * Runs one dev verb through the console (`?dev=1` only). Absent for the E2E's
    * `?debug=1` surface, so that hook keeps its original members.
@@ -79,6 +91,10 @@ declare global {
 export function installDebugHook(
   game: Game,
   devRunner?: (command: string) => Promise<DevResultFrame>,
+  actions: { readonly restartRun: () => void; readonly leaveRoom: () => void } = {
+    restartRun: () => undefined,
+    leaveRoom: () => undefined,
+  },
 ): void {
   window.__emberfallDebug = {
     players: () => game.debugPlayers(),
@@ -87,6 +103,8 @@ export function installDebugHook(
     attackEnemy: (enemyId) => game.debugAttackEnemy(enemyId),
     down: () => game.debugDown(),
     invulnerable: () => game.debugInvulnerableOn(),
+    restartRun: () => actions.restartRun(),
+    leaveRoom: () => actions.leaveRoom(),
     ...(devRunner === undefined ? {} : { dev: devRunner }),
   };
 }

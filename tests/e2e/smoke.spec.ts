@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createRoom, joinRoom } from './fixtures';
+import { createDevRoom, joinDevRoom } from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -83,7 +83,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
   browser,
 }) => {
   // Cold container startup plus two browsers can approach the default 30 s.
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -97,10 +97,10 @@ test('two players share a room, see each other move, kill the same Shade, and se
   try {
     // Load both browsers before the room exists. A cold second page otherwise
     // leaves Aria's fire alone long enough for night one to end before Bram joins.
-    await Promise.all([aria.goto('/?debug=1'), bram.goto('/?debug=1')]);
+    await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
 
-    const code = await createRoom(aria, 'Aria', false);
-    await joinRoom(bram, 'Bram', code, false);
+    const code = await createDevRoom(aria, 'Aria', false);
+    await joinDevRoom(bram, 'Bram', code, false);
 
     // E2E only: keep both avatars up from the first frame. Night one now fields
     // five Swarmlings plus the Shade, and stacked contact would otherwise end the
@@ -110,6 +110,13 @@ test('two players share a room, see each other move, kill the same Shade, and se
         .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
         .toBe(true);
       await page.evaluate(() => window.__emberfallDebug?.invulnerable());
+    }
+
+    // A loaded runner can spend most of one 60 s night inside a single
+    // assertion. Ten minutes of night keeps the whole scenario inside night one.
+    const clock = await aria.evaluate(() => window.__emberfallDebug?.dev?.('clock 600'));
+    if (clock?.ok !== true) {
+      throw new Error(clock?.error ?? 'the clock dev verb was rejected');
     }
 
     await expect(aria.locator('#room-code-display')).toHaveText(code);

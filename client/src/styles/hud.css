@@ -283,8 +283,21 @@
   color: var(--color-text-muted);
 }
 
+.hud-overlay--ended {
+  /* The defeat card carries buttons; the HUD itself is pane-through, so without
+     this the canvas beneath it swallows every click. */
+  pointer-events: auto;
+}
+
 .hud-overlay--ended .hud-overlay-title {
   color: var(--color-fire-mid);
+}
+
+.hud-overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 /* Down, bleedout, and revive presentation (FR-9, FR-11). The timer is text,

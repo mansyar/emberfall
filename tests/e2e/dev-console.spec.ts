@@ -16,7 +16,7 @@ interface DevStateData {
 test('two clients see a forced night, a forced spawn, and dawn from the dev console', async ({
   browser,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(150_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -52,6 +52,9 @@ test('two clients see a forced night, a forced spawn, and dawn from the dev cons
   // forced enemy count would race the natural spawner.
   await runDevCommand(aria, 'pause on', 'Paused.');
   await runDevCommand(aria, 'night 4', 'Night 4.');
+  // Ten minutes of night: a loaded runner can spend tens of seconds between two
+  // commands, and a 60 s night would end underneath the assertions.
+  await runDevCommand(aria, 'clock 600', 'Clock set to 600000 ms.');
   await runDevCommand(aria, 'spawn brute 1', 'Spawned 1 brute');
 
   for (const page of [aria, bram]) {

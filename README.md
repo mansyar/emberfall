@@ -75,6 +75,9 @@ Then open <http://localhost:5173/?dev=1>. In bash use
   and `log`.
 - `window.__emberfallDebug.dev("state")` runs the same commands programmatically
   and returns the server's result.
+- `window.__emberfallDebug` also exposes the end-of-run actions for tests:
+  `restartRun()` restarts a finished run in place (the server rejects it mid-run)
+  and `leaveRoom()` returns the client to the lobby. Both are no-ops before join.
 
 Safety:
 
@@ -130,12 +133,20 @@ capped at 40 alive at once.
 - **Enemies.** Swarmling, Shade, Spitter, Cinder, and Brute, each unlocking from its
   first night. Spitters lob globs; Cinders charge the fire and detonate.
 - **Ending.** Fire HP 0 or every player downed ends the run in defeat. Surviving
-  night 10 shows victory with the seed and a Restart button, and the run does not
-  continue. Rooms take one to four players; enemy count and HP scale with the roster.
+  night 10 shows victory with the seed. Both end screens offer **Restart** and
+  **Back to lobby** without a page reload: a restart resets the run in place for
+  the whole room (same room code and roster, night 1, full HP; any player may
+  ask), and Back to lobby removes that player from the roster and returns them
+  to the lobby. The run does not continue past victory. Rooms take one to four
+  players; enemy count and HP scale with the roster.
 
 ## Controls and combat
 
 - **Move** with `WASD` or the arrow keys; aim with the mouse.
+- **View.** The camera follows your avatar with a 48 px dead zone at 1.75x zoom,
+  smoothed over ~90 ms and clamped to the arena, so the 1280×720 design space
+  scrolls with the team. `?camera=fixed` restores the one-screen view at zoom 1;
+  it changes presentation only.
 - **Fire** by holding the left mouse button. The pistol does 8 damage at 3 shots/s
   and reloads itself when the magazine empties.
 - **Dash** with `Space` for a short burst in the aim direction.
@@ -143,6 +154,10 @@ capped at 40 alive at once.
   cannot attack. A teammate holds `E` within 24 px to revive you at half HP
   (1.5 s with two players). The 20 s bleedout runs at half speed inside the
   firelight, and a downed player taps `Q` for a Help ping.
+- **End of run.** The defeat and victory screens offer **Restart** (same room and
+  roster, night 1, full HP; any player may ask) and **Back to lobby** (leave the
+  roster and return to the lobby with the room code cleared). Neither reloads
+  the page.
 - Kills, carried embers, ammo, and teammate state are in the HUD.
 
 To try it locally, run `bun run dev`, open two browser tabs (or a normal and an incognito
@@ -251,10 +266,12 @@ through the existing proxy. The published GHCR tags are available for pulls as w
   Gaunt, and there are no weak points.
 - One arena (`campsite`), one weapon (the pistol), and eight cards.
 - No stoke/flare channel or difficulty presets.
-- No settings, audio, reconnect, meta-progression, run history, or Summary screen.
+- No settings, audio, reconnect, meta-progression, run history, or Summary screen;
+  the only view control is the `?camera=fixed` fallback.
 - Desktop browsers at 1280×720 or larger; identity is a display name per session.
 - Damage is client-reported: each client resolves its own projectiles and sends hit
   reports, which the server bounds by rate, range, damage ceiling, and target.
 - The revive grant is server-validated; movement and damage stay client-reported.
-- `?debug=1` exposes a read-only test bridge (plus scripted shots and downs) for the
-  browser E2E; it is not a shipping feature.
+- `?debug=1` exposes a test bridge (read-only telemetry, scripted shots and downs,
+  and the end-of-run restart/leave actions) for the browser E2E; it is not a
+  shipping feature.

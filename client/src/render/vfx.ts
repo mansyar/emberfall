@@ -5,13 +5,27 @@
  * Every texture is addressed by the Phase 1 manifest id. A missing texture or an
  * absent loader degrades to nothing; it never blocks the shape renderer.
  */
-import { SHAKE_AMPLITUDE_PX } from '../game/constants';
+import { PLAYER_VISUAL_RADIUS_PX, SHAKE_AMPLITUDE_PX } from '../game/constants';
 import type { AssetLoader } from './assets';
 import type { ParticleBurst, ParticleGroup, ParticleSystem } from './particles';
 
 export type { ParticleBurst, ParticleGroup } from './particles';
 
 export type VfxKind = 'muzzle' | 'impact' | 'death' | 'dash' | 'spawn' | 'hit' | 'ember';
+
+/** Every `fx.*` texture in the manifest is authored at 512x512. */
+export const FX_TEXTURE_PX = 512;
+
+const BODY_DIAMETER_PX = PLAYER_VISUAL_RADIUS_PX * 2;
+
+/**
+ * One "body" of sprite size, expressed as a texture fraction. `ParticleSystem`
+ * scales sprites by texture fraction, so sizing must be derived from the body
+ * diameter in pixels and converted back.
+ */
+export function bodyScale(bodies: number): number {
+  return (bodies * BODY_DIAMETER_PX) / FX_TEXTURE_PX;
+}
 
 type GroupInput = Partial<ParticleGroup> &
   Pick<ParticleGroup, 'textureId' | 'count' | 'style' | 'blend'>;
@@ -56,8 +70,8 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           speedMaxPxPerSec: 90,
           ttlMinMs: 80,
           ttlMaxMs: 120,
-          scaleMin: 0.5,
-          scaleMax: 0.7,
+          scaleMin: bodyScale(0.5),
+          scaleMax: bodyScale(0.7),
           spreadRad: 0.7,
           directionRad: angle,
           style: 'spark',
@@ -74,8 +88,8 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           speedMaxPxPerSec: 140,
           ttlMinMs: 120,
           ttlMaxMs: 180,
-          scaleMin: 0.4,
-          scaleMax: 0.6,
+          scaleMin: bodyScale(0.35),
+          scaleMax: bodyScale(0.5),
           spreadRad: TAU,
           directionRad: angle,
           style: 'spark',
@@ -92,8 +106,8 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           speedMaxPxPerSec: 120,
           ttlMinMs: 90,
           ttlMaxMs: 130,
-          scaleMin: 0.35,
-          scaleMax: 0.5,
+          scaleMin: bodyScale(0.25),
+          scaleMax: bodyScale(0.35),
           spreadRad: 1.2,
           directionRad: angle,
           style: 'spark',
@@ -110,8 +124,8 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           speedMaxPxPerSec: 30,
           ttlMinMs: 250,
           ttlMaxMs: 320,
-          scaleMin: 0.6,
-          scaleMax: 0.9,
+          scaleMin: bodyScale(0.9),
+          scaleMax: bodyScale(1.1),
           spreadRad: TAU,
           style: 'smoke',
           blend: 'normal',
@@ -125,8 +139,8 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           speedMaxPxPerSec: 140,
           ttlMinMs: 180,
           ttlMaxMs: 180,
-          scaleMin: 0.5,
-          scaleMax: 0.8,
+          scaleMin: bodyScale(0.5),
+          scaleMax: bodyScale(0.7),
           spreadRad: TAU,
           style: 'spark',
           blend: 'add',
@@ -142,8 +156,8 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           speedMaxPxPerSec: 70,
           ttlMinMs: 220,
           ttlMaxMs: 300,
-          scaleMin: 0.6,
-          scaleMax: 0.9,
+          scaleMin: bodyScale(0.6),
+          scaleMax: bodyScale(0.8),
           spreadRad: 1,
           directionRad: angle + Math.PI,
           style: 'dirt',
@@ -159,9 +173,9 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           count: 1,
           ttlMinMs: 250,
           ttlMaxMs: 250,
-          scaleMin: 0.4,
-          scaleMax: 0.4,
-          scaleEnd: 1,
+          scaleMin: bodyScale(0.6),
+          scaleMax: bodyScale(0.6),
+          scaleEnd: bodyScale(1.6),
           motion: 'ring',
           style: 'ring',
           blend: 'add',
@@ -177,8 +191,8 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           speedMaxPxPerSec: 10,
           ttlMinMs: 450,
           ttlMaxMs: 450,
-          scaleMin: 0.35,
-          scaleMax: 0.35,
+          scaleMin: bodyScale(0.3),
+          scaleMax: bodyScale(0.35),
           spreadRad: 0.2,
           style: 'flame',
           blend: 'add',

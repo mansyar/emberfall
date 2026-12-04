@@ -119,8 +119,11 @@ export const HIT_RANGE_TOLERANCE_PX = PISTOL.projectileRadius + SHADE.radius;
  * packet that was already in flight when the grant (or dawn) landed. The
  * client sends state on an interval, so its first post-revive report may
  * predate the ack; the next report corrects it.
+ *
+ * `restartRun` arms the same window for every roster player, so the server
+ * shell also uses it to absorb a second Restart press.
  */
-const REVIVE_STALE_REPORT_GRACE_MS = 1000;
+export const REVIVE_STALE_REPORT_GRACE_MS = 1000;
 
 /** Per-player combat state that the server owns. */
 export interface PlayerCombatState {
@@ -1195,6 +1198,14 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
     ensurePlayer(world, player.id);
   }
   startCombat(world, roster);
+
+  // Clients report state every 50 ms, so a `downed: true, hp: 0` report from
+  // before the restart can still arrive afterwards. Arm the same grace a revive
+  // uses on every roster player so those stale reports are absorbed; a fresh
+  // down after the grace still arms bleedout normally.
+  for (const state of world.players.values()) {
+    state.reviveGraceUntilMs = world.simTimeMs + REVIVE_STALE_REPORT_GRACE_MS;
+  }
 }
 
 function rebuildFields(world: WorldState, living: readonly ChaseablePlayer[]): void {

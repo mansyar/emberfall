@@ -3,11 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   AFTERIMAGE_TTL_MS,
   AfterimagePool,
+  FX_TEXTURE_PX,
   ScreenShake,
+  bodyScale,
   vfxBurst,
   type ParticleGroup,
   type VfxKind,
 } from '../../client/src/render/vfx.ts';
+import { PLAYER_VISUAL_RADIUS_PX } from '../../client/src/game/constants';
 
 function groupsFor(kind: VfxKind, reducedMotion = false): readonly ParticleGroup[] {
   return vfxBurst(kind, 0, reducedMotion).groups;
@@ -29,8 +32,8 @@ describe('art VFX burst specs', () => {
     expect(group?.speedMaxPxPerSec).toBe(90);
     expect(group?.ttlMinMs).toBe(80);
     expect(group?.ttlMaxMs).toBe(120);
-    expect(group?.scaleMin).toBe(0.5);
-    expect(group?.scaleMax).toBe(0.7);
+    expect(group?.scaleMin).toBeCloseTo(bodyScale(0.5));
+    expect(group?.scaleMax).toBeCloseTo(bodyScale(0.7));
     expect(group?.blend).toBe('add');
   });
 
@@ -53,8 +56,8 @@ describe('art VFX burst specs', () => {
     expect(group?.count).toBe(2);
     expect(group?.ttlMinMs).toBe(90);
     expect(group?.ttlMaxMs).toBe(130);
-    expect(group?.scaleMin).toBe(0.35);
-    expect(group?.scaleMax).toBe(0.5);
+    expect(group?.scaleMin).toBeCloseTo(bodyScale(0.25));
+    expect(group?.scaleMax).toBeCloseTo(bodyScale(0.35));
   });
 
   it('builds death smoke and sparks together', () => {
@@ -91,14 +94,14 @@ describe('art VFX burst specs', () => {
     expect(ring?.textureId).toBe('fx.circle_01');
     expect(ring?.count).toBe(1);
     expect(ring?.ttlMinMs).toBe(250);
-    expect(ring?.scaleMin).toBe(0.4);
-    expect(ring?.scaleEnd).toBe(1);
+    expect(ring?.scaleMin).toBeCloseTo(bodyScale(0.6));
+    expect(ring?.scaleEnd).toBeCloseTo(bodyScale(1.6));
     expect(ring?.motion).toBe('ring');
     expect(flame?.textureId).toBe('fx.flame_01');
     expect(flame?.count).toBe(1);
     expect(flame?.ttlMinMs).toBe(450);
-    expect(flame?.scaleMin).toBe(0.35);
-    expect(flame?.scaleMax).toBe(0.35);
+    expect(flame?.scaleMin).toBeCloseTo(bodyScale(0.3));
+    expect(flame?.scaleMax).toBeCloseTo(bodyScale(0.35));
   });
 
   it('keeps every non-reduced group inside sane bounds', () => {
@@ -113,6 +116,31 @@ describe('art VFX burst specs', () => {
         expect(group.scaleMin).toBeLessThanOrEqual(group.scaleMax);
       }
     }
+  });
+
+  it('keeps every effect inside the body-scale pixel budget', () => {
+    const kinds: VfxKind[] = ['muzzle', 'impact', 'death', 'dash', 'spawn', 'hit', 'ember'];
+    const bodyDiameterPx = PLAYER_VISUAL_RADIUS_PX * 2;
+    const budgetPx = 2 * bodyDiameterPx;
+
+    expect(FX_TEXTURE_PX).toBe(512);
+
+    for (const kind of kinds) {
+      for (const group of groupsFor(kind)) {
+        expect(group.scaleMin).toBeGreaterThan(0);
+        expect(group.scaleMax).toBeGreaterThan(0);
+        expect(group.scaleMax * FX_TEXTURE_PX).toBeLessThanOrEqual(budgetPx);
+      }
+    }
+
+    const ring = groupsFor('spawn')[0];
+    expect(ring?.scaleEnd).toBeGreaterThan(0);
+    expect((ring?.scaleEnd ?? 0) * FX_TEXTURE_PX).toBeLessThanOrEqual(budgetPx);
+    expect(ring?.scaleEnd).toBeGreaterThan(ring?.scaleMin ?? 0);
+
+    const muzzle = groupsFor('muzzle')[0];
+    expect((muzzle?.scaleMin ?? 0) * FX_TEXTURE_PX).toBeGreaterThanOrEqual(bodyDiameterPx / 2);
+    expect((muzzle?.scaleMax ?? 0) * FX_TEXTURE_PX).toBeLessThanOrEqual(bodyDiameterPx);
   });
 
   it('halves counts, caps ttl at 160 ms, and drops smoke under reduced motion', () => {

@@ -48,6 +48,7 @@ import {
   readArtMode,
 } from '../render/assets';
 import { resolveTell, type EnemyTell } from '../render/actors';
+import { FollowCamera, type CameraMode } from '../render/camera';
 import {
   createArena,
   EmberVisual,
@@ -144,6 +145,8 @@ export interface GameCallbacks {
 export interface GameOptions {
   /** Shared with the HUD so a player's color matches in both places. */
   readonly playerColors?: PlayerColors;
+  /** `?camera=fixed` restores the shipped static view; the default is follow. */
+  readonly cameraMode?: CameraMode;
 }
 
 interface Trail {
@@ -185,6 +188,26 @@ function centeredState(): MovementState {
   };
 }
 
+/**
+ * World-space aim from a design-space pointer: inverts the camera transform
+ * (with this frame's shake) so the shot lands under the crosshair. `null` means
+ * the pointer sits exactly on the local player, where the previous aim is kept.
+ */
+export function aimRadFromPointer(
+  pointer: { readonly x: number; readonly y: number },
+  camera: Pick<FollowCamera, 'screenToWorld'>,
+  local: { readonly x: number; readonly y: number },
+  shake: { readonly x: number; readonly y: number },
+): number | null {
+  const aimPoint = camera.screenToWorld(pointer, shake);
+  const dx = aimPoint.x - local.x;
+  const dy = aimPoint.y - local.y;
+  if (dx === 0 && dy === 0) {
+    return null;
+  }
+  return Math.atan2(dy, dx);
+}
+
 export class Game {
   private readonly localPlayerId: string;
   private readonly callbacks: GameCallbacks;
@@ -194,6 +217,8 @@ export class Game {
   private readonly visuals = new Map<string, PlayerVisual>();
   private readonly rosterSlots = new Map<string, number>();
   private readonly enemyVisuals = new Map<number, EnemyVisual>();
+  /** Max HP each enemy visual was built with, so a recycled id rebuilds. */
+  private readonly enemyVisualMaxHp = new WeakMap<EnemyVisual, number>();
   private readonly projectileVisuals = new Map<number, ProjectileVisual>();
   private readonly emberVisuals = new Map<number, EmberVisual>();
   private readonly globVisuals = new Map<number, GlobVisual>();
@@ -248,6 +273,7 @@ export class Game {
   private debugInvulnerable = false;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly shake = new ScreenShake(this.reducedMotion);
+  private readonly camera: FollowCamera;
   private readonly localMotion: MotionState;
   private lastLocalX = 0;
   private lastLocalY = 0;
@@ -262,6 +288,10 @@ export class Game {
     this.callbacks = callbacks;
     this.playerColors = options.playerColors ?? createPlayerColors();
     this.localMotion = createMotionState(motionOffsetForId(localPlayerId));
+    this.camera = new FollowCamera(options.cameraMode ?? 'follow', {
+      width: PLAYFIELD_WIDTH_PX,
+      height: PLAYFIELD_HEIGHT_PX,
+    });
   }
 
   async start(host: HTMLElement): Promise<void> {
@@ -309,6 +339,8 @@ export class Game {
       this.effectLayer,
     );
     app.stage.addChild(this.world);
+    // Open on the player instead of panning in from the world origin.
+    this.camera.snap({ x: this.localState.x, y: this.localState.y }, CAMPSITE);
     app.canvas.classList.add('playfield-canvas');
     host.append(app.canvas);
 
@@ -496,6 +528,80 @@ export class Game {
     return this.health;
   }
 
+  /**
+   * In-place reset after the server restarts the run. The room, roster, and Pixi
+   * app stay; local combat state returns to the start of night one. Snapshots
+   * alone cannot do this: `adoptServerHealth` ratchets HP down during a night
+   * and only accepts a revive at dawn, so a downed client would stay down.
+   */
+  resetRun(): void {
+    this.loadout = {};
+    this.stats = computeStats(BASE_PLAYER_STATS, this.loadout, CARDS);
+    this.conditions = resolveConditions(this.stats, false, 0);
+    this.health = FULL_HEALTH;
+    this.bleedoutMs = 0;
+    this.revive = IDLE_REVIVE;
+    this.ammo = createAmmo(PISTOL.magazineSize);
+    this.dash = IDLE_DASH;
+    this.localState = centeredState();
+    this.aimRad = 0;
+    this.ended = false;
+    this.firing = false;
+    this.pointer = null;
+    this.nextFireAtMs = 0;
+    this.lastDamageAtMs = Number.NEGATIVE_INFINITY;
+    this.damagedThisFrame = false;
+    this.hitStopUntilMs = 0;
+    this.night = 1;
+    this.phase = NIGHT_PHASE.night;
+    this.remainingMs = 0;
+
+    this.projectiles = [];
+    for (const visual of this.projectileVisuals.values()) {
+      visual.container.removeFromParent();
+      visual.destroy();
+    }
+    this.projectileVisuals.clear();
+
+    for (const trail of this.trails) {
+      trail.visual.container.removeFromParent();
+      trail.visual.destroy();
+    }
+    this.trails = [];
+
+    for (const visual of this.enemyVisuals.values()) {
+      visual.container.removeFromParent();
+      visual.destroy();
+    }
+    this.enemyVisuals.clear();
+    this.enemyMotion.clear();
+
+    for (const visual of this.emberVisuals.values()) {
+      visual.container.removeFromParent();
+      visual.destroy();
+    }
+    this.emberVisuals.clear();
+
+    for (const visual of this.globVisuals.values()) {
+      visual.container.removeFromParent();
+      visual.destroy();
+    }
+    this.globVisuals.clear();
+
+    // Server ids restart at 1, so pre-restart frames and cached snapshot arrays
+    // would feed recycled ids into a fresh night (and a removed enemy would emit
+    // a death burst on it).
+    this.timeline.reset(performance.now());
+    this.latestPlayers = [];
+    this.latestEnemies = [];
+    this.latestEmbers = [];
+    this.latestGlobs = [];
+    this.lastCarriedEmbers = 0;
+
+    this.reviveBursts.clear();
+    this.clearHelpPing();
+  }
+
   /** Phase 4's `revived` handler: the server grants the force-up, we apply it. */
   applyRevive(hp: number): void {
     this.health = reviveAt(this.health, hp, this.stats.maxHp);
@@ -580,6 +686,12 @@ export class Game {
     reviveProgressMs: number;
     reviveDurationMs: number;
     downed: boolean;
+    camera: {
+      mode: CameraMode;
+      zoom: number;
+      x: number;
+      y: number;
+    };
   } {
     return {
       night: this.night,
@@ -596,6 +708,12 @@ export class Game {
       reviveProgressMs: this.revive.progressMs,
       reviveDurationMs: this.revive.durationMs,
       downed: this.health.downed,
+      camera: {
+        mode: this.camera.mode,
+        zoom: this.camera.zoom,
+        x: this.camera.offset.x,
+        y: this.camera.offset.y,
+      },
     };
   }
 
@@ -983,10 +1101,14 @@ export class Game {
     }
 
     if (!this.health.downed && this.pointer !== null) {
-      const dx = this.pointer.x - this.localState.x;
-      const dy = this.pointer.y - this.localState.y;
-      if (dx !== 0 || dy !== 0) {
-        this.aimRad = Math.atan2(dy, dx);
+      const aim = aimRadFromPointer(
+        this.pointer,
+        this.camera,
+        this.localState,
+        this.shake.sample(nowMs),
+      );
+      if (aim !== null) {
+        this.aimRad = aim;
       }
     }
 
@@ -1109,14 +1231,20 @@ export class Game {
     this.projectiles = survivors;
   }
 
-  /** Reuses one visual per enemy id, rebuilding it when the kind changes. */
+  /**
+   * Reuses one visual per enemy id, rebuilding it when the kind or max HP of a
+   * recycled id no longer matches.
+   */
   private syncEnemies(nowMs: number): void {
     const present = new Set<number>();
     for (const enemy of this.timeline.sampleEnemies(nowMs)) {
       present.add(enemy.id);
       const definition = enemyByKind(enemy.kind) ?? SHADE;
       let visual = this.enemyVisuals.get(enemy.id);
-      if (visual !== undefined && visual.kind !== definition.kind) {
+      if (
+        visual !== undefined &&
+        (visual.kind !== definition.kind || this.enemyVisualMaxHp.get(visual) !== enemy.maxHp)
+      ) {
         visual.container.removeFromParent();
         visual.destroy();
         visual = undefined;
@@ -1129,6 +1257,7 @@ export class Game {
           this.artLoader,
           this.reducedMotion,
         );
+        this.enemyVisualMaxHp.set(visual, enemy.maxHp);
         this.enemyVisuals.set(enemy.id, visual);
         this.enemyLayer.addChild(visual.container);
         this.vfx?.emit('spawn', enemy.x, enemy.y);
@@ -1303,7 +1432,7 @@ export class Game {
     ping.marker.setProgress(remainingMs / REVIVE.pingTtlMs);
   }
 
-  private render(nowMs: number): void {
+  private render(nowMs: number, deltaMS: number): void {
     for (const [id, untilMs] of this.reviveBursts) {
       if (untilMs <= nowMs) {
         this.reviveBursts.delete(id);
@@ -1351,8 +1480,14 @@ export class Game {
     this.syncGlobs();
     this.arena?.fire.update(nowMs);
 
+    this.camera.update(
+      { x: this.localState.x, y: this.localState.y },
+      CAMPSITE,
+      deltaMS,
+      this.reducedMotion,
+    );
     const shake = this.shake.sample(nowMs);
-    this.world.position.set(shake.x, shake.y);
+    this.camera.applyTo(this.world, shake);
   }
 
   private readonly handleTick = (): void => {
@@ -1367,7 +1502,7 @@ export class Game {
     if (nowMs >= this.hitStopUntilMs) {
       this.simulate(nowMs, deltaMS);
     }
-    this.render(nowMs);
+    this.render(nowMs, deltaMS);
   };
 
   /** One-shot teardown; safe to call twice. Keeps art failure non-fatal. */

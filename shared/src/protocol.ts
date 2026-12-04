@@ -8,11 +8,12 @@
  *
  * v3 adds night state, carried and dropped embers, enemy projectiles, per-player
  * tags, and the dawn offer/ready/loadout exchange. v4 adds downed bleedout,
- * revive counts, the revive and Help-ping intents, and their server events. A v2
- * or v3 peer is rejected with `version_mismatch`; a v4 server keeps serving other
- * rooms.
+ * revive counts, the revive and Help-ping intents, and their server events. v5
+ * adds the end-of-run `restart` and `leave` intents and the `runRestarted`
+ * broadcast. An older peer is rejected with `version_mismatch`; a v5 server
+ * keeps serving other rooms.
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** Longest string a frame may carry, in UTF-8 bytes. */
 export const MAX_STRING_BYTES = 64;
@@ -84,6 +85,9 @@ export const MESSAGE_TAG = {
   revived: 19,
   reviveBurst: 20,
   helpPingEvent: 21,
+  restart: 22,
+  leave: 23,
+  runRestarted: 24,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -314,6 +318,21 @@ export interface HelpPingEventMessage {
   readonly y: number;
 }
 
+/** Client → server: restart the finished run with the same room and roster. */
+export interface RestartMessage {
+  readonly type: 'restart';
+}
+
+/** Client → server: leave the room and return to the lobby. */
+export interface LeaveMessage {
+  readonly type: 'leave';
+}
+
+/** Server → everyone in the room: the run is back at night one. */
+export interface RunRestartedMessage {
+  readonly type: 'runRestarted';
+}
+
 /** Latency and clock probe. */
 export interface PingMessage {
   readonly type: 'ping';
@@ -342,6 +361,8 @@ export type ClientMessage =
   | ReadyMessage
   | ReviveMessage
   | HelpPingMessage
+  | RestartMessage
+  | LeaveMessage
   | PingMessage
   | PongMessage;
 
@@ -356,6 +377,7 @@ export type ServerMessage =
   | RevivedMessage
   | ReviveBurstMessage
   | HelpPingEventMessage
+  | RunRestartedMessage
   | PingMessage
   | PongMessage
   | ErrorMessage;
