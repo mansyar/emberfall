@@ -1,0 +1,162 @@
+# Implementation Plan: Session-2 Readiness - Legibility and End-of-Run Actions
+
+## Phase 1: Camera, Body, and Bullets
+
+- **Goal:** The local player is followed by a smoothed, arena-clamped camera at a
+  readable zoom, the body is ~1.7x larger, and the pistol shot is traceable -
+  with aim, cadence, reload, movement, and dash untouched.
+- **Depends on:** none
+- **Covers:** FR-1, FR-2, FR-3, FR-4, FR-10, FR-11, NFR-1, NFR-3, AC-1, AC-2,
+  AC-3, AC-4
+- **Touches:** `client/src/game/constants.ts`, `client/src/game/game.ts`,
+  `client/src/render/camera.ts` (new), `client/src/render/playfield.ts`,
+  `client/src/render/world.ts`, `client/src/main.ts`, `client/src/debug.ts`,
+  `tests/unit/client-camera.test.ts` (new), `tests/unit/client-ui-art.test.ts`,
+  `tests/unit/client-movement.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P1.T1: Build the pure camera module** - covers: FR-1, NFR-3
+  - [ ] **P1.T1.1:** Add `client/src/render/camera.ts` with a `FollowCamera`
+        that takes the local player position, viewport, zoom, dead zone, and a
+        smoothing factor, and returns the clamped world offset.
+  - [ ] **P1.T1.2:** Clamp so the visible rect never leaves the arena on either
+        axis; when the arena is smaller than the view, centre instead.
+  - [ ] **P1.T1.3:** Unit-test dead zone, smoothing step, edge clamping, and the
+        smaller-than-view case.
+- [ ] **P1.T2: Wire the camera into the renderer** - covers: FR-1, FR-11
+  - [ ] **P1.T2.1:** Apply the camera to the world/player layers only; leave the
+        HUD, markers, and overlays screen-space.
+  - [ ] **P1.T2.2:** Read `reducedMotion` and snap instead of smoothing, keeping
+        zoom and dead zone.
+  - [ ] **P1.T2.3:** Keep aim conversion correct: pointer -> world must invert
+        the camera transform so shots land where the crosshair points.
+- [ ] **P1.T3: Add the fixed-camera fallback** - covers: FR-2
+  - [ ] **P1.T3.1:** Parse `?camera=fixed` in `main.ts` and pass a mode to the
+        renderer; fixed mode is the current transform unchanged.
+  - [ ] **P1.T3.2:** Unit-test that the flag does not alter any gameplay value
+        (speed, damage, cooldowns) and that both modes share the same arena
+        bounds.
+- [ ] **P1.T4: Scale the player body** - covers: FR-3, AC-1
+  - [ ] **P1.T4.1:** Raise the visual radius to ~10 px and scale the sprite or
+        shape to match while leaving the collision/movement radius at 6.
+  - [ ] **P1.T4.2:** Check the wisp, spectate, and downed poses still read at the
+        new size.
+- [ ] **P1.T5: Widen the shot** - covers: FR-4, AC-3
+  - [ ] **P1.T5.1:** Widen the projectile core from 3 px and lengthen the trail,
+        keeping the content-owned damage, speed, and cadence.
+  - [ ] **P1.T5.2:** Assert the weapon content values are unchanged.
+- [ ] **P1.T6: Expose camera state to the debug bridge** - covers: FR-12
+  - [ ] **P1.T6.1:** Add camera mode, zoom, and the resolved offset to
+        `getDebugState()`.
+
+**Result:**
+**Checkpoint:**
+**Evidence:**
+
+## Phase 2: VFX Scale
+
+- **Goal:** Effects read as part of the same world as the larger body - no
+  particle group, revive ring, or wisp glow dwarfs a character.
+- **Depends on:** Phase 1
+- **Covers:** FR-5, AC-5
+- **Touches:** `client/src/render/vfx.ts`, `client/src/render/playfield.ts`,
+  `tests/unit/client-ui-art.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P2.T1: Introduce one effect scale factor** - covers: FR-5
+  - [ ] **P2.T1.1:** Derive the factor from the body radius so future size
+        changes carry the effects with them.
+  - [ ] **P2.T1.2:** Apply it to the muzzle, impact, hit, and death groups and
+        cap the largest spawn at the proportional budget.
+- [ ] **P2.T2: Bring the revive visuals into proportion** - covers: FR-5
+  - [ ] **P2.T2.1:** Scale the revive burst ring and the wisp glow with the same
+        factor.
+  - [ ] **P2.T2.2:** Keep the bleedout arc and revive bar legible at the new
+        size.
+- [ ] **P2.T3: Pin the budget in tests** - covers: AC-5
+  - [ ] **P2.T3.1:** Unit-test the factor and the per-group clamp.
+
+**Result:**
+**Checkpoint:**
+**Evidence:**
+
+## Phase 3: End-of-Run Actions
+
+- **Goal:** A finished run can be restarted in place or left for the lobby,
+  without a reload, from any player state.
+- **Depends on:** Phase 1 (the overlay and canvas geometry must be stable)
+- **Covers:** FR-6, FR-7, FR-8, FR-9, NFR-2, NFR-5, AC-6, AC-7, AC-8, AC-9,
+  AC-10
+- **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`,
+  `server/src/server.ts`, `server/src/sim/world.ts`, `client/src/net/connection.ts`,
+  `client/src/main.ts`, `client/src/ui/hud.ts`, `client/index.html`,
+  `client/src/styles/hud.css`, `tests/unit/protocol.test.ts`,
+  `tests/integration/restart-leave.test.ts` (new),
+  `tests/unit/client-ui-art.test.ts`
+- **Verification:** `bun run verify && bun run test:integration`
+- **Status:** pending
+
+- [ ] **P3.T1: Bump the protocol to v5** - covers: FR-6, FR-8, NFR-2
+  - [ ] **P3.T1.1:** Add `restart` and `leave` client messages and the server
+        reset/roster events, with codec round-trip tests.
+  - [ ] **P3.T1.2:** Reject a v4 client at join with the version-mismatch error
+        and cover it.
+- [ ] **P3.T2: Reset the run in place server-side** - covers: FR-6, NFR-5
+  - [ ] **P3.T2.1:** Reuse the existing run reset so restart clears night, fire,
+        enemies, projectiles, cards, downed, bleedout, and spectate for every
+        roster player, keeping the room code and seed policy.
+  - [ ] **P3.T2.2:** Reject restart outside the ended state with a typed error
+        and no partial mutation.
+- [ ] **P3.T3: Remove a leaver cleanly** - covers: FR-8
+  - [ ] **P3.T3.1:** Drop the player from the room, close the socket, and
+        broadcast the new roster.
+  - [ ] **P3.T3.2:** Cover the last-player case and the pre-start case in
+        integration tests.
+- [ ] **P3.T4: Add the defeat-overlay actions** - covers: FR-9
+  - [ ] **P3.T4.1:** Add Restart and Back to lobby to `#ended`, keeping the
+        nights/kills/revives line.
+  - [ ] **P3.T4.2:** Wire them to the new messages; leave clears the room code
+        and returns to the lobby screen.
+- [ ] **P3.T5: Reset the client on restart** - covers: FR-6, AC-7
+  - [ ] **P3.T5.1:** On the reset event, return the client to night 1 with full
+        HP, cleared revive state, and the same roster.
+  - [ ] **P3.T5.2:** Integration-test restart from a downed and from a spectating
+        player.
+
+**Result:**
+**Checkpoint:**
+**Evidence:**
+
+## Phase 4: Docs, E2E, and Performance
+
+- **Goal:** The new view and the end-of-run actions are proven in the container
+  E2E, documented, and measured against the frame-rate baseline.
+- **Depends on:** Phases 1-3
+- **Covers:** FR-12, NFR-1, NFR-4, AC-11, AC-12, AC-13
+- **Touches:** `tests/e2e/restart.spec.ts` (new), `tests/e2e/smoke.spec.ts`,
+  `README.md`, `docs/GDD.md`, `conductor/tracks/20261204-session-2-readiness/verification/**`
+- **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
+- **Status:** pending
+
+- [ ] **P4.T1: Prove the restart loop end to end** - covers: AC-6, AC-11
+  - [ ] **P4.T1.1:** Two clients: wipe, restart from the overlay, assert night 1,
+        full HP, same room code, and a readable canvas.
+  - [ ] **P4.T1.2:** Leave from the lobby action and assert the lobby screen and
+        the remaining roster.
+- [ ] **P4.T2: Update the docs** - covers: AC-12
+  - [ ] **P4.T2.1:** README controls and limits: `?camera=fixed`, restart,
+        back to lobby, and the dev surface.
+  - [ ] **P4.T2.2:** GDD D04 and §5.4: replace the fixed-view description with
+        the follow camera, dead zone, zoom range, and clamp rule.
+- [ ] **P4.T3: Measure the frame-rate budget** - covers: AC-13, NFR-1
+  - [ ] **P4.T3.1:** Run four players and forty enemies headed at the same
+        settings as the 240 fps baseline and record the result.
+- [ ] **P4.T4: Write the phase evidence** - covers: AC-11 to AC-13
+  - [ ] **P4.T4.1:** Record commands, numbers, image, and deviations in
+        `verification/phase-4.md`.
+
+**Result:**
+**Checkpoint:**
+**Evidence:**
