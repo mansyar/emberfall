@@ -15,5 +15,16 @@ export default defineConfig({
     headless: true,
     viewport: { width: 1280, height: 720 },
     trace: 'retain-on-failure',
+    // Both clients render at once; the page without focus is otherwise throttled
+    // to a few frames per second, which stretches the bleedout clock and the
+    // 1.5 s revive channel far past their wall-clock budget.
+    launchOptions: {
+      args: [
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+        '--disable-features=CalculateNativeWinOcclusion',
+      ],
+    },
   },
 });
