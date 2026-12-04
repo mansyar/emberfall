@@ -104,40 +104,48 @@ exit 0 with 66 files / 887 tests and both builds.
   `client/index.html`,
   `client/src/styles/hud.css`, `tests/unit/protocol.test.ts`,
   `tests/integration/restart-leave.test.ts` (new),
-  `tests/unit/client-ui-art.test.ts`
+  `tests/unit/client-ui-art.test.ts`, `tests/e2e/revive.spec.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Bump the protocol to v5** - covers: FR-6, FR-8, NFR-2
-  - [ ] **P3.T1.1:** Add `restart` and `leave` client messages and the server
+- [x] **P3.T1: Bump the protocol to v5** - covers: FR-6, FR-8, NFR-2
+  - [x] **P3.T1.1:** Add `restart` and `leave` client messages and the server
         reset/roster events, with codec round-trip tests.
-  - [ ] **P3.T1.2:** Reject a v4 client at join with the version-mismatch error
+  - [x] **P3.T1.2:** Reject a v4 client at join with the version-mismatch error
         and cover it.
-- [ ] **P3.T2: Reset the run in place server-side** - covers: FR-6, NFR-5
-  - [ ] **P3.T2.1:** Reuse the existing run reset so restart clears night, fire,
+- [x] **P3.T2: Reset the run in place server-side** - covers: FR-6, NFR-5
+  - [x] **P3.T2.1:** Reuse the existing run reset so restart clears night, fire,
         enemies, projectiles, cards, downed, bleedout, and spectate for every
         roster player, keeping the room code and seed policy.
-  - [ ] **P3.T2.2:** Reject restart outside the ended state with a typed error
+  - [x] **P3.T2.2:** Reject restart outside the ended state with a typed error
         and no partial mutation.
-- [ ] **P3.T3: Remove a leaver cleanly** - covers: FR-8
-  - [ ] **P3.T3.1:** Drop the player from the room, close the socket, and
+- [x] **P3.T3: Remove a leaver cleanly** - covers: FR-8
+  - [x] **P3.T3.1:** Drop the player from the room, close the socket, and
         broadcast the new roster.
-  - [ ] **P3.T3.2:** Cover the last-player case and the pre-start case in
+  - [x] **P3.T3.2:** Cover the last-player case and the pre-start case in
         integration tests.
-- [ ] **P3.T4: Add the defeat-overlay actions** - covers: FR-9
-  - [ ] **P3.T4.1:** Add Restart and Back to lobby to `#ended`, keeping the
+- [x] **P3.T4: Add the defeat-overlay actions** - covers: FR-9
+  - [x] **P3.T4.1:** Add Restart and Back to lobby to `#ended`, keeping the
         nights/kills/revives line.
-  - [ ] **P3.T4.2:** Wire them to the new messages; leave clears the room code
+  - [x] **P3.T4.2:** Wire them to the new messages; leave clears the room code
         and returns to the lobby screen.
-- [ ] **P3.T5: Reset the client on restart** - covers: FR-6, AC-7
-  - [ ] **P3.T5.1:** On the reset event, return the client to night 1 with full
+- [x] **P3.T5: Reset the client on restart** - covers: FR-6, AC-7
+  - [x] **P3.T5.1:** On the reset event, return the client to night 1 with full
         HP, cleared revive state, and the same roster.
-  - [ ] **P3.T5.2:** Integration-test restart from a downed and from a spectating
+  - [x] **P3.T5.2:** Integration-test restart from a downed and from a spectating
         player.
 
-**Result:**
-**Checkpoint:**
-**Evidence:**
+**Result:** verified. Protocol v5 adds `restart` (22), `leave` (23), and
+`runRestarted` (24); v4 peers still fail the existing header check. Restart
+reuses `restartRun`, rejects a live run with `invalid_phase`, and arms the
+1,000 ms stale-report grace for every roster player so an in-flight down cannot
+re-down anyone (tested, including a real down after the grace). Leave reuses the
+disconnect path and closes the socket. Both overlays carry Restart and Back to
+lobby; the client resets through `Game.resetRun()` on `runRestarted` because
+snapshots alone cannot heal a downed client. `bun run verify` exit 0 (900 unit)
+and `bun run test:integration` exit 0 (100 tests).
+**Checkpoint:** ded7144
+**Evidence:** conductor/tracks/20261204-session-2-readiness/verification/phase-3.md
 
 ## Phase 4: Docs, E2E, and Performance
 
