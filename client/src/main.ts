@@ -453,6 +453,10 @@ function handleError(message: ErrorMessage): void {
     ) {
       devConsole.failPending('Dev tools are disabled on this server (start it with DEV_TOOLS=1).');
     }
+    // A refused restart (`invalid_phase`) must not leave the defeat card with
+    // dead buttons: re-enable the end actions as the refusal surfaces.
+    restartInFlight = false;
+    setEndActionsBusy(false);
     hud.setStatus(message.message);
     return;
   }
