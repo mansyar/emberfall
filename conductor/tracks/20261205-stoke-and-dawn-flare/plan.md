@@ -87,7 +87,7 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 - **Status:** verified
 
 - [x] **P3.T1: Pure channel module** — covers: FR-1, FR-2, FR-4
-  - [x] **P3.T1.1: `stepStoke` (charge per ms, range, interrupt set) and `stokeTarget` with revive priority**
+  - [x] **P3.T1.1: `stepStoke` (charge per ms, range, interrupt set, revive priority through `reviveTargetId`)**
   - [x] **P3.T1.2: Unit tests for the rate, release, damage, out-of-range, downed, and priority cases**
 - [x] **P3.T2: Wire `E` into the frame** — covers: FR-1, FR-4
   - [x] **P3.T2.1: Channel runs before the action gate; firing and dashing are blocked while channeling; `sendStoke` start/stop on the edges**
@@ -152,33 +152,36 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 - **Goal:** close the two High findings (concurrent stokers stacking the rate, `Date.now()` inside the fixed-step sim) and the three Medium ones (spurious stoke error frame, per-frame stoke allocation, unexplained low-percentile regression), and correct the evidence and spec text that hid them.
 - **Depends on:** Phase 4
 - **Covers:** FR-1, FR-2, FR-3, FR-6, FR-7, NFR-1, AC-4, AC-9
-- **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `client/src/render/playfield.ts`, `client/src/game/game.ts`, `tests/unit/world.test.ts`, `tests/integration/stoke.test.ts`, `tests/unit/client-ui-art.test.ts`, `conductor/tracks/20261205-stoke-and-dawn-flare/spec.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`, `docs/GDD.md`, `README.md`
+- **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `client/src/render/playfield.ts`, `client/src/game/game.ts`, `client/src/game/stoke.ts`, `client/src/ui/hud.ts`, `tests/unit/world.test.ts`, `tests/integration/stoke.test.ts`, `tests/unit/client-ui-art.test.ts`, `docs/GDD.md`, `README.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/spec.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R1.T1: One channel per fire** - covers: FR-3, AC-4
-  - [ ] **R1.T1.1: Bill the union of open sessions against a single world-level channel stamp instead of summing per-session ceilings**
-  - [ ] **R1.T1.2: Two sessions at 1,500 ms stay at or below 50; 100 only at 3,000 ms; four sessions do not beat that**
-- [ ] **R1.T2: The tick loop owns the clock** - covers: NFR-2
-  - [ ] **R1.T2.1: Remove `Date.now()` from `server/src/sim/`: the receipt comes from the tick loop and is stamped on the world**
-  - [ ] **R1.T2.2: Source scan forbids `Date.now()` in `server/src/sim/`, beside the existing `Math.random` scan**
-- [ ] **R1.T3: A settled session is not an error** - covers: FR-2
-  - [ ] **R1.T3.1: A `stop` for an already-settled session is a silent no-op in `handleStoke`, no error frame**
-  - [ ] **R1.T3.2: Integration: holding across a dawn yields zero error frames and exactly one `flareFired`**
-- [ ] **R1.T4: The channel allocates nothing per frame** - covers: NFR-1
-  - [ ] **R1.T4.1: Build the stoke guide ring once per visibility change and redraw the arc only when the whole percent changes**
-  - [ ] **R1.T4.2: `getStokeState` returns a reused shape instead of allocating on every call**
-- [ ] **R1.T5: Evidence tells the truth** - covers: AC-4, FR-12
-  - [ ] **R1.T5.1: Point AC-4 at the new two-stoker test; drop the "creditStoke tests" claim**
-  - [ ] **R1.T5.2: Integration asserts the known spawned field instead of deriving it from `flare.tier`; FR-12 evidence says "no existing constant changed"**
-- [ ] **R1.T6: The written rule matches the enforced rule** - covers: FR-1, FR-6, FR-7
-  - [ ] **R1.T6.1: Record `rangeTolerancePx` as a latency allowance and test both bounds (accepted at 41 px, refused past 48 px)**
-  - [ ] **R1.T6.2: FR-7 says one ember per clear; the zero-charge row says it pays nothing but dawn still removes leftovers; the toast matches**
-- [ ] **R1.T7: Re-measure the frame rate** - covers: NFR-1
-  - [ ] **R1.T7.1: Three before/after runs on the same machine reporting median and 1%-low, not one run recorded as parity**
-- [ ] **R1.T8: Re-prove the loop in the container** - covers: AC-13
-  - [ ] **R1.T8.1: Rebuild `emberfall:test` and run all 11 specs after the fixes**
+- [x] **R1.T1: One channel per fire** - covers: FR-3, AC-4
+  - [x] **R1.T1.1: Bill the union of open sessions against a single world-level channel stamp instead of summing per-session ceilings**
+  - [x] **R1.T1.2: Two sessions at 1,500 ms stay at or below 50; 100 only at 3,000 ms; four sessions do not beat that**
+- [x] **R1.T2: The tick loop owns the clock** - covers: NFR-2
+  - [x] **R1.T2.1: Remove `Date.now()` from `server/src/sim/`: the receipt comes from the tick loop and is stamped on the world**
+  - [x] **R1.T2.2: Source scan forbids `Date.now()` in `server/src/sim/`, beside the existing `Math.random` scan**
+- [x] **R1.T3: A settled session is not an error** - covers: FR-2
+  - [x] **R1.T3.1: A `stop` for an already-settled session is a silent no-op in `handleStoke`, no error frame**
+  - [x] **R1.T3.2: Integration: holding across a dawn yields zero error frames and exactly one `flareFired`**
+- [x] **R1.T4: The channel allocates nothing per frame** - covers: NFR-1
+  - [x] **R1.T4.1: Build the stoke guide ring once per visibility change and redraw the arc only when the whole percent changes**
+  - [x] **R1.T4.2: `getStokeState` returns a reused shape instead of allocating on every call**
+- [x] **R1.T5: Evidence tells the truth** - covers: AC-4, FR-12
+  - [x] **R1.T5.1: Point AC-4 at the new two-stoker test; drop the "creditStoke tests" claim**
+  - [x] **R1.T5.2: Integration asserts the known spawned field instead of deriving it from `flare.tier`; FR-12 evidence says "no existing constant changed"**
+- [x] **R1.T6: The written rule matches the enforced rule** - covers: FR-1, FR-6, FR-7
+  - [x] **R1.T6.1: Record `rangeTolerancePx` as a latency allowance and test both bounds (accepted at 41 px, refused past 48 px)**
+  - [x] **R1.T6.2: FR-7 says one ember per clear; the zero-charge row says it pays nothing but dawn still removes leftovers; the toast matches**
+- [x] **R1.T7: Re-measure the frame rate** - covers: NFR-1
+  - [x] **R1.T7.1: Three before/after runs on the same machine reporting median and 1%-low, not one run recorded as parity**
+- [x] **R1.T8: Re-prove the loop in the container** - covers: AC-13
+  - [x] **R1.T8.1: Rebuild `emberfall:test` and run all 11 specs after the fixes**
 
 **Result:**
 **Checkpoint:**
 **Evidence:**
+**Result:** Round-1 review fixes closed. The fire now owns one channel clock, so concurrent stokers share the 3 s rate (two at 1,500 ms grant 50, four cannot beat the ceiling) and `stokeChannelGranted` stops the stack; the wall clock is supplied by `stepWorld` and no file under `server/src/sim/` reads `Date.now(` (source-scan test added beside the `Math.random` scan); a `stop` that arrives after dawn, a down, or fire death is a silent no-op instead of an error banner; the stoke arc builds its guide ring once and redraws only on a whole-percent change, and `getStokeState` reuses one object; the 8 px range allowance is documented and tested at both bounds; the zero-charge toast and GDD row now match dawn, which removes every leftover regardless of charge. The primary rewrote the integration payout assertion to stage three Swarmlings and check `cleared === 3` / `emberHeal === 15` against the field rather than the reply's own tier (F5), and tightened spec FR-6/FR-7/NFR-2 and plan P3.T1.1 (F7). 1,005 unit, 106 integration, 11 of 11 container E2E on `sha256:149132fb`; NFR-1 unchanged at 238.1 fps single client and 120.5 fps with four.
+**Checkpoint:** 4eb084f
+**Evidence:** `conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-R1.md`
