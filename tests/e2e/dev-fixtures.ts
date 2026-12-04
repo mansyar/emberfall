@@ -3,7 +3,8 @@ import { expect, type Page } from '@playwright/test';
 /**
  * Dev-console E2E fixtures. They mirror `fixtures.ts` but open `/?dev=1`, which
  * installs the read-only debug hook and the backtick overlay together. The
- * smoke spec keeps its own `?debug=1` helpers so its surface stays untouched.
+ * smoke spec uses these too, because it needs the `clock` dev verb to keep a
+ * slow runner inside night one.
  */
 export async function createDevRoom(page: Page, name: string, navigate = true): Promise<string> {
   if (navigate) await page.goto('/?dev=1');

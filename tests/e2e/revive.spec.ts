@@ -63,6 +63,14 @@ async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> 
       await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 5000 });
     }
 
+    // A loaded runner can spend most of one 60 s night inside a single
+    // assertion. The revive proofs need the night to still be running, so give
+    // the room ten minutes of it.
+    const clock = await aria.evaluate(() => window.__emberfallDebug?.dev?.('clock 600'));
+    if (clock?.ok !== true) {
+      throw new Error(clock?.error ?? 'the clock dev verb was rejected');
+    }
+
     return { aria, bram, contexts: [contextA, contextB] };
   } catch (error) {
     await Promise.all([contextA.close(), contextB.close()]);
@@ -83,7 +91,7 @@ async function closeDuo(duo: Duo): Promise<void> {
 test('a downed player is revived by an ally and the summary counts the revive', async ({
   browser,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
@@ -126,6 +134,21 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     // Revive proof: Bram holds E for the two-player 1.5 s channel. The channel
     // advances on frames, Pixi clamps deltaMS, and CI thins the background page,
     // so poll the result instead of releasing after a fixed wall-clock hold.
+    // The toast is transient, so record what it shows instead of sampling it.
+    await aria.evaluate(() => {
+      const toast = document.querySelector('#hud-toast');
+      if (toast === null) {
+        throw new Error('#hud-toast is missing');
+      }
+      const log: string[] = [];
+      (window as unknown as { __toastLog?: string[] }).__toastLog = log;
+      new MutationObserver(() => {
+        const text = toast.textContent?.trim() ?? '';
+        if (text !== '') {
+          log.push(text);
+        }
+      }).observe(toast, { childList: true, characterData: true, subtree: true });
+    });
     await bram.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
     await bram.keyboard.down('e');
     try {
@@ -138,9 +161,18 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     expect(revivedHp).toBeGreaterThanOrEqual(50);
     // The server sends `revived` to the target and then broadcasts
     // `reviveBurst` to the room; the target keeps its personal toast.
-    await expect(aria.locator('#hud-toast')).toHaveText(/Bram revived you — \d+ HP/, {
-      timeout: 5000,
-    });
+    await expect
+      .poll(
+        () =>
+          aria.evaluate(
+            () =>
+              (window as unknown as { __toastLog?: string[] }).__toastLog?.some((text) =>
+                /Bram revived you/.test(text),
+              ) ?? false,
+          ),
+        { timeout: 10_000 },
+      )
+      .toBe(true);
     await expect
       .poll(async () => playerNamed(await debugPlayers(aria), 'Aria')?.downed ?? true, {
         timeout: 5000,
@@ -196,7 +228,7 @@ test('a downed player is revived by an ally and the summary counts the revive', 
  * marker TTL by the `helpPingRemainingMs` unit test.
  */
 test('a downed player Help ping reaches both clients', async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
