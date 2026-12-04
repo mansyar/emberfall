@@ -156,9 +156,17 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     } finally {
       await bram.keyboard.up('e');
     }
-    const hpLabel = (await aria.locator('#hp-label').textContent()) ?? '';
-    const revivedHp = Number(/^HP (\d+)$/.exec(hpLabel)?.[1] ?? Number.NaN);
-    expect(revivedHp).toBeGreaterThanOrEqual(50);
+    // `#downed` hides from the `revived` handler, while `#hp-label` is written by the next
+    // rendered frame, so a one-shot read can catch the pre-revive value.
+    await expect
+      .poll(
+        async () => {
+          const hpLabel = (await aria.locator('#hp-label').textContent()) ?? '';
+          return Number(/^HP (\d+)$/.exec(hpLabel)?.[1] ?? Number.NaN);
+        },
+        { timeout: 10_000 },
+      )
+      .toBeGreaterThanOrEqual(50);
     // The server sends `revived` to the target and then broadcasts
     // `reviveBurst` to the room; the target keeps its personal toast.
     await expect
