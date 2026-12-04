@@ -146,3 +146,39 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 **Result:** verified. Two-client container E2E proves the loop (hold E to 100%, pause, two Brutes, skip to dawn, literal `Dawn flare: cleared 2 - fire +10.` on both clients, charge back to 0) and that a sub-34 charge burns only trash. The primary found and fixed four defects behind the phase's own evidence: the pity-gated payout (a flare that cleared enemies healed 0, contradicting FR-7/AC-8/AC-13), an E2E clock overwritten by `startCombat`, a `dev teleport` that only moved the server copy, an idle prompt gated on the held key (AC-9), and a single-browser harness that let one hung renderer poison later specs. Final: `bun run verify` 69 files / 997 tests, `bun run test:integration` 13 files / 105 tests, container 11 of 11 specs green on `sha256:e83f8df928fd`, NFR-1 parity with the `e6ff9bd` baseline (238.1 median single client; 120.5 with four clients, both).
 **Checkpoint:** eea797c (code) / 5a91c39 (integration wait budget)
 **Evidence:** `conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-4.md`
+
+## Phase R1: Review Fixes
+
+- **Goal:** close the two High findings (concurrent stokers stacking the rate, `Date.now()` inside the fixed-step sim) and the three Medium ones (spurious stoke error frame, per-frame stoke allocation, unexplained low-percentile regression), and correct the evidence and spec text that hid them.
+- **Depends on:** Phase 4
+- **Covers:** FR-1, FR-2, FR-3, FR-6, FR-7, NFR-1, AC-4, AC-9
+- **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `client/src/render/playfield.ts`, `client/src/game/game.ts`, `tests/unit/world.test.ts`, `tests/integration/stoke.test.ts`, `tests/unit/client-ui-art.test.ts`, `conductor/tracks/20261205-stoke-and-dawn-flare/spec.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`, `docs/GDD.md`, `README.md`
+- **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
+- **Status:** pending
+
+- [ ] **R1.T1: One channel per fire** - covers: FR-3, AC-4
+  - [ ] **R1.T1.1: Bill the union of open sessions against a single world-level channel stamp instead of summing per-session ceilings**
+  - [ ] **R1.T1.2: Two sessions at 1,500 ms stay at or below 50; 100 only at 3,000 ms; four sessions do not beat that**
+- [ ] **R1.T2: The tick loop owns the clock** - covers: NFR-2
+  - [ ] **R1.T2.1: Remove `Date.now()` from `server/src/sim/`: the receipt comes from the tick loop and is stamped on the world**
+  - [ ] **R1.T2.2: Source scan forbids `Date.now()` in `server/src/sim/`, beside the existing `Math.random` scan**
+- [ ] **R1.T3: A settled session is not an error** - covers: FR-2
+  - [ ] **R1.T3.1: A `stop` for an already-settled session is a silent no-op in `handleStoke`, no error frame**
+  - [ ] **R1.T3.2: Integration: holding across a dawn yields zero error frames and exactly one `flareFired`**
+- [ ] **R1.T4: The channel allocates nothing per frame** - covers: NFR-1
+  - [ ] **R1.T4.1: Build the stoke guide ring once per visibility change and redraw the arc only when the whole percent changes**
+  - [ ] **R1.T4.2: `getStokeState` returns a reused shape instead of allocating on every call**
+- [ ] **R1.T5: Evidence tells the truth** - covers: AC-4, FR-12
+  - [ ] **R1.T5.1: Point AC-4 at the new two-stoker test; drop the "creditStoke tests" claim**
+  - [ ] **R1.T5.2: Integration asserts the known spawned field instead of deriving it from `flare.tier`; FR-12 evidence says "no existing constant changed"**
+- [ ] **R1.T6: The written rule matches the enforced rule** - covers: FR-1, FR-6, FR-7
+  - [ ] **R1.T6.1: Record `rangeTolerancePx` as a latency allowance and test both bounds (accepted at 41 px, refused past 48 px)**
+  - [ ] **R1.T6.2: FR-7 says one ember per clear; the zero-charge row says it pays nothing but dawn still removes leftovers; the toast matches**
+- [ ] **R1.T7: Re-measure the frame rate** - covers: NFR-1
+  - [ ] **R1.T7.1: Three before/after runs on the same machine reporting median and 1%-low, not one run recorded as parity**
+- [ ] **R1.T8: Re-prove the loop in the container** - covers: AC-13
+  - [ ] **R1.T8.1: Rebuild `emberfall:test` and run all 11 specs after the fixes**
+
+**Result:**
+**Checkpoint:**
+**Evidence:**
