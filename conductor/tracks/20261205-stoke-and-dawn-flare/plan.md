@@ -45,25 +45,37 @@ no-behaviour placeholders. `bun run verify` exit 0 with 67 files / 929 tests.
 - **Covers:** FR-1, FR-2, FR-3, FR-6, FR-7, FR-8, FR-11, NFR-2, NFR-4
 - **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `server/src/dev.ts`, `tests/unit/world.test.ts`, `tests/unit/dev-edits.test.ts`, `tests/unit/dev-inspect.test.ts`, `tests/integration/stoke.test.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Stoke sessions and charge grants** — covers: FR-1, FR-2, NFR-2
-  - [ ] **P2.T1.1: `world.flareCharge` plus per-player session start time; grant bounded by `elapsed / STOKE.chargeMs * STOKE.maxCharge`**
-  - [ ] **P2.T1.2: Refuse a start when downed, ended, paused, unstarted, out of range, or the fire is dead; settle the earned portion when eligibility ends (down, leave, fire death, dawn)**
-  - [ ] **P2.T1.3: Duplicate or replayed stops credit at most the ceiling once**
-- [ ] **P2.T2: Dawn tier resolution and payout** — covers: FR-6, FR-7, NFR-4
-  - [ ] **P2.T2.1: Tier from charge; count only enemies at or below the tier as cleared**
-  - [ ] **P2.T2.2: Deposit ember value per cleared enemy into `fireHp` clamped to max, advance pity, spend the charge exactly once**
-  - [ ] **P2.T2.3: All leftovers removed as today, with no payout above the tier**
-- [ ] **P2.T3: Wire the server messages** — covers: FR-5, FR-8
-  - [ ] **P2.T3.1: `handleStoke` dispatch with typed errors for the refused cases**
-  - [ ] **P2.T3.2: `flareFired` broadcast on dawn with tier and cleared count; snapshot carries the real `flareCharge`**
-  - [ ] **P2.T3.3: Charge resets in `restartRun` and survives `startNextNight`**
-- [ ] **P2.T4: Dev verbs** — covers: FR-11
-  - [ ] **P2.T4.1: `charge <0-100>` with help entry; `state` and `players` report the charge**
-- [ ] **P2.T5: Tests** — covers: FR-2, FR-3, FR-6, FR-7, FR-11
-  - [ ] **P2.T5.1: Unit — grant ceiling, tier table, payout and pity, clamp, persistence, restart reset, dev verb**
-  - [ ] **P2.T5.2: Integration — a real socket stoke start/stop, an out-of-range refusal, and a dawn that pays once**
+- [x] **P2.T1: Stoke sessions and charge grants** — covers: FR-1, FR-2, NFR-2
+  - [x] **P2.T1.1: `world.flareCharge` plus per-player session start time; grant bounded by `elapsed / STOKE.chargeMs * STOKE.maxCharge`**
+  - [x] **P2.T1.2: Refuse a start when downed, ended, paused, unstarted, out of range, or the fire is dead; settle the earned portion when eligibility ends (down, leave, fire death, dawn)**
+  - [x] **P2.T1.3: Duplicate or replayed stops credit at most the ceiling once**
+- [x] **P2.T2: Dawn tier resolution and payout** — covers: FR-6, FR-7, NFR-4
+  - [x] **P2.T2.1: Tier from charge; count only enemies at or below the tier as cleared**
+  - [x] **P2.T2.2: Deposit ember value per cleared enemy into `fireHp` clamped to max, advance pity, spend the charge exactly once**
+  - [x] **P2.T2.3: All leftovers removed as today, with no payout above the tier**
+- [x] **P2.T3: Wire the server messages** — covers: FR-5, FR-8
+  - [x] **P2.T3.1: `handleStoke` dispatch with typed errors for the refused cases**
+  - [x] **P2.T3.2: `flareFired` broadcast on dawn with tier and cleared count; snapshot carries the real `flareCharge`**
+  - [x] **P2.T3.3: Charge resets in `restartRun` and survives `startNextNight`**
+- [x] **P2.T4: Dev verbs** — covers: FR-11
+  - [x] **P2.T4.1: `charge <0-100>` with help entry; `state` and `players` report the charge**
+- [x] **P2.T5: Tests** — covers: FR-2, FR-3, FR-6, FR-7, FR-11
+  - [x] **P2.T5.1: Unit — grant ceiling, tier table, payout and pity, clamp, persistence, restart reset, dev verb**
+  - [x] **P2.T5.2: Integration — a real socket stoke start/stop, an out-of-range refusal, and a dawn that pays once**
+
+**Result:** verified — the server owns `flareCharge`/`flareLastStokerId`/`lastFlare` and per-player
+`stokeStartMs`/`lastPosition`; `startStoke` rejects with ordered reasons, `stopStoke` credits under
+the elapsed ceiling and rejects a closed session, `settleStoke` and the per-tick
+`settleIneligibleStoke` settle on down, leave, pause, fire death, range exit, and dawn; `endNight`
+resolves the tier once (0 charge pays nothing), pays 5 HP per cleared enemy and advances pity, then
+clears; `flareFired` is broadcast once and snapshots carry the rounded charge; `charge <0-100>`
+exists in the dev console. Rework fixed the zero-charge payout and start-only proximity check.
+
+**Checkpoint:** `73e9888`
+
+**Evidence:** `conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-2.md`
 
 ## Phase 3: Client Channel and Presentation
 
