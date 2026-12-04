@@ -65,7 +65,7 @@ tests and both builds.
 - **Depends on:** Phase 1
 - **Covers:** FR-5, AC-5
 - **Touches:** `client/src/render/vfx.ts`, `client/src/render/playfield.ts`,
-  `tests/unit/client-ui-art.test.ts`
+  `tests/unit/client-ui-art.test.ts`, `tests/unit/art-vfx.test.ts`
 - **Verification:** `bun run verify`
 - **Status:** pending
 
