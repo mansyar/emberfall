@@ -431,7 +431,10 @@ export function startStoke(world: WorldState, playerId: string): StokeRejection 
     state.stokeStartMs = world.simTimeMs;
     if (world.stokeChannelStartMs === null) {
       world.stokeChannelStartMs = world.simTimeMs;
-      world.stokeChannelReceiptMs = world.wallClockMs;
+      // A room is created between ticks, so `wallClockMs` is still 0 here. Store
+      // null instead: subtracting 0 would read as 1970 and saturate the ceiling.
+      // The first tick backfills the receipt from the real clock.
+      world.stokeChannelReceiptMs = world.wallClockMs > 0 ? world.wallClockMs : null;
       world.stokeChannelGranted = 0;
     }
   }
@@ -2110,6 +2113,11 @@ export function stepWorld(
   dtMs: number,
 ): EnemyContactEvent[] {
   world.wallClockMs = nowMs;
+  // A channel opened before this room's first tick has no receipt yet; start its
+  // wall clock here so a starved loop still bills from the real elapsed time.
+  if (world.stokeChannelStartMs !== null && world.stokeChannelReceiptMs === null) {
+    world.stokeChannelReceiptMs = nowMs;
+  }
   if (world.ended) {
     world.enemies = [];
     world.spawnQueue = [];

@@ -45,7 +45,7 @@ Perf (NFR-1), measured on the same machine against a base image built from `e6ff
 | FR-9 legibility in both art modes and reduced motion | covered | `tests/unit/client-ui-art.test.ts`, `?art=off` and reduced-motion CSS assertions; E2E asserts both clients' toasts |
 | FR-10 protocol v6, v5 rejected | covered | `tests/unit/protocol.test.ts` (`version_mismatch`), codec header check |
 | FR-11 dev `charge` verb and debug state | covered | `tests/unit/dev-edits.test.ts`, `tests/unit/dev-inspect.test.ts`, `client-stoke` debug assertions |
-| FR-12 no gameplay or tuning change | covered | aim/fire/reload/movement/dash/contact suites green unchanged; `content/src` untouched in the track diff |
+| FR-12 no gameplay or tuning change | covered | aim/fire/reload/movement/dash/contact suites green unchanged; no existing `content/src` constant changed (the track only adds `STOKE`) |
 
 ### Non-functional
 
@@ -64,7 +64,7 @@ Perf (NFR-1), measured on the same machine against a base image built from `e6ff
 | AC-1 | pass | `stokeChargeAt` 3,000 ms → 100 in `tests/unit/client-stoke.test.ts` |
 | AC-2 | pass | 1,000 ms → 33 on release and on interruption |
 | AC-3 | pass | night boundary keeps the charge; next dawn spends it (`tests/unit/world.test.ts`) |
-| AC-4 | pass | credits clamp at 100 and the gauge cannot be beaten by two stokers (`creditStoke` tests) |
+| AC-4 | pass | two stokers at 1,500 ms grant 50 and at 2,999 ms 99, four cannot beat the ceiling, and a channel opened before the room's first tick bills from the sim clock (`tests/unit/world.test.ts`) |
 | AC-5 | pass | revive target blocks the channel; `client-revive` suite unchanged |
 | AC-6 | pass | both clients read the snapshot value; `stoke.spec.ts` asserts `flareCharge` on each page |
 | AC-7 | pass | `flareTier` / `kindsClearedByTier` unit tables; E2E sub-34 test clears trash only |

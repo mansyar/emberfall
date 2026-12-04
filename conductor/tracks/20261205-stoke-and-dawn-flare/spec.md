@@ -71,7 +71,7 @@ line). The consequences:
 | FR-4 | If a downed ally is in range, `E` revives; the fire is stoked only when no downed ally is in reach. | must |
 | FR-5 | Every snapshot carries `flareCharge` (integer 0–100) so both clients show the same value. | must |
 | FR-6 | At dawn the flare clears by tier: below 34 clears Swarmling and Spitter only; 34-66 also clears Shade and Cinder; 67 and above also clears Brute. Every leftover enemy is removed either way, including at zero charge — the tier only decides what pays. | must |
-| FR-7 | Each enemy the flare clears inside the tier pays exactly one ember — `EMBER.healPerEmber`, the same for every kind — into fire HP, clamped to the maximum, and advances the ember pity counter without also paying the pity drop. Leftovers above the tier are removed with no payout. | must |
+| FR-7 | Each enemy the flare clears inside the tier pays exactly one ember — `STOKE.emberHealPerCleared`, the same for every kind and equal to `EMBER.healPerEmber` at the shipped tuning — into fire HP, clamped to the maximum, and advances the ember pity counter without also paying the pity drop. Leftovers above the tier are removed with no payout. | must |
 | FR-8 | A `flareFired` event carrying the tier and cleared count reaches every client and drives the burst and toast. | must |
 | FR-9 | Charge is legible: an arc at the fire while channeling, a HUD percentage and prompt when in range, and identical clarity with `?art=off` and reduced motion. | must |
 | FR-10 | Protocol v6 with a `stoke` message and a `flareFired` event; a v5 frame is rejected at join with `version_mismatch`. | must |

@@ -855,6 +855,21 @@ describe('stoke sessions', () => {
     expect(world.flareCharge).toBe(100);
   });
 
+  it('bills a stoke opened before the first tick from the sim clock', () => {
+    const world = stokeWorld();
+    // A fresh room is created between ticks, so the world has never been stepped.
+    expect(world.wallClockMs).toBe(0);
+    expect(startStoke(world, 'p1')).toBeNull();
+    // The room's first tick stamps a real epoch clock; subtracting the sentinel
+    // would read as 1970 and saturate the ceiling.
+    stepWorld(world, [], 1_700_000_000_000, 50);
+    world.simTimeMs = 1000;
+    world.wallClockMs = 1_700_000_000_050;
+
+    expect(stopStoke(world, 'p1', 100)).toBeNull();
+    expect(world.flareCharge).toBe(33);
+  });
+
   it('shares one 3 s channel between two concurrent stokers', () => {
     const world = stokeWorld();
     ensurePlayer(world, 'p2');
