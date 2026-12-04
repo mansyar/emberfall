@@ -30,7 +30,7 @@ The log is authoritative. If a section body disagrees with the log, the log wins
 | D01 | Web-first; Tauri desktop wrapper later | — |
 | D02 | Server-simulated world + client-owned avatars; 20 Hz snapshots | — |
 | D03 | Client-reported player damage (trusted family co-op) | — |
-| D04 | One-screen fixed camera, 1280×720, no scrolling | — |
+| D04 | Follow camera over the 1280×720 design playfield: 48 px dead zone, zoom 1.75 (1.6–2.0), ~90 ms smoothing, arena clamp, reduced-motion snap, `?camera=fixed` fallback | Session-1 finding F2 (one-screen fixed view) |
 | D05 | Private 4-letter room codes only; no accounts, no public matchmaking | — |
 | D06 | Pure run-based v1; no gameplay persistence. SQLite is used only for run records (D102) | §9, §20.5 |
 | D07 | Hybrid fire economy: timer + ember pickups | §6 |
@@ -296,7 +296,7 @@ All keys remappable (D28).
 
 ### 5.4 Camera
 
-Fixed. The entire arena fits one 1280×720 screen. No scrolling, no zoom (D04). This keeps four players legible and removes a class of netcode/UX problems.
+Follow camera over the fixed 1280×720 design space (D04; this supersedes the earlier fixed-view decision, session 1 finding F2). The camera tracks the local avatar inside a 48 px dead zone: the avatar moves freely within ±48 px of the view centre and the view only scrolls once it leaves that box. Default zoom is 1.75, with 1.6–2.0 as the supported range. Motion is exponentially smoothed over ~90 ms (frame steps clamped at 64 ms) and the view is clamped to the arena bounds, so it never shows past the campsite. With reduced motion requested the camera snaps instead of smoothing. `?camera=fixed` restores the shipped one-screen 1280×720 view at zoom 1 for presentation only; gameplay and netcode are identical. The follow view keeps four players legible while letting the arena extend past one screen.
 
 ---
 
@@ -813,7 +813,7 @@ None in v1. Trusted family co-op. The server still validates message shape, enem
 2. **Lobby** — room code (large, copyable), difficulty preset (host), 4 seats, Ready.
 3. **Game HUD** — see below; Esc pauses in solo only.
 4. **Dawn overlay** — private cards, 20 s max, all-ready skip, smart auto-pick.
-5. **Summary** — nights, victory, kills, revives, embers, seed (copyable), **Run It Back** (same team, new seed), personal-best callout.
+5. **Summary** — nights, victory, kills, revives, embers, seed (copyable), personal-best callout. The shipped end-of-run cards (M1b defeat and victory) offer **Restart**, which resets the run in place for the same room and roster (same seed, night 1, full HP; any player may ask, including a downed or spectating player), and **Back to lobby**, which removes the caller from the roster and returns them to the lobby. Neither action reloads the page.
 6. **Settings** — volume, screen shake, damage numbers, key remapping, UI scale (1×/1.5×/2×), reset hints.
 
 ### 17.2 HUD layout
@@ -948,7 +948,7 @@ Browser (PixiJS)  ⇄  WebSocket  ⇄  Bun server
 emberfall/
   client/     Vite + TS + PixiJS
     src/
-      render/     sprites, fixed camera, particles
+      render/     sprites, follow camera, particles
       input/      keyboard + mouse + remap
       net/        socket, interpolation
       state/      local world mirror

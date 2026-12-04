@@ -283,6 +283,12 @@
   color: var(--color-text-muted);
 }
 
+.hud-overlay--ended {
+  /* The defeat card carries buttons; the HUD itself is pane-through, so without
+     this the canvas beneath it swallows every click. */
+  pointer-events: auto;
+}
+
 .hud-overlay--ended .hud-overlay-title {
   color: var(--color-fire-mid);
 }

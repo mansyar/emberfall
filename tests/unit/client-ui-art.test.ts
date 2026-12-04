@@ -182,6 +182,17 @@ describe('down and revive HUD markup', () => {
     expect(hudSource).toContain('formatSummary(summary)');
   });
 
+  it('lets the defeat card receive clicks without waking the downed card', async () => {
+    const hud = await stylesheet('hud.css');
+    // `.hud` is pointer-events: none so the playfield keeps the mouse. The
+    // defeat card has buttons and must opt back in, or the canvas under it
+    // intercepts every click on Restart and Back to lobby.
+    expect(hud).toMatch(/\.hud-overlay--ended \{[^}]*pointer-events: auto;/s);
+    // The down/revive card has no controls; leaving it pane-through keeps aim
+    // and mouse behaviour over the playfield unchanged.
+    expect(hud).not.toMatch(/\.hud-overlay \{[^}]*pointer-events: auto;/s);
+  });
+
   it('styles the prompt, toast, and overlay timer with no new art URLs', async () => {
     const hud = await stylesheet('hud.css');
     for (const selector of ['.hud-prompt', '.hud-toast', '.hud-overlay-timer']) {
