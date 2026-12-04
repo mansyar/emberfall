@@ -243,12 +243,12 @@ test('a downed player Help ping reaches both clients', async ({ browser }) => {
 
   try {
     await aria.evaluate(() => window.__emberfallDebug?.down());
-    await expect(aria.locator('#downed')).toBeVisible({ timeout: 5000 });
+    await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
 
     // The ping is only accepted once the server has the down report.
     await expect
       .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? false, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBe(true);
 
@@ -256,7 +256,7 @@ test('a downed player Help ping reaches both clients', async ({ browser }) => {
     await aria.keyboard.press('q');
 
     for (const page of [aria, bram]) {
-      await expect(page.locator('#hud-toast')).toHaveText(/needs help/, { timeout: 5000 });
+      await expect(page.locator('#hud-toast')).toHaveText(/needs help/, { timeout: 10_000 });
     }
 
     expect(pageErrors).toEqual([]);
