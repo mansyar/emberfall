@@ -116,7 +116,7 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 - **Covers:** FR-6, FR-7, FR-12, AC-7, AC-8, AC-12, AC-13, NFR-1, NFR-3, NFR-5
 - **Touches:** `tests/e2e/stoke.spec.ts`, `tests/e2e/fixtures.ts`, `README.md`, `docs/GDD.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Two-client container E2E** — covers: AC-13
   - [ ] **P4.T1.1: Fill the charge, end a night with leftover heavies, assert the fire heal, the toast, and `flareCharge` 0**
