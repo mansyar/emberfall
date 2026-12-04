@@ -50,7 +50,7 @@ green at 9/9 including both restart flows and the camera fallback.
 | NFR-5 restart atomic for the room | covered | one `restartRun` then one snapshot then one `runRestarted`; stale-report grace armed for every roster player (`tests/integration/restart-leave.test.ts`) |
 | AC-1 character at least ~1.7x and inside the view | covered | radius 6→10 (1.67x radius, 2.8x area); E2E restart test asserts the canvas and HUD; `?art=off` shapes scale too |
 | AC-2 `?camera=fixed` reproduces the shipped view | covered | camera unit tests + E2E camera test (zoom 1, mode fixed) |
-| AC-3 shot visibly traceable; cadence/damage/reload unchanged | covered | core 3→5 px, trail 14×1→24×2; `PISTOL` values pinned |
+| AC-3 shot visibly traceable; cadence/damage/reload unchanged | covered | core 3->5 px, trail 14x1->24x2; `PISTOL` values pinned; runtime: `shot-trace.png` in the PR media shows the wider core and trail at 1.75x zoom |
 | AC-4 reduced motion snaps and clamps | covered | `client-camera` unit tests |
 | AC-5 VFX/ring/glow within budget | covered | `art-vfx` px budget assertions; `client-ui-art` glow/ring equality |
 | AC-6 two clients restart to night 1, full HP, same roster and code | covered | E2E test 1 + `restart-leave` integration |
