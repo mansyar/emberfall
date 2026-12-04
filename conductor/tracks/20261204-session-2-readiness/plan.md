@@ -106,7 +106,7 @@ exit 0 with 66 files / 887 tests and both builds.
   `tests/integration/restart-leave.test.ts` (new),
   `tests/unit/client-ui-art.test.ts`
 - **Verification:** `bun run verify && bun run test:integration`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Bump the protocol to v5** - covers: FR-6, FR-8, NFR-2
   - [ ] **P3.T1.1:** Add `restart` and `leave` client messages and the server
