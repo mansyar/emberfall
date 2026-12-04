@@ -5,8 +5,8 @@
 - Base: `fc9146d33c29e0c7df94d9ae11121a7bd7f8b00a`
 - Head under review: `2f18487` (`38ab3d5` is the runtime head; the review-fix phases are R1 `e517ec9` and R2 `38ab3d5`)
 - Reviewer: `conductor-reviewer` subagent, read-only
-- Round: 2 (delta re-review of R1; round 3 delta covers R2)
-- Verdict: **PASS WITH FINDINGS**
+- Round: 3 (final; R1 and R2 deltas both confirmed)
+- Verdict: **PASS**
 
 ## Verification run
 
@@ -91,6 +91,20 @@ in the table below, and raised two new Low findings in the R1 code.
 | F8 | fixed | `TestClient.closed()` in `tests/integration/helpers.ts` |
 | F9 | Low, fixed in Phase R2 | `SnapshotTimeline.reset` dropped the fresh post-restart frame (`firstKept === -1`), freezing remote avatars up to 50 ms; now keeps the newest frame as the anchor, with a real-order test |
 | F10 | Low, fixed in Phase R2 | `handleError` did not clear `restartInFlight`, so a refused restart stranded the defeat card; now clears the flag and re-arms the end actions |
+## Round 3 - final delta confirmation
+
+The round-3 reviewer confirmed both R2 findings and found no regression and no new
+finding.
+
+| ID | Status | Evidence |
+| --- | --- | --- |
+| F9 | fixed | `client/src/game/interpolation.ts:281-292` keeps the newest frame as the anchor when `firstKept === -1`; the sampler's `count === 1` branch returns it directly, so no interpolation or extrapolation crosses the restart and the 100 ms delay resumes on the next 20 Hz frame. Tests `tests/unit/client-interpolation.test.ts:236-248` (real push-then-reset order) and `:224-234`; the prefix-drop invariant is still pinned at `:250-262`. |
+| F10 | fixed | `client/src/main.ts:456-461` clears `restartInFlight` and calls `setEndActionsBusy(false)` before surfacing the error. The state machine is total: request `:474-475`, success `:503-505`, error `:458-459`, fresh ended transition `:299-300`, welcome `:344-346`, lobby `:525-527`. |
+
+Round 3 also supplied the human-readable half of FR-4/AC-3, which the unit suites can
+only pin geometrically: `shot-trace.png` (attached to the PR) shows a fired round's
+wider core and trail crossing the frame at 1.75x zoom, next to the 20 px body, with
+fire cadence, damage, and reload unchanged.
 ## Plan compliance
 
 - Every phase contract was followed; the Phase 4 Touches were amended twice
@@ -116,7 +130,8 @@ in the table below, and raised two new Low findings in the R1 code.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 4 | 4 | 0 |
 | 2 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 | 8 |
+| 3 | PASS | 0 | 0 | 0 | 0 | 2 |
 
 ## Doc sync
 
-`pending` — the post-review sync runs after the fix phase.
+`none` - README and GDD were reconciled in Phase 4; the review-fix phases changed no documented behaviour. No conductor doc (`product.md`, `product-guidelines.md`, `tech-stack.md`) mentions the camera, restart, or lobby.
