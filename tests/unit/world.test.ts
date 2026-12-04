@@ -3,7 +3,18 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { MAX_HP, NIGHT_PHASE, createRng } from '@emberfall/shared';
-import { CAMPSITE, CARDS, REVIVE, SHADE } from '@emberfall/content';
+import {
+  BRUTE,
+  CAMPSITE,
+  CARDS,
+  CINDER,
+  REVIVE,
+  SHADE,
+  SPITTER,
+  STOKE,
+  SWARMLING,
+  enemyByKind,
+} from '@emberfall/content';
 
 import { statsFor } from '../../server/src/sim/loadout.ts';
 import {
@@ -16,12 +27,21 @@ import {
   endNight,
   ensurePlayer,
   evaluateEnd,
+  flareTier,
   isTargetable,
+  jumpToNight,
+  kindsClearedByTier,
   recordKill,
   removePlayer,
+  restartRun,
   revivePlayer,
+  settleIneligibleStoke,
+  settleStoke,
   startCombat,
+  startNextNight,
+  startStoke,
   stepWorld,
+  stopStoke,
   tickBleedout,
   type EnemyState,
   type PlayerCombatState,
@@ -72,6 +92,8 @@ function freshPlayer(): PlayerCombatState {
     picksRemaining: 0,
     bankedPicks: 0,
     ready: false,
+    lastPosition: { x: CAMPSITE.fire.x, y: CAMPSITE.fire.y },
+    stokeStartMs: null,
   };
 }
 
@@ -174,7 +196,11 @@ describe('applyReport', () => {
     const position = applyReport(world, { x: 640, y: 300 }, report({ hp: 60 }));
 
     expect(position).toEqual({ x: 640, y: 300 });
-    expect(world.players.get('p1')).toEqual({ ...freshPlayer(), hp: 60 });
+    expect(world.players.get('p1')).toEqual({
+      ...freshPlayer(),
+      hp: 60,
+      lastPosition: { x: 640, y: 300 },
+    });
   });
 
   it('turns a 0 HP report into downed and forces HP to 0', () => {
@@ -745,5 +771,393 @@ describe('simulation determinism', () => {
       const source = readFileSync(new URL(file, directory), 'utf8');
       expect(source, `${file} must use the seeded RNG`).not.toContain('Math.random');
     }
+  });
+});
+
+/** A live night-one room with one player standing at the fire. */
+function stokeWorld(): WorldState {
+  const world = createWorld(createRng(1));
+  ensurePlayer(world, 'p1');
+  startCombat(world, [{ id: 'p1', x: CAMPSITE.fire.x, y: CAMPSITE.fire.y }]);
+  return world;
+}
+
+function enemyAt(id: number, kind: number): EnemyState {
+  const config = enemyByKind(kind);
+  if (config === undefined) {
+    throw new Error(`no enemy with kind ${kind}`);
+  }
+  return {
+    id,
+    kind,
+    x: 100,
+    y: 300,
+    hp: config.hp,
+    maxHp: config.hp,
+    behavior: config.behavior,
+    nextContactAtMs: 0,
+    nextAttackAtMs: 0,
+    fuseAtMs: 0,
+  };
+}
+
+function flareWorld(kinds: readonly number[], charge: number): WorldState {
+  const world = stokeWorld();
+  world.enemies = kinds.map((kind, index) => enemyAt(index + 1, kind));
+  world.flareCharge = charge;
+  world.fireHp = 60;
+  return world;
+}
+
+describe('stoke sessions', () => {
+  it('credits the full ceiling after three seconds', () => {
+    const world = stokeWorld();
+
+    expect(startStoke(world, 'p1')).toBeNull();
+    world.simTimeMs = 3000;
+    expect(stopStoke(world, 'p1', 100)).toBeNull();
+
+    expect(world.flareCharge).toBe(100);
+    expect(world.flareLastStokerId).toBe('p1');
+    expect(world.players.get('p1')?.stokeStartMs).toBeNull();
+  });
+
+  it('floors a one-second session to 33 charge', () => {
+    const world = stokeWorld();
+    startStoke(world, 'p1');
+    world.simTimeMs = 1000;
+    stopStoke(world, 'p1', 100);
+
+    expect(world.flareCharge).toBe(33);
+  });
+
+  it('keeps only the earned part of an oversized release and caps the total', () => {
+    const world = stokeWorld();
+    startStoke(world, 'p1');
+    world.simTimeMs = 1500;
+    stopStoke(world, 'p1', 90);
+    expect(world.flareCharge).toBe(50);
+
+    startStoke(world, 'p1');
+    world.simTimeMs = 3000;
+    stopStoke(world, 'p1', 100);
+    expect(world.flareCharge).toBe(100);
+  });
+
+  it('refuses a second stop without crediting anything', () => {
+    const world = stokeWorld();
+    startStoke(world, 'p1');
+    world.simTimeMs = 1500;
+    stopStoke(world, 'p1', 50);
+
+    expect(stopStoke(world, 'p1', 100)).toBe('not_stoking');
+    expect(world.flareCharge).toBe(50);
+    expect(world.flareLastStokerId).toBe('p1');
+  });
+
+  it('keeps the original start time on a repeat start', () => {
+    const world = stokeWorld();
+    expect(startStoke(world, 'p1')).toBeNull();
+    world.simTimeMs = 1000;
+    expect(startStoke(world, 'p1')).toBeNull();
+    world.simTimeMs = 2000;
+    stopStoke(world, 'p1', 100);
+
+    expect(world.flareCharge).toBe(66);
+  });
+
+  it('refuses an out-of-range start', () => {
+    const world = stokeWorld();
+    applyReport(
+      world,
+      CAMPSITE.fire,
+      report({
+        x: CAMPSITE.fire.x + 200,
+        y: CAMPSITE.fire.y,
+      }),
+    );
+
+    expect(startStoke(world, 'p1')).toBe('range');
+    expect(world.players.get('p1')?.stokeStartMs).toBeNull();
+  });
+
+  it('refuses downed, missing, paused, ended, dead-fire, and non-night starters', () => {
+    const downed = stokeWorld();
+    downPlayer(downed, 'p1');
+    expect(startStoke(downed, 'p1')).toBe('downed');
+    expect(startStoke(downed, 'ghost')).toBe('downed');
+
+    const paused = stokeWorld();
+    paused.paused = true;
+    expect(startStoke(paused, 'p1')).toBe('paused');
+
+    const ended = stokeWorld();
+    ended.ended = true;
+    expect(startStoke(ended, 'p1')).toBe('ended');
+
+    const noFire = stokeWorld();
+    noFire.fireHp = 0;
+    expect(startStoke(noFire, 'p1')).toBe('fire');
+
+    const unstarted = createWorld(createRng(1));
+    ensurePlayer(unstarted, 'p1');
+    expect(startStoke(unstarted, 'p1')).toBe('phase');
+
+    const dawn = stokeWorld();
+    dawn.phase = NIGHT_PHASE.dawn;
+    expect(startStoke(dawn, 'p1')).toBe('phase');
+  });
+
+  it('settles an open session from the server clock, ignoring a client number', () => {
+    const world = stokeWorld();
+    const state = ensurePlayer(world, 'p1');
+    startStoke(world, 'p1');
+    world.simTimeMs = 3000;
+
+    settleStoke(world, state);
+
+    expect(world.flareCharge).toBe(100);
+    expect(world.flareLastStokerId).toBe('p1');
+    expect(state.stokeStartMs).toBeNull();
+    settleStoke(world, state);
+    expect(world.flareCharge).toBe(100);
+  });
+
+  it('does not credit a stop or settle after a session was closed', () => {
+    const world = stokeWorld();
+    world.flareCharge = 20;
+    world.flareLastStokerId = 'p2';
+    const state = ensurePlayer(world, 'p1');
+
+    expect(stopStoke(world, 'p1', 100)).toBe('not_stoking');
+    settleStoke(world, state);
+
+    expect(world.flareCharge).toBe(20);
+    expect(world.flareLastStokerId).toBe('p2');
+  });
+
+  it('settles an out-of-range stoker with the part already earned', () => {
+    const world = stokeWorld();
+    const state = ensurePlayer(world, 'p1');
+    expect(startStoke(world, 'p1')).toBeNull();
+    world.simTimeMs = 1000;
+
+    state.lastPosition = {
+      x: CAMPSITE.fire.x + STOKE.rangePx + STOKE.rangeTolerancePx + 1,
+      y: CAMPSITE.fire.y,
+    };
+    settleIneligibleStoke(world);
+
+    expect(world.flareCharge).toBe(33);
+    expect(state.stokeStartMs).toBeNull();
+    expect(stopStoke(world, 'p1', 100)).toBe('not_stoking');
+    expect(world.flareCharge).toBe(33);
+  });
+
+  it('settles an open session while the room is paused', () => {
+    const world = stokeWorld();
+    const state = ensurePlayer(world, 'p1');
+    expect(startStoke(world, 'p1')).toBeNull();
+    world.simTimeMs = 500;
+    world.paused = true;
+
+    settleIneligibleStoke(world);
+
+    expect(world.flareCharge).toBe(16);
+    expect(state.stokeStartMs).toBeNull();
+  });
+
+  it('leaves an in-range, alive stoker open', () => {
+    const world = stokeWorld();
+    expect(startStoke(world, 'p1')).toBeNull();
+    world.simTimeMs = 1000;
+
+    settleIneligibleStoke(world);
+
+    expect(world.players.get('p1')?.stokeStartMs).toBe(0);
+    expect(world.flareCharge).toBe(0);
+    expect(stopStoke(world, 'p1', 100)).toBeNull();
+    expect(world.flareCharge).toBe(33);
+  });
+
+  it('settles the open session when a player goes down, before embers drop', () => {
+    const world = stokeWorld();
+    startStoke(world, 'p1');
+    world.simTimeMs = 3000;
+
+    applyReport(
+      world,
+      CAMPSITE.fire,
+      report({
+        x: CAMPSITE.fire.x,
+        y: CAMPSITE.fire.y,
+        hp: 0,
+      }),
+    );
+
+    expect(world.flareCharge).toBe(100);
+    expect(world.players.get('p1')?.stokeStartMs).toBeNull();
+    expect(world.players.get('p1')?.downed).toBe(true);
+  });
+
+  it('settles the open session when a player leaves', () => {
+    const world = stokeWorld();
+    startStoke(world, 'p1');
+    world.simTimeMs = 1500;
+
+    removePlayer(world, 'p1');
+
+    expect(world.flareCharge).toBe(50);
+    expect(world.flareLastStokerId).toBe('p1');
+    expect(world.players.size).toBe(0);
+  });
+
+  it('settles every open session before the fire death ends the run', () => {
+    const world = stokeWorld();
+    ensurePlayer(world, 'p2');
+    startStoke(world, 'p1');
+    startStoke(world, 'p2');
+    world.simTimeMs = 3000;
+
+    damageFire(world, world.fireHp);
+
+    expect(world.flareCharge).toBe(100);
+    expect(world.players.get('p1')?.stokeStartMs).toBeNull();
+    expect(world.players.get('p2')?.stokeStartMs).toBeNull();
+    expect(world.ended).toBe(true);
+  });
+
+  it('keeps charge across nights and clears open sessions on a jump', () => {
+    const world = stokeWorld();
+    startStoke(world, 'p1');
+    world.simTimeMs = 1500;
+    stopStoke(world, 'p1', 50);
+
+    startNextNight(world);
+    expect(world.flareCharge).toBe(50);
+
+    startStoke(world, 'p1');
+    expect(jumpToNight(world, 1)).toBe(true);
+    expect(world.flareCharge).toBe(50);
+    expect(world.players.get('p1')?.stokeStartMs).toBeNull();
+  });
+
+  it('clears all flare state on restart', () => {
+    const world = stokeWorld();
+    startStoke(world, 'p1');
+    world.simTimeMs = 1500;
+    stopStoke(world, 'p1', 50);
+    world.lastFlare = { charge: 50, tier: 1, cleared: 1, emberHeal: 5 };
+
+    restartRun(world, [{ id: 'p1', x: CAMPSITE.fire.x, y: CAMPSITE.fire.y }]);
+
+    expect(world.flareCharge).toBe(0);
+    expect(world.flareLastStokerId).toBeNull();
+    expect(world.lastFlare).toBeNull();
+    expect(world.players.get('p1')?.stokeStartMs).toBeNull();
+  });
+});
+
+describe('dawn flare tiers', () => {
+  it('resolves the tier table at the two thresholds', () => {
+    expect(flareTier(20)).toBe(0);
+    expect(flareTier(33)).toBe(0);
+    expect(flareTier(34)).toBe(1);
+    expect(flareTier(50)).toBe(1);
+    expect(flareTier(66)).toBe(1);
+    expect(flareTier(67)).toBe(2);
+    expect(flareTier(80)).toBe(2);
+    expect(flareTier(100)).toBe(2);
+  });
+
+  it('clears the declared kinds per tier', () => {
+    expect(kindsClearedByTier(0)).toEqual([SWARMLING.kind, SPITTER.kind]);
+    expect(kindsClearedByTier(1)).toEqual([SHADE.kind, SWARMLING.kind, CINDER.kind, SPITTER.kind]);
+    expect(kindsClearedByTier(2)).toEqual([
+      SHADE.kind,
+      SWARMLING.kind,
+      CINDER.kind,
+      SPITTER.kind,
+      BRUTE.kind,
+    ]);
+  });
+
+  it('pays five HP per drop to the last stoker and advances their pity', () => {
+    const world = flareWorld(
+      Array.from({ length: 7 }, () => SHADE.kind),
+      80,
+    );
+    const stoker = ensurePlayer(world, 'p2');
+    world.flareLastStokerId = 'p2';
+
+    endNight(world);
+
+    expect(world.lastFlare).toEqual({ charge: 80, tier: 2, cleared: 7, emberHeal: 5 });
+    expect(stoker.emberPity).toBe(2);
+    expect(world.fireHp).toBe(80);
+    expect(world.enemies).toEqual([]);
+    expect(world.flareCharge).toBe(0);
+    expect(world.flareLastStokerId).toBeNull();
+  });
+
+  it('falls back to the first player when the last stoker left', () => {
+    const world = flareWorld(
+      Array.from({ length: 5 }, () => SHADE.kind),
+      80,
+    );
+    world.flareLastStokerId = 'gone';
+    const first = world.players.values().next().value;
+    if (first === undefined) {
+      throw new Error('expected a player');
+    }
+
+    endNight(world);
+
+    expect(first.emberPity).toBe(0);
+    expect(world.lastFlare?.emberHeal).toBe(5);
+  });
+
+  it('removes above-tier enemies without paying for them', () => {
+    const world = flareWorld(
+      [
+        ...Array.from({ length: 10 }, () => SWARMLING.kind),
+        ...Array.from({ length: 3 }, () => SHADE.kind),
+      ],
+      20,
+    );
+
+    endNight(world);
+
+    expect(world.lastFlare).toEqual({ charge: 20, tier: 0, cleared: 10, emberHeal: 5 });
+    expect(world.fireHp).toBe(80);
+    expect(world.enemies).toEqual([]);
+  });
+
+  it('spends nothing at zero charge even with tier-zero enemies on the field', () => {
+    const world = flareWorld(
+      Array.from({ length: 3 }, () => SWARMLING.kind),
+      0,
+    );
+    const state = ensurePlayer(world, 'p1');
+    state.emberPity = 3;
+    const fireHpBeforeFlare = world.fireHp;
+
+    endNight(world);
+
+    expect(world.lastFlare).toEqual({ charge: 0, tier: 0, cleared: 0, emberHeal: 0 });
+    expect(state.emberPity).toBe(3);
+    expect(world.fireHp).toBe(fireHpBeforeFlare + world.run.dawnFireHeal);
+    expect(world.enemies).toEqual([]);
+  });
+
+  it('spends the charge exactly once at dawn', () => {
+    const world = flareWorld([SHADE.kind], 100);
+
+    endNight(world);
+    expect(world.flareCharge).toBe(0);
+    expect(world.lastFlare).not.toBeNull();
+
+    endNight(world);
+    expect(world.lastFlare).toEqual({ charge: 0, tier: 0, cleared: 0, emberHeal: 0 });
   });
 });

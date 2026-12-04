@@ -196,6 +196,7 @@ const DEV_COMMANDS: readonly DevCommandInfo[] = [
   },
   { verb: 'seed', usage: 'seed <code>', summary: 'Reseed future random draws.' },
   { verb: 'restart', usage: 'restart [seed]', summary: 'Reset the run in place at night one.' },
+  { verb: 'charge', usage: 'charge <0-100>', summary: 'Set the dawn flare charge.' },
 ];
 
 /** One player as `players`, `loadout`, and `state` report them. */
@@ -512,6 +513,7 @@ function stateData(context: DevContext): unknown {
     remainingMs: remainingMs(world),
     fireHp: world.fireHp,
     fireMaxHp: world.fireMaxHp,
+    flareCharge: world.flareCharge,
     lightRadius: world.lightRadius,
     ended: world.ended,
     started: world.started,
@@ -1304,6 +1306,23 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
         ok: true,
         output: `Seed "${code}".`,
         data: { seed: context.world.seed },
+      };
+    }
+
+    case 'charge': {
+      if (tokens.length !== 2) {
+        return invalidArgs('Usage: charge <0-100>.');
+      }
+      const charge = parseIntegerToken(tokens[1]);
+      if (charge === null || charge < 0 || charge > 100) {
+        return invalidArgs('charge must be an integer from 0 to 100.');
+      }
+      context.world.flareCharge = charge;
+      context.world.flareLastStokerId = null;
+      return {
+        ok: true,
+        output: `Charge set to ${charge}.`,
+        data: { flareCharge: charge },
       };
     }
 

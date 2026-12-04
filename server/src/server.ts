@@ -35,6 +35,7 @@ import {
   type SnapshotMessage,
   type SnapshotPlayer,
   type StateMessage,
+  type StokeMessage,
 } from '@emberfall/shared';
 import {
   cardById,
@@ -68,8 +69,11 @@ import {
   revivePlayer,
   setPlayerReady,
   startCombat,
+  startStoke,
   stepWorld,
+  stopStoke,
   type EnemyContactEvent,
+  type FlareResolution,
   type WorldState,
 } from './sim/world.ts';
 import { DEFAULT_CLIENT_DIR, isImmutableAsset, resolveStaticPath } from './static.ts';
@@ -226,8 +230,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
             ? Math.max(0, Math.ceil(world.dawnRemainingMs))
             : 0,
       lightRadius: world.lightRadius,
-      // Phase 2 supplies the live dawn-flare charge; v6 snapshots carry the field.
-      flareCharge: 0,
+      flareCharge: Math.round(world.flareCharge),
       fireHp: world.fireHp,
       fireMaxHp: world.fireMaxHp,
       ended: world.ended,
@@ -266,6 +269,30 @@ export function createServer(options: ServerOptions = {}): GameServer {
         socket.send(frame);
       } catch (error) {
         console.warn(`Dropped a snapshot for room ${room.code}:`, error);
+      }
+    }
+  }
+
+  /** Sends one resolved dawn flare to the whole room, encoded once. */
+  function broadcastFlare(room: Room, flare: FlareResolution): void {
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage({ type: 'flareFired', ...flare });
+    } catch (error) {
+      console.error(`Could not encode the flare for room ${room.code}:`, error);
+      return;
+    }
+
+    for (const socket of sockets) {
+      try {
+        socket.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a flare for room ${room.code}:`, error);
       }
     }
   }
@@ -476,6 +503,42 @@ export function createServer(options: ServerOptions = {}): GameServer {
     player.y = resolved.y;
     player.aim = message.aim;
     evaluateEnd(world, room.players.values());
+  }
+
+  /** Opens or closes a stoke session, translating sim rejections to error codes. */
+  function handleStoke(socket: Socket, message: StokeMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      sendError(socket, 'invalid_message', 'Join a room before stoking.');
+      return;
+    }
+    if (!Number.isFinite(message.charge)) {
+      sendError(socket, 'invalid_message', 'Stoke charge must be finite.');
+      return;
+    }
+
+    const room = registry.getRoom(roomCode);
+    const world = worlds.get(roomCode);
+    if (room === undefined || world === undefined || !room.players.has(playerId)) {
+      sendError(socket, 'invalid_message', 'Join a room before stoking.');
+      return;
+    }
+
+    const rejection =
+      message.phase === 'start'
+        ? startStoke(world, playerId)
+        : stopStoke(world, playerId, message.charge);
+    if (rejection === null) {
+      return;
+    }
+
+    if (rejection === 'range') {
+      sendError(socket, 'out_of_range', 'Move closer to the fire to stoke.');
+    } else if (rejection === 'ended' || rejection === 'paused' || rejection === 'phase') {
+      sendError(socket, 'invalid_phase', 'Stoking is not available right now.');
+    } else {
+      sendError(socket, 'invalid_message', 'That stoke request cannot be accepted.');
+    }
   }
 
   /**
@@ -875,7 +938,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         // The server does not probe clients in M0; an echo is harmless.
         return;
       case 'stoke':
-        // Stoke validation and charge state are implemented in Phase 2.
+        handleStoke(socket, message);
         return;
       default:
         sendError(socket, 'invalid_message', 'The server does not accept that message.');
@@ -1147,6 +1210,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
         const contacts = stepWorld(world, room.players.values(), nowMs, TICK_MS * world.timeScale);
         if (contacts.length > 0) {
           broadcastContacts(room, contacts);
+        }
+
+        if (world.lastFlare !== null) {
+          const flare = world.lastFlare;
+          world.lastFlare = null;
+          broadcastFlare(room, flare);
         }
 
         // A new dawn sends one private offer per socket, never a broadcast.
