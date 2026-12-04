@@ -6,13 +6,13 @@
   readable zoom, the body is ~1.7x larger, and the pistol shot is traceable -
   with aim, cadence, reload, movement, and dash untouched.
 - **Depends on:** none
-- **Covers:** FR-1, FR-2, FR-3, FR-4, FR-10, FR-11, NFR-1, NFR-3, AC-1, AC-2,
-  AC-3, AC-4
+- **Covers:** FR-1, FR-2, FR-3, FR-4, FR-10, FR-11, FR-12, NFR-1, NFR-3, AC-1,
+  AC-2, AC-3, AC-4
 - **Touches:** `client/src/game/constants.ts`, `client/src/game/game.ts`,
   `client/src/render/camera.ts` (new), `client/src/render/playfield.ts`,
-  `client/src/render/world.ts`, `client/src/main.ts`, `client/src/debug.ts`,
-  `tests/unit/client-camera.test.ts` (new), `tests/unit/client-ui-art.test.ts`,
-  `tests/unit/client-movement.test.ts`
+  `client/src/render/combat.ts`, `client/src/render/world.ts`, `client/src/main.ts`,
+  `client/src/debug.ts`, `tests/unit/client-camera.test.ts` (new),
+  `tests/unit/client-ui-art.test.ts`, `tests/unit/client-movement.test.ts`
 - **Verification:** `bun run verify`
 - **Status:** pending
 
@@ -87,11 +87,12 @@
 - **Goal:** A finished run can be restarted in place or left for the lobby,
   without a reload, from any player state.
 - **Depends on:** Phase 1 (the overlay and canvas geometry must be stable)
-- **Covers:** FR-6, FR-7, FR-8, FR-9, NFR-2, NFR-5, AC-6, AC-7, AC-8, AC-9,
-  AC-10
+- **Covers:** FR-6, FR-7, FR-8, FR-9, FR-12, NFR-2, NFR-5, AC-6, AC-7, AC-8,
+  AC-9, AC-10
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`,
   `server/src/server.ts`, `server/src/sim/world.ts`, `client/src/net/connection.ts`,
-  `client/src/main.ts`, `client/src/ui/hud.ts`, `client/index.html`,
+  `client/src/main.ts`, `client/src/ui/hud.ts`, `client/src/debug.ts`,
+  `client/index.html`,
   `client/src/styles/hud.css`, `tests/unit/protocol.test.ts`,
   `tests/integration/restart-leave.test.ts` (new),
   `tests/unit/client-ui-art.test.ts`
