@@ -37,7 +37,48 @@
 | RM-8   | Tech debt: Node 20 action bumps, dev-console sweep test, shot-trail clamp | chore   | low      | —          | —     | user   |
 | RM-9   | Post-v1: endless, meta-progression, Tauri exe, and more content   | feature | low      | RM-7       | —     | user   |
 
-## Dropped
+## Solution notes from session 1
+
+Session 1 (`docs/playtest/session-1/findings.md`) produced three fixes and one
+constraint. These are intent sketches to start each spec from, not committed
+designs — the track's spec decides the final numbers.
+
+**RM-12 — legibility (F2 High, F3 Medium, F4 keep)**
+
+- *Frame:* the world is a fixed 1280×720 view with a 12 px player (radius 6), so
+  the character is under 2% of screen height. Either add a follow camera that
+  keeps the local player centred at a bounded zoom (roughly 1.6–2.0×, smoothed,
+  with a small dead zone so aiming does not jitter the view), or shrink the
+  world design space and let the HUD stay screen-space. Pick one and record the
+  GDD D04/§5.4 delta in the same change — that section still describes the fixed
+  view.
+- *Player:* raise the visual body to roughly 10–12 px radius and scale the
+  sprite/shape to match. Keep the collision radius a separate constant if the
+  larger body changes contact and movement feel.
+- *Bullet:* the pistol core is 3 px with an 8 px sprite; widen the core and
+  lengthen the trail so a shot is traceable across the frame.
+- *VFX:* normalise particle spawn scale to the new body size (current groups run
+  0.35–0.9), and bring the revive burst ring (26 px) and wisp glow (20 px) into
+  proportion.
+- *Constraint for F4:* no change to aim, fire, or reload timing and feel. This
+  track moves the picture, not the gun.
+
+**RM-13 — end-of-run actions (F1 High)**
+
+- Add **Restart** and **Back to lobby** to the defeat overlay (`#ended`), which
+  today carries a title only; the restart control currently exists only inside
+  the dawn victory panel.
+- Restart must work without reloading the page: reuse the server's run reset
+  instead of the current reload handler, and keep the room code intact.
+- Back to lobby should leave the room cleanly (socket closed, room code cleared)
+  so players can create or join another room from the same tab.
+- Cover the states that actually happen after a wipe: a downed player
+  restarting, a spectating player restarting, and any player triggering it
+  rather than only the host.
+- The defeat summary should keep the nights/kills/revives line added by the
+  revive track.
+
+
 
 | id   | title | reason |
 | ---- | ----- | ------ |
