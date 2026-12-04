@@ -192,14 +192,17 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 - **Covers:** NFR-2, AC-4, FR-7, FR-12
 - **Touches:** `server/src/sim/world.ts`, `tests/unit/world.test.ts`, `conductor/tracks/20261205-stoke-and-dawn-flare/spec.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R2.T1: A channel opened before the first tick bills from the sim clock** — covers: NFR-2, AC-4
-  - [ ] **R2.T1.1: Store a null receipt while `wallClockMs` is 0 and backfill it on the first tick**
-  - [ ] **R2.T1.2: Test that a pre-tick session grants 33 at 1,000 ms instead of saturating at 100; red before the fix**
-- [ ] **R2.T2: The written requirement names the constant the code pays** — covers: FR-7
-  - [ ] **R2.T2.1: FR-7 cites `STOKE.emberHealPerCleared` and notes it equals `EMBER.healPerEmber`**
-- [ ] **R2.T3: The integrated evidence stops crediting tests that do not exist** — covers: AC-4, FR-12
-  - [ ] **R2.T3.1: AC-4 points at the concurrency and pre-tick cases; FR-12 says no existing constant changed**
-- [ ] **R2.T4: Attribution of a shared channel is recorded** — covers: NFR-2
-  - [ ] **R2.T4.1: Record why the last-stoker credit is accepted (rate-correct, needs a modified client) in `review.md` debt**
+- [x] **R2.T1: A channel opened before the first tick bills from the sim clock** — covers: NFR-2, AC-4
+  - [x] **R2.T1.1: Store a null receipt while `wallClockMs` is 0 and backfill it on the first tick**
+  - [x] **R2.T1.2: Test that a pre-tick session grants 33 at 1,000 ms instead of saturating at 100; red before the fix**
+- [x] **R2.T2: The written requirement names the constant the code pays** — covers: FR-7
+  - [x] **R2.T2.1: FR-7 cites `STOKE.emberHealPerCleared` and notes it equals `EMBER.healPerEmber`**
+- [x] **R2.T3: The integrated evidence stops crediting tests that do not exist** — covers: AC-4, FR-12
+  - [x] **R2.T3.1: AC-4 points at the concurrency and pre-tick cases; FR-12 says no existing constant changed**
+- [x] **R2.T4: Attribution of a shared channel is recorded** — covers: NFR-2
+  - [x] **R2.T4.1: Record why the last-stoker credit is accepted (rate-correct, needs a modified client) in `review.md` debt**
+**Result:** Round-2 fixes closed. A receipt of 0 now means "no clock yet": a channel opened between a room's creation and its first tick stores `null`, bills from the sim clock, and takes its wall-clock receipt from the first tick, so one tap can no longer saturate the ceiling (red proof: `expected 100 to be 33` with the sentinel reverted). Spec FR-7 names `STOKE.emberHealPerCleared` and the integrated evidence points AC-4 at the concurrency and pre-tick cases and FR-12 at "no existing constant changed". The shared-channel attribution residual is accepted as recorded debt: the room rate is never exceeded and reaching it needs a modified client. 1,006 unit, 106 integration, 11 of 11 container E2E on `sha256:942941b3`.
+**Checkpoint:** ec86a6f
+**Evidence:** `conductor/tracks/20261205-stoke-and-dawn-flare/verification/phase-R2.md`
