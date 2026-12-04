@@ -2,29 +2,30 @@
 
 Track: Stoke and the Dawn Flare
 Branch: `feat/20261205-stoke-and-dawn-flare`
-Range reviewed: `e6ff9bd..a1b004b` (50 files, +3,438/−68)
-Round: 1
-Verdict: **BLOCK**
+Range reviewed: `e6ff9bd..b1b057a` (50 files, +3,438/−68; runtime last touched at `ec86a6f`, tests at `b1b057a`)
+Round: 3
+Verdict: **PASS WITH FINDINGS**
 
 ## Summary
 
-The track delivers what it set out to do — a hold-`E` channel, a server-owned shared charge, a tiered dawn flare that pays one ember per clear, protocol v6, a legible HUD, and a container E2E that shows the whole loop on two clients. Two defects stop it, and both are correctness rather than polish:
+The track delivers what it set out to do — a hold-`E` channel, a server-owned shared charge, a tiered dawn flare that pays one ember per clear, protocol v6, a legible HUD, and a container E2E that shows the whole loop on two clients.
 
-1. The channel is opened **per player** but credited into one shared gauge, so two friends stoking together fill it at double rate (four at quadruple). FR-3 forbids that and AC-4 states it precisely; no test exercises concurrency, and the evidence claims one does.
-2. `server/src/sim/world.ts` reads `Date.now()` inside the fixed-step simulation, which `conductor/code_styleguides/typescript.md` §"Fixed-step server sim" forbids in as many words: "No `Date.now()` inside simulation logic; the tick loop passes time in." The charge is no longer replayable from seed plus inputs, and the wall term can only inflate, so the pinned unit assertions can drift under a stalled runner.
+Round 1 **BLOCKed** on two correctness defects: the channel was opened *per player* but credited into one shared gauge (two friends filled it at double rate), and the sim read `Date.now()` where the style guide requires the tick loop to pass time in.
 
-Three Medium issues ride along: a spurious error banner for anyone who holds `E` across a dawn, a per-frame `Graphics` rebuild plus a per-frame object allocation in the stoke presentation that NFR-1 called out, and an unexplained 1 %-low frame-rate regression reported as parity.
+Round 2 **BLOCKed** again on a High that the round-1 clock fix itself introduced: `wallClockMs` is only assigned inside `stepWorld`, so a room created between ticks sat at `0`; a stoke started in that window stored a receipt of `0` and `creditStoke` read it as 1970, saturating the ceiling so a single tap bought the whole flare.
+
+Round 3 **PASSes with two Low findings recorded as debt**: F12 (shared-channel attribution can be claimed by a partner's short tap — rate-correct, needs a lying client) and F13 (my new backfill branch was executed but not asserted — fixed after the verdict, with red proof). Final state: one world-level channel, a tick-owned clock with a null sentinel and first-tick backfill, one ember per in-tier clear, and 1,007 unit / 106 integration / 11-of-11 container tests green.
 
 ## Verification run at this HEAD
 
 | Layer | Command | Result |
 | --- | --- | --- |
-| Static + unit + build | `bun run verify` | pass — 155 files typechecked, oxlint clean, 177 formatted, 69 files / 997 tests, both builds |
-| Integration | `bun run test:integration` | pass — 13 files / 105 tests (×2) |
+| Static + unit + build | `bun run verify` | pass — 155 files typechecked, oxlint clean, 177 formatted, 69 files / 1,007 tests, both builds |
+| Integration | `bun run test:integration` | pass — 13 files / 106 tests |
 | Coverage | `bun run test:coverage` | pass — lines 95.54% (2,189/2,291), statements 95.63%, branches 90.64% (×3) |
-| E2E | `bun run test:e2e:smoke` | pass — 11 of 11 specs on `emberfall:test` `sha256:e83f8df928fd` |
+| E2E | `bun run test:e2e:smoke` | pass — 11 of 11 specs on `emberfall:test` `sha256:942941b3`, rebuilt after the last runtime commit |
 | Smoke | `bun run smoke` | pass — `/health` 200 |
-| Perf | base `e6ff9bd` vs track | median parity (238.1 single, 120.5 four); 1 %-low 217.4 → 202.7 single client |
+| Perf | base `e6ff9bd` vs track | median parity (238.1 single, 120.5 four); 1 %-low 217.4 → 224.7 on the fixed build |
 
 ## Findings
 
@@ -94,60 +95,85 @@ FR-6 says "Every leftover enemy is removed either way" while the edge case says 
 
 **Fix:** reword the zero row to "pays nothing by tier; dawn still removes every leftover", or change the toast to say no embers were earned.
 
+## Round 2 and round 3 resolution
+
+Phase R1 (`fc45872..4eb084f`) closed the eight round-1 findings; Phase R2 (`e200b08..ec86a6f`) closed the High that R1 introduced.
+
+| ID | Round | Status | Proof |
+| --- | --- | --- | --- |
+| F1 | 1 | fixed | One channel per fire: `closeStokeChannel`, `allowance = clamp(ceiling − stokeChannelGranted, 0, remaining)`, opened once in `startStoke`, reset at both night starts, restart and dawn. `world.test.ts` two stokers at 1,500 ms ⇒ 50, at 2,999 ms ⇒ 99, a later stoker gets a fresh channel, four stokers cannot beat the ceiling |
+| F2 | 1 | fixed | `stepWorld` stamps `world.wallClockMs = nowMs` before every gate; no `Date.now(` under `server/src/sim/`; source scan beside the `Math.random` scan |
+| F3 | 1 | fixed | `handleStoke` treats `stop` + `not_stoking` as a silent no-op; integration holds `E` across `skip` and asserts zero error frames and one `flareFired` |
+| F4 | 1 | fixed | Ring built once, arc redrawn only on whole-percent or visibility change, one reused state object; `guideDraws === 1` asserted. 1 %-low 202.7 → 224.7 |
+| F5 | 1 | fixed | The circular `cleared = tier + 1` assertion is gone; the integration test stages three Swarmlings and asserts `cleared === 3`, `emberHeal === 15` |
+| F6 | 1 | fixed | The 8 px tolerance is documented as a latency allowance in the GDD and both bounds are tested (`rangePx + 1` accepted, `rangePx + tolerance + 1` rejected) |
+| F7 | 1, 2 | fixed | Spec FR-6 states leftovers leave at zero charge; FR-7 names `STOKE.emberHealPerCleared` and its equality to `EMBER.healPerEmber`; the phantom `stokeTarget` is gone |
+| F8 | 1 | fixed | `Dawn flare: no charge — no embers earned.` in the HUD, the GDD and a unit assertion |
+| F9 | 2 | fixed | A room created between ticks no longer stores a `0` receipt: `wallClockMs > 0 ? wallClockMs : null`, `stepWorld` backfills the receipt on the first tick, `creditStoke` takes `max(sim, wall)` and never a sum. `world.test.ts` "bills a stoke opened before the first tick from the sim clock" (100 requested ⇒ 33) plus a starved window (⇒ 100). Primary red proof: revert the sentinel ⇒ `expected 100 to be 33`; revert the backfill ⇒ `expected 6 to be 100` |
+| F10 | 2 | fixed | `spec.md` FR-7 cites the constant the code pays |
+| F11 | 2 | fixed | `integrated.md` AC-4 names the concurrency and pre-tick cases; FR-12 says no existing `content/src` constant changed |
+| F13 | 3 | fixed | The backfill branch is now asserted (stamped receipt plus a starved ceiling); both red states reproduced by the primary |
+
 ## Requirements
 
 | ID | Status | Verified by |
 | --- | --- | --- |
 | FR-1 | partial | client-stoke rate/gates, world ceiling, E2E — but the server bound is 48 px (F6) |
 | FR-2 | covered | client-stoke release/damage/down/range/fire; world settle cases |
-| FR-3 | **partial** | persistence and restart covered; **rate stacking broken** (F1) |
+| FR-3 | covered | one world channel, `ceiling − granted` sharing, pre-tick sentinel (R1.T1, R2.T1); `world.test.ts` 50 / 99 / 33 cases |
 | FR-4 | covered | client-stoke revive gate; client-revive suite unchanged |
 | FR-5 | covered | protocol + snapshot-budget tests; E2E reads the same value on both clients |
 | FR-6 | covered | world tier/kind tables; E2E sub-34 case |
 | FR-7 | covered | exact heals, pity, clamp, above-tier zero; E2E literal `fire +10.` |
 | FR-8 | covered | protocol, integration, both-client toasts |
-| FR-9 | partial | unit and CSS assertions; no E2E burst, no `?art=off` or reduced-motion E2E |
+| FR-9 | partial (accepted) | gauge, prompt, toast and charge reset proven on two clients; burst, `?art=off` and reduced motion are unit-level |
 | FR-10 | covered | v6 round-trip, v5 `version_mismatch` |
 | FR-11 | covered | dev `charge`, debug `flareCharge`/`stoking` |
-| FR-12 | partial | gameplay suites unchanged; the literal "no content file modified" is false |
+| FR-12 | partial (accepted) | no existing constant or behaviour changed; the literal AC text cannot hold for a track that adds `STOKE` |
 | NFR-1 | partial | median parity; per-frame allocation unmet, low-percentile drop unexplained (F4) |
-| NFR-2 | covered | ceiling and proximity settle each tick; out-of-range integration case |
+| NFR-2 | covered | ceiling, proximity, out-of-range settle and the pre-first-tick receipt (F9) are all bounded server-side |
 | NFR-3 | covered | Graphics/CSS only; no art asset added |
 | NFR-4 | covered | exactly-once unit and integration; `lastFlare` drained once |
 | NFR-5 | covered | 95.54 % lines |
 | AC-1 | covered | 3,000 ms → 100, plus E2E |
 | AC-2 | covered | 1,000 ms → 33 on release and on damage |
 | AC-3 | covered | charge survives the boundary and is spent at the next dawn |
-| AC-4 | **missing** | no concurrent-stoker test exists (F1, F5) |
+| AC-4 | covered | two stokers 50 at 1,500 ms and 99 at 2,999 ms, four cannot beat the ceiling, a pre-tick hold bills 33 |
 | AC-5 | covered | client-revive boundary case |
 | AC-6 | covered | E2E `flareCharge` 100 on the second client |
 | AC-7 | covered | tier tables; E2E 20 clears two trash, Brute removed unpaid |
 | AC-8 | covered | three Shades → +15 with pity +3; above-tier pays nothing |
-| AC-9 | partial | toasts on both clients; burst not asserted in E2E |
+| AC-9 | partial (accepted) | both clients see the toast and the gauge; the burst itself is asserted in `client-ui-art` |
 | AC-10 | covered | v6 accepted, v5 rejected |
 | AC-11 | covered | `charge 80` reaches the snapshot; 101 refused |
-| AC-12 | partial | behaviour suites unchanged; the literal criterion cannot be met by a track that adds tuning |
+| AC-12 | partial (accepted) | aim/fire/reload/movement/dash suites pass unchanged; the literal wording is unsatisfiable by design |
 | AC-13 | covered | container E2E full loop |
 
 ## Plan compliance
 
-Phases 1–4 and the container E2E landed as planned. The plan grew four fix tasks during implementation (P4.T4 payout, T5/T7 clock and walk, T6 idle prompt, T8 per-spec browser) and one during integration (P4.T9 wait budget), all recorded before their code. `metadata.json` says 24 tasks while the plan carries 26; that counter is corrected at completion.
+Phases 1–4, R1 and R2 landed as planned. The plan grew four fix tasks during implementation (P4.T4 payout, T5/T7 clock and walk, T6 idle prompt, T8 per-spec browser) and one during integration (P4.T9 wait budget), then R1 (eight tasks) and R2 (four tasks), every one recorded before its code. Final counters: 6 phases, 36 top-level tasks, all checked.
 
 ## Out of scope but noted
 
 - The E2E harness now needs one browser per spec file on this machine; that is a local GPU limitation, documented in `verification/integrated.md`.
 - `tests/integration/revive.test.ts`'s `hp 50 vs 100` ordering flake remains pre-existing and untouched.
+- AC-9's burst, `?art=off` and reduced-motion paths are covered at unit level rather than in the container; the stoke E2E proves the gauge, the toast and the charge reset on two clients.
+- AC-12's literal text ("no `content` tuning file is modified") cannot be satisfied by a track that adds `STOKE`; FR-12's intent — no existing behaviour changes — is proven by the unchanged gameplay suites.
 
 ## Debt
 
-None accepted at round 1. F1–F4 must be fixed; F5–F8 are cheap and are folded into the same fixes phase because leaving false evidence in place is how the F1 gap stayed hidden.
+| ID | Severity | Item | Reopen if |
+| --- | --- | --- | --- |
+| F12 | Low | Shared-channel attribution: `flareLastStokerId` goes to whoever grants charge last, so a partner's short tap can take the dawn payout credit. The room total stays within `100` per 3,000 ms and an honest client reports its own gauge, which is 0 at a fresh tap. | Per-player attribution becomes a product rule, or a run can exceed the rate cap. |
 
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 2 | 3 | 3 | 0 |
+| 2 | BLOCK | 0 | 1 | 0 | 3 | 8 |
+| 3 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 | 3 |
 
 ## Doc sync
 
-`pending`
+`none` — `product.md` and `product-guidelines.md` already promised stoking and the dawn flare (including "no flashing above 3 Hz; the dawn flare is a warm pulse"), `tech-stack.md` names no protocol version, and README/GDD were reconciled in Phase 4 and corrected in R1. No conductor document needs an edit.
