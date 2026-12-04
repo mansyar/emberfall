@@ -154,7 +154,7 @@ exists in the dev console. Rework fixed the zero-charge payout and start-only pr
 - **Covers:** FR-1, FR-2, FR-3, FR-6, FR-7, NFR-1, AC-4, AC-9
 - **Touches:** `server/src/sim/world.ts`, `server/src/server.ts`, `client/src/render/playfield.ts`, `client/src/game/game.ts`, `tests/unit/world.test.ts`, `tests/integration/stoke.test.ts`, `tests/unit/client-ui-art.test.ts`, `conductor/tracks/20261205-stoke-and-dawn-flare/spec.md`, `conductor/tracks/20261205-stoke-and-dawn-flare/verification/**`, `docs/GDD.md`, `README.md`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **R1.T1: One channel per fire** - covers: FR-3, AC-4
   - [ ] **R1.T1.1: Bill the union of open sessions against a single world-level channel stamp instead of summing per-session ceilings**
