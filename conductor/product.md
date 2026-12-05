@@ -57,7 +57,7 @@ product-level summary; the GDD is the source of truth for implementation detail.
 2. Night: fight, collect embers, stoke the fire, revive the fallen.
 3. Dawn: pick one of three cards, fire heals, next night begins.
 4. Boss nights at 5 and 7 change the rhythm.
-5. Night 10 victory → continue into endless or end and see the summary.
+5. Night 10 victory → see the summary, then run it back.
 6. Summary → Run It Back with the same team and difficulty, new seed.
 
 ## Scope & Non-Goals
@@ -65,7 +65,7 @@ product-level summary; the GDD is the source of truth for implementation detail.
 **In v1**
 
 - 1–4 online players, private room codes.
-- 10-night runs plus endless, three difficulty presets.
+- 10-night runs and three difficulty presets.
 - 6 weapons, ~22 upgrade cards, 5 enemies, 2 bosses, 3 arenas.
 - Host migration, reconnect, ping wheel, solo pause.
 - PWA install and persisted run history.
@@ -73,7 +73,7 @@ product-level summary; the GDD is the source of truth for implementation detail.
 **Out of v1**
 
 - Public matchmaking, accounts, PvP, mobile, gamepad, voice chat,
-  meta-progression, level editor, localization, text chat.
+  endless mode, meta-progression, level editor, localization, text chat.
 
 ## Constraints
 
