@@ -1,5 +1,7 @@
 # Emberfall — Project Context
 
+<!-- conductor-version: 2 -->
+
 This directory is the source of truth for how Emberfall is built. The game design lives in the GDD; the Conductor documents translate it into product, stack, workflow, and conventions.
 
 ## Core
@@ -8,7 +10,6 @@ This directory is the source of truth for how Emberfall is built. The game desig
 - [Tech Stack](./tech-stack.md)
 - [Product Guidelines](./product-guidelines.md)
 - [Workflow](./workflow.md)
-- [Roadmap](./roadmap.md)
 
 ## Design
 
@@ -24,7 +25,11 @@ This directory is the source of truth for how Emberfall is built. The game desig
 - [Tracks Registry](./tracks.md)
 - [Tracks Directory](./tracks/)
 
-## Agents
+## Roadmap
+
+- [Roadmap](./roadmap.md)
+
+## Capabilities
 
 - [Phase Executor](../.opencode/agents/conductor-phase.md)
 - [Reviewer](../.opencode/agents/conductor-reviewer.md)

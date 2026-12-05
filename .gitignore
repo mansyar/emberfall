@@ -13,8 +13,8 @@ data/
 *.sqlite-journal
 *.sqlite-wal
 
-# Conductor evidence
-.conductor/evidence/
+# Conductor runtime state and evidence
+.conductor/
 
 # Test output
 coverage/

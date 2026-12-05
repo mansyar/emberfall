@@ -58,6 +58,9 @@ pr:
   watch_ci: true
   watch_timeout_minutes: 15
   merge_method: "merge"
+agents:
+  phase: "opencode:opencode-go/hy4-flash"
+  reviewer: "inherit"
 ```
 
 ## Development Commands
