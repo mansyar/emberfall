@@ -101,13 +101,17 @@
 - **Covers:** FR-1, FR-7, NFR-5, AC-1, AC-7
 - **Touches:** `client/index.html`, `client/src/styles/audio.css`, `client/src/ui/audio-controls.ts`, `client/src/main.ts`, `tests/unit/client-audio-ui.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P5.T1: Implement reusable `AudioControls` controller in `client/src/ui/audio-controls.ts`** — covers: FR-1, FR-7, NFR-5
-  - [ ] **P5.T1.1: Bind mute button, collapsible popover (`aria-expanded`, `aria-pressed`, `Esc` / outside-click dismissal), 4 range sliders, and global `M` hotkey (suppressed when typing in inputs/dev console)**
-- [ ] **P5.T2: Add pixel-panel audio controls markup and styles to Lobby and HUD** — covers: FR-7, NFR-5
-  - [ ] **P5.T2.1: Add Lobby and HUD audio toggles/popovers in `client/index.html` and `client/src/styles/audio.css` using Emberfall design tokens (`#151327` / `#FFB347`) and wire them in `client/src/main.ts`**
-- [ ] **P5.T3: Add unit tests for Lobby/HUD sync, slider clamping, `M` suppression, and ARIA state** — covers: AC-1, AC-7
+- [x] **P5.T1: Implement reusable `AudioControls` controller in `client/src/ui/audio-controls.ts`** — covers: FR-1, FR-7, NFR-5
+  - [x] **P5.T1.1: Bind mute button, collapsible popover (`aria-expanded`, `aria-pressed`, `Esc` / outside-click dismissal), 4 range sliders, and global `M` hotkey (suppressed when typing in inputs/dev console)**
+- [x] **P5.T2: Add pixel-panel audio controls markup and styles to Lobby and HUD** — covers: FR-7, NFR-5
+  - [x] **P5.T2.1: Add Lobby and HUD audio toggles/popovers in `client/index.html` and `client/src/styles/audio.css` using Emberfall design tokens (`#151327` / `#FFB347`) and wire them in `client/src/main.ts`**
+- [x] **P5.T3: Add unit tests for Lobby/HUD sync, slider clamping, `M` suppression, and ARIA state** — covers: AC-1, AC-7
+
+**Result:** verified
+**Checkpoint:** 231529a
+**Evidence:** conductor/tracks/20261206-audio-foundation/verification/phase-5.md
 
 ## Phase 6: Browser E2E Verification and Audio Telemetry Proof
 
