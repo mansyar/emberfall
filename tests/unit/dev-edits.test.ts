@@ -248,19 +248,22 @@ describe('dev edits: clear and boss', () => {
     expectRejected(executeDevCommand('clear now', context), 'invalid_args');
   });
 
-  it('returns a clear unsupported error for both boss kinds', () => {
-    for (const command of ['boss warden', 'boss gaunt']) {
-      const context = makeContext();
-      const before = enemyIds(context);
-      const result = executeDevCommand(command, context);
-      expect(result.ok).toBe(false);
-      expect(result.error).toBe('unsupported');
-      expect(result.message).toBe('Bosses arrive in M2.');
-      expect(enemyIds(context), command).toEqual(before);
-    }
+  it('keeps the Gaunt unsupported while the Warden can be spawned', () => {
+    const context = makeContext();
+    const before = enemyIds(context);
+    const gaunt = executeDevCommand('boss gaunt', context);
+    expect(gaunt.ok).toBe(false);
+    expect(gaunt.error).toBe('unsupported');
+    expect(gaunt.message).toBe('The Gaunt arrives in RM-5.');
+    expect(enemyIds(context)).toEqual(before);
+
+    const warden = executeDevCommand('boss warden', context);
+    expect(warden.ok).toBe(true);
+    expect(context.world.night).toBe(5);
+    expect(context.world.boss).not.toBeNull();
   });
 
-  it('rejects an unknown boss name or a missing one', () => {
+  it('rejects an unknown boss argument or a missing one', () => {
     for (const command of ['boss', 'boss shade', 'boss warden extra']) {
       const context = makeContext();
       expectRejected(executeDevCommand(command, context), 'invalid_args');

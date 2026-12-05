@@ -15,6 +15,7 @@ import {
   SHADE,
   SPITTER,
   STOKE,
+  WARDEN,
 } from '@emberfall/content';
 import type {
   BossAttackMessage,
@@ -33,6 +34,7 @@ import type {
 } from '@emberfall/shared';
 import {
   BASE_MAX_HP,
+  BOSS_STATE,
   computeStats,
   DASH_SPEED,
   isInsideLight,
@@ -998,15 +1000,17 @@ export class Game {
   }
 
   /**
-   * Debug hook: reports one shot and its hit from the local muzzle. The server
-   * still checks sequence, damage, and range; the caller spaces calls to stay
-   * inside the accepted hit rate.
+   * Debug hook: reports one shot and its hit from the local muzzle, for an enemy
+   * or the Warden. The server still checks sequence, damage, and range; the
+   * caller spaces calls to stay inside the accepted hit rate.
    */
   debugAttackEnemy(enemyId: number): boolean {
     if (!canPlayerAct({ downed: this.health.downed, ended: this.ended })) {
       return false;
     }
-    const enemy = this.latestEnemies.find((candidate) => candidate.id === enemyId);
+    const enemy =
+      this.latestEnemies.find((candidate) => candidate.id === enemyId) ??
+      (this.latestBoss?.id === enemyId ? this.latestBoss : undefined);
     if (enemy === undefined) {
       return false;
     }
@@ -1430,6 +1434,16 @@ export class Game {
       y: enemy.y,
       radiusPx: (enemyByKind(enemy.kind) ?? SHADE).radius,
     }));
+    // The Warden shares the enemy id space but is not in `latestEnemies`; include
+    // it so ordinary player fire can damage it. The warning pose is untargetable.
+    if (this.latestBoss !== null && this.latestBoss.state !== BOSS_STATE.warning) {
+      targets.push({
+        id: this.latestBoss.id,
+        x: this.latestBoss.x,
+        y: this.latestBoss.y,
+        radiusPx: WARDEN.radius,
+      });
+    }
 
     const survivors: LocalShot[] = [];
     for (const shot of this.projectiles) {

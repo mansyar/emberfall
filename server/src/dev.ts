@@ -10,8 +10,21 @@
  * The binary protocol is untouched. Dev requests and results are JSON text
  * frames on the existing `/ws`, so `PROTOCOL_VERSION` stays the same.
  */
-import { CAMPSITE, CARDS, EMBER, ENEMIES, enemyByKind, type Enemy } from '@emberfall/content';
 import {
+  CAMPSITE,
+  CARDS,
+  EMBER,
+  ENEMIES,
+  WARDEN,
+  enemyByKind,
+  type Enemy,
+} from '@emberfall/content';
+import {
+  BOSS_ATTACK_KIND,
+  BOSS_PHASE,
+  BOSS_STATE,
+  type BossAttackKind,
+  MAX_BOSS_HP,
   MAX_ENEMIES,
   MAX_HP,
   NIGHT_PHASE,
@@ -31,10 +44,13 @@ import {
   jumpToNight,
   killEnemy,
   restartRun,
+  spawnBoss,
   spawnEnemy,
   spawnEnemyAt,
+  startBossAttack,
   startNextNight,
   PLAYER_RADIUS_PX,
+  type BossEntity,
   type EnemyState,
   type PlayerCombatState,
   type WorldState,
@@ -49,11 +65,32 @@ export const DEV_LOG_CAP = 50;
 /** Longest command line accepted, in characters. */
 export const DEV_COMMAND_MAX = 512;
 
+/** The night the Warden guards; `boss warden` jumps straight here. */
+const WARDEN_NIGHT = 5;
+
 /** The longest request id that may be echoed back. */
 const DEV_REQUEST_ID_MAX = 64;
 
 /** Highest enemy count `spawn` accepts in one command. */
 const SPAWN_COUNT_MAX = 40;
+
+/** The boss arguments accepted by `boss`; `gaunt` stays unsupported. */
+const BOSS_ARGUMENTS = ['warden', 'hp', 'phase', 'attack', 'weakpoint'] as const;
+
+/** The four Warden attacks a dev command may force. */
+const BOSS_ATTACKS = ['bash', 'wall', 'slam', 'summon'] as const;
+
+/** Exact usage echoed for malformed boss commands. */
+const BOSS_USAGE =
+  'Usage: boss <warden|hp <n>|phase <1|2>|attack <bash|wall|slam|summon>|weakpoint <on|off>>.';
+
+/** The wire attack kind each allowlisted boss attack token drives. */
+const BOSS_ATTACK_KIND_BY_TOKEN: Readonly<Record<(typeof BOSS_ATTACKS)[number], BossAttackKind>> = {
+  bash: BOSS_ATTACK_KIND.bash,
+  wall: BOSS_ATTACK_KIND.wall,
+  slam: BOSS_ATTACK_KIND.slam,
+  summon: BOSS_ATTACK_KIND.summon,
+};
 
 /** Longest seed code a dev command may set. */
 const SEED_CODE_MAX = 64;
@@ -157,7 +194,11 @@ const DEV_COMMANDS: readonly DevCommandInfo[] = [
     summary: 'Spawn one enemy at an exact clear point.',
   },
   { verb: 'clear', usage: 'clear', summary: 'Remove every enemy, queued spawn, and enemy glob.' },
-  { verb: 'boss', usage: 'boss <warden|gaunt>', summary: 'Report that bosses arrive in M2.' },
+  {
+    verb: 'boss',
+    usage: 'boss <warden|hp|phase|attack|weakpoint>',
+    summary: 'Drive the night-five Warden (not the Gaunt).',
+  },
   {
     verb: 'set',
     usage: 'set <player|enemy|fire> <id|-> <field> <value>',
@@ -504,6 +545,80 @@ function enemyForToken(token: string | undefined): Enemy | undefined {
   return ENEMIES.find((enemy) => enemy.id.toLowerCase() === lower);
 }
 
+/** The live boss as dev-visible timers, matching the snapshot field names. */
+function bossData(world: WorldState): Record<string, unknown> | null {
+  const boss = world.boss;
+  if (boss === null) {
+    return null;
+  }
+  return {
+    id: boss.id,
+    kind: boss.kind,
+    x: boss.x,
+    y: boss.y,
+    hp: boss.hp,
+    maxHp: boss.maxHp,
+    phase: boss.phase,
+    state: boss.state,
+    shieldUp: boss.shieldUp,
+    weakPointMs: Math.max(0, boss.weakPointUntilMs - world.simTimeMs),
+    enrageMs: boss.enraged ? 0 : Math.max(0, boss.enragedAtMs - world.simTimeMs),
+    warningMs: Math.max(0, boss.warningUntilMs - world.simTimeMs),
+    attackKind: boss.attackKind,
+    attackId: boss.attackId,
+    attackStartedAtMs: boss.attackStartedAtMs,
+    attackImpactMs: boss.attackImpactMs,
+    simTimeMs: world.simTimeMs,
+    facingRad: boss.facingRad,
+  };
+}
+
+/** Dev-only phase-two transition; mirrors the sim's stagger/weak-point seam. */
+function forcePhaseTwo(world: WorldState, boss: BossEntity, simNowMs: number): void {
+  boss.phase = BOSS_PHASE.two;
+  boss.state = BOSS_STATE.staggered;
+  boss.shieldUp = false;
+  boss.staggerUntilMs = simNowMs + WARDEN.staggerMs;
+  boss.weakPointUntilMs = simNowMs + WARDEN.weakPointMs;
+  const summon = WARDEN.attacks.find((attack) => attack.id === 'summon');
+  if (summon?.phase2CooldownMs !== undefined) {
+    const nextSummonAtMs = simNowMs + summon.phase2CooldownMs;
+    boss.nextSummonAtMs = nextSummonAtMs;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = nextSummonAtMs;
+  }
+  clearBossAttack(boss);
+  boss.nextAttackAtMs = boss.staggerUntilMs;
+  world.boss = boss;
+}
+
+/** Dev-only phase-one reset so the fight can be replayed from a clean state. */
+function forcePhaseOne(world: WorldState, boss: BossEntity, simNowMs: number): void {
+  boss.phase = BOSS_PHASE.one;
+  boss.state = BOSS_STATE.active;
+  boss.hp = boss.maxHp;
+  boss.shieldUp = true;
+  boss.weakPointUntilMs = 0;
+  boss.staggerUntilMs = 0;
+  boss.warningUntilMs = 0;
+  boss.enraged = false;
+  boss.enragedAtMs = simNowMs + WARDEN.enrage.atMs;
+  boss.nextSummonAtMs = 0;
+  boss.rewardsPaid = false;
+  boss.attackCooldownUntilMs = [0, 0, 0, 0, 0];
+  clearBossAttack(boss);
+  world.boss = boss;
+}
+
+/** Clears the attack fields shared by both dev phase switches. */
+function clearBossAttack(boss: BossEntity): void {
+  boss.attackKind = BOSS_ATTACK_KIND.none;
+  boss.attackUntilMs = 0;
+  boss.attackImpactMs = 0;
+  boss.attackStartedAtMs = 0;
+  boss.attackResolved = false;
+  boss.attackId = 0;
+}
+
 function stateData(context: DevContext): unknown {
   const { world } = context;
   return {
@@ -525,6 +640,7 @@ function stateData(context: DevContext): unknown {
     spawnQueue: [...world.spawnQueue],
     players: playerSummaries(context),
     enemies: world.enemies.map(enemySummary),
+    boss: bossData(world),
     projectiles: world.projectiles.map((projectile) => ({
       id: projectile.id,
       kind: projectile.kind,
@@ -1039,10 +1155,133 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
     }
 
     case 'boss': {
-      if (tokens.length !== 2 || (tokens[1] !== 'warden' && tokens[1] !== 'gaunt')) {
-        return invalidArgs('Usage: boss <warden|gaunt>.');
+      const argument = tokens[1];
+      if (argument === 'gaunt') {
+        return { ok: false, error: 'unsupported', message: 'The Gaunt arrives in RM-5.' };
       }
-      return { ok: false, error: 'unsupported', message: 'Bosses arrive in M2.' };
+      if (tokens.length < 2 || !BOSS_ARGUMENTS.some((allowed) => allowed === argument)) {
+        return invalidArgs(BOSS_USAGE);
+      }
+      const { world } = context;
+      if (world.ended) {
+        return invalidPhase('The run has ended.');
+      }
+      const boss = world.boss;
+
+      switch (argument) {
+        case 'warden': {
+          if (tokens.length !== 2) {
+            return invalidArgs(BOSS_USAGE);
+          }
+          if (world.night !== WARDEN_NIGHT) {
+            if (!jumpToNight(world, WARDEN_NIGHT)) {
+              return invalidPhase('The Warden cannot enter this run.');
+            }
+          } else if (boss === null && spawnBoss(world, WARDEN, world.simTimeMs) === null) {
+            return invalidPhase('No clear spawn point for the Warden.');
+          }
+          return {
+            ok: true,
+            output: 'Warden spawned.',
+            data: { night: world.night, boss: bossData(world) },
+          };
+        }
+
+        case 'hp': {
+          if (tokens.length !== 3) {
+            return invalidArgs(BOSS_USAGE);
+          }
+          if (boss === null) {
+            return invalidPhase('There is no boss in this room.');
+          }
+          const hp = parseIntegerToken(tokens[2]);
+          if (hp === null || hp < 1 || hp > MAX_BOSS_HP) {
+            return invalidArgs(`boss hp must be an integer from 1 to ${MAX_BOSS_HP}.`);
+          }
+          boss.hp = Math.min(hp, boss.maxHp);
+          // The sim normally applies the threshold on an accepted hit; a dev HP
+          // edit has no hit, so apply the same crossing here.
+          if (boss.phase === BOSS_PHASE.one && boss.hp <= boss.maxHp * WARDEN.phase2AtPct) {
+            forcePhaseTwo(world, boss, world.simTimeMs);
+          }
+          return {
+            ok: true,
+            output: `Warden HP ${boss.hp}.`,
+            data: { hp: boss.hp, boss: bossData(world) },
+          };
+        }
+
+        case 'phase': {
+          if (tokens.length !== 3) {
+            return invalidArgs(BOSS_USAGE);
+          }
+          if (boss === null) {
+            return invalidPhase('There is no boss in this room.');
+          }
+          const phase = tokens[2];
+          if (phase !== '1' && phase !== '2') {
+            return invalidArgs('boss phase must be "1" or "2".');
+          }
+          if (phase === '2') {
+            forcePhaseTwo(world, boss, world.simTimeMs);
+          } else {
+            forcePhaseOne(world, boss, world.simTimeMs);
+          }
+          return {
+            ok: true,
+            output: `Warden phase ${phase}.`,
+            data: { boss: bossData(world) },
+          };
+        }
+
+        case 'attack': {
+          if (tokens.length !== 3) {
+            return invalidArgs(BOSS_USAGE);
+          }
+          const token = tokens[2];
+          const kind = BOSS_ATTACKS.find((allowed) => allowed === token);
+          if (kind === undefined) {
+            return invalidArgs(`boss attack must be one of ${BOSS_ATTACKS.join(', ')}.`);
+          }
+          if (boss === null) {
+            return invalidPhase('There is no boss in this room.');
+          }
+          if (!startBossAttack(world, BOSS_ATTACK_KIND_BY_TOKEN[kind], world.simTimeMs)) {
+            return invalidPhase('The Warden cannot start that attack now.');
+          }
+          return {
+            ok: true,
+            output: `Warden ${kind} attack started.`,
+            data: {
+              attackId: boss.attackId,
+              attackKind: boss.attackKind,
+              boss: bossData(world),
+            },
+          };
+        }
+
+        case 'weakpoint': {
+          if (tokens.length !== 3) {
+            return invalidArgs(BOSS_USAGE);
+          }
+          const mode = tokens[2];
+          if (mode !== 'on' && mode !== 'off') {
+            return invalidArgs('boss weakpoint must be "on" or "off".');
+          }
+          if (boss === null) {
+            return invalidPhase('There is no boss in this room.');
+          }
+          boss.weakPointUntilMs = mode === 'on' ? world.simTimeMs + WARDEN.weakPointMs : 0;
+          return {
+            ok: true,
+            output: mode === 'on' ? 'Weak point exposed.' : 'Weak point closed.',
+            data: { boss: bossData(world) },
+          };
+        }
+
+        default:
+          return invalidArgs(BOSS_USAGE);
+      }
     }
 
     case 'set':

@@ -200,13 +200,18 @@ and Fonts, plus Clint Bellanger's Tiny Creatures.
   and `client/public/art/licenses/*.txt`.
 - `bun run fetch-assets` downloads the pinned archives and verifies checksums;
   `bun run fetch-assets:check` verifies the committed files without writing.
+- The Warden's cold-tinted knight body and its separate shield come from CC0 Tiny
+  Dungeon tiles (`actors/warden.png`, `actors/warden_shield.png`); `?art=off`
+  restores the shape fallback for both. Credits and CC0 1.0 licence text are in
+  `client/public/art/LICENSES.md` and `client/public/art/licenses/`.
 - `?art=off` restores the shape renderer for the playfield; the game stays
   playable. The shared UI font and panels are DOM chrome and still load.
 
 ## Art limits
 
 - One campsite arena; no Chapel or Frozen Pond dressing.
-- Five enemy sprites; no boss art.
+- Five enemy sprites, plus the night-5 Warden (knight body and a separate shield).
+  Night 7 still uses trash placeholders; the Gaunt has no art.
 - A composite campfire (stone ring, logs, layered flame, embers, smoke), not a
   single sprite.
 - No audio or music.
@@ -271,8 +276,13 @@ through the existing proxy. The published GHCR tags are available for pulls as w
 
 ## Limits in M1b
 
-- **Bosses are absent.** Nights 5 and 7 use trash placeholders instead of Warden and
-  Gaunt, and there are no weak points.
+- **Night 5 is the Warden.** It has 1,600 HP solo (+50% per extra player), a knight
+  body and a separate shield, a 1 s entry warning with a boss HUD and telegraphs, a
+  60% phase-2 transition with a 4 s weak point, and a 120 s enrage. Its death ends
+  the night and banks one extra dawn pick for every connected player; the 70 s night
+  timer is clamped and ignored while it lives. The boss HUD and telegraphs fall back to
+  shapes with `?art=off`. Night 7 remains a trash placeholder; the Gaunt and all audio
+  are absent, and no four-player clear is claimed here.
 - One arena (`campsite`), one weapon (the pistol), and eight cards.
 - No difficulty presets. The stoke/flare channel is live: one shared charge,
   three tiers, and an ember payload for every cleared enemy.

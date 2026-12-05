@@ -42,6 +42,12 @@ export const DEV_VERBS: readonly string[] = [
 const CARD_IDS = CARDS.map((card) => card.id);
 const ENEMY_IDS = ENEMIES.map((enemy) => enemy.id);
 
+/** The boss arguments the server accepts; `gaunt` is deliberately absent. */
+const BOSS_ARGUMENTS = ['warden', 'hp', 'phase', 'attack', 'weakpoint'];
+const BOSS_PHASES = ['1', '2'];
+const BOSS_ATTACKS = ['bash', 'wall', 'slam', 'summon'];
+const BOSS_WEAKPOINT_MODES = ['on', 'off'];
+
 function firstMatch(candidates: readonly string[], prefix: string): string | null {
   return candidates.find((candidate) => candidate.startsWith(prefix)) ?? null;
 }
@@ -51,7 +57,8 @@ function firstMatch(candidates: readonly string[], prefix: string): string | nul
  *
  * - the first token against the verb table,
  * - the argument of `card` against card ids,
- * - the `spawn`/`spawnAt` kind against enemy ids.
+ * - the `spawn`/`spawnAt` kind against enemy ids,
+ * - `boss` arguments against the server's allowlisted verbs and values.
  *
  * Returns the whole command with the match filled in, or null when nothing
  * matches. A trailing space means "complete the next argument".
@@ -69,7 +76,29 @@ export function completeDevCommand(input: string): string | null {
     return firstMatch(DEV_VERBS, input);
   }
 
-  const argument = endsWithSpace ? '' : (tokens[1] ?? '');
+  const argument = tokens[endsWithSpace ? tokens.length : tokens.length - 1] ?? '';
+
+  if (verb === 'boss') {
+    if (tokens.length > 3) {
+      return null;
+    }
+    const completingFirst = tokens.length === 1 || (!endsWithSpace && tokens.length === 2);
+    if (completingFirst) {
+      const match = firstMatch(BOSS_ARGUMENTS, argument);
+      return match === null ? null : `boss ${match}`;
+    }
+    const first = tokens[1];
+    const options =
+      first === 'phase'
+        ? BOSS_PHASES
+        : first === 'attack'
+          ? BOSS_ATTACKS
+          : first === 'weakpoint'
+            ? BOSS_WEAKPOINT_MODES
+            : [];
+    const match = firstMatch(options, argument);
+    return match === null ? null : `boss ${first} ${match}`;
+  }
 
   if (verb === 'card') {
     const cardId = firstMatch(CARD_IDS, argument);

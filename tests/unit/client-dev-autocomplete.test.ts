@@ -20,6 +20,28 @@ describe('completeDevCommand', () => {
     expect(completeDevCommand('spawnAt c')).toBe('spawnAt cinder');
   });
 
+  it('completes boss verbs and their exact argument sets', () => {
+    expect(completeDevCommand('boss ')).toBe('boss warden');
+    expect(completeDevCommand('boss wa')).toBe('boss warden');
+    expect(completeDevCommand('boss p')).toBe('boss phase');
+    expect(completeDevCommand('boss phase ')).toBe('boss phase 1');
+    expect(completeDevCommand('boss phase 2')).toBe('boss phase 2');
+    expect(completeDevCommand('boss a')).toBe('boss attack');
+    expect(completeDevCommand('boss attack ')).toBe('boss attack bash');
+    expect(completeDevCommand('boss attack s')).toBe('boss attack slam');
+    expect(completeDevCommand('boss we')).toBe('boss weakpoint');
+    expect(completeDevCommand('boss weakpoint ')).toBe('boss weakpoint on');
+    expect(completeDevCommand('boss weakpoint of')).toBe('boss weakpoint off');
+  });
+
+  it('does not complete unsupported boss arguments', () => {
+    expect(completeDevCommand('boss gaunt')).toBeNull();
+    expect(completeDevCommand('boss hp ')).toBeNull();
+    expect(completeDevCommand('boss phase 3')).toBeNull();
+    expect(completeDevCommand('boss attack z')).toBeNull();
+    expect(completeDevCommand('boss weakpoint maybe')).toBeNull();
+  });
+
   it('returns null when nothing matches', () => {
     expect(completeDevCommand('')).toBeNull();
     expect(completeDevCommand('   ')).toBeNull();
