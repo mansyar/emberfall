@@ -26,6 +26,7 @@ import { Game } from './game/game';
 import { createPlayerColors } from './game/player-color';
 import { GameConnection } from './net/connection';
 import { readCameraMode } from './render/camera';
+import { AudioControls, bindAudioMuteShortcut } from './ui/audio-controls';
 import { DawnOverlay } from './ui/dawn';
 import { formatFlareToast, formatStokePrompt, Hud } from './ui/hud';
 import { LobbyForm, type JoinRequest } from './ui/lobby';
@@ -37,6 +38,28 @@ function requireElement<T extends Element>(selector: string): T {
     throw new Error(`client/index.html is missing ${selector}`);
   }
   return element;
+}
+
+/** Both mounts share one engine; either one's changes render in the other. */
+function mountAudioControls(prefix: 'lobby' | 'hud'): void {
+  new AudioControls(audio, {
+    container: requireElement<HTMLElement>(`#${prefix}-audio`),
+    muteButton: requireElement<HTMLButtonElement>(`#${prefix}-audio-mute`),
+    toggleButton: requireElement<HTMLButtonElement>(`#${prefix}-audio-toggle`),
+    popover: requireElement<HTMLElement>(`#${prefix}-audio-popover`),
+    sliders: {
+      master: requireElement<HTMLInputElement>(`#${prefix}-audio-master`),
+      music: requireElement<HTMLInputElement>(`#${prefix}-audio-music`),
+      sfx: requireElement<HTMLInputElement>(`#${prefix}-audio-sfx`),
+      ambience: requireElement<HTMLInputElement>(`#${prefix}-audio-ambience`),
+    },
+    values: {
+      master: requireElement<HTMLElement>(`#${prefix}-audio-master-value`),
+      music: requireElement<HTMLElement>(`#${prefix}-audio-music-value`),
+      sfx: requireElement<HTMLElement>(`#${prefix}-audio-sfx-value`),
+      ambience: requireElement<HTMLElement>(`#${prefix}-audio-ambience-value`),
+    },
+  });
 }
 
 const lobbySection = requireElement<HTMLElement>('#lobby');
@@ -126,6 +149,10 @@ const victory = new VictoryOverlay({
   seed: requireElement<HTMLElement>('#victory-seed'),
   copy: requireElement<HTMLButtonElement>('#victory-copy'),
 });
+
+mountAudioControls('lobby');
+mountAudioControls('hud');
+bindAudioMuteShortcut(audio);
 
 let game: Game | null = null;
 let playerId: string | null = null;
