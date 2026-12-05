@@ -124,6 +124,9 @@ test('two players share a room, see each other move, kill the same Shade, and se
     ]);
 
     // Combat parity: both tabs report the same opening pack and the same fire.
+    // The roster waits above can outlast a clock reset from a late startCombat
+    // report, so pin the night again before reading enemies.
+    await setLongClock(aria);
     await expect(aria.locator('#enemy-count')).toHaveText(/^Enemies [1-9]\d*$/);
     await expect(bram.locator('#enemy-count')).toHaveText(/^Enemies [1-9]\d*$/);
     expect(await enemyCount(bram)).toBe(await enemyCount(aria));
@@ -231,7 +234,9 @@ test('two players share a room, see each other move, kill the same Shade, and se
         .toBe(false);
     }
 
-    // Downed proof: Aria goes down without ending Bram's room.
+    // Downed proof: Aria goes down without ending Bram's room. Re-pin first so a
+    // night ending during the fight cannot dawn-revive her before the overlay.
+    await setLongClock(aria);
     await aria.evaluate(() => window.__emberfallDebug?.down());
     await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
     await expect(bram.locator('.hud-roster-item', { hasText: 'Aria' })).toHaveClass(

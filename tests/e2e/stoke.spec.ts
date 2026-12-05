@@ -177,6 +177,9 @@ test('a real stoke hold clears heavies at dawn on both clients', async ({ browse
     // teleport would move only the server copy and snap back on the next client
     // position report, leaving the player a full 80 px away.
     await walkToFire(aria);
+    // Re-pin after the slow cold start: a late startCombat report can otherwise
+    // reset a long night and end the run before the hold begins.
+    await setLongClock(aria);
     await expect
       .poll(() => distanceToFire(aria), { timeout: 10_000 })
       .toBeLessThanOrEqual(STOKE_RANGE_PX);
@@ -260,6 +263,7 @@ test('a sub-34 charge clears only trash and does not pay for a heavy', async ({ 
     // tier, two Swarmlings inside it, and a damaged fire to make the dawn heal
     // observable. The charge is set directly because this case is about tier
     // gating, not about the hold (which test 1 proves).
+    await setLongClock(aria);
     await dev(aria, 'pause on');
     await dev(aria, 'clear');
     await dev(aria, 'spawn brute 1');

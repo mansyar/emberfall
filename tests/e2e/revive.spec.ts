@@ -111,6 +111,9 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     // Down proof: the overlay appears and the server clock drains. Read the
     // remaining time from Bram's snapshot: the local label is frame-driven and
     // re-paints too slowly on a loaded runner for a fixed 500 ms sample.
+    // A late startCombat report can reset the clock after the first pin; re-pin
+    // immediately before the down so dawn cannot revive the player mid-proof.
+    await setLongClock(aria);
     await aria.evaluate(() => window.__emberfallDebug?.down());
     await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
     await expect(aria.locator('#downed-timer')).toHaveText(/^Bleedout \d+\.\ds$/);
@@ -236,6 +239,7 @@ test('a downed player Help ping reaches both clients', async ({ browser }) => {
   const { aria, bram } = duo;
 
   try {
+    await setLongClock(aria);
     await aria.evaluate(() => window.__emberfallDebug?.down());
     await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
 
