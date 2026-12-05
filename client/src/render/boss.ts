@@ -15,6 +15,7 @@ import {
   BOSS_WEAK_POINT_COLOR,
   bossAttackView,
   bossSpriteForKind,
+  bossTelegraphInnerRadiusPx,
   bossVisualPlan,
   bossWarningMarker,
 } from '../game/boss';
@@ -241,7 +242,7 @@ export class BossVisual {
       return;
     }
     g.arc(0, 0, view.radius, fromRad, toRad);
-    g.arc(0, 0, view.radius * 0.35, toRad, fromRad, true);
+    g.arc(0, 0, bossTelegraphInnerRadiusPx(view.radius), toRad, fromRad, true);
     g.closePath();
     g.fill(fill).stroke(edge);
   }

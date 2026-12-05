@@ -35,6 +35,15 @@ export const BOSS_TELEGRAPH_EDGE = '#ffffff';
  * engagement range so a shooter standing 200 px ahead still sees it.
  */
 export const BOSS_TELEGRAPH_WALL_RADIUS_PX = 520;
+/**
+ * Shield Wall's filled band must start inside the Warden's standoff and defence
+ * zone: the server blocks the whole 120° front arc at any distance, so a hole
+ * from 35% of the outer radius would hide the tell from the closest shooters.
+ */
+export const BOSS_TELEGRAPH_INNER_RADIUS_PX = 24;
+export function bossTelegraphInnerRadiusPx(radius: number): number {
+  return Math.min(radius * 0.35, BOSS_TELEGRAPH_INNER_RADIUS_PX);
+}
 /** Summon's event has no radius; draw a readable ring at this size. */
 export const BOSS_TELEGRAPH_SUMMON_RADIUS_PX = 28;
 /** The Warden is a 16×16 tile drawn at 2×, like the survivor. */

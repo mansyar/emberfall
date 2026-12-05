@@ -1,4 +1,4 @@
-import { bossByKind, CAMPSITE, WARDEN } from '@emberfall/content';
+import { bossByKind, CAMPSITE, PISTOL, WARDEN } from '@emberfall/content';
 import {
   BOSS_ATTACK_KIND,
   BOSS_PHASE,
@@ -14,6 +14,7 @@ import {
   BOSS_SPRITE_SCALE,
   BOSS_TELEGRAPH_COLOR,
   BOSS_TELEGRAPH_EDGE,
+  BOSS_TELEGRAPH_INNER_RADIUS_PX,
   BOSS_TELEGRAPH_SUMMON_RADIUS_PX,
   BOSS_TELEGRAPH_WALL_RADIUS_PX,
   BOSS_WEAK_POINT_COLOR,
@@ -23,6 +24,7 @@ import {
   bossHudModel,
   bossImpactDue,
   bossKnockbackVector,
+  bossTelegraphInnerRadiusPx,
   bossNameForKind,
   bossSpriteForKind,
   bossVisualPlan,
@@ -192,7 +194,8 @@ describe('boss telegraph view', () => {
     if (view === null) {
       throw new Error('Expected a wall telegraph');
     }
-    expect(view.radius).toBeGreaterThanOrEqual(200);
+    expect(view.radius).toBe(BOSS_TELEGRAPH_WALL_RADIUS_PX);
+    expect(BOSS_TELEGRAPH_WALL_RADIUS_PX).toBeGreaterThanOrEqual(PISTOL.range);
 
     const insideArc = (x: number, y: number): boolean => {
       const distance = Math.hypot(x - view.x, y - view.y);
@@ -202,6 +205,34 @@ describe('boss telegraph view', () => {
     };
     expect(insideArc(view.x + 200, view.y)).toBe(true);
     expect(insideArc(view.x - 200, view.y)).toBe(false);
+  });
+
+  it('fills the Shield Wall band over the standoff and defence zone (N1)', () => {
+    expect(BOSS_TELEGRAPH_INNER_RADIUS_PX).toBe(24);
+    expect(bossTelegraphInnerRadiusPx(BOSS_TELEGRAPH_WALL_RADIUS_PX)).toBe(24);
+
+    const view = bossAttackView(
+      attack({ attackKind: BOSS_ATTACK_KIND.wall, radius: 0, arcDeg: 120, angle: 0 }),
+      1_100,
+      0,
+    );
+    expect(view).not.toBeNull();
+    if (view === null) {
+      throw new Error('Expected a wall telegraph');
+    }
+
+    // The band's inner edge must stay inside the 40 px standoff and the ~80 px
+    // defence ring; the server blocks the whole front arc at any distance.
+    const innerRadius = bossTelegraphInnerRadiusPx(view.radius);
+    const inBand = (x: number, y: number): boolean => {
+      const distance = Math.hypot(x - view.x, y - view.y);
+      const bearing = Math.atan2(y - view.y, x - view.x);
+      const diff = Math.atan2(Math.sin(bearing - view.angle), Math.cos(bearing - view.angle));
+      return distance > innerRadius && distance <= view.radius && Math.abs(diff) <= Math.PI / 3;
+    };
+    expect(inBand(view.x + WARDEN.standoffPx, view.y)).toBe(true);
+    expect(inBand(view.x + 80, view.y)).toBe(true);
+    expect(inBand(view.x - WARDEN.standoffPx, view.y)).toBe(false);
   });
 
   it('uses danger red with a white edge at two times scale', () => {
