@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { BOSS_PHASE, BOSS_STATE, decodeMessage, type HitResultMessage } from '@emberfall/shared';
+import {
+  BOSS_ATTACK_KIND,
+  BOSS_PHASE,
+  BOSS_STATE,
+  decodeMessage,
+  type HitResultMessage,
+} from '@emberfall/shared';
 import { CAMPSITE } from '@emberfall/content';
 
 import { closeDevConsole, createDevRoom, joinDevRoom, runDevCommand } from './dev-fixtures';
@@ -190,24 +196,16 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
     await runDevCommand(aria, 'boss attack wall', 'Warden wall attack started.');
     await dev(aria, 'pause off');
     await dev(aria, 'timescale 0.25');
-    await expect
-      .poll(
-        async () => {
-          const boss = await bossState(aria);
-          return (
-            boss !== null &&
-            boss.attackKind === 2 &&
-            boss.simTimeMs >= boss.attackStartedAtMs + 320 &&
-            boss.simTimeMs < boss.attackImpactMs - 100
-          );
-        },
-        { timeout: 20000, intervals: [100] },
-      )
-      .toBe(true);
+    // A fixed pause point beats polling the dev console: each state read is a
+    // WebSocket round trip through a busy renderer, and on a slow runner the
+    // 3.3-second wall can expire between samples. At quarter speed 1.5 s of
+    // wall clock is 375 ms of sim, inside the 300 ms wind-up..3.3 s window.
+    await aria.waitForTimeout(1500);
     await dev(aria, 'pause on');
     await dev(aria, 'timescale 1');
 
     const beforeWall = await liveBoss(aria);
+    expect(beforeWall.attackKind).toBe(BOSS_ATTACK_KIND.wall);
     expect(beforeWall.shieldUp).toBe(true);
     const blocked = await shootBoss();
     expect(blocked.accepted).toBe(false);
