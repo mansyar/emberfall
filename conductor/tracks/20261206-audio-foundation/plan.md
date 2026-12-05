@@ -61,15 +61,19 @@
 - **Covers:** FR-2, FR-4, NFR-1, NFR-4, AC-2, AC-4
 - **Touches:** `client/src/audio/mix.ts`, `client/src/audio/ambience.ts`, `client/src/audio/music.ts`, `client/src/audio/index.ts`, `tests/unit/client-audio-mix.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Implement pure dynamic-mix curve math in `client/src/audio/mix.ts`** — covers: FR-4, NFR-4
-  - [ ] **P3.T1.1: Map campfire HP ratio, active enemy count, dawn state, and night number to crackle, wind, and night-pulse target scalars with zero per-frame allocations**
-- [ ] **P3.T2: Implement procedural campfire crackle and night wind loops in `client/src/audio/ambience.ts`** — covers: FR-4, NFR-1
-- [ ] **P3.T3: Implement adaptive music controller and unified `AudioEngine` facade** — covers: FR-2, FR-4
-  - [ ] **P3.T3.1: Implement `lobby`, `night`, `dawn` (with ducking + jingle), `night10` sunrise theme, `victory`, and `defeat` transitions in `client/src/audio/music.ts`**
-  - [ ] **P3.T3.2: Compose mixer, loader, ambience, music, and bounded <= 50 cue telemetry log in `client/src/audio/index.ts`**
-- [ ] **P3.T4: Add unit tests for dynamic mix scaling, dawn ducking, Night 10 sunrise, and reset** — covers: AC-4, AC-2
+- [x] **P3.T1: Implement pure dynamic-mix curve math in `client/src/audio/mix.ts`** — covers: FR-4, NFR-4
+  - [x] **P3.T1.1: Map campfire HP ratio, active enemy count, dawn state, and night number to crackle, wind, and night-pulse target scalars with zero per-frame allocations**
+- [x] **P3.T2: Implement procedural campfire crackle and night wind loops in `client/src/audio/ambience.ts`** — covers: FR-4, NFR-1
+- [x] **P3.T3: Implement adaptive music controller and unified `AudioEngine` facade** — covers: FR-2, FR-4
+  - [x] **P3.T3.1: Implement `lobby`, `night`, `dawn` (with ducking + jingle), `night10` sunrise theme, `victory`, and `defeat` transitions in `client/src/audio/music.ts`**
+  - [x] **P3.T3.2: Compose mixer, loader, ambience, music, and bounded <= 50 cue telemetry log in `client/src/audio/index.ts`**
+- [x] **P3.T4: Add unit tests for dynamic mix scaling, dawn ducking, Night 10 sunrise, and reset** — covers: AC-4, AC-2
+
+**Result:** verified
+**Checkpoint:** 59037d2
+**Evidence:** conductor/tracks/20261206-audio-foundation/verification/phase-3.md
 
 ## Phase 4: Gameplay Cue Wiring and Debug Telemetry
 
