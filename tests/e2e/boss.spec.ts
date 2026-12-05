@@ -166,12 +166,10 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
     .poll(async () => (await bossState(bram))?.state, { timeout: 10000 })
     .toBe(BOSS_STATE.active);
 
-  // Stand in the Warden's front arc and hold Shield Wall up until its block
-  // window opens; pausing freezes that window for the deterministic shot.
-  const warningBoss = await liveBoss(aria);
-  const frontX = warningBoss.x + Math.cos(warningBoss.facingRad) * 30;
-  const frontY = warningBoss.y + Math.sin(warningBoss.facingRad) * 30;
-  await dev(aria, `teleport ${frontX.toFixed(2)} ${frontY.toFixed(2)}`);
+  // Raise the wall first, then freeze its block window. The Warden keeps
+  // walking at half speed during the wall, so picking the front spot before
+  // the attack can leave the player behind it on a slow runner and let the
+  // shot through the rear arc.
   await runDevCommand(aria, 'boss attack wall', 'Warden wall attack started.');
   await expect
     .poll(
@@ -190,6 +188,9 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
   await dev(aria, 'pause on');
 
   const beforeWall = await liveBoss(aria);
+  const frontX = beforeWall.x + Math.cos(beforeWall.facingRad) * 36;
+  const frontY = beforeWall.y + Math.sin(beforeWall.facingRad) * 36;
+  await dev(aria, `teleport ${frontX.toFixed(2)} ${frontY.toFixed(2)}`);
   expect(beforeWall.shieldUp).toBe(true);
   const blocked = await shootBoss();
   expect(blocked.accepted).toBe(false);
