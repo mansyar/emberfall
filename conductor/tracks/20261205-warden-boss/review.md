@@ -3,29 +3,31 @@
 - **Track:** `20261205-warden-boss`
 - **Type:** `feature`
 - **Branch:** `feat/20261205-warden-boss`
-- **Range:** `55c4f62..d8adc93`
-- **Date:** `2026-12-05T15:30:00+11:00`
-- **Verdict:** `BLOCK`
+- **Range:** `55c4f62..79e08f8`
+- **Date:** `2026-12-05T16:30:00+11:00`
+- **Verdict:** `PASS WITH FINDINGS` (round 2; N1/N4 fixed in Phase R2, N2/N3 recorded as debt)
 
 ## Summary
 
 The server-side Warden framework, v7 wire, dev verbs, and rebuilt-container fight are
-sound: the full gate passes (1,105 tests, 92.7% statements), the two-client container
+sound: the full gate passes (1,115 tests, 92.7% statements), the two-client container
 suite is 12/12 including the 1.2 m boss spec, and the start/win/death paths are well
-covered. One High correctness defect remains: after the 60% phase transition clears the
-current attack on the server, the client keeps the pending `bossAttack` event, keeps
-drawing its telegraph, and still applies its player damage and knockback at the old
-impact. Because player HP is client-resolved, that is a real gameplay violation of
-FR-9/AC-7.
+covered.
 
-Four Medium findings cover the mid-join telegraph (F2), receipt-time clock offset (F3),
-the 40 px Shield Wall tell understating the server's front-arc block (F4), and the
-missing Game-level player-damage/once-only/timing evidence (F5). Five Low findings cover
-the enrage HUD start (F6), attack priority (F7), u32 clock wrap (F8), hardcoded Warden
-content in the client (F9), and missing NFR-4 load evidence (F10).
+Round 1 returned BLOCK on one High correctness defect: after the 60% phase transition
+clears the current attack, the client kept the pending `bossAttack`, kept drawing its
+telegraph, and still applied its player damage and knockback at the old impact. Phase R1
+fixed that plus F2, F4, F5, F6, F7, and F9, and added a load-bearing guard so a
+post-impact snapshot can never synthesize a second damage instance.
 
-F1, F2, F4, F5, F6, F7, and F9 are fixed in Phase R1. F3, F8, and F10 are recorded as
-debt with proposed issues below.
+Round 2 re-reviewed the fix delta against the real runtime path: all seven findings are
+fixed, and the duplicate-impact guard is demonstrably required. The re-review found one
+new Medium, N1: the 520 px Shield Wall tell is drawn from `radius * 0.35`, leaving a
+182 px inner hole over the 40 px standoff zone where players actually shoot, so the
+server rejects a shot with no red on the shooter. Phase R2 fixes N1 and tightens N4's
+under-asserted radius test. N2 (the F5 tests still compose helpers rather than executing
+`applyBossImpact`) and N3 (a bounded one-snapshot cancel window) are recorded as debt
+with proposed issues below. F3, F8, and F10 remain debt as before.
 
 ## Verification
 
@@ -208,6 +210,47 @@ None.
   - **Requirement:** NFR-4
   - **Test gap:** No load/frame-time evidence.
 
+## Round 2 (delta re-review)
+
+Range `8422bb1..79e08f8` (fix commit `5eb0a5c`, state `79e08f8`). Verdict: **PASS WITH
+FINDINGS**. All seven round-1 findings are fixed in the code that actually runs:
+
+| ID | Round-1 finding | Round-2 status | Evidence |
+| --- | --- | --- | --- |
+| F1 | Pending attack survives a server phase transition | Fixed | `shouldCancelBossAttack` (`client/src/game/boss.ts:294-305`) is applied in `pushSnapshot` before synthesis (`client/src/game/game.ts:516-520`); regression `tests/unit/client-boss.test.ts:314-338` asserts no HP loss, zero knockback, no re-synthesis. |
+| F2 | Mid-join player gets no telegraph | Fixed | `synthesizeBossAttack` rebuilds from snapshot geometry and fire-facing angle with a negative client-only id (`boss.ts:324-383`), superseded by real events; tests `client-boss.test.ts:340-394`. |
+| F4 | 40 px wall tell understated the server block | Fixed (far case) | `BOSS_TELEGRAPH_WALL_RADIUS_PX` 520 = pistol range (`boss.ts:33-37`); test `client-boss.test.ts:183-205`. Near-field hole is N1. |
+| F5 | No behavioral player-damage/once-only/timing evidence | Fixed in the real path; test helper-level | `applyBossImpact` calls `resolveBossImpact` with `PLAYER_RADIUS_PX` (`game.ts:956-980`); tests `client-boss.test.ts:396-445`. Residual is N2. |
+| F6 | Enrage HUD started at 2:00 | Fixed | `BOSS_ENRAGE_TELL_MS = 90_000` (`boss.ts:83-84,131-136`); test `client-boss.test.ts:117-123`. |
+| F7 | Phase-1 order let Bash preempt Wall | Fixed | One filtered order `[summon, wall, slam, bash]` with the phase gate retained (`server/src/sim/world.ts:1825-1833,2172-2177`); test `tests/unit/boss.test.ts:729-746`. |
+| F9 | Client hardcoded the Warden | Fixed | `bossNameForKind` / `bossSpriteForKind` with a shape fallback; `BossVisual` takes `boss.kind`; test `client-boss.test.ts:258-266`. |
+
+The `attackImpactMs <= 0` guard is load-bearing: `syncBoss` drops the pending attack
+100 ms after impact while the server keeps reporting the same active kind for another
+~0.5 s, and without the guard a fresh negative id would apply a second 18 HP + 80 px
+Bash. The regression `client-boss.test.ts:446-486` fails without it.
+
+New findings:
+
+- **N1 (Medium) — Shield Wall tell has a 182 px inner hole.** `client/src/render/boss.ts:243-246`
+  draws the arc band from `view.radius * 0.35` (182 px at 520 px), but the server rejects
+  any origin in the 120° arc at any distance and the boss fights at 40 px, so the fire and
+  its defenders shoot from inside the hole and are rejected with no red on them. Fix:
+  clamp the inner radius to the boss body or draw from 0; assert a point ~80 px in front
+  is inside the tell. Requirement FR-15/AC-13. Phase R2.
+- **N2 (Low) — F5 evidence bypasses `applyBossImpact`.** `tests/unit/client-boss.test.ts:284-312`
+  composes the pure helpers in a test-only `resolvePending`; the real wiring
+  (`PLAYER_RADIUS_PX`, `applyLocalContact` → `applyContact` HP subtraction and knockback
+  move) is read, not executed. Proposed issue: "Test the real boss impact wiring".
+  Requirement AC-3/AC-5. Debt.
+- **N3 (Low) — One-snapshot cancel window.** Cancellation runs on snapshots (20 Hz) while
+  impacts resolve per frame, so a Bash canceled at the 60% transition can land if its
+  impact falls in the ~50 ms before the transition snapshot. Bounded and inherent to
+  client-resolved HP; document in the spec edge cases. Requirement FR-9/AC-7. Debt.
+- **N4 (Low) — F4 test under-asserts the radius.** `client-boss.test.ts:206` checks
+  `>= 200` rather than pinning `BOSS_TELEGRAPH_WALL_RADIUS_PX >= PISTOL.range`. Fix in
+  Phase R2 with N1.
+
 ## Overrides
 
 None.
@@ -236,6 +279,8 @@ the spec" is satisfied by the `tests/e2e/*.spec.ts` glob.
 | F3 | Medium | Receipt-time server clock offset delays tells by the one-way latency | Needs a ping/RTT clock-sync exchange (new message/tag and tests) beyond this track; proposed issue "Add RTT clock sync for boss telegraphs". The same-host E2E cannot measure WAN latency. | Any playtest on a real WAN shows a tell >100 ms late, or RM-18 networking work starts. |
 | F8 | Low | u32 server-time wrap drops boss attacks after 49.7 days | Needs 64-bit time or a re-anchor policy and a near-wrap test; no product requirement yet; proposed issue "Handle u32 server clock wrap for boss events". | The deployment uptime approaches 49 days or the clock is reused for another timed feature. |
 | F10 | Low | NFR-4 lacks 4-player/12-add/40-enemy load evidence | A timing test is machine-sensitive; the current container E2E proves the two-client path; proposed issue "Add a boss-night load/tick budget test". | A performance regression is suspected or RM-7 balance work begins. |
+| N2 | Low | F5 tests compose pure helpers instead of executing `applyBossImpact` | The impact logic itself is the tested helper called by the method, and the container E2E exercises the client path end to end; a full wiring test needs a Game harness; proposed issue "Test the real boss impact wiring". | The impact wiring changes (`applyBossImpact`, `applyContact`, knockback) or a client HP regression appears. |
+| N3 | Low | One-snapshot cancel window (~50 ms at 20 Hz) | Bounded by snapshot cadence and inherent to client-resolved HP; recorded in the spec edge cases; proposed issue "Document the boss cancel snapshot window". | Client HP authority or snapshot cadence changes, or a playtest shows an unfair post-transition hit. |
 
 No issues were filed in this autonomous run (`review.issues.auto_create` is false); the
 proposals above are recorded for the merge decision.
@@ -250,3 +295,7 @@ audio notes, banked pick); the post-review sync will confirm after Phase R1.
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 1 | 4 | 5 | 0 |
+| 2 | PASS WITH FINDINGS | 0 | 0 | 1 | 3 | 7 |
+
+Round 2 also confirmed F3, F8, F10 unchanged as accepted debt. The new Medium N1 and Low
+N4 are fixed in Phase R2; N2 and N3 are added to debt.
