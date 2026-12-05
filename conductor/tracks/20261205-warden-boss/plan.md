@@ -61,21 +61,21 @@
 - **Covers:** FR-5, FR-6, FR-7, FR-10, AC-3, AC-4, AC-5, AC-8
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/unit/boss.test.ts`, `tests/integration/combat-loop.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P3.T1: Bash and Slam geometry** — covers: FR-5, FR-7
-  - [ ] **P3.T1.1:** Resolve Bash against a 90° / 70 px cone and Slam against a 90 px circle after their wind-ups; emit the player hitbox event and apply fire damage only when the fire is inside the shape.
-  - [ ] **P3.T1.2:** Apply the 3.5 s and 6 s cooldowns, the active/recovery windows, the 80 px Bash knockback, and the phase-2-only Slam gate.
-- [ ] **P3.T2: Shield Wall** — covers: FR-6
-  - [ ] **P3.T2.1:** Hold the wall for 3 s, halve movement speed, and reject hit reports whose shot origin is inside the front arc.
-  - [ ] **P3.T2.2:** Expose the shield state and wall timing in the snapshot and attack event.
-- [ ] **P3.T3: Weak-point damage** — covers: FR-10
-  - [ ] **P3.T3.1:** Double accepted damage after validation while the window is open; leave it at 1× outside; clamp the result and run the death check once.
-  - [ ] **P3.T3.2:** Open the window on the phase transition and 4 s after each Slam impact.
-- [ ] **P3.T4: Combat tests** — covers: AC-3, AC-4, AC-5, AC-8
-  - [ ] **P3.T4.1:** Prove cone/circle inclusion, fire-only-if-inside, knockback, and cooldown boundaries.
-  - [ ] **P3.T4.2:** Prove a front-arc hit is rejected and a rear-arc hit is accepted during the wall.
-  - [ ] **P3.T4.3:** Prove weak-point 2× and non-window 1× against the validated ceiling.
+- [x] **P3.T1: Bash and Slam geometry** — covers: FR-5, FR-7
+  - [x] **P3.T1.1:** Resolve Bash against a 90° / 70 px cone and Slam against a 90 px circle after their wind-ups; emit the player hitbox event and apply fire damage only when the fire is inside the shape.
+  - [x] **P3.T1.2:** Apply the 3.5 s and 6 s cooldowns, the active/recovery windows, the 80 px Bash knockback, and the phase-2-only Slam gate.
+- [x] **P3.T2: Shield Wall** — covers: FR-6
+  - [x] **P3.T2.1:** Hold the wall for 3 s, halve movement speed, and reject hit reports whose shot origin is inside the front arc.
+  - [x] **P3.T2.2:** Expose the shield state and wall timing in the snapshot and attack event.
+- [x] **P3.T3: Weak-point damage** — covers: FR-10
+  - [x] **P3.T3.1:** Double accepted damage after validation while the window is open; leave it at 1× outside; clamp the result and run the death check once.
+  - [x] **P3.T3.2:** Open the window on the phase transition and 4 s after each Slam impact.
+- [x] **P3.T4: Combat tests** — covers: AC-3, AC-4, AC-5, AC-8
+  - [x] **P3.T4.1:** Prove cone/circle inclusion, fire-only-if-inside, knockback, and cooldown boundaries.
+  - [x] **P3.T4.2:** Prove a front-arc hit is rejected and a rear-arc hit is accepted during the wall.
+  - [x] **P3.T4.3:** Prove weak-point 2× and non-window 1× against the validated ceiling.
 
 ## Phase 4: Summons, enrage, pressure, and regressions
 
