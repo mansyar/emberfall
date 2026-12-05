@@ -3,9 +3,9 @@
 - **Track:** `20261205-warden-boss`
 - **Type:** `feature`
 - **Branch:** `feat/20261205-warden-boss`
-- **Range:** `55c4f62..79e08f8`
-- **Date:** `2026-12-05T16:30:00+11:00`
-- **Verdict:** `PASS WITH FINDINGS` (round 2; N1/N4 fixed in Phase R2, N2/N3 recorded as debt)
+- **Range:** `55c4f62..259dad9`
+- **Date:** `2026-12-05T17:10:00+11:00`
+- **Verdict:** `PASS` (round 3; N1/N4 fixed in Phase R2, N2/N3 recorded as debt)
 
 ## Summary
 
@@ -251,6 +251,25 @@ New findings:
   `>= 200` rather than pinning `BOSS_TELEGRAPH_WALL_RADIUS_PX >= PISTOL.range`. Fix in
   Phase R2 with N1.
 
+### Round 3 (final delta review)
+
+Range `79e08f8..259dad9` (fix commit `092c705`). Verdict: **PASS**, no findings.
+
+- N1 is fixed at the real draw path (`client/src/render/boss.ts:245` calls
+  `bossTelegraphInnerRadiusPx`), and the inner edge is 24 px: the Warden body radius is
+  20 px plus the 6 px player radius, so no reachable player centre can sit inside the
+  hole. A 40 px standoff shooter and an 80 px defender are inside the filled band.
+- N4 pins `view.radius === BOSS_TELEGRAPH_WALL_RADIUS_PX` and
+  `BOSS_TELEGRAPH_WALL_RADIUS_PX >= PISTOL.range`.
+- No new defect: the helper is wall-only, inner < outer for every positive radius, and
+  the cone/circle/ring branches are unchanged.
+- `bun run verify`: first run hit the known timing-sensitive `tests/integration/revive.test.ts`
+  flake (hp 100 vs 50) under parallel load; the file passed 7/7 in isolation and the full
+  rerun passed 163 files / 1,116 tests with both builds. The delta touches no server or
+  revive code. Not a finding.
+- FR-15 and AC-13 move to covered. AC-17 stays partial until the primary rebuilds the
+  container and reruns the smoke suite after doc sync. N2 and N3 remain accepted debt.
+
 ## Overrides
 
 None.
@@ -296,6 +315,8 @@ audio notes, banked pick); the post-review sync will confirm after Phase R1.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 1 | 4 | 5 | 0 |
 | 2 | PASS WITH FINDINGS | 0 | 0 | 1 | 3 | 7 |
+| 3 | PASS | 0 | 0 | 0 | 0 | 2 |
 
 Round 2 also confirmed F3, F8, F10 unchanged as accepted debt. The new Medium N1 and Low
-N4 are fixed in Phase R2; N2 and N3 are added to debt.
+N4 were fixed in Phase R2; N2 and N3 were added to debt. Round 3 confirmed the fix and
+returned PASS with no findings.
