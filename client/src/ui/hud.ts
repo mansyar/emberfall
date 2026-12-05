@@ -3,7 +3,7 @@
  * code, controls hint, ping, and non-blocking status. The roster DOM is rebuilt
  * only when its visible state changes.
  */
-import { REVIVE } from '@emberfall/content';
+import { REVIVE, STOKE } from '@emberfall/content';
 import { MAX_PLAYERS } from '@emberfall/shared';
 
 import { playerColor } from '../game/player-color';
@@ -29,6 +29,10 @@ export interface HudElements {
   readonly status: HTMLElement;
   readonly fireFill: HTMLElement;
   readonly fireLabel: HTMLElement;
+  readonly flareFill: HTMLElement;
+  readonly flareValue: HTMLElement;
+  readonly stokePrompt: HTMLElement;
+  readonly stokePromptText: HTMLElement;
   readonly nightLabel: HTMLElement;
   readonly nightTimer: HTMLElement;
   readonly enemyCount: HTMLElement;
@@ -131,6 +135,33 @@ export function formatSummary(summary: RunSummary): string {
   return `Nights ${summary.night} · Kills ${summary.kills} · Revives ${summary.revives}`;
 }
 
+export interface FlareResult {
+  readonly charge: number;
+  readonly cleared: number;
+  readonly emberHeal: number;
+}
+
+/** The three player-facing dawn messages, verbatim (no font-icon substitutions). */
+export function formatFlareToast(result: FlareResult): string {
+  if (result.charge === 0) {
+    return 'Dawn flare: no charge — no embers earned.';
+  }
+  if (result.cleared > 0) {
+    return `Dawn flare: cleared ${result.cleared} — fire +${result.emberHeal}.`;
+  }
+  return 'Dawn flare: nothing left to burn.';
+}
+
+export const DEFAULT_STOKE_PROMPT = 'Hold E to stoke the fire';
+
+/** Idle holds show the action; charging holds show the integer gauge. */
+export function formatStokePrompt(state: {
+  readonly charging: boolean;
+  readonly charge: number;
+}): string {
+  return state.charging ? `Stoking — ${state.charge}%` : DEFAULT_STOKE_PROMPT;
+}
+
 export class Hud {
   private readonly elements: HudElements;
   private rosterSignature = '';
@@ -208,6 +239,20 @@ export class Hud {
   setFire(hp: number, maxHp: number): void {
     this.elements.fireFill.style.setProperty('--meter-fill', barWidth(hp, maxHp));
     this.elements.fireLabel.textContent = `Fire ${Math.max(0, Math.round(hp))}/${Math.round(maxHp)}`;
+  }
+
+  /** Integer 0..`STOKE.maxCharge`, shown as both a bar fill and a number. */
+  setStokeGauge(charge: number): void {
+    const value = Number.isFinite(charge)
+      ? Math.max(0, Math.min(STOKE.maxCharge, Math.floor(charge)))
+      : 0;
+    this.elements.flareFill.style.setProperty('--meter-fill', `${value}%`);
+    this.elements.flareValue.textContent = `${value}%`;
+  }
+
+  setStokePrompt(visible: boolean, text: string = DEFAULT_STOKE_PROMPT): void {
+    this.elements.stokePromptText.textContent = text;
+    this.elements.stokePrompt.hidden = !visible || this.ended;
   }
 
   setNight(night: number, remainingMs: number): void {
@@ -317,6 +362,7 @@ export class Hud {
     }
     this.elements.downed.hidden = true;
     this.elements.prompt.hidden = true;
+    this.elements.stokePrompt.hidden = true;
     this.elements.endedTitle.textContent = fireHp <= 0 ? 'The fire is out' : 'The night is lost';
     if (!wasEnded) {
       this.endedFocusReturn = document.activeElement;

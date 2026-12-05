@@ -34,7 +34,7 @@ The log is authoritative. If a section body disagrees with the log, the log wins
 | D05 | Private 4-letter room codes only; no accounts, no public matchmaking | — |
 | D06 | Pure run-based v1; no gameplay persistence. SQLite is used only for run records (D102) | §9, §20.5 |
 | D07 | Hybrid fire economy: timer + ember pickups | §6 |
-| D08 | Stoking the fire charges a dawn flare | §6 |
+| D08 | Stoking the fire charges a dawn flare: one server-owned shared charge, retained across nights, spent exactly once at dawn; a session bills `max(simulated, real)` elapsed time | §6 |
 | D09 | Light radius shrinks ~5 px per night | §6 |
 | D10 | Embers: auto-pickup (cap 3), auto-deposit within 40 px, 5 HP each | §6 |
 | D11 | Selfish-with-spillover support cards (no free-rider tax) | §12 |
@@ -259,7 +259,7 @@ A run you can finish in 12–18 minutes, laugh through, lose together, and immed
 | Aim | Mouse |
 | Fire | Hold left mouse |
 | Dash | `Space` |
-| Interact / revive / stoke | Hold `E` |
+| Interact / revive / stoke | Hold `E` — revive a downed ally in range first; otherwise hold at the fire to stoke |
 | Ping wheel | `Q` — Help ping while downed (wheel later) |
 | Reload | Automatic |
 | Pause / menu | `Esc` |
@@ -337,9 +337,19 @@ Only three enemies can hurt the fire. This prevents 40 swarmlings from deleting 
 
 ### 6.3 Stoking & the dawn flare
 
-- Holding `E` at the fire channels a **flare charge** (0–100 over ~3 s). Taking damage interrupts; charge is retained.
-- At dawn, the fire always pulses and clears remaining trash enemies (no hunting phase).
-- **Stoke charge scales the flare:** at 0 charge it clears Swarmlings/Spitters; a full charge also clears Shades/Cinders/Brutes and chips bosses.
+- Holding `E` at the fire channels a **flare charge** (0–100 over ~3 s). Taking damage interrupts the channel; the charge earned so far is retained. Revive always wins `E`.
+- The charge is shared by the room, owned by the server, and persists across nights. It is spent exactly once at dawn; an open channel bills `max(simulated, real)` elapsed time (D08), so concurrent stokers cannot stack charge.
+- The client gates stoking at `STOKE.rangePx` (40 px). The server accepts up to `STOKE.rangePx + STOKE.rangeTolerancePx` (48 px) as a latency allowance: a position report that lands a few pixels late should not be refused.
+- At dawn the fire always pulses and removes every leftover enemy, whatever the tier (no hunting phase). Only enemies inside the tier's kinds pay out; above-tier leftovers are removed for free.
+
+| Flare charge | Kinds cleared and paid |
+|---|---|
+| 0 | Pays nothing by tier; dawn still removes every leftover. |
+| 1–33 | Swarmling, Spitter |
+| 34–66 | The above plus Shade, Cinder |
+| 67–100 | The above plus Brute |
+
+- Every in-tier clear pays exactly one ember — `STOKE.emberHealPerCleared` (5 HP) — to the fire, clamped to its maximum, credited to the last stoker (or the first roster player). The clear also advances that player's pity counter by one kill, so a later ordinary kill can drop; the flare never pays the pity drop again.
 - This gives home defense a real job: someone stokes while others cover them.
 
 ### 6.4 Inside the light

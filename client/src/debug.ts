@@ -49,6 +49,10 @@ export interface EmberfallDebugState {
   readonly reviveProgressMs: number;
   readonly reviveDurationMs: number;
   readonly downed: boolean;
+  /** Snapshot flare charge, clamped to 0..100. */
+  readonly flareCharge: number;
+  /** Whether the local hold-E flare channel is open. */
+  readonly stoking: boolean;
   readonly camera: {
     readonly mode: CameraMode;
     readonly zoom: number;

@@ -12,6 +12,7 @@ import {
   REVIVE,
   RUN,
   SHADE,
+  STOKE,
   cardById,
   enemyByKind,
   loadContent,
@@ -103,6 +104,32 @@ describe('content definitions', () => {
       healPerEmber: 5,
       carryCap: 3,
     });
+  });
+
+  it('defines the stoke tuning and exposes it on CONTENT', () => {
+    const expected = {
+      maxCharge: 100,
+      chargeMs: 3000,
+      rangePx: 40,
+      rangeTolerancePx: 8,
+      clearsShadeCharge: 34,
+      clearsBruteCharge: 67,
+      emberHealPerCleared: 5,
+    };
+    expect(STOKE).toEqual(expected);
+    expect(CONTENT.stoke).toEqual(expected);
+  });
+
+  it('rejects inverted stoke tier thresholds', () => {
+    expect(() =>
+      validateContent({
+        ...CONTENT,
+        stoke: { ...STOKE, clearsShadeCharge: 70, clearsBruteCharge: 34 },
+      }),
+    ).toThrow();
+    expect(() =>
+      validateContent({ ...CONTENT, stoke: { ...STOKE, clearsBruteCharge: 101 } }),
+    ).toThrow();
   });
 
   it('carries ten ordered nights with the locked durations and pulse points', () => {

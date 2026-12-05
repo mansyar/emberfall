@@ -15,8 +15,10 @@
  * dead fire kills the hitbox list.
  */
 import {
+  BRUTE,
   CAMPSITE,
   CARDS,
+  CINDER,
   EMBER,
   ENEMIES,
   LIGHT,
@@ -25,7 +27,9 @@ import {
   REVIVE,
   RUN,
   SHADE,
+  SPITTER,
   SIM,
+  STOKE,
   SWARMLING,
   enemyByKind,
   type Enemy,
@@ -154,6 +158,14 @@ export interface PlayerCombatState {
   bankedPicks: number;
   /** Whether the player has finished dawn. */
   ready: boolean;
+  /** Last accepted report position, used for server-side range checks. */
+  lastPosition: Vec2;
+  /**
+   * Sim-time stamp for this player's open stoke session, null when not stoking.
+   * Billing uses the fire's shared channel clock on {@link WorldState}, not this
+   * per-player stamp: many players may channel the same fire at once.
+   */
+  stokeStartMs: number | null;
   /**
    * Dev-only override: while on, a reported HP/downed pair is ignored. Optional
    * so a state created before the dev console existed stays a valid literal.
@@ -225,6 +237,18 @@ export interface WorldOptions {
   readonly seed?: string;
 }
 
+/** One resolved dawn flare, kept for the server to broadcast once. */
+export interface FlareResolution {
+  /** Charge spent at dawn, after settlement. */
+  charge: number;
+  /** 0 = trash only, 1 = + Shade/Cinder, 2 = + Brute. */
+  tier: number;
+  /** Enemy count the flare actually cleared. */
+  cleared: number;
+  /** Fire HP restored from the cleared enemies' ember drops. */
+  emberHeal: number;
+}
+
 /** Everything the server owns for one room's combat. */
 export interface WorldState {
   fireHp: number;
@@ -279,6 +303,23 @@ export interface WorldState {
   nextEmberId: number;
   /** Whether the current dawn's private offers have been sent. */
   offersIssued: boolean;
+  /** Charge accumulated toward the next dawn flare, capped at `STOKE.maxCharge`. */
+  flareCharge: number;
+  /** Player credited with the last charge grant, or null when none was earned. */
+  flareLastStokerId: string | null;
+  /**
+   * Sim time when the fire's one shared channel opened, null when no session is
+   * open. Concurrent stokers bill this clock, never their own session clocks.
+   */
+  stokeChannelStartMs: number | null;
+  /** Tick-loop wall clock when the shared channel opened, null when idle. */
+  stokeChannelReceiptMs: number | null;
+  /** Charge already granted by the open channel, so sessions cannot stack. */
+  stokeChannelGranted: number;
+  /** Last wall clock given to the sim by the tick loop, 0 before the first tick. */
+  wallClockMs: number;
+  /** Dawn resolution awaiting one broadcast, or null once drained. */
+  lastFlare: FlareResolution | null;
 
   /** Night table this run follows. */
   readonly nights: readonly Night[];
@@ -307,6 +348,171 @@ function clamp(value: number, min: number, max: number): number {
     return max;
   }
   return value;
+}
+
+/** Closes the fire's one channel so the next session bills from zero. */
+function closeStokeChannel(world: WorldState): void {
+  world.stokeChannelStartMs = null;
+  world.stokeChannelReceiptMs = null;
+  world.stokeChannelGranted = 0;
+}
+
+/** Why a stoke request was refused; the caller maps this to an error code. */
+export type StokeRejection =
+  'ended' | 'paused' | 'phase' | 'downed' | 'fire' | 'range' | 'not_stoking';
+
+/**
+ * Credits an earned session against the fire's one shared channel. A second
+ * stoker can only claim what the first has not already earned in this window;
+ * repeated calls on a closed session do nothing.
+ */
+function creditStoke(
+  world: WorldState,
+  playerId: string,
+  state: PlayerCombatState,
+  requested: number,
+): void {
+  if (state.stokeStartMs === null) {
+    return;
+  }
+  const channelStartMs = world.stokeChannelStartMs;
+  const channelReceiptMs = world.stokeChannelReceiptMs;
+  // The tick-owned wall clock covers starved 20 Hz loops; the sim clock keeps
+  // fixed-step fixtures (which advance simTimeMs, never the wall clock) useful.
+  const simElapsedMs = channelStartMs === null ? 0 : Math.max(0, world.simTimeMs - channelStartMs);
+  const receiptElapsedMs =
+    channelReceiptMs === null ? 0 : Math.max(0, world.wallClockMs - channelReceiptMs);
+  const elapsed = Math.max(simElapsedMs, receiptElapsedMs);
+  const ceiling = clamp(
+    Math.floor((elapsed / STOKE.chargeMs) * STOKE.maxCharge),
+    0,
+    STOKE.maxCharge,
+  );
+  const remaining = STOKE.maxCharge - world.flareCharge;
+  const allowance = clamp(ceiling - world.stokeChannelGranted, 0, remaining);
+  const granted = clamp(Math.min(requested, allowance), 0, remaining);
+
+  world.stokeChannelGranted += granted;
+  world.flareCharge += granted;
+  if (granted > 0) {
+    world.flareLastStokerId = playerId;
+  }
+  state.stokeStartMs = null;
+
+  const anyOpen = [...world.players.values()].some((player) => player.stokeStartMs !== null);
+  if (!anyOpen) {
+    closeStokeChannel(world);
+  }
+}
+
+/** Opens a stoke session, or silently keeps the original one if already open. */
+export function startStoke(world: WorldState, playerId: string): StokeRejection | null {
+  if (world.ended) {
+    return 'ended';
+  }
+  if (world.paused) {
+    return 'paused';
+  }
+  if (!world.started || world.phase !== NIGHT_PHASE.night) {
+    return 'phase';
+  }
+  const state = world.players.get(playerId);
+  if (state === undefined || !isTargetable(state)) {
+    return 'downed';
+  }
+  if (world.fireHp <= 0) {
+    return 'fire';
+  }
+  const range = STOKE.rangePx + STOKE.rangeTolerancePx;
+  if (distanceSquared(state.lastPosition, CAMPSITE.fire) > range * range) {
+    return 'range';
+  }
+  if (state.stokeStartMs === null) {
+    state.stokeStartMs = world.simTimeMs;
+    if (world.stokeChannelStartMs === null) {
+      world.stokeChannelStartMs = world.simTimeMs;
+      // A room is created between ticks, so `wallClockMs` is still 0 here. Store
+      // null instead: subtracting 0 would read as 1970 and saturate the ceiling.
+      // The first tick backfills the receipt from the real clock.
+      world.stokeChannelReceiptMs = world.wallClockMs > 0 ? world.wallClockMs : null;
+      world.stokeChannelGranted = 0;
+    }
+  }
+  return null;
+}
+
+/** Closes a session with the client's requested charge, limited by elapsed time. */
+export function stopStoke(
+  world: WorldState,
+  playerId: string,
+  charge: number,
+): StokeRejection | null {
+  const state = world.players.get(playerId);
+  if (state === undefined || state.stokeStartMs === null) {
+    return 'not_stoking';
+  }
+  creditStoke(world, playerId, state, charge);
+  return null;
+}
+
+/** Closes a session using the server clock alone, e.g. on down or disconnect. */
+export function settleStoke(world: WorldState, state: PlayerCombatState): void {
+  for (const [playerId, candidate] of world.players) {
+    if (candidate === state) {
+      creditStoke(world, playerId, state, STOKE.maxCharge);
+      return;
+    }
+  }
+}
+
+/**
+ * Closes every open session whose channel can no longer legally continue,
+ * crediting only the part already earned. Eligibility mirrors {@link startStoke}.
+ */
+export function settleIneligibleStoke(world: WorldState): void {
+  const range = STOKE.rangePx + STOKE.rangeTolerancePx;
+  const rangeSquared = range * range;
+  const ineligible =
+    world.ended ||
+    world.paused ||
+    !world.started ||
+    world.phase !== NIGHT_PHASE.night ||
+    world.fireHp <= 0;
+
+  for (const state of world.players.values()) {
+    if (state.stokeStartMs === null) {
+      continue;
+    }
+    if (
+      ineligible ||
+      !isTargetable(state) ||
+      distanceSquared(state.lastPosition, CAMPSITE.fire) > rangeSquared
+    ) {
+      settleStoke(world, state);
+    }
+  }
+}
+
+/** Charge band that decides which enemy kinds the dawn flare removes. */
+export function flareTier(charge: number): number {
+  if (charge < STOKE.clearsShadeCharge) {
+    return 0;
+  }
+  if (charge < STOKE.clearsBruteCharge) {
+    return 1;
+  }
+  return 2;
+}
+
+/** Enemy kinds a flare of this tier clears, in ascending kind order. */
+export function kindsClearedByTier(tier: number): readonly number[] {
+  if (tier === 0) {
+    return [SWARMLING.kind, SPITTER.kind];
+  }
+  if (tier === 1) {
+    return [SHADE.kind, SWARMLING.kind, CINDER.kind, SPITTER.kind];
+  }
+  return [SHADE.kind, SWARMLING.kind, CINDER.kind, SPITTER.kind, BRUTE.kind];
 }
 
 /**
@@ -355,6 +561,13 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     droppedEmbers: [],
     nextEmberId: 1,
     offersIssued: false,
+    flareCharge: 0,
+    flareLastStokerId: null,
+    stokeChannelStartMs: null,
+    stokeChannelReceiptMs: null,
+    stokeChannelGranted: 0,
+    wallClockMs: 0,
+    lastFlare: null,
     nights,
     run,
     light,
@@ -385,6 +598,8 @@ export function ensurePlayer(world: WorldState, playerId: string): PlayerCombatS
     picksRemaining: 0,
     bankedPicks: 0,
     ready: false,
+    lastPosition: { x: CAMPSITE.fire.x, y: CAMPSITE.fire.y },
+    stokeStartMs: null,
   };
   world.players.set(playerId, state);
   return state;
@@ -392,6 +607,10 @@ export function ensurePlayer(world: WorldState, playerId: string): PlayerCombatS
 
 /** Drops a player's combat state and every map keyed by that player. */
 export function removePlayer(world: WorldState, playerId: string): void {
+  const state = world.players.get(playerId);
+  if (state !== undefined) {
+    settleStoke(world, state);
+  }
   world.players.delete(playerId);
   world.shotSeq.delete(playerId);
   world.shotOrigins.delete(playerId);
@@ -439,6 +658,7 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
   // Only the alive-to-down transition arms the bleedout clock; a report that
   // stays downed must not reset it.
   if (!wasDowned && state.downed) {
+    settleStoke(world, state);
     state.bleedoutMs = world.revive.bleedoutMs;
   }
 
@@ -457,6 +677,7 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
         CAMPSITE.width,
         CAMPSITE.height,
       );
+  state.lastPosition = position;
 
   if (state.downed) {
     if (!wasDowned) {
@@ -556,6 +777,9 @@ export function damageFire(world: WorldState, amount: number): number {
   world.fireHp -= applied;
   if (world.fireHp <= 0) {
     world.fireHp = 0;
+    for (const state of world.players.values()) {
+      settleStoke(world, state);
+    }
     endRun(world);
   }
   return applied;
@@ -1064,6 +1288,10 @@ export function startCombat(world: WorldState, players: Iterable<ChaseablePlayer
   world.dawnRemainingMs = 0;
   world.pulseRemainingMs = NIGHT_PULSE_MS;
   world.carriedPoints = 0;
+  for (const state of world.players.values()) {
+    state.stokeStartMs = null;
+  }
+  closeStokeChannel(world);
   world.lightRadius = lightRadiusForNight(
     world.light.baseRadiusPx,
     world.light.shrinkPerNightPx,
@@ -1124,7 +1352,9 @@ export function jumpToNight(world: WorldState, night: number): boolean {
     state.offer = [];
     state.picksRemaining = 0;
     state.ready = false;
+    state.stokeStartMs = null;
   }
+  closeStokeChannel(world);
 
   return true;
 }
@@ -1167,7 +1397,14 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
   world.shotOrigins.clear();
   world.hitBodies.clear();
   world.hitTimes.clear();
+  for (const state of world.players.values()) {
+    state.stokeStartMs = null;
+  }
   world.players.clear();
+  world.flareCharge = 0;
+  world.flareLastStokerId = null;
+  closeStokeChannel(world);
+  world.lastFlare = null;
 
   world.nextEnemyId = 1;
   world.nextProjectileId = 1;
@@ -1624,6 +1861,43 @@ function drainSpawnQueue(world: WorldState, roster: readonly ChaseablePlayer[]):
  * player is then owed this dawn's pick plus any banked catch-up picks.
  */
 export function endNight(world: WorldState): void {
+  for (const state of world.players.values()) {
+    settleStoke(world, state);
+  }
+
+  const charge = world.flareCharge;
+  const tier = flareTier(charge);
+  const kinds = kindsClearedByTier(tier);
+  const clearedEnemies =
+    charge <= 0 ? [] : world.enemies.filter((enemy) => kinds.includes(enemy.kind));
+  const lastStoker =
+    world.flareLastStokerId === null ? undefined : world.players.get(world.flareLastStokerId);
+  const receiver = lastStoker ?? world.players.values().next().value;
+
+  let emberHeal = 0;
+  for (const enemy of clearedEnemies) {
+    if (receiver === undefined) {
+      continue;
+    }
+    const award = awardKillEmbers(
+      receiver.emberPity,
+      emberWeightForKill(enemy.kind),
+      world.fireHp,
+      world.fireMaxHp,
+    );
+    // The flare pays one ember per clear; the pity counter still advances so a
+    // later ordinary kill can drop. Ignore award.drops here to avoid double-paying.
+    receiver.emberPity = award.pity;
+    const heal = Math.max(0, Math.min(world.fireMaxHp - world.fireHp, STOKE.emberHealPerCleared));
+    world.fireHp += heal;
+    emberHeal += heal;
+  }
+
+  world.lastFlare = { charge, tier, cleared: clearedEnemies.length, emberHeal };
+  world.flareCharge = 0;
+  world.flareLastStokerId = null;
+  closeStokeChannel(world);
+
   world.enemies = [];
   world.spawnQueue = [];
   world.projectiles = [];
@@ -1826,16 +2100,24 @@ export function startNextNight(world: WorldState): void {
  * One simulation tick. An ended room clears its field once and stays quiet; an
  * empty roster or an unstarted room freezes every clock.
  *
- * `_nowMs` is the wall clock and is deliberately ignored: every deadline in the
- * simulation runs on {@link WorldState.simTimeMs}, so a paused or scaled room
- * cannot let a wall-clock jump rush an enemy attack, a fuse, or a projectile.
+ * `nowMs` is supplied by the tick loop and stored on the world before any work:
+ * no simulation code reads the wall clock directly. Gameplay deadlines still run on
+ * {@link WorldState.simTimeMs}, so a paused or scaled room cannot let a wall-clock
+ * jump rush an enemy attack, a fuse, or a projectile. The wall clock is only a
+ * receipt-time fallback for stoke billing when the tick loop is starved.
  */
 export function stepWorld(
   world: WorldState,
   players: Iterable<ChaseablePlayer>,
-  _nowMs: number,
+  nowMs: number,
   dtMs: number,
 ): EnemyContactEvent[] {
+  world.wallClockMs = nowMs;
+  // A channel opened before this room's first tick has no receipt yet; start its
+  // wall clock here so a starved loop still bills from the real elapsed time.
+  if (world.stokeChannelStartMs !== null && world.stokeChannelReceiptMs === null) {
+    world.stokeChannelReceiptMs = nowMs;
+  }
   if (world.ended) {
     world.enemies = [];
     world.spawnQueue = [];
@@ -1845,6 +2127,7 @@ export function stepWorld(
 
   // A dev pause freezes every clock and entity without stopping snapshots.
   if (world.paused) {
+    settleIneligibleStoke(world);
     return [];
   }
 
@@ -1852,6 +2135,8 @@ export function stepWorld(
   if (roster.length === 0 || !world.started) {
     return [];
   }
+
+  settleIneligibleStoke(world);
 
   const simNowMs = world.simTimeMs;
   world.simTimeMs += dtMs;

@@ -1,0 +1,295 @@
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+import { createDevRoom, joinDevRoom, setLongClock } from './dev-fixtures';
+
+const FIRE_X = 640;
+const FIRE_Y = 380;
+const STOKE_RANGE_PX = 40;
+
+interface DebugPlayer {
+  readonly id: string;
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly downed: boolean;
+  readonly self: boolean;
+  readonly bleedoutMs: number;
+}
+
+interface Duo {
+  readonly aria: Page;
+  readonly bram: Page;
+  readonly contexts: readonly BrowserContext[];
+}
+
+/** Runs one dev verb and turns a rejected result into a readable assertion failure. */
+async function dev(page: Page, command: string): Promise<void> {
+  const result = await page.evaluate((text) => window.__emberfallDebug?.dev?.(text), command);
+  expect(result?.ok, result?.error ?? `the dev command "${command}" was rejected`).toBe(true);
+}
+
+/** The local avatar's distance from the fire, read from the interpolated debug roster. */
+async function distanceToFire(page: Page): Promise<number> {
+  const self = (await page.evaluate(() => window.__emberfallDebug?.players() ?? [])).find(
+    (player: DebugPlayer) => player.self,
+  );
+  if (self === undefined) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return Math.hypot(self.x - FIRE_X, self.y - FIRE_Y);
+}
+
+/**
+ * Walks the local avatar onto the fire. A dev teleport only moves the server's
+ * copy: the client keeps reporting its own position and snaps back, so real
+ * movement is the only way to arm the stoke prompt.
+ */
+async function walkToFire(page: Page): Promise<void> {
+  const self = (await page.evaluate(() => window.__emberfallDebug?.players() ?? [])).find(
+    (player: DebugPlayer) => player.self,
+  );
+  if (self === undefined) {
+    throw new Error('the local player is missing from the debug roster');
+  }
+  if ((await distanceToFire(page)) <= STOKE_RANGE_PX) {
+    return;
+  }
+
+  const dx = FIRE_X - self.x;
+  const dy = FIRE_Y - self.y;
+  const keys: string[] = [];
+  if (dy < 0) keys.push('w');
+  if (dy > 0) keys.push('s');
+  if (dx < 0) keys.push('a');
+  if (dx > 0) keys.push('d');
+
+  // The canvas must hold focus before any keyboard input reaches the game.
+  await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+  try {
+    for (const key of keys) {
+      await page.keyboard.down(key);
+    }
+    // At ~150 px/s an 80 px walk needs well under a second; 1.5 s is a ceiling.
+    const deadline = Date.now() + 1500;
+    while (Date.now() < deadline) {
+      if ((await distanceToFire(page)) <= 30) {
+        return;
+      }
+      await page.waitForTimeout(100);
+    }
+  } finally {
+    for (const key of keys) {
+      await page.keyboard.up(key);
+    }
+  }
+}
+
+/** Charge in the latest snapshot, i.e. the server's view rather than the local gauge. */
+async function flareCharge(page: Page): Promise<number> {
+  return page.evaluate(() => window.__emberfallDebug?.getDebugState().flareCharge ?? Number.NaN);
+}
+
+/** Reads `Fire <hp>/<max>` from the HUD; a stale label parses as NaN and fails the poll. */
+async function fireHp(page: Page): Promise<number> {
+  const label = (await page.locator('#fire-label').textContent()) ?? '';
+  return Number(/^Fire (\d+)\//.exec(label)?.[1] ?? Number.NaN);
+}
+
+/**
+ * The dawn toast is transient. Record its text mutations before the skip so a
+ * slow runner cannot miss it between two one-shot reads.
+ */
+async function recordToasts(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const toast = document.querySelector('#hud-toast');
+    if (toast === null) {
+      throw new Error('#hud-toast is missing');
+    }
+    const log: string[] = [];
+    (window as unknown as { __toastLog?: string[] }).__toastLog = log;
+    new MutationObserver(() => {
+      const text = toast.textContent?.trim() ?? '';
+      if (text !== '') {
+        log.push(text);
+      }
+    }).observe(toast, { childList: true, characterData: true, subtree: true });
+  });
+}
+
+async function toastLog(page: Page): Promise<string[]> {
+  return page.evaluate(() => (window as unknown as { __toastLog?: string[] }).__toastLog ?? []);
+}
+
+/** Loads both browsers before the room exists, then joins Aria and Bram. */
+async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> {
+  const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+
+  try {
+    const aria = await contextA.newPage();
+    const bram = await contextB.newPage();
+    for (const page of [aria, bram]) {
+      page.on('pageerror', (error) => pageErrors.push(error.message));
+    }
+
+    // `?dev=1` installs the debug hook and the dev console together, so both
+    // `dev()` and the read-only helpers are available on either page.
+    await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
+    const code = await createDevRoom(aria, 'Aria', false);
+    await joinDevRoom(bram, 'Bram', code, false);
+    // startCombat resets the clock on the first state report, so pin it now.
+    await setLongClock(aria);
+
+    for (const page of [aria, bram]) {
+      await expect
+        .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
+        .toBe(true);
+      await page.evaluate(() => window.__emberfallDebug?.invulnerable());
+      await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 5000 });
+    }
+
+    return { aria, bram, contexts: [contextA, contextB] };
+  } catch (error) {
+    await Promise.all([contextA.close(), contextB.close()]);
+    throw error;
+  }
+}
+
+async function closeDuo(duo: Duo): Promise<void> {
+  // Two leaked WebGL pages starve the next spec's renderer.
+  await Promise.all(duo.contexts.map((context) => context.close()));
+}
+
+/**
+ * AC-13 / AC-7 tier 2 / AC-8: a real 3 s hold at the fire reaches a full gauge,
+ * the server credits it, and the dawn flare removes both Brutes and broadcasts
+ * the same toast to every client. Each in-tier clear pays one ember, so two
+ * Brutes at fire 40 heal exactly 10 and the toast reads `fire +10` on both.
+ */
+test('a real stoke hold clears heavies at dawn on both clients', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const pageErrors: string[] = [];
+  const duo = await prepareDuo(browser, pageErrors);
+  const { aria, bram } = duo;
+
+  try {
+    // Walk onto the fire and prove the idle prompt is armed before E. A dev
+    // teleport would move only the server copy and snap back on the next client
+    // position report, leaving the player a full 80 px away.
+    await walkToFire(aria);
+    await expect
+      .poll(() => distanceToFire(aria), { timeout: 10_000 })
+      .toBeLessThanOrEqual(STOKE_RANGE_PX);
+    await expect(aria.locator('#stoke-prompt')).toBeVisible({ timeout: 10_000 });
+    await expect(aria.locator('#stoke-prompt-text')).toHaveText('Hold E to stoke the fire', {
+      timeout: 10_000,
+    });
+
+    await recordToasts(aria);
+    await recordToasts(bram);
+
+    // Frame throttling cannot slow the gauge: the channel advances on wall
+    // time. Poll it while E is held, then release and wait for the server to
+    // echo the credited charge before ending the night.
+    await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+    await aria.keyboard.down('e');
+    try {
+      await expect(aria.locator('#flare-value')).toHaveText('100%', { timeout: 20_000 });
+    } finally {
+      await aria.keyboard.up('e');
+    }
+    await expect.poll(() => flareCharge(bram), { timeout: 10_000 }).toBe(100);
+
+    // Freeze the wave and leave exactly two in-tier heavies for the flare, so
+    // the cleared count cannot be inflated by the night's own spawns.
+    await dev(aria, 'pause on');
+    await dev(aria, 'clear');
+    await dev(aria, 'set fire - hp 40');
+    await expect.poll(() => fireHp(aria), { timeout: 10_000 }).toBe(40);
+    const before = await fireHp(aria);
+    expect(Number.isFinite(before)).toBe(true);
+    await dev(aria, 'spawn brute 2');
+
+    // `skip` ends the night and resolves the flare; it is a dev verb, so the
+    // paused clock is irrelevant here.
+    await dev(aria, 'skip');
+
+    const flareToast = /^Dawn flare: cleared 2 — fire \+10\.$/;
+    await expect
+      .poll(async () => (await toastLog(aria)).some((text) => flareToast.test(text)), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+    await expect
+      .poll(async () => (await toastLog(bram)).some((text) => flareToast.test(text)), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+    // The two-Brute payout must land on the fire on top of the run's dawn heal.
+    await expect.poll(() => fireHp(aria), { timeout: 10_000 }).toBeGreaterThanOrEqual(before + 10);
+    // The charge is spent exactly once and the local gauge follows the snapshot.
+    await expect.poll(() => flareCharge(aria), { timeout: 10_000 }).toBe(0);
+    await expect
+      .poll(async () => (await aria.locator('#flare-value').textContent())?.trim() ?? '', {
+        timeout: 10_000,
+      })
+      .toBe('0%');
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await closeDuo(duo);
+  }
+});
+
+/**
+ * AC-7 tier 0: a sub-34 charge clears trash but must not pay for a Brute. With
+ * the field reduced to one Brute and two Swarmlings, a `cleared 2` toast proves
+ * the above-tier Brute was removed without entering the count or the heal.
+ */
+test('a sub-34 charge clears only trash and does not pay for a heavy', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const pageErrors: string[] = [];
+  const duo = await prepareDuo(browser, pageErrors);
+  const { aria, bram } = duo;
+
+  try {
+    await recordToasts(aria);
+    await recordToasts(bram);
+
+    // Set up a deterministic field: no scripted spawns, one Brute above the
+    // tier, two Swarmlings inside it, and a damaged fire to make the dawn heal
+    // observable. The charge is set directly because this case is about tier
+    // gating, not about the hold (which test 1 proves).
+    await dev(aria, 'pause on');
+    await dev(aria, 'clear');
+    await dev(aria, 'spawn brute 1');
+    await dev(aria, 'spawn swarmling 2');
+    await dev(aria, 'set fire - hp 40');
+    await expect.poll(() => fireHp(aria), { timeout: 10_000 }).toBe(40);
+    const before = await fireHp(aria);
+    expect(Number.isFinite(before)).toBe(true);
+    await dev(aria, 'charge 20');
+    await expect.poll(() => flareCharge(bram), { timeout: 10_000 }).toBe(20);
+
+    await dev(aria, 'skip');
+
+    // Two cleared, not three: the Brute is removed by dawn but pays nothing.
+    const flareToast = /^Dawn flare: cleared 2 — fire \+10\.$/;
+    await expect
+      .poll(async () => (await toastLog(aria)).some((text) => flareToast.test(text)), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+    await expect
+      .poll(async () => (await toastLog(bram)).some((text) => flareToast.test(text)), {
+        timeout: 15_000,
+      })
+      .toBe(true);
+    await expect.poll(() => fireHp(aria), { timeout: 10_000 }).toBeGreaterThan(before);
+    await expect.poll(() => flareCharge(aria), { timeout: 10_000 }).toBe(0);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await closeDuo(duo);
+  }
+});

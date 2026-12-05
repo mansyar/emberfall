@@ -282,6 +282,7 @@ describe('executeDevCommand', () => {
       'collision',
       'seed',
       'restart',
+      'charge',
     ]);
     for (const command of data.commands) {
       expect(command.usage.length).toBeGreaterThan(0);

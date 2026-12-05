@@ -10,10 +10,11 @@
  * tags, and the dawn offer/ready/loadout exchange. v4 adds downed bleedout,
  * revive counts, the revive and Help-ping intents, and their server events. v5
  * adds the end-of-run `restart` and `leave` intents and the `runRestarted`
- * broadcast. An older peer is rejected with `version_mismatch`; a v5 server
- * keeps serving other rooms.
+ * broadcast. v6 adds the stoke intent, the dawn-flare broadcast, and the
+ * snapshot's flare charge. An older peer is rejected with `version_mismatch`;
+ * a v6 server keeps serving other rooms.
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** Longest string a frame may carry, in UTF-8 bytes. */
 export const MAX_STRING_BYTES = 64;
@@ -88,6 +89,8 @@ export const MESSAGE_TAG = {
   restart: 22,
   leave: 23,
   runRestarted: 24,
+  stoke: 25,
+  flareFired: 26,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -184,6 +187,8 @@ export interface SnapshotMessage {
   readonly phase: number;
   readonly remainingMs: number;
   readonly lightRadius: number;
+  /** Current dawn-flare charge, 0..100. */
+  readonly flareCharge: number;
   readonly fireHp: number;
   readonly fireMaxHp: number;
   readonly ended: boolean;
@@ -318,6 +323,24 @@ export interface HelpPingEventMessage {
   readonly y: number;
 }
 
+/** Client → server: a stoke session started or ended. */
+export interface StokeMessage {
+  readonly type: 'stoke';
+  readonly phase: 'start' | 'stop';
+  /** Charge earned in this session, 0..100; always 0 on start. */
+  readonly charge: number;
+}
+
+/** Server → everyone: the dawn flare resolved. */
+export interface FlareFiredMessage {
+  readonly type: 'flareFired';
+  readonly charge: number;
+  /** 0 = trash only, 1 = + Shade/Cinder, 2 = + Brute. */
+  readonly tier: number;
+  readonly cleared: number;
+  readonly emberHeal: number;
+}
+
 /** Client → server: restart the finished run with the same room and roster. */
 export interface RestartMessage {
   readonly type: 'restart';
@@ -361,6 +384,7 @@ export type ClientMessage =
   | ReadyMessage
   | ReviveMessage
   | HelpPingMessage
+  | StokeMessage
   | RestartMessage
   | LeaveMessage
   | PingMessage
@@ -377,6 +401,7 @@ export type ServerMessage =
   | RevivedMessage
   | ReviveBurstMessage
   | HelpPingEventMessage
+  | FlareFiredMessage
   | RunRestartedMessage
   | PingMessage
   | PongMessage

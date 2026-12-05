@@ -21,8 +21,7 @@
 
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
-| RM-11  | Stoke and the dawn flare                                          | feature | high     | - | —   | user   |
-| RM-3   | Warden boss, boss framework, audio, and juice                     | feature | high     | RM-11      | —     | user   |
+| RM-3   | Warden boss, boss framework, audio, and juice                     | feature | high     | -          | -     | user   |
 | RM-4   | Arsenal: five weapons and the remaining upgrade cards             | feature | high     | RM-3       | —     | user   |
 
 ## Later

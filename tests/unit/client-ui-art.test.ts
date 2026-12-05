@@ -1,13 +1,21 @@
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PISTOL, REVIVE } from '@emberfall/content';
+import { PISTOL, REVIVE, STOKE } from '@emberfall/content';
 import { describe, expect, it } from 'vitest';
 
 import { PLAYER_RADIUS_PX, PLAYER_VISUAL_RADIUS_PX } from '../../client/src/game/constants';
 import { validateManifest } from '../../client/src/render/assets';
-import { WISP_GLOW_RADIUS_PX, reviveBurstRadiusPx } from '../../client/src/render/playfield';
+import {
+  FLARE_BURST_MS,
+  flareBurstRadiusPx,
+  flareBurstWidthPx,
+  reviveBurstRadiusPx,
+  StokeArcVisual,
+  WISP_GLOW_RADIUS_PX,
+} from '../../client/src/render/playfield';
 import { loadUiFont, type UiFontSet } from '../../client/src/ui/font';
+import { DEFAULT_STOKE_PROMPT, formatFlareToast, formatStokePrompt } from '../../client/src/ui/hud';
 
 const STYLE_DIR = join(process.cwd(), 'client', 'src', 'styles');
 const ART_DIR = join(process.cwd(), 'client', 'public', 'art');
@@ -57,6 +65,60 @@ describe('revive presentation scale', () => {
     expect(reviveBurstRadiusPx(1)).toBe(10);
     expect(reviveBurstRadiusPx(0)).toBe(20);
     expect(reviveBurstRadiusPx(0) * 2).toBe(2 * PLAYER_VISUAL_RADIUS_PX * 2);
+  });
+});
+
+describe('dawn-flare presentation', () => {
+  it('scales the ring with tier and holds it static under reduced motion', () => {
+    expect(FLARE_BURST_MS).toBe(450);
+    expect(flareBurstWidthPx(0)).toBe(2);
+    expect(flareBurstWidthPx(2)).toBe(6);
+    expect(flareBurstRadiusPx(0, 0, false)).toBeLessThan(flareBurstRadiusPx(2, 0, false));
+    expect(flareBurstRadiusPx(1, 1, true)).toBe(flareBurstRadiusPx(1, 0, true));
+    expect(flareBurstRadiusPx(1, 1, true)).toBe(STOKE.rangePx * 1.35);
+  });
+
+  it('uses the exact hold-E and charging prompt text', () => {
+    expect(DEFAULT_STOKE_PROMPT).toBe('Hold E to stoke the fire');
+    expect(formatStokePrompt({ charging: false, charge: 33 })).toBe('Hold E to stoke the fire');
+    expect(formatStokePrompt({ charging: true, charge: 33 })).toBe('Stoking — 33%');
+  });
+
+  it('uses the exact three dawn toast strings', () => {
+    expect(formatFlareToast({ charge: 0, cleared: 0, emberHeal: 0 })).toBe(
+      'Dawn flare: no charge — no embers earned.',
+    );
+    expect(formatFlareToast({ charge: 67, cleared: 2, emberHeal: 10 })).toBe(
+      'Dawn flare: cleared 2 — fire +10.',
+    );
+    expect(formatFlareToast({ charge: 33, cleared: 0, emberHeal: 0 })).toBe(
+      'Dawn flare: nothing left to burn.',
+    );
+  });
+});
+
+describe('stoke arc redraws', () => {
+  it('draws the guide once and the arc only when the whole percent or visibility changes', () => {
+    const visual = new StokeArcVisual();
+    expect(visual.guideDraws).toBe(1);
+    expect(visual.arcRedraws).toBe(0);
+
+    visual.setProgress(0.3, true);
+    expect(visual.guideDraws).toBe(1);
+    expect(visual.arcRedraws).toBe(1);
+
+    visual.setProgress(0.301, true);
+    expect(visual.arcRedraws).toBe(1);
+    visual.setProgress(0.31, true);
+    expect(visual.arcRedraws).toBe(2);
+
+    visual.setProgress(0.31, false);
+    expect(visual.arcRedraws).toBe(3);
+    visual.setProgress(0.31, true);
+    expect(visual.guideDraws).toBe(1);
+    expect(visual.arcRedraws).toBe(4);
+
+    visual.destroy();
   });
 });
 
@@ -162,6 +224,21 @@ describe('down and revive HUD markup', () => {
     expect(html).toMatch(/id="hud-toast"[^>]*role="status"|role="status"[^>]*id="hud-toast"/);
   });
 
+  it('provides the flare gauge and stoke prompt without reusing the revive prompt', async () => {
+    const html = await indexHtml();
+    for (const id of [
+      'flare-meter',
+      'flare-fill',
+      'flare-value',
+      'stoke-prompt',
+      'stoke-prompt-text',
+    ]) {
+      expect(html).toContain(`id="${id}"`);
+    }
+    expect(html).toContain('<span id="stoke-prompt-text">Hold E to stoke the fire</span>');
+    expect(html).not.toContain('id="hud-stoke-prompt"');
+  });
+
   it('offers restart and lobby controls with a summary in both end states', async () => {
     const html = await indexHtml();
     const victoryStart = html.indexOf('id="victory"');
@@ -215,10 +292,18 @@ describe('down and revive HUD markup', () => {
     expect(hud).not.toContain('/art/');
   });
 
-  it('disables the prompt and toast motion under reduced motion', async () => {
+  it('keeps the flare gauge and stoke prompt pane-through', async () => {
+    const hud = await stylesheet('hud.css');
+    expect(hud).toMatch(/\.hud-stoke \{[^}]*pointer-events: none;/s);
+    expect(hud).toMatch(/\.hud-stoke-prompt \{[^}]*pointer-events: none;/s);
+    expect(hud).toContain('--meter-fill, 0%');
+    expect(hud).not.toContain('!important');
+  });
+
+  it('disables the prompt, flare, and toast motion under reduced motion', async () => {
     const hud = await stylesheet('hud.css');
     expect(hud).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.hud-prompt[^}]*\.hud-toast[^}]*\.hud-overlay-timer[^}]*\}/s,
+      /@media \(prefers-reduced-motion: reduce\) \{[^}]*\.hud-prompt[^}]*\.hud-stoke-prompt[^}]*\.hud-meter-fill--flare[^}]*\.hud-toast[^}]*\.hud-overlay-timer[^}]*\}/s,
     );
   });
 });

@@ -70,9 +70,9 @@ Then open <http://localhost:5173/?dev=1>. In bash use
 - Enter runs the command, Up/Down recall history, and Tab completes verbs and
   content ids.
 - `help` lists every verb. Core verbs: `state`, `night <1-10>`, `skip`,
-  `pause <on|off>`, `spawn <kind> <count>`, `card <id>`, `teleport <x> <y>`,
-  `bleedout <0-20> [target]`, `invuln <on|off>`, `seed <code>`, `restart`,
-  and `log`.
+  `pause <on|off>`, `charge <0-100>`, `spawn <kind> <count>`, `card <id>`,
+  `teleport <x> <y>`, `bleedout <0-20> [target]`, `invuln <on|off>`, `seed <code>`,
+  `restart`, and `log`.
 - `window.__emberfallDebug.dev("state")` runs the same commands programmatically
   and returns the server's result.
 - `window.__emberfallDebug` also exposes the end-of-run actions for tests:
@@ -117,6 +117,12 @@ capped at 40 alive at once.
 - **Dawn.** When a night's timer reaches zero, remaining trash is cleared, the fire
   heals 15, downed players revive at half HP, and the light shrinks 5 px for the next
   night. Dawn lasts at most 20 s, or ends early when every player readies.
+- **Dawn flare.** Holding `E` at the fire charges one shared gauge (100 over 3 s).
+  The server owns the charge, keeps it between nights, and spends it exactly once
+  at dawn. Three tiers decide what the flare removes: 1–33 clears Swarmling and
+  Spitter, 34–66 adds Shade and Cinder, and 67–100 adds Brute. Every in-tier kill
+  pays one ember (5 HP), clamped by the fire's maximum, to the last stoker and
+  advances their pity counter; above-tier enemies are removed but pay nothing.
 - **Embers.** Kills build a pity counter; an ember drops every five kills, or every
   three while the fire is below half. Walk within 24 px to carry up to three, and
   within 40 px of the fire to deposit each for +5 fire HP. A downed carrier drops
@@ -154,6 +160,9 @@ capped at 40 alive at once.
   cannot attack. A teammate holds `E` within 24 px to revive you at half HP
   (1.5 s with two players). The 20 s bleedout runs at half speed inside the
   firelight, and a downed player taps `Q` for a Help ping.
+- **Stoke** by holding `E` within 40 px of the fire to charge the dawn flare
+  (3 s to full). Revive always wins `E`: when a downed teammate is in range, the
+  same hold revives instead of stoking.
 - **End of run.** The defeat and victory screens offer **Restart** (same room and
   roster, night 1, full HP; any player may ask) and **Back to lobby** (leave the
   roster and return to the lobby with the room code cleared). Neither reloads
@@ -265,7 +274,8 @@ through the existing proxy. The published GHCR tags are available for pulls as w
 - **Bosses are absent.** Nights 5 and 7 use trash placeholders instead of Warden and
   Gaunt, and there are no weak points.
 - One arena (`campsite`), one weapon (the pistol), and eight cards.
-- No stoke/flare channel or difficulty presets.
+- No difficulty presets. The stoke/flare channel is live: one shared charge,
+  three tiers, and an ember payload for every cleared enemy.
 - No settings, audio, reconnect, meta-progression, run history, or Summary screen;
   the only view control is the `?camera=fixed` fallback.
 - Desktop browsers at 1280×720 or larger; identity is a display name per session.

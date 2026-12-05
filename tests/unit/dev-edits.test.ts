@@ -32,6 +32,7 @@ interface StateData {
   night: number;
   fireHp: number;
   fireMaxHp: number;
+  flareCharge: number;
   players: Array<{
     id: string;
     hp: number;
@@ -932,5 +933,30 @@ describe('dev edits: state and help', () => {
     const context = makeContext();
     const data = dataOf<{ cards: Array<{ id: string }> }>(executeDevCommand('cards', context));
     expect(data.cards).toHaveLength(CARDS.length);
+  });
+});
+
+describe('dev edits: flare charge', () => {
+  it('sets an integer charge, clears the last stoker, and reports it in state', () => {
+    const context = makeContext();
+    context.world.flareCharge = 10;
+    context.world.flareLastStokerId = 'p1';
+
+    const result = executeDevCommand('charge 80', context);
+
+    expect(result.ok).toBe(true);
+    expect(result.output).toBe('Charge set to 80.');
+    expect(context.world.flareCharge).toBe(80);
+    expect(context.world.flareLastStokerId).toBeNull();
+    expect(dataOf<StateData>(executeDevCommand('state', context)).flareCharge).toBe(80);
+  });
+
+  it('rejects out-of-range, fractional, missing, and non-numeric charges', () => {
+    for (const command of ['charge 101', 'charge -1', 'charge 8.5', 'charge abc', 'charge']) {
+      const context = makeContext();
+      context.world.flareCharge = 12;
+      expectRejected(executeDevCommand(command, context), 'invalid_args');
+      expect(context.world.flareCharge).toBe(12);
+    }
   });
 });

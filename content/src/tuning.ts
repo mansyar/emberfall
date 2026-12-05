@@ -1,4 +1,10 @@
-import type { EmberSettings, LightSettings, ReviveSettings, RunSettings } from './schemas.ts';
+import type {
+  EmberSettings,
+  LightSettings,
+  ReviveSettings,
+  RunSettings,
+  StokeSettings,
+} from './schemas.ts';
 
 /** Run-wide tuning: how long a run is and how dawn heals. */
 export const RUN: RunSettings = {
@@ -73,6 +79,17 @@ export const EMBER: EmberSettings = {
   depositRadiusPx: 40,
   healPerEmber: 5,
   carryCap: 3,
+};
+
+/** Dawn-flare stoke tuning: three seconds of channeling fills the 100-point cap. */
+export const STOKE: StokeSettings = {
+  maxCharge: 100,
+  chargeMs: 3000,
+  rangePx: 40,
+  rangeTolerancePx: 8,
+  clearsShadeCharge: 34,
+  clearsBruteCharge: 67,
+  emberHealPerCleared: 5,
 };
 
 /** Down, bleedout, revive, and Help-ping tuning. */

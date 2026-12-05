@@ -10,3 +10,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Down, Bleedout, and Revive** - [20261203-down-revive](./archive/20261203-down-revive/index.md) - feature - high
 - [x] **Track: Run the first sibling playtest on the co-op build** - [20261204-first-sibling-playtest](./archive/20261204-first-sibling-playtest/index.md) - chore - high
 - [x] **Track: Session-2 readiness: legibility and end-of-run actions** - [20261204-session-2-readiness](./archive/20261204-session-2-readiness/index.md) - feature - high
+- [x] **Track: Stoke and the Dawn Flare** - [20261205-stoke-and-dawn-flare](./archive/20261205-stoke-and-dawn-flare/index.md) - feature - high

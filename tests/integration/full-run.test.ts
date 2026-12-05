@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { NIGHT_PHASE, type ProtocolMessage, type SnapshotMessage } from '@emberfall/shared';
 
-import { TestClient, asSnapshot, asWelcome, startServer, type RunningServer } from './helpers.ts';
+import {
+  FRAME_TIMEOUT_MS,
+  TestClient,
+  asSnapshot,
+  asWelcome,
+  startServer,
+  type RunningServer,
+} from './helpers.ts';
 
 /** Ten 180 ms nights plus nine 90 ms dawns finish well inside this ceiling. */
 const VICTORY_TIMEOUT_MS = 10_000;
@@ -19,7 +26,7 @@ async function connect(): Promise<TestClient> {
 function snapshotWhere(
   client: TestClient,
   predicate: (snapshot: SnapshotMessage) => boolean,
-  timeoutMs = 4000,
+  timeoutMs = FRAME_TIMEOUT_MS,
 ): Promise<SnapshotMessage> {
   return client
     .waitFor(
