@@ -82,9 +82,9 @@
 - **Goal:** Boss adds, the 50% pressure rule, the 120 s enrage, and non-boss nights all behave exactly as specified.
 - **Depends on:** Phase 3
 - **Covers:** FR-8, FR-11, FR-13, FR-18, AC-6, AC-9, AC-11
-- **Touches:** `server/src/sim/**`, `content/src/tuning.ts`, `tests/unit/boss.test.ts`, `tests/integration/pressure.test.ts`, `tests/integration/full-run.test.ts`
+- **Touches:** `server/src/sim/**`, `content/src/tuning.ts`, `tests/unit/boss.test.ts`, `tests/unit/pressure.test.ts`, `tests/integration/full-run.test.ts`, `tests/integration/victory-entry.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P4.T1: Summons and caps** — covers: FR-8
   - [ ] **P4.T1.1:** Phase 1 summons 3 Swarmlings every 12 s with a 6-alive cap; phase 2 summons 2 Cinders every 15 s.
