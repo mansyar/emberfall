@@ -36,24 +36,33 @@ export async function joinDevRoom(
  * calls `startCombat`, which resets the night clock, so a pre-join `clock` is
  * overwritten. On a slow runner the night may already have ended, and `clock`
  * refuses an ended run; restart the room in place and pin the fresh night.
+ *
+ * The verb succeeding is not proof the clock stuck: if the creator's first state
+ * report lands just after the call, `startCombat` resets the night to its content
+ * duration and the test later loses the room to a dawn it did not expect. So read
+ * the clock back and retry through a restart until the night is actually long.
  */
 export async function setLongClock(page: Page, seconds = 300): Promise<void> {
-  const setClock = (value: number) =>
+  const clock = (value: number) =>
     page.evaluate((v) => window.__emberfallDebug?.dev?.(`clock ${v}`), value);
+  const remaining = () =>
+    page.evaluate(() => window.__emberfallDebug?.getDebugState().remainingMs ?? 0);
+  const inNight = () => page.evaluate(() => window.__emberfallDebug?.getDebugState().phase === 0);
 
-  const first = await setClock(seconds);
-  if (first?.ok === true) {
-    return;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const set = await clock(seconds);
+    if (set?.ok === true && (await remaining()) >= seconds * 900 && (await inNight())) {
+      return;
+    }
+    const restarted = await page.evaluate(() => window.__emberfallDebug?.dev?.('restart'));
+    if (restarted?.ok !== true) {
+      throw new Error(restarted?.error ?? set?.error ?? 'the clock dev verb was rejected');
+    }
   }
 
-  const restarted = await page.evaluate(() => window.__emberfallDebug?.dev?.('restart'));
-  if (restarted?.ok !== true) {
-    throw new Error(restarted?.error ?? 'the restart dev verb was rejected');
-  }
-
-  const second = await setClock(seconds);
-  if (second?.ok !== true) {
-    throw new Error(second?.error ?? 'the clock dev verb was rejected');
+  await clock(seconds);
+  if ((await remaining()) < seconds * 900 || !(await inNight())) {
+    throw new Error(`the room clock did not hold: expected about ${seconds}s of night`);
   }
 }
 
