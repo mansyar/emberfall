@@ -131,14 +131,14 @@
 - **Covers:** FR-17, AC-15, AC-17
 - **Touches:** `server/src/dev.ts`, `client/src/dev/**`, `tests/e2e/**`, `tests/integration/dev-console.test.ts`, `README.md`, `docs/GDD.md`
 - **Verification:** `bun run verify && docker build -t emberfall:test . && bun run test:e2e:smoke`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P6.T1: Boss dev verbs** — covers: FR-17
-  - [ ] **P6.T1.1:** Implement `boss warden`, `boss hp <n>`, `boss phase <1|2>`, `boss attack <bash|wall|slam|summon>`, and `boss weakpoint <on|off>` under `DEV_TOOLS=1`.
-  - [ ] **P6.T1.2:** Update autocomplete and dev-console tests; prove every verb is refused without the flag.
-- [ ] **P6.T2: Container E2E** — covers: AC-17
-  - [ ] **P6.T2.1:** Add a two-client boss spec that drives warning, shield block, phase transition, weak point, and death.
-  - [ ] **P6.T2.2:** Register the spec in `run-smoke.ts`, rebuild `emberfall:test`, and run the container suite.
-- [ ] **P6.T3: Documentation** — covers: AC-17
-  - [ ] **P6.T3.1:** Update README limits: night 5 has a Warden; night 7 remains trash; audio and Gaunt remain absent.
-  - [ ] **P6.T3.2:** Record the GDD deltas: 40 px standoff, boss-night clock, flare withdrawal, deferred attack audio.
+- [x] **P6.T1: Boss dev verbs** — covers: FR-17
+  - [x] **P6.T1.1:** Implement `boss warden`, `boss hp <n>`, `boss phase <1|2>`, `boss attack <bash|wall|slam|summon>`, and `boss weakpoint <on|off>` under `DEV_TOOLS=1`.
+  - [x] **P6.T1.2:** Update autocomplete and dev-console tests; prove every verb is refused without the flag.
+- [x] **P6.T2: Container E2E** — covers: AC-17
+  - [x] **P6.T2.1:** Add a two-client boss spec that drives warning, shield block, phase transition, weak point, and death.
+  - [x] **P6.T2.2:** Register the spec in `run-smoke.ts`, rebuild `emberfall:test`, and run the container suite.
+- [x] **P6.T3: Documentation** — covers: AC-17
+  - [x] **P6.T3.1:** Update README limits: night 5 has a Warden; night 7 remains trash; audio and Gaunt remain absent.
+  - [x] **P6.T3.2:** Record the GDD deltas: 40 px standoff, boss-night clock, flare withdrawal, deferred attack audio.
