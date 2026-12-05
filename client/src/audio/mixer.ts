@@ -15,6 +15,7 @@ import type {
   AudioBusId,
   AudioContextLike,
   AudioSettings,
+  CueBusId,
   CuePriority,
   GainNodeLike,
   LifecycleEventType,
@@ -40,6 +41,8 @@ export interface MixerOptions {
   renderVoice?: VoiceRenderer;
   /** Tests drive recovery with `tick()` instead of a real timer when false. */
   autoRestoreDuck?: boolean;
+  /** Notified once the context and buses exist so continuous beds can attach. */
+  onContextReady?: (context: AudioContextLike) => void;
 }
 
 function defaultCreateContext(): AudioContextLike | undefined {
@@ -92,6 +95,7 @@ export class AudioMixer {
   private readonly now: () => number;
   private readonly renderVoice: VoiceRenderer | undefined;
   private readonly autoRestoreDuck: boolean;
+  private readonly onContextReady: ((context: AudioContextLike) => void) | undefined;
   private readonly buses = new Map<AudioBusId, GainNodeLike>();
   private readonly duckGains = new Map<DuckBusId, GainNodeLike>();
   private readonly lastCueAtMs = new Map<CueId, number>();
@@ -114,11 +118,21 @@ export class AudioMixer {
     this.now = options.now ?? (() => Date.now());
     this.renderVoice = options.renderVoice;
     this.autoRestoreDuck = options.autoRestoreDuck !== false;
+    this.onContextReady = options.onContextReady;
     this.settings = loadAudioSettings(this.storage);
   }
 
   getSettings(): AudioSettings {
     return { ...this.settings };
+  }
+
+  /** Read-only accessors for Phase 3's continuous ambience and music beds. */
+  getContext(): AudioContextLike | undefined {
+    return this.context;
+  }
+
+  getBusNode(bus: CueBusId): GainNodeLike | undefined {
+    return this.buses.get(bus);
   }
 
   setVolume(bus: AudioBusId, volume: number): void {
@@ -400,6 +414,11 @@ export class AudioMixer {
 
     this.context = context;
     this.syncSuspended();
+    try {
+      this.onContextReady?.(context);
+    } catch {
+      // Phase 3 bed setup must never prevent the mixer from working.
+    }
     return context;
   }
 
