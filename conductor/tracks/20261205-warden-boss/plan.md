@@ -171,7 +171,11 @@
 - **Covers:** N1, N4
 - **Touches:** `client/src/render/boss.ts`, `tests/unit/client-boss.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **R2.T1: Cover the near-field Shield Wall zone in the tell (N1)** - covers: N1
-- [ ] **R2.T2: Pin the wall telegraph radius to the pistol engagement range (N4)** - covers: N4
+- [x] **R2.T1: Cover the near-field Shield Wall zone in the tell (N1)** - covers: N1
+- [x] **R2.T2: Pin the wall telegraph radius to the pistol engagement range (N4)** - covers: N4
+
+**Result:** verified. N1 and N4 fixed; Touches extended to `client/src/game/boss.ts` for the pure inner-radius helper (recorded as a deviation).
+**Checkpoint:** 092c705
+**Evidence:** conductor/tracks/20261205-warden-boss/verification/phase-R2.md

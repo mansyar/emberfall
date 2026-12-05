@@ -53,3 +53,11 @@ No server, shared, protocol, codec, content, E2E, spec, plan, metadata, review, 
 ## Debt
 
 No new debt. F3 (RTT clock sync), F8 (u32 wrap), and F10 (load evidence) remain previously recorded, out-of-scope debt.
+
+## Primary verification
+
+- Command: `bun run verify`
+- Exit code: 0
+- Result: 163 files typechecked, 72 test files / 1,116 tests passed, client and server builds green (only the pre-existing Pixi dynamic-import advisory).
+- Diff vs. base `fdd8288`: 3 files (`client/src/game/boss.ts`, `client/src/render/boss.ts`, `tests/unit/client-boss.test.ts`) plus this evidence file; all within the R2 scope.
+- Squashed to `092c705`; the pure helper placement in `client/src/game/boss.ts` is accepted as a recorded deviation from the plan's Touches list.
