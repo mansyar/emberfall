@@ -36,23 +36,23 @@
 - **Covers:** FR-2, FR-4, FR-9, FR-12, AC-1, AC-7, AC-10
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/unit/boss.test.ts`, `tests/integration/night-loop.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P2.T1: Boss state and entry** — covers: FR-2, FR-4
-  - [ ] **P2.T1.1:** Add `BossState` and `world.boss`; create, clear, and reset it on start, jump, restart, end, and defeat.
-  - [ ] **P2.T1.2:** Spawn the Warden on the marked night after a 1 s warning at the least-occupied clear spawn point; keep it untargetable until active; choose deterministically from the room seed.
-  - [ ] **P2.T1.3:** Path to the 40 px standoff with the flow field; fire-only aggro; no gnaw; soft-push reported player positions out of the boss radius.
-  - [ ] **P2.T1.4:** Publish the boss block and `serverTimeMs` in every snapshot; keep non-boss snapshots at the v7 shape with `boss: null`.
-- [ ] **P2.T2: Phase transition** — covers: FR-9
-  - [ ] **P2.T2.1:** At 60% HP, cancel the current attack, enter a 1.2 s stagger, shatter the shield permanently, and raise speed by 30%.
-  - [ ] **P2.T2.2:** Open the 4 s weak-point window at the transition and expose phase, shield, and weak-point state in the snapshot.
-- [ ] **P2.T3: Death and rewards** — covers: FR-12
-  - [ ] **P2.T3.1:** On death, drop 3 embers at the corpse, heal the fire 10, bank one pick for every connected player, and end the night immediately.
-  - [ ] **P2.T3.2:** Guarantee the death path is idempotent: a second killing hit in the same tick pays nothing and does not end dawn twice.
-- [ ] **P2.T4: Lifecycle tests** — covers: AC-1, AC-7, AC-10
-  - [ ] **P2.T4.1:** Integration test the night-5 warning, untargetable window, active entry, and nights 4/6 regression.
-  - [ ] **P2.T4.2:** Unit test the 60% transition, stagger, shield shatter, speed change, and weak-point timer.
-  - [ ] **P2.T4.3:** Unit test death rewards, banked picks for downed players, and the single night-end.
+- [x] **P2.T1: Boss state and entry** — covers: FR-2, FR-4
+  - [x] **P2.T1.1:** Add `BossState` and `world.boss`; create, clear, and reset it on start, jump, restart, end, and defeat.
+  - [x] **P2.T1.2:** Spawn the Warden on the marked night after a 1 s warning at the least-occupied clear spawn point; keep it untargetable until active; choose deterministically from the room seed.
+  - [x] **P2.T1.3:** Path to the 40 px standoff with the flow field; fire-only aggro; no gnaw; soft-push reported player positions out of the boss radius.
+  - [x] **P2.T1.4:** Publish the boss block and `serverTimeMs` in every snapshot; keep non-boss snapshots at the v7 shape with `boss: null`.
+- [x] **P2.T2: Phase transition** — covers: FR-9
+  - [x] **P2.T2.1:** At 60% HP, cancel the current attack, enter a 1.2 s stagger, shatter the shield permanently, and raise speed by 30%.
+  - [x] **P2.T2.2:** Open the 4 s weak-point window at the transition and expose phase, shield, and weak-point state in the snapshot.
+- [x] **P2.T3: Death and rewards** — covers: FR-12
+  - [x] **P2.T3.1:** On death, drop 3 embers at the corpse, heal the fire 10, bank one pick for every connected player, and end the night immediately.
+  - [x] **P2.T3.2:** Guarantee the death path is idempotent: a second killing hit in the same tick pays nothing and does not end dawn twice.
+- [x] **P2.T4: Lifecycle tests** — covers: AC-1, AC-7, AC-10
+  - [x] **P2.T4.1:** Integration test the night-5 warning, untargetable window, active entry, and nights 4/6 regression.
+  - [x] **P2.T4.2:** Unit test the 60% transition, stagger, shield shatter, speed change, and weak-point timer.
+  - [x] **P2.T4.3:** Unit test death rewards, banked picks for downed players, and the single night-end.
 
 ## Phase 3: Shield, weak point, and attacks
 
