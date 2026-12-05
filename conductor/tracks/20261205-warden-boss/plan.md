@@ -14,20 +14,20 @@
 - **Covers:** FR-1, FR-3, AC-2, AC-16
 - **Touches:** `content/src/**`, `shared/src/**`, `tests/unit/content.test.ts`, `tests/unit/protocol.test.ts`, `tests/unit/snapshot-budget.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P1.T1: Boss schema and Warden data** — covers: FR-1
-  - [ ] **P1.T1.1:** Add strict boss, attack, phase, summon, enrage, and reward schemas; validate unique boss ids/kinds and night references at load.
-  - [ ] **P1.T1.2:** Add `content/src/bosses.ts` with the Warden contract: kind 6, HP base and per-player rule, radius, speeds, standoff, four attacks, phases, caps, enrage, rewards.
-  - [ ] **P1.T1.3:** Mark night 5 with `bossId: 'warden'`; leave nights 1–4 and 6–10 untouched; export the boss data from `content/src/index.ts`.
-- [ ] **P1.T2: Protocol v7** — covers: FR-3
-  - [ ] **P1.T2.1:** Bump `PROTOCOL_VERSION` to 7; add `SnapshotBoss`, `BossAttackMessage`, and `serverTimeMs` to the shared types and message union.
-  - [ ] **P1.T2.2:** Implement the boss snapshot block and boss attack event in `codec.ts`; reject v6 with `version_mismatch`.
-  - [ ] **P1.T2.3:** Extend the snapshot budget test to include a populated boss block.
-- [ ] **P1.T3: Content and wire unit coverage** — covers: AC-2, AC-16
-  - [ ] **P1.T3.1:** Prove the Warden HP rule yields 1,600 / 2,400 / 3,200 / 4,000.
-  - [ ] **P1.T3.2:** Prove invalid boss data (duplicate kind, unknown night boss, missing attack field) fails load.
-  - [ ] **P1.T3.3:** Prove a v7 boss snapshot and attack event round-trip and a v6 header is rejected.
+- [x] **P1.T1: Boss schema and Warden data** — covers: FR-1
+  - [x] **P1.T1.1:** Add strict boss, attack, phase, summon, enrage, and reward schemas; validate unique boss ids/kinds and night references at load.
+  - [x] **P1.T1.2:** Add `content/src/bosses.ts` with the Warden contract: kind 6, HP base and per-player rule, radius, speeds, standoff, four attacks, phases, caps, enrage, rewards.
+  - [x] **P1.T1.3:** Mark night 5 with `bossId: 'warden'`; leave nights 1–4 and 6–10 untouched; export the boss data from `content/src/index.ts`.
+- [x] **P1.T2: Protocol v7** — covers: FR-3
+  - [x] **P1.T2.1:** Bump `PROTOCOL_VERSION` to 7; add `SnapshotBoss`, `BossAttackMessage`, and `serverTimeMs` to the shared types and message union.
+  - [x] **P1.T2.2:** Implement the boss snapshot block and boss attack event in `codec.ts`; reject v6 with `version_mismatch`.
+  - [x] **P1.T2.3:** Extend the snapshot budget test to include a populated boss block.
+- [x] **P1.T3: Content and wire unit coverage** — covers: AC-2, AC-16
+  - [x] **P1.T3.1:** Prove the Warden HP rule yields 1,600 / 2,400 / 3,200 / 4,000.
+  - [x] **P1.T3.2:** Prove invalid boss data (duplicate kind, unknown night boss, missing attack field) fails load.
+  - [x] **P1.T3.3:** Prove a v7 boss snapshot and attack event round-trip and a v6 header is rejected.
 
 ## Phase 2: Boss lifecycle, movement, and death
 
