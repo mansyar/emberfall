@@ -39,16 +39,20 @@
 - **Covers:** FR-3, NFR-2, NFR-3, NFR-4, AC-3
 - **Touches:** `scripts/fetch-assets.ts`, `client/public/audio/**`, `client/src/audio/manifest.ts`, `client/src/audio/loader.ts`, `client/src/audio/synth.ts`, `tests/unit/audio-manifest.test.ts`, `tests/unit/client-audio-loader.test.ts`
 - **Verification:** `bun run fetch-assets:check && bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Extend `scripts/fetch-assets.ts` with pinned CC0 audio packs and manifest validator** — covers: FR-3, NFR-2
-  - [ ] **P2.T1.1: Create `client/src/audio/manifest.ts` to validate `client/public/audio/manifest.json` schema, SHA-256 hashes, byte counts, and CC0 licenses**
-  - [ ] **P2.T1.2: Add pinned CC0 Kenney audio packs and audio `--check` / `--write` support to `scripts/fetch-assets.ts`**
-- [ ] **P2.T2: Fetch and commit verified CC0 audio subset and licenses (<= 2.0 MB total)** — covers: FR-3, NFR-2
-- [ ] **P2.T3: Build cached `AudioBuffer` loader and procedural SFX fallback synthesizer** — covers: FR-3, NFR-3, NFR-4
-  - [ ] **P2.T3.1: Implement decode-once `AudioBuffer` cache in `client/src/audio/loader.ts`**
-  - [ ] **P2.T3.2: Implement procedural Web Audio SFX fallback voices in `client/src/audio/synth.ts` so failed fetches/decodes never throw or stay silent**
-- [ ] **P2.T4: Add unit tests for manifest integrity, size budget, licenses, and decode fallback** — covers: AC-3
+- [x] **P2.T1: Extend `scripts/fetch-assets.ts` with pinned CC0 audio packs and manifest validator** — covers: FR-3, NFR-2
+  - [x] **P2.T1.1: Create `client/src/audio/manifest.ts` to validate `client/public/audio/manifest.json` schema, SHA-256 hashes, byte counts, and CC0 licenses**
+  - [x] **P2.T1.2: Add pinned CC0 Kenney audio packs and audio `--check` / `--write` support to `scripts/fetch-assets.ts`**
+- [x] **P2.T2: Fetch and commit verified CC0 audio subset and licenses (<= 2.0 MB total)** — covers: FR-3, NFR-2
+- [x] **P2.T3: Build cached `AudioBuffer` loader and procedural SFX fallback synthesizer** — covers: FR-3, NFR-3, NFR-4
+  - [x] **P2.T3.1: Implement decode-once `AudioBuffer` cache in `client/src/audio/loader.ts`**
+  - [x] **P2.T3.2: Implement procedural Web Audio SFX fallback voices in `client/src/audio/synth.ts` so failed fetches/decodes never throw or stay silent**
+- [x] **P2.T4: Add unit tests for manifest integrity, size budget, licenses, and decode fallback** — covers: AC-3
+
+**Result:** verified
+**Checkpoint:** 32c441b
+**Evidence:** conductor/tracks/20261206-audio-foundation/verification/phase-2.md
 
 ## Phase 3: Procedural Ambience and Adaptive Music Engine
 
