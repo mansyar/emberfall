@@ -142,3 +142,20 @@
 - [x] **P6.T3: Documentation** — covers: AC-17
   - [x] **P6.T3.1:** Update README limits: night 5 has a Warden; night 7 remains trash; audio and Gaunt remain absent.
   - [x] **P6.T3.2:** Record the GDD deltas: 40 px standoff, boss-night clock, flare withdrawal, deferred attack audio.
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1, F2, F4, F5, F6, F7, and F9; record F3, F8, and F10 as debt.
+- **Depends on:** Phase 6
+- **Covers:** F1, F2, F4, F5, F6, F7, F9
+- **Touches:** `client/src/game/game.ts`, `client/src/game/boss.ts`, `tests/unit/client-boss.test.ts` (or a new Game-level client test), `server/src/sim/world.ts`, `tests/unit/boss.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **R1.T1: Cancel the client attack on a server-side phase transition (F1)** — covers: F1
+- [ ] **R1.T2: Synthesize the current attack on a mid-join snapshot (F2)** — covers: F2
+- [ ] **R1.T3: Size the Shield Wall tell to the engagement range (F4)** — covers: F4
+- [ ] **R1.T4: Add Game-level player-damage/timing tests (F5)** — covers: F5
+- [ ] **R1.T5: Start the enrage HUD countdown at 90 s (F6)** — covers: F6
+- [ ] **R1.T6: Use the spec attack priority (F7)** — covers: F7
+- [ ] **R1.T7: Resolve the boss by kind in the client (F9)** — covers: F9
