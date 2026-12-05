@@ -84,21 +84,21 @@
 - **Covers:** FR-8, FR-11, FR-13, FR-18, AC-6, AC-9, AC-11
 - **Touches:** `server/src/sim/**`, `content/src/tuning.ts`, `tests/unit/boss.test.ts`, `tests/unit/pressure.test.ts`, `tests/integration/full-run.test.ts`, `tests/integration/victory-entry.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P4.T1: Summons and caps** — covers: FR-8
-  - [ ] **P4.T1.1:** Phase 1 summons 3 Swarmlings every 12 s with a 6-alive cap; phase 2 summons 2 Cinders every 15 s.
-  - [ ] **P4.T1.2:** Cap boss adds at 12 alive, keep pulse trash outside that cap, and place summons in clear space around the boss.
-- [ ] **P4.T2: Pressure and enrage** — covers: FR-11, FR-13
-  - [ ] **P4.T2.1:** Spend 50% of pulse points while the Warden lives and stop the 70 s night timer from ending the boss night.
-  - [ ] **P4.T2.2:** At 120 s, shorten attack cooldowns by 25%, stop summons, and expose the enrage timer in the snapshot.
-- [ ] **P4.T3: Non-boss regressions** — covers: FR-18
-  - [ ] **P4.T3.1:** Prove nights without a boss still end at their table duration and spawn their normal roster.
-  - [ ] **P4.T3.2:** Re-run the flare, stoke, revive, and dawn regression suites.
-- [ ] **P4.T4: Rule tests** — covers: AC-6, AC-9, AC-11
-  - [ ] **P4.T4.1:** Prove the summon caps, including a summon attempted at the cap.
-  - [ ] **P4.T4.2:** Prove the enrage cooldown change and summon stop.
-  - [ ] **P4.T4.3:** Prove 50% pressure and the boss-night clock.
+- [x] **P4.T1: Summons and caps** — covers: FR-8
+  - [x] **P4.T1.1:** Phase 1 summons 3 Swarmlings every 12 s with a 6-alive cap; phase 2 summons 2 Cinders every 15 s.
+  - [x] **P4.T1.2:** Cap boss adds at 12 alive, keep pulse trash outside that cap, and place summons in clear space around the boss.
+- [x] **P4.T2: Pressure and enrage** — covers: FR-11, FR-13
+  - [x] **P4.T2.1:** Spend 50% of pulse points while the Warden lives and stop the 70 s night timer from ending the boss night.
+  - [x] **P4.T2.2:** At 120 s, shorten attack cooldowns by 25%, stop summons, and expose the enrage timer in the snapshot.
+- [x] **P4.T3: Non-boss regressions** — covers: FR-18
+  - [x] **P4.T3.1:** Prove nights without a boss still end at their table duration and spawn their normal roster.
+  - [x] **P4.T3.2:** Re-run the flare, stoke, revive, and dawn regression suites.
+- [x] **P4.T4: Rule tests** — covers: AC-6, AC-9, AC-11
+  - [x] **P4.T4.1:** Prove the summon caps, including a summon attempted at the cap.
+  - [x] **P4.T4.2:** Prove the enrage cooldown change and summon stop.
+  - [x] **P4.T4.3:** Prove 50% pressure and the boss-night clock.
 
 ## Phase 5: Client presentation
 
