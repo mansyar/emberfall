@@ -16,6 +16,7 @@ import {
   decodeMessage,
   encodeMessage,
   seedFromString,
+  type BossAttackMessage,
   type CardOffer,
   type HitMessage,
   type HitResultMessage,
@@ -73,6 +74,7 @@ import {
   startStoke,
   stepWorld,
   stopStoke,
+  type BossAttackEvent,
   type EnemyContactEvent,
   type FlareResolution,
   type WorldState,
@@ -320,6 +322,55 @@ export function createServer(options: ServerOptions = {}): GameServer {
         socket.send(frame);
       } catch (error) {
         console.warn(`Dropped a flare for room ${room.code}:`, error);
+      }
+    }
+  }
+
+  /**
+   * Sends one boss attack start to the whole room, encoded once. Sim timestamps
+   * are rebased onto the server clock so clients can schedule their own tells.
+   */
+  function broadcastBossAttack(
+    room: Room,
+    event: BossAttackEvent,
+    nowMs: number,
+    simNowMs: number,
+  ): void {
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+
+    const serverNowMs = Math.max(0, nowMs - startedAtMs);
+    const message: BossAttackMessage = {
+      type: 'bossAttack',
+      attackId: event.attackId,
+      attackKind: event.kind,
+      x: event.x,
+      y: event.y,
+      angle: event.angle,
+      startedAtMs: Math.max(0, Math.round(serverNowMs + (event.startedAtSimMs - simNowMs))),
+      impactAtMs: Math.max(0, Math.round(serverNowMs + (event.impactAtSimMs - simNowMs))),
+      radius: event.radius,
+      arcDeg: event.arcDeg,
+      damage: event.damage,
+      fireDamage: event.fireDamage,
+      knockback: event.knockback,
+    };
+
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage(message);
+    } catch (error) {
+      console.error(`Could not encode a boss attack for room ${room.code}:`, error);
+      return;
+    }
+
+    for (const socket of sockets) {
+      try {
+        socket.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a boss attack for room ${room.code}:`, error);
       }
     }
   }
@@ -1249,6 +1300,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
           const flare = world.lastFlare;
           world.lastFlare = null;
           broadcastFlare(room, flare);
+        }
+
+        if (world.lastBossAttack !== null) {
+          const attack = world.lastBossAttack;
+          world.lastBossAttack = null;
+          broadcastBossAttack(room, attack, nowMs, world.simTimeMs);
         }
 
         // A new dawn sends one private offer per socket, never a broadcast.

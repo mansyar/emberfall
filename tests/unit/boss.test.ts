@@ -15,11 +15,14 @@ import {
   PLAYER_RADIUS_PX,
   acceptHit,
   applyReport,
+  bossAttackContains,
   createWorld,
   ensurePlayer,
   jumpToNight,
   spawnBoss,
+  startBossAttack,
   stepWorld,
+  type BossEntity,
   type ChaseablePlayer,
   type WorldState,
 } from '../../server/src/sim/world.ts';
@@ -64,6 +67,24 @@ function hitBoss(world: WorldState, bossId: number, damage = 8): ReturnType<type
     throw new Error('Expected a boss');
   }
   return acceptHit(world, 'p1', bossId, damage, { x: boss.x, y: boss.y }, world.wallClockMs);
+}
+
+/** An active boss `distancePx` to the left of the fire, facing it. */
+function rangedBoss(world: WorldState, distancePx = 50): BossEntity {
+  const boss = activeBoss(world);
+  boss.x = CAMPSITE.fire.x - distancePx;
+  boss.y = CAMPSITE.fire.y;
+  boss.facingRad = 0;
+  return boss;
+}
+
+/** Advances the sim by exact 50 ms ticks, starting from the last wall clock. */
+function stepTicks(world: WorldState, ticks: number): void {
+  let nowMs = world.wallClockMs;
+  for (let tick = 0; tick < ticks; tick += 1) {
+    nowMs += 50;
+    stepWorld(world, rosterFor(['p1']), nowMs, 50);
+  }
 }
 
 describe('boss content and spawn (FR-2)', () => {
@@ -282,5 +303,230 @@ describe('boss death and rewards (AC-10)', () => {
     expect(world.phase).toBe(NIGHT_PHASE.dawn);
     expect(boss.rewardsPaid).toBe(true);
     expect(world.droppedEmbers.length).toBeLessThanOrEqual(MAX_EMBERS);
+  });
+});
+
+describe('boss attack geometry (FR-5, FR-7)', () => {
+  it('includes the cone and circle shapes, boundaries, and full-circle arcs', () => {
+    const cone = { x: 0, y: 0, angle: 0, radius: 70, arcDeg: 90 };
+    expect(bossAttackContains(cone, { x: 70, y: 0 })).toBe(true);
+    expect(bossAttackContains(cone, { x: 71, y: 0 })).toBe(false);
+    expect(bossAttackContains(cone, { x: 70 / Math.SQRT2, y: 70 / Math.SQRT2 })).toBe(true);
+    expect(bossAttackContains(cone, { x: 0, y: 70 })).toBe(false);
+    expect(bossAttackContains({ ...cone, arcDeg: 360 }, { x: -70, y: 0 })).toBe(true);
+    expect(bossAttackContains({ ...cone, radius: 0 }, { x: 0, y: 0 })).toBe(false);
+  });
+
+  it('opens a 90 degree / 70 px Bash cone, emits one event, and damages fire once', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 50);
+    const playerHp = world.players.get('p1')?.hp;
+
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, world.simTimeMs)).toBe(true);
+    expect(world.lastBossAttack).toEqual({
+      attackId: 1,
+      kind: BOSS_ATTACK_KIND.bash,
+      x: boss.x,
+      y: boss.y,
+      angle: 0,
+      startedAtSimMs: 0,
+      impactAtSimMs: 700,
+      radius: 70,
+      arcDeg: 90,
+      damage: 18,
+      fireDamage: 10,
+      knockback: 80,
+    });
+    expect(boss.attackId).toBe(1);
+    expect(boss.attackUntilMs).toBe(1320);
+    expect(boss.nextAttackAtMs).toBe(1320);
+    expect(boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.bash]).toBe(1320 + 3500);
+    expect(world.players.get('p1')?.hp).toBe(playerHp);
+
+    stepTicks(world, 13);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp);
+    stepTicks(world, 2);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp - 10);
+    stepTicks(world, 8);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp - 10);
+  });
+
+  it('spares the fire when it is outside the Bash cone', () => {
+    const world = bossWorld();
+    rangedBoss(world, 100);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, world.simTimeMs)).toBe(true);
+    stepTicks(world, 15);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp);
+  });
+
+  it('resolves Slam as a 90 px circle only in phase two and opens the weak point', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 80);
+
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.slam, world.simTimeMs)).toBe(false);
+    boss.phase = BOSS_PHASE.two;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.slam, world.simTimeMs)).toBe(true);
+    expect(world.lastBossAttack).toMatchObject({
+      kind: BOSS_ATTACK_KIND.slam,
+      angle: 0,
+      startedAtSimMs: 0,
+      impactAtSimMs: 800,
+      radius: 90,
+      arcDeg: 360,
+      damage: 25,
+      fireDamage: 15,
+      knockback: 0,
+    });
+    expect(boss.attackUntilMs).toBe(1850);
+    expect(boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.slam]).toBe(1850 + 6000);
+
+    stepTicks(world, 16);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp);
+    stepTicks(world, 1);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp - 15);
+    expect(boss.weakPointUntilMs).toBe(800 + WARDEN.weakPointMs);
+    expect(boss.attackResolved).toBe(true);
+  });
+
+  it('spares the fire when Slam is out of range', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 100);
+    boss.phase = BOSS_PHASE.two;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.slam, world.simTimeMs)).toBe(true);
+    stepTicks(world, 17);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp);
+  });
+
+  it('enforces the Bash cooldown boundary and stops the body while attacking', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    const startX = boss.x;
+
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 0)).toBe(true);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 100)).toBe(false);
+    stepTicks(world, 28);
+    expect(boss.x).toBe(startX);
+    expect(boss.attackKind).toBe(BOSS_ATTACK_KIND.none);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 4819)).toBe(false);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 4820)).toBe(true);
+  });
+
+  it('refuses none and summon and rejects attacks during warning or stagger', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 50);
+
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.none, 0)).toBe(false);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(false);
+    boss.state = BOSS_STATE.warning;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 0)).toBe(false);
+    boss.state = BOSS_STATE.staggered;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 0)).toBe(false);
+    boss.state = BOSS_STATE.active;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 0)).toBe(true);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.wall, 0)).toBe(false);
+  });
+});
+
+describe('shield wall (FR-6)', () => {
+  it('holds a 120 degree front arc for 3 s at half movement speed', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    const control = bossWorld();
+    const controlBoss = rangedBoss(control, 200);
+
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.wall, 0)).toBe(true);
+    expect(world.lastBossAttack).toMatchObject({
+      kind: BOSS_ATTACK_KIND.wall,
+      startedAtSimMs: 0,
+      impactAtSimMs: 3300,
+      radius: 0,
+      arcDeg: 120,
+      damage: 0,
+      fireDamage: 0,
+      knockback: 0,
+    });
+    expect(boss.attackUntilMs).toBe(3700);
+
+    stepTicks(world, 6);
+    expect(boss.x).toBe(CAMPSITE.fire.x - 200);
+    stepTicks(world, 14);
+    stepTicks(control, 20);
+    const wallMoved = boss.x - (CAMPSITE.fire.x - 200);
+    const normalMoved = controlBoss.x - (CAMPSITE.fire.x - 200);
+    expect(wallMoved).toBeGreaterThan(10);
+    expect(wallMoved).toBeLessThan(normalMoved * 0.75);
+  });
+
+  it('rejects a front-arc hit report and accepts a rear-arc one while the wall is up', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.wall, 0)).toBe(true);
+    stepTicks(world, 8);
+
+    const front = { x: boss.x + 100, y: boss.y };
+    const rear = { x: boss.x - 100, y: boss.y };
+    expect(acceptHit(world, 'p1', boss.id, 8, front, world.wallClockMs)).toEqual({
+      accepted: false,
+      reason: 'shield',
+      enemyHp: 1600,
+    });
+    expect(boss.hp).toBe(1600);
+    expect(acceptHit(world, 'p1', boss.id, 8, rear, world.wallClockMs)).toMatchObject({
+      accepted: true,
+      enemyHp: 1592,
+    });
+
+    stepTicks(world, 61);
+    expect(acceptHit(world, 'p1', boss.id, 8, front, world.wallClockMs)).toMatchObject({
+      accepted: true,
+    });
+  });
+
+  it('requires the phase-one shield and clears the wall on the transition', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 50);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.wall, 0)).toBe(true);
+    boss.hp = boss.maxHp * WARDEN.phase2AtPct;
+    hitBoss(world, boss.id);
+    expect(boss.shieldUp).toBe(false);
+    expect(boss.attackKind).toBe(BOSS_ATTACK_KIND.none);
+    expect(boss.attackUntilMs).toBe(0);
+    expect(boss.attackStartedAtMs).toBe(0);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.wall, world.simTimeMs)).toBe(false);
+  });
+});
+
+describe('weak-point damage (FR-10)', () => {
+  it('doubles accepted damage inside the window and uses base damage outside', () => {
+    const world = bossWorld();
+    const boss = activeBoss(world);
+    boss.weakPointUntilMs = 100;
+    world.simTimeMs = 50;
+
+    expect(hitBoss(world, boss.id, 8)).toMatchObject({ accepted: true, enemyHp: 1584 });
+    expect(hitBoss(world, boss.id, 9)).toEqual({
+      accepted: false,
+      reason: 'damage',
+      enemyHp: 1584,
+    });
+    world.simTimeMs = 150;
+    expect(hitBoss(world, boss.id, 8)).toMatchObject({ accepted: true, enemyHp: 1576 });
+  });
+
+  it('clamps at zero and runs the death path once', () => {
+    const world = bossWorld();
+    const boss = activeBoss(world);
+    boss.hp = 10;
+    boss.weakPointUntilMs = 100;
+    world.simTimeMs = 50;
+
+    expect(hitBoss(world, boss.id, 8)).toMatchObject({ accepted: true, killed: true, enemyHp: 0 });
+    expect(world.boss).toBeNull();
+    expect(acceptHit(world, 'p1', boss.id, 8, { x: boss.x, y: boss.y }, 0)).toEqual({
+      accepted: false,
+      reason: 'no_enemy',
+      enemyHp: 0,
+    });
+    expect(world.fireHp).toBe(world.fireMaxHp);
   });
 });

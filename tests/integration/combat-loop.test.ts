@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { CAMPSITE, PISTOL, SHADE } from '@emberfall/content';
 import {
+  BOSS_ATTACK_KIND,
   MAX_HP,
+  type BossAttackMessage,
   type HitResultMessage,
   type ProtocolMessage,
   type SnapshotEnemy,
@@ -19,10 +21,11 @@ import {
 } from './helpers.ts';
 
 let harness: RunningServer;
+let bossHarness: RunningServer | undefined;
 const clients: TestClient[] = [];
 
 async function connect(): Promise<TestClient> {
-  const client = await TestClient.connect(harness.port);
+  const client = await TestClient.connect((bossHarness ?? harness).port);
   clients.push(client);
   return client;
 }
@@ -50,6 +53,13 @@ function snapshotWhere(
 function asHitResult(message: ProtocolMessage): HitResultMessage {
   if (message.type !== 'hitResult') {
     throw new Error(`Expected a hitResult frame, received ${message.type}`);
+  }
+  return message;
+}
+
+function asBossAttack(message: ProtocolMessage): BossAttackMessage {
+  if (message.type !== 'bossAttack') {
+    throw new Error(`Expected a bossAttack frame, received ${message.type}`);
   }
   return message;
 }
@@ -94,6 +104,8 @@ afterEach(async () => {
     client.close();
   }
   await harness.close();
+  await bossHarness?.close();
+  bossHarness = undefined;
 });
 
 describe('combat loop (AC-1, AC-9)', () => {
@@ -187,4 +199,33 @@ describe('combat loop (AC-1, AC-9)', () => {
     await expect(bram.client.waitFor((message) => message.type === 'error', 300)).rejects.toThrow();
     expect(bramEnded.players.map((player) => player.name).sort()).toEqual(['Aria', 'Bram']);
   });
+});
+
+describe('boss attack frames (AC-8)', () => {
+  it('broadcasts one encoded bossAttack frame when the Warden starts an attack', async () => {
+    bossHarness = await startServer('tests/integration/boss-entry.ts', { DEV_TOOLS: '1' });
+    const ada = await join('Ada');
+
+    await snapshotWhere(
+      ada.client,
+      (snapshot) => snapshot.night === 5 && snapshot.boss !== null,
+      6000,
+    );
+
+    // The fixture's night five is 15 s. Give the Warden time to reach its
+    // standoff, then run four times faster so the attack lands within the test.
+    for (const command of ['clock 60', 'timescale 4']) {
+      ada.client.sendText(JSON.stringify({ type: 'dev', command }));
+      await ada.client.waitForText((text) => text.includes('"devResult"'));
+    }
+
+    const attack = asBossAttack(await ada.client.waitForType('bossAttack', 12000));
+    expect(attack.attackId).toBeGreaterThan(0);
+    expect([BOSS_ATTACK_KIND.bash, BOSS_ATTACK_KIND.wall]).toContain(attack.attackKind);
+    expect(attack.impactAtMs).toBeGreaterThan(attack.startedAtMs);
+    expect(attack.startedAtMs).toBeGreaterThanOrEqual(0);
+    expect(attack.x).toBeGreaterThan(0);
+    expect(attack.y).toBeGreaterThan(0);
+    expect(attack.arcDeg).toBeGreaterThan(0);
+  }, 20_000);
 });
