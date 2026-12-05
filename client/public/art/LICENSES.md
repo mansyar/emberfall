@@ -26,6 +26,8 @@ the public domain under
 - The **Particle Pack** textures are copied unchanged at their source 512x512
   size; the client scales them at draw time.
 - The **Tiny Dungeon**, **Tiny Town**, and **Tiny Creatures** tiles are copied
-  unchanged at 16x16.
+  unchanged at 16x16. The Warden's cold-tinted full-plate knight body
+  (`actors/warden.png`) comes from Tiny Dungeon `Tiles/tile_0097.png`, and its
+  separate shield (`actors/warden_shield.png`) from `Tiles/tile_0092.png`.
 - Optional credit line if desired: "Art by Kenney (kenney.nl) and Clint
   Bellanger, CC0 1.0".

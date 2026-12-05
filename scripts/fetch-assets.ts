@@ -277,6 +277,20 @@ const ACTORS: readonly SelectionEntry[] = [
     source: 'Tiles/tile_0112.png',
   },
   {
+    id: 'actor.warden',
+    file: 'actors/warden.png',
+    kind: 'actor',
+    pack: 'tiny-dungeon',
+    source: 'Tiles/tile_0097.png',
+  },
+  {
+    id: 'actor.warden-shield',
+    file: 'actors/warden_shield.png',
+    kind: 'actor',
+    pack: 'tiny-dungeon',
+    source: 'Tiles/tile_0092.png',
+  },
+  {
     id: 'enemy.shade',
     file: 'actors/shade.png',
     kind: 'enemy',
@@ -661,7 +675,11 @@ async function run(argv: readonly string[]): Promise<void> {
   }
 
   const existing = await readManifestIfPresent();
-  const entries: readonly SelectionEntry[] = existing?.assets ?? SELECTION;
+  // `--write` rebuilds from the pinned selection so newly declared assets are
+  // copied before the manifest that lists them is regenerated.
+  const entries: readonly SelectionEntry[] = options.write
+    ? SELECTION
+    : (existing?.assets ?? SELECTION);
   await copyAssets(entries, roots);
   await copyLicenses(roots);
 

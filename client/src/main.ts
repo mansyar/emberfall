@@ -56,6 +56,12 @@ const hud = new Hud({
   stokePromptText: requireElement<HTMLElement>('#stoke-prompt-text'),
   nightLabel: requireElement<HTMLElement>('#night-label'),
   nightTimer: requireElement<HTMLElement>('#night-timer'),
+  bossPanel: requireElement<HTMLElement>('#boss-hud'),
+  bossName: requireElement<HTMLElement>('#boss-name'),
+  bossHpFill: requireElement<HTMLElement>('#boss-hp-fill'),
+  bossHpLabel: requireElement<HTMLElement>('#boss-hp-label'),
+  bossMeta: requireElement<HTMLElement>('#boss-meta'),
+  bossEnrage: requireElement<HTMLElement>('#boss-enrage'),
   enemyCount: requireElement<HTMLElement>('#enemy-count'),
   hpFill: requireElement<HTMLElement>('#hp-fill'),
   hpLabel: requireElement<HTMLElement>('#hp-label'),
@@ -159,6 +165,7 @@ const connection = new GameConnection({
 
     const localPlayer = message.players.find((player) => player.id === playerId);
     hud.setFire(message.fireHp, message.fireMaxHp);
+    hud.setBoss(message.boss);
     hud.setNight(clock.night, clock.remainingMs);
     hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
     const revive = game.getReviveState();
@@ -192,6 +199,7 @@ const connection = new GameConnection({
     const health = game.getHealth();
     hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
   },
+  onBossAttack: (message) => game?.pushBossAttack(message, performance.now()),
   onOffer: (message) => dawn.showOffer(message),
   onLoadout: (message) => {
     if (game === null) {
@@ -373,6 +381,7 @@ function handleWelcome(message: WelcomeMessage): void {
   hud.setKills(0);
   hud.setDash(0);
   hud.setNight(1, 0);
+  hud.setBoss(null);
   hud.setEmbers(0, EMBER.carryCap);
   hud.setDowned(false);
   hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
@@ -530,6 +539,7 @@ function handleRunRestarted(): void {
   hud.setAmmo(session.getAmmoStatus(performance.now()));
   hud.setDash(0);
   hud.setNight(1, session.getNight().remainingMs);
+  hud.setBoss(null);
   hud.setKills(0);
   hud.setEmbers(0, EMBER.carryCap);
   hud.setToast('');
@@ -548,6 +558,7 @@ function showLobbyScreen(): void {
   disconnectOverlay.hidden = true;
   hud.setRoomCode('');
   hud.setStatus('');
+  hud.setBoss(null);
   hud.setEnded(false, 0);
   hud.setDowned(false);
   hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
@@ -566,6 +577,7 @@ function handleClose(): void {
   const wasLeaving = leaving;
   leaving = false;
   stopTimers();
+  hud.setBoss(null);
   game?.destroy();
   game = null;
   devConsole?.destroy();

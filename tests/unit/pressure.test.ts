@@ -9,9 +9,10 @@ import {
   RUN,
   SHADE,
   SWARMLING,
+  WARDEN,
   type Night,
 } from '@emberfall/content';
-import { MAX_ENEMIES, createRng } from '@emberfall/shared';
+import { MAX_ENEMIES, NIGHT_PHASE, createRng } from '@emberfall/shared';
 
 import {
   CARRIED_POINTS_CAP,
@@ -21,6 +22,7 @@ import {
   createWorld,
   ensurePlayer,
   killEnemy,
+  spawnBoss,
   spawnEnemy,
   spendPulse,
   startCombat,
@@ -221,5 +223,56 @@ describe('determinism', () => {
 
   it('spawns differently for another seed', () => {
     expect(fought(43)).not.toEqual(fought(42));
+  });
+});
+
+describe('boss-night pressure and clock (AC-11)', () => {
+  it('spends half the night-five pulse points while the Warden lives', () => {
+    const plain = pressureWorld(ONE_PLAYER, 5);
+    spendPulse(plain, ONE_PLAYER);
+    // Eight points buy four two-point Shades with this fixture's random draw.
+    expect(plain.spawnQueue).toHaveLength(4);
+
+    const bossNight = pressureWorld(ONE_PLAYER, 5);
+    expect(spawnBoss(bossNight, WARDEN, bossNight.simTimeMs)).not.toBeNull();
+    spendPulse(bossNight, ONE_PLAYER);
+    // Four points buy two Shades: the Warden halves the same night's budget.
+    expect(bossNight.spawnQueue).toHaveLength(2);
+  });
+
+  it('restores the full pulse queue once the boss is gone', () => {
+    const world = pressureWorld(ONE_PLAYER, 5);
+    expect(spawnBoss(world, WARDEN, world.simTimeMs)).not.toBeNull();
+    world.boss = null;
+    spendPulse(world, ONE_PLAYER);
+    expect(world.spawnQueue).toHaveLength(4);
+  });
+
+  it('holds a zeroed boss-night clock until the Warden dies', () => {
+    const world = pressureWorld(ONE_PLAYER, 5);
+    expect(spawnBoss(world, WARDEN, world.simTimeMs)).not.toBeNull();
+    world.nightRemainingMs = 25;
+
+    stepWorld(world, ONE_PLAYER, 50, 50);
+    expect(world.phase).toBe(NIGHT_PHASE.night);
+    expect(world.boss).not.toBeNull();
+    expect(world.nightRemainingMs).toBe(0);
+
+    for (let tick = 1; tick <= 4; tick += 1) {
+      stepWorld(world, ONE_PLAYER, 50 + tick * 50, 50);
+    }
+    expect(world.phase).toBe(NIGHT_PHASE.night);
+  });
+
+  it('ends a non-boss night at its table duration with normal pressure', () => {
+    const world = pressureWorld(ONE_PLAYER, 4);
+    spendPulse(world, ONE_PLAYER);
+    expect(world.spawnQueue).toHaveLength(3);
+
+    world.nightRemainingMs = 50;
+    stepWorld(world, ONE_PLAYER, 50, 50);
+    expect(world.phase).toBe(NIGHT_PHASE.dawn);
+    expect(world.nightRemainingMs).toBe(0);
+    expect(world.boss).toBeNull();
   });
 });

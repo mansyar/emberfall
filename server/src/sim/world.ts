@@ -31,7 +31,12 @@ import {
   SIM,
   STOKE,
   SWARMLING,
+  bossById,
+  bossByKind,
+  bossHpForPlayers,
   enemyByKind,
+  type Boss,
+  type BossAttack,
   type Enemy,
   type EnemyBehavior,
   type LightSettings,
@@ -40,6 +45,9 @@ import {
   type RunSettings,
 } from '@emberfall/content';
 import {
+  BOSS_ATTACK_KIND,
+  BOSS_PHASE,
+  BOSS_STATE,
   MAX_EMBERS,
   MAX_ENEMIES,
   MAX_HP,
@@ -49,6 +57,9 @@ import {
   clampCircleToArena,
   lightRadiusForNight,
   resolveCircleObstacles,
+  type BossAttackKind,
+  type BossPhase,
+  type BossState,
   type Vec2,
 } from '@emberfall/shared';
 
@@ -186,6 +197,67 @@ export interface EnemyState {
   nextAttackAtMs: number;
   /** Non-zero once a charger has lit its fuse; it detonates when this passes. */
   fuseAtMs: number;
+  /** True for adds summoned by a boss; optional so older test literals stay valid. */
+  bossAdd?: boolean;
+}
+
+/**
+ * One server-owned boss. Bosses live outside the enemy list: they never consume
+ * the enemy cap, never gnaw, and only take damage from accepted hit reports.
+ */
+export interface BossEntity {
+  /** Wire u16 from the room's enemy id space; this is the id clients report. */
+  id: number;
+  kind: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  phase: BossPhase;
+  state: BossState;
+  shieldUp: boolean;
+  weakPointUntilMs: number;
+  staggerUntilMs: number;
+  warningUntilMs: number;
+  enragedAtMs: number;
+  /** True once sim time passes `enragedAtMs`; summons stop and cooldowns shorten. */
+  enraged: boolean;
+  nextSummonAtMs: number;
+  rewardsPaid: boolean;
+  /** Attack fields are initialized and inert until the boss starts an attack. */
+  attackKind: BossAttackKind;
+  attackUntilMs: number;
+  attackImpactMs: number;
+  nextAttackAtMs: number;
+  /** Angle toward the fire, refreshed every tick before attacks and movement. */
+  facingRad: number;
+  /** Sim time the running attack started, 0 while idle. */
+  attackStartedAtMs: number;
+  /** True once an impact attack has resolved, so it cannot damage twice. */
+  attackResolved: boolean;
+  /** Earliest sim time each attack kind may start again; length is attack kind count. */
+  attackCooldownUntilMs: number[];
+  /** Wire id of the running attack, 0 while idle. */
+  attackId: number;
+}
+
+/**
+ * Server-owned attack geometry. The client resolves its own avatar against it;
+ * only the fire damage is applied here.
+ */
+export interface BossAttackEvent {
+  attackId: number;
+  kind: BossAttackKind;
+  x: number;
+  y: number;
+  angle: number;
+  startedAtSimMs: number;
+  impactAtSimMs: number;
+  radius: number;
+  arcDeg: number;
+  damage: number;
+  fireDamage: number;
+  knockback: number;
 }
 
 /** One server-owned enemy projectile in flight. */
@@ -213,7 +285,7 @@ export interface EnemyContactEvent {
 
 /** Why a hit report was refused; the client only learns accepted or not. */
 export type HitRejection =
-  'rate' | 'duplicate' | 'pierce' | 'no_enemy' | 'damage' | 'range' | 'downed';
+  'rate' | 'duplicate' | 'pierce' | 'no_enemy' | 'shield' | 'damage' | 'range' | 'downed';
 
 /** The verdict on one hit report. A rejection never changes enemy HP. */
 export type HitOutcome =
@@ -264,6 +336,12 @@ export interface WorldState {
   collisionEnabled: boolean;
   players: Map<string, PlayerCombatState>;
   enemies: EnemyState[];
+  /** At most one boss per room, active on boss nights only. */
+  boss: BossEntity | null;
+  /** Next wire id for a boss attack, starting at 1. */
+  nextBossAttackId: number;
+  /** Newest boss attack start awaiting one broadcast, or null once drained. */
+  lastBossAttack: BossAttackEvent | null;
   nextEnemyId: number;
   started: boolean;
   nextFieldAtMs: number;
@@ -538,6 +616,9 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     collisionEnabled: true,
     players: new Map(),
     enemies: [],
+    boss: null,
+    nextBossAttackId: 1,
+    lastBossAttack: null,
     nextEnemyId: 1,
     started: false,
     nextFieldAtMs: 0,
@@ -662,7 +743,7 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
     state.bleedoutMs = world.revive.bleedoutMs;
   }
 
-  const position = world.collisionEnabled
+  let position = world.collisionEnabled
     ? resolveCircleObstacles(
         { x: report.x, y: report.y },
         previous,
@@ -677,6 +758,23 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
         CAMPSITE.width,
         CAMPSITE.height,
       );
+
+  // The boss body is a soft obstacle: a reported avatar inside it is nudged to
+  // its edge instead of being teleported or damaged by contact.
+  const boss = world.boss;
+  if (boss !== null) {
+    const minDistance = (bossByKind(boss.kind)?.radius ?? 0) + PLAYER_RADIUS_PX;
+    const dx = position.x - boss.x;
+    const dy = position.y - boss.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < minDistance) {
+      const scale = distance > 0 ? minDistance / distance : 1;
+      const x = distance > 0 ? boss.x + dx * scale : boss.x + minDistance;
+      const y = distance > 0 ? boss.y + dy * scale : boss.y;
+      position = clampCircleToArena({ x, y }, PLAYER_RADIUS_PX, CAMPSITE.width, CAMPSITE.height);
+    }
+  }
+
   state.lastPosition = position;
 
   if (state.downed) {
@@ -758,6 +856,8 @@ function endRun(world: WorldState): void {
   world.ended = true;
   world.phase = NIGHT_PHASE.defeat;
   world.enemies = [];
+  world.boss = null;
+  world.lastBossAttack = null;
   world.spawnQueue = [];
   world.projectiles = [];
   world.nightRemainingMs = 0;
@@ -1012,6 +1112,120 @@ function findEnemy(world: WorldState, enemyId: number): EnemyState | undefined {
   return world.enemies.find((enemy) => enemy.id === enemyId);
 }
 
+/** Living players as chase targets, taken from the authoritative roster. */
+function rosterChaseTargets(world: WorldState): ChaseablePlayer[] {
+  return [...world.players.entries()]
+    .filter(([, state]) => isTargetable(state))
+    .map(([id, state]) => ({ id, x: state.lastPosition.x, y: state.lastPosition.y }));
+}
+
+/**
+ * Brings a boss into the world at a clear spawn point. The id comes from the
+ * shared enemy id space so clients can report it as `enemyId` without a new
+ * wire type, but the boss stays outside `world.enemies` and its cap.
+ */
+export function spawnBoss(world: WorldState, config: Boss, simNowMs: number): BossEntity | null {
+  const point = chooseSpawnPoint(world, config.radius, rosterChaseTargets(world));
+  if (point === null) {
+    return null;
+  }
+
+  const maxHp = bossHpForPlayers(config, world.players.size);
+  // Summons start on their own phase-one gate, not on the enrage timer.
+  const summon = bossAttack(config, 'summon');
+  const nextSummonAtMs = simNowMs + (summon?.phase1CooldownMs ?? config.enrage.atMs);
+  const boss: BossEntity = {
+    id: world.nextEnemyId,
+    kind: config.kind,
+    x: point.x,
+    y: point.y,
+    hp: maxHp,
+    maxHp,
+    phase: BOSS_PHASE.one,
+    state: BOSS_STATE.warning,
+    shieldUp: true,
+    weakPointUntilMs: 0,
+    staggerUntilMs: 0,
+    warningUntilMs: simNowMs + config.warningMs,
+    enragedAtMs: simNowMs + config.enrage.atMs,
+    enraged: false,
+    nextSummonAtMs,
+    rewardsPaid: false,
+    attackKind: BOSS_ATTACK_KIND.none,
+    attackUntilMs: 0,
+    attackImpactMs: 0,
+    nextAttackAtMs: 0,
+    facingRad: Math.atan2(CAMPSITE.fire.y - point.y, CAMPSITE.fire.x - point.x),
+    attackStartedAtMs: 0,
+    attackResolved: false,
+    attackCooldownUntilMs: [0, 0, 0, 0, nextSummonAtMs],
+    attackId: 0,
+  };
+  world.nextEnemyId += 1;
+  world.boss = boss;
+  return boss;
+}
+
+/** Switches the Warden to phase two once its HP crosses the content threshold. */
+function enterPhaseTwo(world: WorldState, boss: BossEntity, simNowMs: number): void {
+  const config = bossByKind(boss.kind);
+  if (config === undefined) {
+    return;
+  }
+  boss.phase = BOSS_PHASE.two;
+  boss.state = BOSS_STATE.staggered;
+  boss.shieldUp = false;
+  boss.staggerUntilMs = simNowMs + config.staggerMs;
+  boss.weakPointUntilMs = simNowMs + config.weakPointMs;
+  const summon = bossAttack(config, 'summon');
+  if (summon !== undefined) {
+    const nextSummonAtMs = simNowMs + summon.phase2CooldownMs;
+    boss.nextSummonAtMs = nextSummonAtMs;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = nextSummonAtMs;
+  }
+  boss.attackKind = BOSS_ATTACK_KIND.none;
+  boss.attackUntilMs = 0;
+  boss.attackImpactMs = 0;
+  boss.attackStartedAtMs = 0;
+  boss.attackResolved = false;
+  boss.attackId = 0;
+  boss.nextAttackAtMs = boss.staggerUntilMs;
+  world.boss = boss;
+}
+
+/**
+ * Pays the death rewards exactly once: embers at the corpse, a fire heal, and
+ * one banked pick for every connected player (downed players included). Ending
+ * the night here means death wins a race against the night clock.
+ */
+function killBoss(world: WorldState, boss: BossEntity, position: Vec2): void {
+  if (boss.rewardsPaid) {
+    return;
+  }
+  boss.rewardsPaid = true;
+  boss.hp = 0;
+  const config = bossByKind(boss.kind);
+  if (config !== undefined) {
+    for (let index = 0; index < config.rewards.embers; index += 1) {
+      if (world.droppedEmbers.length >= MAX_EMBERS) {
+        break;
+      }
+      world.droppedEmbers.push({
+        id: world.nextEmberId,
+        x: position.x,
+        y: position.y,
+      });
+      world.nextEmberId += 1;
+    }
+    world.fireHp = Math.min(world.fireMaxHp, world.fireHp + config.rewards.fireHeal);
+    for (const state of world.players.values()) {
+      state.bankedPicks += config.rewards.bankedPicks;
+    }
+  }
+  world.boss = null;
+  endNight(world);
+}
+
 /**
  * Validates one hit report and applies it when accepted. Checks run in a fixed
  * order so a refusal is deterministic and never mutates HP:
@@ -1051,7 +1265,9 @@ export function acceptHit(
   seq?: number,
 ): HitOutcome {
   const enemy = findEnemy(world, enemyId);
-  const enemyHp = enemy?.hp ?? 0;
+  const boss = world.boss !== null && world.boss.id === enemyId ? world.boss : null;
+  const target: EnemyState | BossEntity | undefined = boss ?? enemy ?? undefined;
+  const enemyHp = target?.hp ?? 0;
   const shooter = world.players.get(playerId);
   if (shooter === undefined || !isTargetable(shooter)) {
     return { accepted: false, reason: 'downed', enemyHp };
@@ -1082,38 +1298,75 @@ export function acceptHit(
     return { accepted: false, reason: 'rate', enemyHp };
   }
 
-  if (enemy === undefined) {
+  if (boss !== null && boss.state === BOSS_STATE.warning) {
+    // Only the entry warning is untargetable. The phase-two stagger opens the
+    // weak point, so a staggered boss must still accept hits.
+    return { accepted: false, reason: 'no_enemy', enemyHp: boss.hp };
+  }
+  if (target === undefined) {
     return { accepted: false, reason: 'no_enemy', enemyHp: 0 };
   }
 
+  if (boss !== null && boss.shieldUp && boss.attackKind === BOSS_ATTACK_KIND.wall) {
+    const config = bossByKind(boss.kind);
+    const wall = config === undefined ? undefined : bossAttack(config, 'wall');
+    if (
+      wall !== undefined &&
+      world.simTimeMs >= boss.attackStartedAtMs + wall.windupMs &&
+      world.simTimeMs < boss.attackImpactMs
+    ) {
+      const shotOrigin = seq === undefined ? undefined : world.shotOrigins.get(playerId)?.get(seq);
+      const origin = shotOrigin ?? from;
+      const dx = origin.x - boss.x;
+      const dy = origin.y - boss.y;
+      if (
+        Math.hypot(dx, dy) > 0 &&
+        withinArc(Math.atan2(dy, dx), boss.facingRad, wall.blockArcDeg)
+      ) {
+        return { accepted: false, reason: 'shield', enemyHp: boss.hp };
+      }
+    }
+  }
+
   if (!Number.isFinite(damage) || damage <= 0 || damage > maxDamage + 1e-6) {
-    return { accepted: false, reason: 'damage', enemyHp: enemy.hp };
+    return { accepted: false, reason: 'damage', enemyHp: target.hp };
   }
 
   const shotOrigin = seq === undefined ? undefined : world.shotOrigins.get(playerId)?.get(seq);
   const measuredFrom = shotOrigin ?? from;
   if (
-    Math.hypot(enemy.x - measuredFrom.x, enemy.y - measuredFrom.y) >
+    Math.hypot(target.x - measuredFrom.x, target.y - measuredFrom.y) >
     PISTOL.range + HIT_RANGE_TOLERANCE_PX
   ) {
-    return { accepted: false, reason: 'range', enemyHp: enemy.hp };
+    return { accepted: false, reason: 'range', enemyHp: target.hp };
   }
 
-  enemy.hp -= Math.min(damage, enemy.hp);
-  const killed = enemy.hp <= 0;
+  const weakPoint = boss !== null && boss.weakPointUntilMs > world.simTimeMs ? 2 : 1;
+  target.hp -= Math.min(damage * weakPoint, target.hp);
+  const killed = target.hp <= 0;
   if (killed) {
-    const lastPosition = { x: enemy.x, y: enemy.y };
-    enemy.hp = 0;
-    killEnemy(world, enemyId);
-    recordKill(world, playerId);
-    awardEmberDrop(world, shooter, enemy.kind, lastPosition);
+    const lastPosition = { x: target.x, y: target.y };
+    target.hp = 0;
+    if (boss !== null) {
+      killBoss(world, boss, lastPosition);
+    } else {
+      killEnemy(world, enemyId);
+      recordKill(world, playerId);
+      awardEmberDrop(world, shooter, target.kind, lastPosition);
+    }
+  } else if (boss !== null && boss.phase === BOSS_PHASE.one) {
+    const config = bossByKind(boss.kind);
+    const threshold = config === undefined ? 0 : boss.maxHp * config.phase2AtPct;
+    if (boss.hp <= threshold) {
+      enterPhaseTwo(world, boss, world.simTimeMs);
+    }
   }
 
   if (seq !== undefined) {
     rememberHitBody(world, playerId, seq, enemyId);
   }
   recent.push(nowMs);
-  return { accepted: true, enemyHp: enemy.hp, killed };
+  return { accepted: true, enemyHp: target.hp, killed };
 }
 
 function distanceSquared(a: Vec2, b: Vec2): number {
@@ -1282,6 +1535,8 @@ export function startCombat(world: WorldState, players: Iterable<ChaseablePlayer
   }
 
   world.started = true;
+  world.boss = null;
+  world.lastBossAttack = null;
   world.night = 1;
   world.phase = NIGHT_PHASE.night;
   world.nightRemainingMs = world.nights[0]?.durationMs ?? 0;
@@ -1330,6 +1585,8 @@ export function jumpToNight(world: WorldState, night: number): boolean {
   }
 
   world.enemies = [];
+  world.boss = null;
+  world.lastBossAttack = null;
   world.spawnQueue = [];
   world.projectiles = [];
   world.droppedEmbers = [];
@@ -1355,6 +1612,13 @@ export function jumpToNight(world: WorldState, night: number): boolean {
     state.stokeStartMs = null;
   }
   closeStokeChannel(world);
+
+  if (table.bossId !== undefined && table.bossId !== null) {
+    const config = bossById(table.bossId);
+    if (config !== undefined) {
+      spawnBoss(world, config, world.simTimeMs);
+    }
+  }
 
   return true;
 }
@@ -1389,6 +1653,7 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
   const roster = [...players];
 
   world.enemies = [];
+  world.boss = null;
   world.spawnQueue = [];
   world.projectiles = [];
   world.droppedEmbers = [];
@@ -1405,8 +1670,10 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
   world.flareLastStokerId = null;
   closeStokeChannel(world);
   world.lastFlare = null;
+  world.lastBossAttack = null;
 
   world.nextEnemyId = 1;
+  world.nextBossAttackId = 1;
   world.nextProjectileId = 1;
   world.nextEmberId = 1;
   world.nextFieldAtMs = 0;
@@ -1497,6 +1764,438 @@ function moveAlongField(
   );
   enemy.x = resolved.x;
   enemy.y = resolved.y;
+}
+
+/** True when `angleRad` falls inside a symmetric arc around `facingRad`. */
+function withinArc(angleRad: number, facingRad: number, arcDeg: number): boolean {
+  if (arcDeg >= 360) {
+    return true;
+  }
+  let difference = Math.abs(angleRad - facingRad) % (Math.PI * 2);
+  if (difference > Math.PI) {
+    difference = Math.PI * 2 - difference;
+  }
+  return difference <= (arcDeg / 2) * (Math.PI / 180) + 1e-9;
+}
+
+/** Pure shape test shared by server fire damage and client-side attack tests. */
+export function bossAttackContains(
+  attack: Pick<BossAttackEvent, 'x' | 'y' | 'angle' | 'radius' | 'arcDeg'>,
+  point: Vec2,
+): boolean {
+  const dx = point.x - attack.x;
+  const dy = point.y - attack.y;
+  const distance = Math.hypot(dx, dy);
+  if (attack.radius <= 0 || distance > attack.radius) {
+    return false;
+  }
+  if (distance === 0) {
+    return true;
+  }
+  return withinArc(Math.atan2(dy, dx), attack.angle, attack.arcDeg);
+}
+
+/** Finds a boss attack by its content id; the attack array order is not contractual. */
+function bossAttack<Id extends BossAttack['id']>(
+  config: Boss,
+  id: Id,
+): Extract<BossAttack, { id: Id }> | undefined {
+  return config.attacks.find(
+    (attack): attack is Extract<BossAttack, { id: Id }> => attack.id === id,
+  );
+}
+
+/** Maps a wire attack kind to its content id. */
+function bossAttackForKind(config: Boss, kind: BossAttackKind): BossAttack | undefined {
+  switch (kind) {
+    case BOSS_ATTACK_KIND.bash:
+      return bossAttack(config, 'bash');
+    case BOSS_ATTACK_KIND.wall:
+      return bossAttack(config, 'wall');
+    case BOSS_ATTACK_KIND.slam:
+      return bossAttack(config, 'slam');
+    case BOSS_ATTACK_KIND.summon:
+      return bossAttack(config, 'summon');
+    default:
+      return undefined;
+  }
+}
+
+/** True when the phase and shield permit one attack kind, regardless of cooldown. */
+function bossAttackReadyIgnoringCooldown(boss: BossEntity, kind: BossAttackKind): boolean {
+  if (kind === BOSS_ATTACK_KIND.slam) {
+    return boss.phase === BOSS_PHASE.two;
+  }
+  if (kind === BOSS_ATTACK_KIND.wall) {
+    return boss.shieldUp && boss.phase === BOSS_PHASE.one;
+  }
+  return true;
+}
+
+/** True when the boss may start one attack kind at this sim time. */
+function bossAttackReady(boss: BossEntity, kind: BossAttackKind, simNowMs: number): boolean {
+  return (
+    simNowMs >= (boss.attackCooldownUntilMs[kind] ?? 0) &&
+    bossAttackReadyIgnoringCooldown(boss, kind)
+  );
+}
+
+/**
+ * Starts one attack at the current sim time. A deterministic seam for tests and
+ * dev verbs; the natural scheduler calls it once the boss reaches the standoff.
+ */
+export function startBossAttack(
+  world: WorldState,
+  kind: BossAttackKind,
+  simNowMs: number,
+): boolean {
+  if (kind === BOSS_ATTACK_KIND.none) {
+    return false;
+  }
+  const boss = world.boss;
+  if (
+    boss === null ||
+    boss.state !== BOSS_STATE.active ||
+    boss.attackKind !== BOSS_ATTACK_KIND.none
+  ) {
+    return false;
+  }
+  // An in-flight summon may finish, but enrage never starts another one.
+  if (kind === BOSS_ATTACK_KIND.summon && boss.enraged) {
+    return false;
+  }
+  const config = bossByKind(boss.kind);
+  const attack = config === undefined ? undefined : bossAttackForKind(config, kind);
+  if (config === undefined || attack === undefined || !bossAttackReady(boss, kind, simNowMs)) {
+    return false;
+  }
+
+  let impactAtMs: number;
+  let untilMs: number;
+  let baseCooldownMs: number;
+  let event: BossAttackEvent;
+  switch (attack.id) {
+    case 'bash':
+      impactAtMs = simNowMs + attack.windupMs;
+      untilMs = impactAtMs + attack.activeMs + attack.recoveryMs;
+      baseCooldownMs = attack.cooldownMs;
+      event = {
+        attackId: world.nextBossAttackId,
+        kind,
+        x: boss.x,
+        y: boss.y,
+        angle: boss.facingRad,
+        startedAtSimMs: simNowMs,
+        impactAtSimMs: impactAtMs,
+        radius: attack.rangePx,
+        arcDeg: attack.arcDeg,
+        damage: attack.playerDamage,
+        fireDamage: attack.fireDamage,
+        knockback: attack.knockbackPx,
+      };
+      break;
+    case 'wall':
+      impactAtMs = simNowMs + attack.windupMs + attack.durationMs;
+      untilMs = impactAtMs + attack.recoveryMs;
+      baseCooldownMs = attack.cooldownMs;
+      event = {
+        attackId: world.nextBossAttackId,
+        kind,
+        x: boss.x,
+        y: boss.y,
+        angle: boss.facingRad,
+        startedAtSimMs: simNowMs,
+        impactAtSimMs: impactAtMs,
+        radius: 0,
+        arcDeg: attack.blockArcDeg,
+        damage: 0,
+        fireDamage: 0,
+        knockback: 0,
+      };
+      break;
+    case 'slam':
+      impactAtMs = simNowMs + attack.windupMs;
+      untilMs = impactAtMs + attack.activeMs + attack.recoveryMs;
+      baseCooldownMs = attack.cooldownMs;
+      event = {
+        attackId: world.nextBossAttackId,
+        kind,
+        x: boss.x,
+        y: boss.y,
+        angle: 0,
+        startedAtSimMs: simNowMs,
+        impactAtSimMs: impactAtMs,
+        radius: attack.radiusPx,
+        arcDeg: 360,
+        damage: attack.playerDamage,
+        fireDamage: attack.fireDamage,
+        knockback: 0,
+      };
+      break;
+    case 'summon':
+      impactAtMs = simNowMs + attack.windupMs;
+      untilMs = impactAtMs;
+      baseCooldownMs =
+        boss.phase === BOSS_PHASE.two ? attack.phase2CooldownMs : attack.phase1CooldownMs;
+      event = {
+        attackId: world.nextBossAttackId,
+        kind,
+        x: boss.x,
+        y: boss.y,
+        angle: boss.facingRad,
+        startedAtSimMs: simNowMs,
+        impactAtSimMs: impactAtMs,
+        radius: 0,
+        arcDeg: 360,
+        damage: 0,
+        fireDamage: 0,
+        knockback: 0,
+      };
+      break;
+  }
+
+  boss.attackKind = kind;
+  boss.attackStartedAtMs = simNowMs;
+  boss.attackResolved = false;
+  boss.attackImpactMs = impactAtMs;
+  boss.attackUntilMs = untilMs;
+  boss.attackCooldownUntilMs[kind] =
+    untilMs + (boss.enraged ? baseCooldownMs * (1 - config.enrage.cooldownPct) : baseCooldownMs);
+  if (attack.id === 'summon') {
+    boss.nextSummonAtMs = boss.attackCooldownUntilMs[kind] ?? untilMs + baseCooldownMs;
+  }
+  boss.nextAttackAtMs = untilMs;
+  boss.attackId = world.nextBossAttackId;
+  world.nextBossAttackId += 1;
+  world.lastBossAttack = event;
+  return true;
+}
+
+/** Marches the boss along the fire field, optionally at a reduced speed. */
+function marchBoss(
+  world: WorldState,
+  boss: BossEntity,
+  config: Boss,
+  distance: number,
+  dtMs: number,
+  speedPct = 1,
+): void {
+  if (distance <= config.standoffPx) {
+    return;
+  }
+  const field = world.fields.get('fire');
+  if (field === undefined) {
+    return;
+  }
+  const direction = sampleDirection(field, CAMPSITE.width, CAMPSITE.height, boss);
+  if (direction.x === 0 && direction.y === 0) {
+    return;
+  }
+
+  const speed =
+    config.speed * (boss.phase === BOSS_PHASE.two ? 1 + config.phase2SpeedPct : 1) * speedPct;
+  const stepPx = Math.min((speed * dtMs) / 1000, distance - config.standoffPx);
+  const resolved = resolveCircleObstacles(
+    { x: boss.x + direction.x * stepPx, y: boss.y + direction.y * stepPx },
+    boss,
+    config.radius,
+    CAMPSITE.obstacles,
+    CAMPSITE.width,
+    CAMPSITE.height,
+  );
+  boss.x = resolved.x;
+  boss.y = resolved.y;
+}
+
+/**
+ * Spawns a capped ring of adds around the boss after a summon's wind-up. Pulse
+ * trash is not counted, but `spawnEnemyAt` still enforces `MAX_ENEMIES`.
+ */
+function resolveSummon(world: WorldState, boss: BossEntity, config: Boss): void {
+  const summon = bossAttack(config, 'summon');
+  if (summon === undefined) {
+    return;
+  }
+  const phaseTwo = boss.phase === BOSS_PHASE.two;
+  const kind = phaseTwo ? summon.phase2Kind : summon.phase1Kind;
+  const add = enemyByKind(kind);
+  if (add === undefined) {
+    return;
+  }
+
+  const adds = world.enemies.filter((enemy) => enemy.bossAdd === true);
+  let available = summon.totalCap - adds.length;
+  if (!phaseTwo) {
+    const swarmlings = adds.filter((enemy) => enemy.kind === summon.phase1Kind).length;
+    available = Math.min(available, summon.phase1Cap - swarmlings);
+  }
+  const count = Math.min(
+    phaseTwo ? summon.phase2Count : summon.phase1Count,
+    Math.max(0, available),
+  );
+  if (count === 0) {
+    return;
+  }
+
+  const ringPx = config.radius + add.radius + 8;
+  const roster = rosterChaseTargets(world);
+  const usedAngles = new Set<number>();
+  for (let spawned = 0; spawned < count; spawned += 1) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const index = (spawned + attempt) % 8;
+      if (usedAngles.has(index)) {
+        continue;
+      }
+      const angle = boss.facingRad + (index * Math.PI) / 4;
+      const point = {
+        x: boss.x + Math.cos(angle) * ringPx,
+        y: boss.y + Math.sin(angle) * ringPx,
+      };
+      if (
+        point.x - add.radius < 0 ||
+        point.y - add.radius < 0 ||
+        point.x + add.radius > CAMPSITE.width ||
+        point.y + add.radius > CAMPSITE.height ||
+        !clearOfObstacles(point, add.radius)
+      ) {
+        continue;
+      }
+      const enemy = spawnEnemyAt(world, kind, point, roster);
+      if (enemy !== null) {
+        enemy.bossAdd = true;
+        usedAngles.add(index);
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * One boss tick. Timers are simulated, never wall-clock. The body faces the
+ * fire, attacks from its standoff, and otherwise marches along the fire flow
+ * field. Attack hitboxes are broadcast for clients to resolve; only fire damage
+ * is applied here.
+ */
+function advanceBoss(
+  world: WorldState,
+  boss: BossEntity,
+  config: Boss,
+  simNowMs: number,
+  dtMs: number,
+): void {
+  if (boss.state === BOSS_STATE.warning) {
+    if (simNowMs >= boss.warningUntilMs) {
+      boss.state = BOSS_STATE.active;
+    }
+    return;
+  }
+  if (boss.state === BOSS_STATE.staggered) {
+    if (simNowMs >= boss.staggerUntilMs) {
+      boss.state = BOSS_STATE.active;
+    }
+    return;
+  }
+  if (boss.state !== BOSS_STATE.active) {
+    return;
+  }
+
+  if (!boss.enraged && simNowMs >= boss.enragedAtMs) {
+    boss.enraged = true;
+    for (let index = 0; index < boss.attackCooldownUntilMs.length; index += 1) {
+      const untilMs = boss.attackCooldownUntilMs[index] ?? 0;
+      const remainingMs = Math.max(0, untilMs - simNowMs);
+      boss.attackCooldownUntilMs[index] = simNowMs + remainingMs * (1 - config.enrage.cooldownPct);
+    }
+    boss.nextSummonAtMs =
+      boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] ?? boss.nextSummonAtMs;
+  }
+
+  boss.facingRad = Math.atan2(CAMPSITE.fire.y - boss.y, CAMPSITE.fire.x - boss.x);
+  const distance = Math.hypot(boss.x - CAMPSITE.fire.x, boss.y - CAMPSITE.fire.y);
+
+  if (boss.attackKind !== BOSS_ATTACK_KIND.none) {
+    const attack = bossAttackForKind(config, boss.attackKind);
+    if (!boss.attackResolved && simNowMs >= boss.attackImpactMs) {
+      if (attack?.id === 'bash' || attack?.id === 'slam') {
+        const shape = {
+          x: boss.x,
+          y: boss.y,
+          angle: attack.id === 'slam' ? 0 : boss.facingRad,
+          radius: attack.id === 'bash' ? attack.rangePx : attack.radiusPx,
+          arcDeg: attack.id === 'bash' ? attack.arcDeg : 360,
+        };
+        if (bossAttackContains(shape, CAMPSITE.fire)) {
+          damageFire(world, attack.fireDamage);
+        }
+        if (attack.id === 'slam') {
+          boss.weakPointUntilMs = simNowMs + config.weakPointMs;
+        }
+        boss.attackResolved = true;
+      } else if (attack?.id === 'summon') {
+        resolveSummon(world, boss, config);
+        boss.attackResolved = true;
+      }
+    }
+
+    if (simNowMs >= boss.attackUntilMs) {
+      boss.attackKind = BOSS_ATTACK_KIND.none;
+      boss.attackStartedAtMs = 0;
+      boss.attackImpactMs = 0;
+      boss.attackUntilMs = 0;
+      boss.attackResolved = false;
+      boss.attackId = 0;
+      return;
+    }
+
+    if (boss.attackKind === BOSS_ATTACK_KIND.wall) {
+      const wall = bossAttack(config, 'wall');
+      if (
+        wall !== undefined &&
+        simNowMs >= boss.attackStartedAtMs + wall.windupMs &&
+        simNowMs < boss.attackImpactMs
+      ) {
+        marchBoss(world, boss, config, distance, dtMs, wall.speedPct);
+      }
+    }
+    return;
+  }
+
+  // The GDD marches the Warden to a standoff before it attacks. Starting from
+  // spawn would fire a 70 px cone at a fire hundreds of pixels away.
+  if (distance > config.standoffPx + 1 || simNowMs < boss.nextAttackAtMs) {
+    marchBoss(world, boss, config, distance, dtMs);
+    return;
+  }
+
+  // One fixed priority order; phase and availability filter it rather than
+  // reorder it, so Wall preempts Bash in phase 1 and Slam preempts it in phase 2.
+  const order: BossAttackKind[] = [
+    BOSS_ATTACK_KIND.summon,
+    BOSS_ATTACK_KIND.wall,
+    BOSS_ATTACK_KIND.slam,
+    BOSS_ATTACK_KIND.bash,
+  ];
+  for (const kind of order) {
+    if (!bossAttackReady(boss, kind, simNowMs)) {
+      continue;
+    }
+    if (kind === BOSS_ATTACK_KIND.summon && boss.enraged) {
+      continue;
+    }
+    if (startBossAttack(world, kind, simNowMs)) {
+      return;
+    }
+  }
+
+  const enabled = order.filter(
+    (kind) =>
+      !(kind === BOSS_ATTACK_KIND.summon && boss.enraged) &&
+      bossAttackReadyIgnoringCooldown(boss, kind),
+  );
+  if (enabled.length > 0) {
+    boss.nextAttackAtMs = Math.min(...enabled.map((kind) => boss.attackCooldownUntilMs[kind] ?? 0));
+  }
+  marchBoss(world, boss, config, distance, dtMs);
 }
 
 /** Moves an enemy directly away from `target`, resolving obstacles. */
@@ -1813,9 +2512,12 @@ export function spendPulse(world: WorldState, players: Iterable<ChaseablePlayer>
   const playerCount = Math.max(1, [...players].length);
   const table = world.nights[world.night - 1];
   const pulsePoints = table?.pulsePoints ?? 0;
+  // While the Warden lives, its night spends only a fraction of its threat budget.
+  const boss = world.boss;
+  const pressurePct = boss === null ? 1 : (bossByKind(boss.kind)?.bossNightPressurePct ?? 1);
   let budget =
     world.carriedPoints +
-    Math.floor(pulsePoints * (1 + PULSE_POINTS_PER_PLAYER * (playerCount - 1)));
+    Math.floor(pulsePoints * pressurePct * (1 + PULSE_POINTS_PER_PLAYER * (playerCount - 1)));
 
   const eligible = ENEMIES.filter((enemy) => enemy.firstNight <= world.night);
   while (budget > 0) {
@@ -1899,6 +2601,8 @@ export function endNight(world: WorldState): void {
   closeStokeChannel(world);
 
   world.enemies = [];
+  world.boss = null;
+  world.lastBossAttack = null;
   world.spawnQueue = [];
   world.projectiles = [];
   world.pulseRemainingMs = 0;
@@ -2081,6 +2785,7 @@ export function startNextNight(world: WorldState): void {
     world.phase = NIGHT_PHASE.victory;
     world.ended = true;
     world.enemies = [];
+    world.boss = null;
     world.spawnQueue = [];
     world.projectiles = [];
     world.nightRemainingMs = 0;
@@ -2094,6 +2799,15 @@ export function startNextNight(world: WorldState): void {
   world.dawnRemainingMs = 0;
   world.pulseRemainingMs = NIGHT_PULSE_MS;
   world.carriedPoints = 0;
+  world.boss = null;
+  world.lastBossAttack = null;
+  const table = world.nights[world.night - 1];
+  if (table !== undefined && table.bossId !== undefined && table.bossId !== null) {
+    const config = bossById(table.bossId);
+    if (config !== undefined) {
+      spawnBoss(world, config, world.simTimeMs);
+    }
+  }
 }
 
 /**
@@ -2120,6 +2834,7 @@ export function stepWorld(
   }
   if (world.ended) {
     world.enemies = [];
+    world.boss = null;
     world.spawnQueue = [];
     world.projectiles = [];
     return [];
@@ -2154,8 +2869,9 @@ export function stepWorld(
     return [];
   }
 
-  world.nightRemainingMs -= dtMs;
-  if (world.nightRemainingMs <= 0) {
+  world.nightRemainingMs = Math.max(0, world.nightRemainingMs - dtMs);
+  // A boss night runs until the Warden dies; the table clock is only a display floor.
+  if (world.nightRemainingMs <= 0 && world.boss === null) {
     endNight(world);
     return [];
   }
@@ -2172,6 +2888,14 @@ export function stepWorld(
   if (simNowMs >= world.nextFieldAtMs) {
     rebuildFields(world, living);
     world.nextFieldAtMs = simNowMs + FIELD_INTERVAL_MS;
+  }
+
+  const boss = world.boss;
+  if (boss !== null) {
+    const config = bossByKind(boss.kind);
+    if (config !== undefined) {
+      advanceBoss(world, boss, config, simNowMs, dtMs);
+    }
   }
 
   const contacts: EnemyContactEvent[] = [];

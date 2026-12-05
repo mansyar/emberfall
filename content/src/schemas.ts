@@ -115,6 +115,100 @@ export const enemySchema = z.strictObject(enemyFields).superRefine((enemy, ctx) 
   }
 });
 
+/** Every boss must declare exactly one of each attack. */
+export const BOSS_ATTACK_IDS = ['bash', 'wall', 'slam', 'summon'] as const;
+
+const bossAttackIdSchema = z.enum(BOSS_ATTACK_IDS);
+const bossKindSchema = z.number().int().min(1).max(255);
+const bossCountSchema = z.number().int().min(0);
+const arcDegreesSchema = z.number().int().min(0).max(360);
+
+export const bossBashAttackSchema = z.strictObject({
+  id: z.literal('bash'),
+  windupMs: positiveNumber,
+  activeMs: positiveNumber,
+  recoveryMs: positiveNumber,
+  cooldownMs: positiveNumber,
+  playerDamage: nonNegativeNumber,
+  fireDamage: nonNegativeNumber,
+  rangePx: positiveNumber,
+  arcDeg: arcDegreesSchema,
+  knockbackPx: nonNegativeNumber,
+});
+
+export const bossWallAttackSchema = z.strictObject({
+  id: z.literal('wall'),
+  windupMs: positiveNumber,
+  durationMs: positiveNumber,
+  recoveryMs: positiveNumber,
+  cooldownMs: positiveNumber,
+  speedPct: percentFraction,
+  blockArcDeg: arcDegreesSchema,
+});
+
+export const bossSlamAttackSchema = z.strictObject({
+  id: z.literal('slam'),
+  windupMs: positiveNumber,
+  activeMs: positiveNumber,
+  recoveryMs: positiveNumber,
+  cooldownMs: positiveNumber,
+  playerDamage: nonNegativeNumber,
+  fireDamage: nonNegativeNumber,
+  radiusPx: positiveNumber,
+  phase: z.literal(2),
+});
+
+export const bossSummonAttackSchema = z.strictObject({
+  id: z.literal('summon'),
+  windupMs: positiveNumber,
+  phase1CooldownMs: positiveNumber,
+  phase2CooldownMs: positiveNumber,
+  phase1Kind: bossKindSchema,
+  phase1Count: bossCountSchema,
+  phase1Cap: bossCountSchema,
+  phase2Kind: bossKindSchema,
+  phase2Count: bossCountSchema,
+  totalCap: bossCountSchema,
+});
+
+export const bossAttackSchema = z.discriminatedUnion('id', [
+  bossBashAttackSchema,
+  bossWallAttackSchema,
+  bossSlamAttackSchema,
+  bossSummonAttackSchema,
+]);
+
+export const bossEnrageSchema = z.strictObject({
+  atMs: positiveNumber,
+  cooldownPct: percentFraction,
+});
+
+export const bossRewardsSchema = z.strictObject({
+  embers: bossCountSchema,
+  fireHeal: nonNegativeNumber,
+  bankedPicks: bossCountSchema,
+});
+
+export const bossSchema = z.strictObject({
+  id: idSchema,
+  kind: bossKindSchema,
+  name: textSchema,
+  hpBase: positiveNumber,
+  hpPerExtraPlayerPct: percentFraction,
+  radius: positiveNumber,
+  speed: positiveNumber,
+  phase2SpeedPct: percentFraction,
+  standoffPx: nonNegativeNumber,
+  warningMs: positiveNumber,
+  attacks: z.array(bossAttackSchema).length(BOSS_ATTACK_IDS.length),
+  phase2AtPct: percentFraction,
+  staggerMs: positiveNumber,
+  weakPointMs: positiveNumber,
+  enrage: bossEnrageSchema,
+  rewards: bossRewardsSchema,
+  bossNightPressurePct: percentFraction,
+});
+
 export const cardModifiersSchema = z.strictObject({
   damagePct: finiteNumber.optional(),
   fireRatePct: finiteNumber.optional(),
@@ -203,6 +297,7 @@ export const nightSchema = z.strictObject({
   night: z.number().int().min(1).max(NIGHTS_PER_RUN),
   durationMs: positiveNumber,
   pulsePoints: z.number().int().min(0),
+  bossId: idSchema.optional(),
 });
 
 const pointSchema = z.strictObject({
@@ -297,6 +392,7 @@ export const contentSchema = z
     nights: z.array(nightSchema).length(NIGHTS_PER_RUN),
     weapons: z.array(weaponSchema).min(1),
     enemies: z.array(enemySchema).min(1),
+    bosses: z.array(bossSchema).min(1),
     cards: z.array(cardSchema).length(CARDS_PER_BUNDLE),
     arena: arenaSchema,
   })
@@ -344,6 +440,54 @@ export const contentSchema = z
       message: 'every card tag must appear at least once',
       path: ['cards'],
     },
+  )
+  .refine(
+    (content) => new Set(content.bosses.map((boss) => boss.id)).size === content.bosses.length,
+    {
+      message: 'boss ids must be unique',
+      path: ['bosses'],
+    },
+  )
+  .refine(
+    (content) => new Set(content.bosses.map((boss) => boss.kind)).size === content.bosses.length,
+    {
+      message: 'boss kinds must be unique',
+      path: ['bosses'],
+    },
+  )
+  .refine(
+    (content) => {
+      const enemyKinds = new Set(content.enemies.map((enemy) => enemy.kind));
+      return content.bosses.every((boss) => !enemyKinds.has(boss.kind));
+    },
+    {
+      message: 'boss kinds must not collide with enemy kinds',
+      path: ['bosses'],
+    },
+  )
+  .refine(
+    (content) => {
+      const bossIds = new Set(content.bosses.map((boss) => boss.id));
+      return content.nights.every(
+        (night) => night.bossId === undefined || bossIds.has(night.bossId),
+      );
+    },
+    {
+      message: 'night boss ids must resolve to a boss',
+      path: ['nights'],
+    },
+  )
+  .refine(
+    (content) =>
+      content.bosses.every((boss) =>
+        BOSS_ATTACK_IDS.every(
+          (id) => boss.attacks.filter((attack) => attack.id === id).length === 1,
+        ),
+      ),
+    {
+      message: 'each boss must declare each boss attack exactly once',
+      path: ['bosses'],
+    },
   );
 
 export type Weapon = z.infer<typeof weaponSchema>;
@@ -358,4 +502,13 @@ export type EmberSettings = z.infer<typeof emberSchema>;
 export type StokeSettings = z.infer<typeof stokeSchema>;
 export type ReviveSettings = z.infer<typeof reviveSchema>;
 export type Night = z.infer<typeof nightSchema>;
+export type BossAttackId = z.infer<typeof bossAttackIdSchema>;
+export type BossBashAttack = z.infer<typeof bossBashAttackSchema>;
+export type BossWallAttack = z.infer<typeof bossWallAttackSchema>;
+export type BossSlamAttack = z.infer<typeof bossSlamAttackSchema>;
+export type BossSummonAttack = z.infer<typeof bossSummonAttackSchema>;
+export type BossAttack = z.infer<typeof bossAttackSchema>;
+export type BossEnrage = z.infer<typeof bossEnrageSchema>;
+export type BossRewards = z.infer<typeof bossRewardsSchema>;
+export type Boss = z.infer<typeof bossSchema>;
 export type Content = z.infer<typeof contentSchema>;

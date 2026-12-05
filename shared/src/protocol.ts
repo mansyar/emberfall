@@ -11,10 +11,11 @@
  * revive counts, the revive and Help-ping intents, and their server events. v5
  * adds the end-of-run `restart` and `leave` intents and the `runRestarted`
  * broadcast. v6 adds the stoke intent, the dawn-flare broadcast, and the
- * snapshot's flare charge. An older peer is rejected with `version_mismatch`;
- * a v6 server keeps serving other rooms.
+ * snapshot's flare charge. v7 adds a server timestamp and boss block to the
+ * snapshot and the immediate boss-attack event. An older peer is rejected with
+ * `version_mismatch`; a v6 server keeps serving other rooms.
  */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** Longest string a frame may carry, in UTF-8 bytes. */
 export const MAX_STRING_BYTES = 64;
@@ -40,6 +41,12 @@ export const MAX_FRAME_BYTES = 8 * 1024;
  */
 export const MAX_HP = 200;
 
+/**
+ * Wire HP ceiling for a boss, separate from the player cap: solo and scaled
+ * Warden HP is far above 200, but stays well below this bound.
+ */
+export const MAX_BOSS_HP = 10_000;
+
 /** The unmodified player's max HP; cards raise it, the wire cap must not. */
 export const BASE_MAX_HP = 100;
 
@@ -52,6 +59,34 @@ export const NIGHT_PHASE = {
 } as const;
 
 export type NightPhase = (typeof NIGHT_PHASE)[keyof typeof NIGHT_PHASE];
+
+/** Boss life stages carried by a snapshot. */
+export const BOSS_PHASE = {
+  one: 1,
+  two: 2,
+} as const;
+
+export type BossPhase = (typeof BOSS_PHASE)[keyof typeof BOSS_PHASE];
+
+/** Boss action state carried by a snapshot. */
+export const BOSS_STATE = {
+  warning: 0,
+  active: 1,
+  staggered: 2,
+} as const;
+
+export type BossState = (typeof BOSS_STATE)[keyof typeof BOSS_STATE];
+
+/** The attack currently telegraphed by a boss; 0 means no attack. */
+export const BOSS_ATTACK_KIND = {
+  none: 0,
+  bash: 1,
+  wall: 2,
+  slam: 3,
+  summon: 4,
+} as const;
+
+export type BossAttackKind = (typeof BOSS_ATTACK_KIND)[keyof typeof BOSS_ATTACK_KIND];
 
 /** Card tags. Other players only learn the tag of a pick, never the card. */
 export const CARD_TAG = {
@@ -91,6 +126,7 @@ export const MESSAGE_TAG = {
   runRestarted: 24,
   stoke: 25,
   flareFired: 26,
+  bossAttack: 27,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -178,10 +214,35 @@ export interface SnapshotProjectile {
   readonly radius: number;
 }
 
+/**
+ * The boss block of a server snapshot. `id` is the runtime wire id used by
+ * the hit path; `kind` is the content discriminator (6 = Warden). Timer
+ * fields are remaining milliseconds, not wall-clock times.
+ * The attack event carries the absolute server timestamps.
+ */
+export interface SnapshotBoss {
+  readonly id: number;
+  readonly kind: number;
+  readonly x: number;
+  readonly y: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly phase: BossPhase;
+  readonly state: BossState;
+  readonly shieldUp: boolean;
+  readonly weakPointMs: number;
+  readonly enrageMs: number;
+  readonly warningMs: number;
+  readonly attackKind: BossAttackKind;
+  readonly attackImpactMs: number;
+}
+
 /** Server → client: the room state at a tick. */
 export interface SnapshotMessage {
   readonly type: 'snapshot';
   readonly tick: number;
+  /** Server clock in ms, so attack events can be placed against interpolation. */
+  readonly serverTimeMs: number;
   readonly roomCode: string;
   readonly night: number;
   readonly phase: number;
@@ -196,6 +257,7 @@ export interface SnapshotMessage {
   readonly embers: readonly SnapshotEmber[];
   readonly enemies: readonly SnapshotEnemy[];
   readonly projectiles: readonly SnapshotProjectile[];
+  readonly boss: SnapshotBoss | null;
 }
 
 /** Client → server: the pistol fired; the server fans it out to the room. */
@@ -341,6 +403,26 @@ export interface FlareFiredMessage {
   readonly emberHeal: number;
 }
 
+/**
+ * Server → everyone: a boss attack started. Sent immediately at start, with
+ * server timestamps, so telegraphs are not delayed by snapshot interpolation.
+ */
+export interface BossAttackMessage {
+  readonly type: 'bossAttack';
+  readonly attackId: number;
+  readonly attackKind: BossAttackKind;
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+  readonly startedAtMs: number;
+  readonly impactAtMs: number;
+  readonly radius: number;
+  readonly arcDeg: number;
+  readonly damage: number;
+  readonly fireDamage: number;
+  readonly knockback: number;
+}
+
 /** Client → server: restart the finished run with the same room and roster. */
 export interface RestartMessage {
   readonly type: 'restart';
@@ -402,6 +484,7 @@ export type ServerMessage =
   | ReviveBurstMessage
   | HelpPingEventMessage
   | FlareFiredMessage
+  | BossAttackMessage
   | RunRestartedMessage
   | PingMessage
   | PongMessage

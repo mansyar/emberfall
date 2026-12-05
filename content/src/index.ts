@@ -1,10 +1,12 @@
 import { CAMPSITE as CAMPSITE_DATA } from './arenas/campsite.ts';
 import { CARDS_DATA } from './cards.ts';
+import { WARDEN } from './bosses.ts';
 import { BRUTE, CINDER, ENEMIES_DATA, SPITTER, SWARMLING } from './enemies.ts';
 import { NIGHTS_DATA } from './nights.ts';
 import {
   contentSchema,
   type Arena,
+  type Boss,
   type Card,
   type Content,
   type Enemy,
@@ -56,6 +58,7 @@ export const CONTENT: Content = loadContent({
   nights: NIGHTS_DATA,
   weapons: [PISTOL_CONTENT],
   enemies: ENEMIES_DATA,
+  bosses: [WARDEN],
   cards: CARDS_DATA,
   arena: CAMPSITE_DATA,
 });
@@ -69,6 +72,13 @@ export const SHADE: Enemy = firstById(CONTENT.enemies, 'shade');
 /** Every enemy, validated and typed. */
 export const ENEMIES: readonly Enemy[] = CONTENT.enemies;
 
+/** Every boss, validated and typed. */
+export const BOSSES: readonly Boss[] = CONTENT.bosses;
+
+/** The night-five boss, validated and typed. */
+export { WARDEN };
+export { bossHpForPlayers } from './bosses.ts';
+
 /** Every dawn card, validated and typed. */
 export const CARDS: readonly Card[] = CONTENT.cards;
 
@@ -81,6 +91,16 @@ export const CAMPSITE: Arena = CONTENT.arena;
 /** Looks up an enemy by its wire kind. */
 export function enemyByKind(kind: number): Enemy | undefined {
   return ENEMIES.find((enemy) => enemy.kind === kind);
+}
+
+/** Looks up a boss by its content id. */
+export function bossById(id: string): Boss | undefined {
+  return BOSSES.find((boss) => boss.id === id);
+}
+
+/** Looks up a boss by its wire kind. */
+export function bossByKind(kind: number): Boss | undefined {
+  return BOSSES.find((boss) => boss.kind === kind);
 }
 
 /** Looks up a card by its id. */

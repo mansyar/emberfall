@@ -4,8 +4,9 @@
  * only when its visible state changes.
  */
 import { REVIVE, STOKE } from '@emberfall/content';
-import { MAX_PLAYERS } from '@emberfall/shared';
+import { MAX_PLAYERS, type SnapshotBoss } from '@emberfall/shared';
 
+import { bossHudModel } from '../game/boss';
 import { playerColor } from '../game/player-color';
 import { formatClock, tagModifier, tagName } from './tags';
 
@@ -35,6 +36,12 @@ export interface HudElements {
   readonly stokePromptText: HTMLElement;
   readonly nightLabel: HTMLElement;
   readonly nightTimer: HTMLElement;
+  readonly bossPanel: HTMLElement;
+  readonly bossName: HTMLElement;
+  readonly bossHpFill: HTMLElement;
+  readonly bossHpLabel: HTMLElement;
+  readonly bossMeta: HTMLElement;
+  readonly bossEnrage: HTMLElement;
   readonly enemyCount: HTMLElement;
   readonly hpFill: HTMLElement;
   readonly hpLabel: HTMLElement;
@@ -165,6 +172,7 @@ export function formatStokePrompt(state: {
 export class Hud {
   private readonly elements: HudElements;
   private rosterSignature = '';
+  private bossPresent = false;
   private ended = false;
   private endedFocusReturn: Element | null = null;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -257,7 +265,28 @@ export class Hud {
 
   setNight(night: number, remainingMs: number): void {
     this.elements.nightLabel.textContent = `Night ${night}`;
-    this.elements.nightTimer.textContent = formatClock(remainingMs);
+    this.elements.nightTimer.hidden = this.bossPresent;
+    if (!this.bossPresent) {
+      this.elements.nightTimer.textContent = formatClock(remainingMs);
+    }
+  }
+
+  /** Replaces the night countdown block with the boss read-out (FR-14). */
+  setBoss(boss: SnapshotBoss | null): void {
+    const model = bossHudModel(boss);
+    this.bossPresent = model !== null;
+    this.elements.bossPanel.hidden = model === null;
+    this.elements.nightTimer.hidden = this.bossPresent;
+    if (model === null) {
+      return;
+    }
+
+    this.elements.bossName.textContent = model.name;
+    this.elements.bossHpFill.style.setProperty('--meter-fill', model.hpFill);
+    this.elements.bossHpLabel.textContent = model.hpLabel;
+    this.elements.bossMeta.textContent = model.meta;
+    this.elements.bossEnrage.textContent = model.enrageLabel;
+    this.elements.bossEnrage.classList.toggle('hud-boss-enrage--active', model.enraged);
   }
 
   setEmbers(carried: number, cap: number): void {

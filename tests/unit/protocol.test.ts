@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BOSS_ATTACK_KIND,
+  BOSS_PHASE,
+  BOSS_STATE,
+  MAX_BOSS_HP,
   MAX_EMBERS,
   MAX_ENEMIES,
   MAX_FRAME_BYTES,
@@ -12,6 +16,7 @@ import {
   PROTOCOL_VERSION,
   decodeMessage,
   encodeMessage,
+  type BossAttackMessage,
   type ErrorMessage,
   type EnemyContactMessage,
   type FlareFiredMessage,
@@ -32,6 +37,7 @@ import {
   type ReviveMessage,
   type ShotEventMessage,
   type ShotMessage,
+  type SnapshotBoss,
   type SnapshotMessage,
   type StokeMessage,
   type StateMessage,
@@ -62,6 +68,7 @@ const state: StateMessage = {
 const snapshot: SnapshotMessage = {
   type: 'snapshot',
   tick: 42,
+  serverTimeMs: 1000,
   roomCode: 'K7QP',
   night: 3,
   phase: NIGHT_PHASE.night,
@@ -90,6 +97,7 @@ const snapshot: SnapshotMessage = {
   embers: [{ id: 4, x: 700, y: 300 }],
   enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24, maxHp: 24 }],
   projectiles: [{ id: 11, x: 500, y: 400, radius: 4 }],
+  boss: null,
 };
 const shot: ShotMessage = { type: 'shot', playerId: 'p1', seq: 9, x: 1.5, y: 2.5, aim: 0.5 };
 const hit: HitMessage = { type: 'hit', playerId: 'p1', enemyId: 7, seq: 10, damage: 8 };
@@ -254,6 +262,17 @@ interface RawSnapshotOptions {
   readonly enemyHp?: number;
   readonly enemyMaxHp?: number;
   readonly projectileCount?: number;
+  readonly serverTimeMs?: number;
+  readonly withBoss?: boolean;
+  readonly bossId?: number;
+  readonly bossX?: number;
+  readonly bossY?: number;
+  readonly bossHp?: number;
+  readonly bossMaxHp?: number;
+  readonly bossPhase?: number;
+  readonly bossState?: number;
+  readonly bossShieldUp?: number;
+  readonly bossAttackKind?: number;
 }
 
 /** Builds a one-player snapshot frame whose ranges bypass the encoder. */
@@ -262,6 +281,7 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
   writer.u8(PROTOCOL_VERSION);
   writer.u8(MESSAGE_TAG.snapshot);
   writer.u32(7);
+  writer.u32(options.serverTimeMs ?? 1000);
   writer.string('K7QP');
   writer.u16(options.night ?? 1);
   writer.u8(options.phase ?? 0);
@@ -311,6 +331,30 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
     writer.f32(0);
     writer.f32(0);
     writer.f32(4);
+  }
+
+  writer.u8(options.withBoss ? 1 : 0);
+  if (options.withBoss) {
+    // Values beyond u16 are written as u32 so the decoder sees a malformed field.
+    const bossId = options.bossId ?? 1;
+    if (bossId > 0xffff) {
+      writer.u32(bossId);
+    } else {
+      writer.u16(bossId);
+    }
+    writer.u8(6);
+    writer.f32(options.bossX ?? 640);
+    writer.f32(options.bossY ?? 360);
+    writer.f32(options.bossHp ?? 1600);
+    writer.f32(options.bossMaxHp ?? 1600);
+    writer.u8(options.bossPhase ?? 1);
+    writer.u8(options.bossState ?? 0);
+    writer.u8(options.bossShieldUp ?? 1);
+    writer.u32(0);
+    writer.u32(0);
+    writer.u32(0);
+    writer.u8(options.bossAttackKind ?? 0);
+    writer.u32(0);
   }
 
   return writer.frame();
@@ -446,6 +490,8 @@ describe('protocol codec', () => {
       const emptySnapshot: SnapshotMessage = {
         type: 'snapshot',
         tick: 0,
+        serverTimeMs: 0,
+        boss: null,
         roomCode: 'K7QP',
         night: 1,
         phase: NIGHT_PHASE.dawn,
@@ -559,7 +605,7 @@ describe('protocol codec', () => {
       expect(encoded.at(5)).toBe(MESSAGE_TAG.join);
     });
 
-    it('keeps all tags 1 through 24 encoding under protocol version 6', () => {
+    it('keeps all tags 1 through 24 encoding under the current protocol version', () => {
       const legacy: readonly ProtocolMessage[] = [
         ...messages.filter((message) => message.type !== 'stoke' && message.type !== 'flareFired'),
         { type: 'restart' },
@@ -569,7 +615,7 @@ describe('protocol codec', () => {
 
       expect(legacy).toHaveLength(24);
       for (const message of legacy) {
-        expect(encodeMessage(message).at(4)).toBe(6);
+        expect(encodeMessage(message).at(4)).toBe(PROTOCOL_VERSION);
       }
     });
   });
@@ -1262,8 +1308,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('keeps the v4 tags under protocol version 6', () => {
-    expect(PROTOCOL_VERSION).toBe(6);
+  it('keeps the v4 tags under protocol version 7', () => {
+    expect(PROTOCOL_VERSION).toBe(7);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -1353,8 +1399,8 @@ describe('v4 revive and help ping messages', () => {
     }
   });
 
-  it('rejects an unknown tag after the v6 range', () => {
-    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 27]));
+  it('rejects an unknown tag after the v7 range', () => {
+    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 28]));
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -1485,6 +1531,235 @@ describe('v6 stoke and dawn flare messages', () => {
       flareFrame(101, 2, 9, 45),
       flareFrame(67, 3, 9, 45),
       rawSnapshotFrame({ flareCharge: 101 }),
+    ]) {
+      const result = decodeMessage(frame);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    }
+  });
+});
+
+describe('v7 boss snapshot and attack messages', () => {
+  const boss: SnapshotBoss = {
+    id: 1,
+    kind: 6,
+    x: 640,
+    y: 360,
+    hp: 1600,
+    maxHp: 2400,
+    phase: BOSS_PHASE.two,
+    state: BOSS_STATE.active,
+    shieldUp: false,
+    weakPointMs: 4000,
+    enrageMs: 120000,
+    warningMs: 1000,
+    attackKind: BOSS_ATTACK_KIND.slam,
+    attackImpactMs: 150,
+  };
+  const bossSnapshot: SnapshotMessage = {
+    ...snapshot,
+    tick: 99,
+    serverTimeMs: 12_345,
+    night: 5,
+    boss,
+  };
+  const bossAttack: BossAttackMessage = {
+    type: 'bossAttack',
+    attackId: 1,
+    attackKind: BOSS_ATTACK_KIND.bash,
+    x: 640,
+    y: 360,
+    angle: 0.75,
+    startedAtMs: 10_000,
+    impactAtMs: 10_700,
+    radius: 70,
+    arcDeg: 90,
+    damage: 18,
+    fireDamage: 10,
+    knockback: 80,
+  };
+  const declared = (encoded: Uint8Array): number =>
+    new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
+
+  /** Builds a boss attack frame whose enum and floats bypass the encoder. */
+  function rawBossAttackFrame(
+    overrides: {
+      readonly attackKind?: number;
+      readonly x?: number;
+      readonly y?: number;
+      readonly angle?: number;
+      readonly radius?: number;
+      readonly arcDeg?: number;
+      readonly damage?: number;
+      readonly fireDamage?: number;
+      readonly knockback?: number;
+    } = {},
+  ): Uint8Array {
+    const writer = new RawWriter();
+    writer.u8(PROTOCOL_VERSION);
+    writer.u8(MESSAGE_TAG.bossAttack);
+    writer.u16(1);
+    writer.u8(overrides.attackKind ?? BOSS_ATTACK_KIND.bash);
+    writer.f32(overrides.x ?? 640);
+    writer.f32(overrides.y ?? 360);
+    writer.f32(overrides.angle ?? 0.75);
+    writer.u32(10_000);
+    writer.u32(10_700);
+    writer.f32(overrides.radius ?? 70);
+    writer.f32(overrides.arcDeg ?? 90);
+    writer.f32(overrides.damage ?? 18);
+    writer.f32(overrides.fireDamage ?? 10);
+    writer.f32(overrides.knockback ?? 80);
+    return writer.frame();
+  }
+
+  it('uses tag 27 under protocol version 7', () => {
+    expect(PROTOCOL_VERSION).toBe(7);
+    expect(MESSAGE_TAG.bossAttack).toBe(27);
+    expect(encodeMessage(bossAttack).at(4)).toBe(7);
+    expect(encodeMessage(bossAttack).at(5)).toBe(27);
+  });
+
+  it('writes the documented payload sizes', () => {
+    expect(declared(encodeMessage(bossAttack))).toBe(45);
+    expect(declared(encodeMessage(bossSnapshot))).toBe(
+      declared(encodeMessage({ ...bossSnapshot, boss: null })) + 39,
+    );
+  });
+
+  it('round-trips a populated boss snapshot', () => {
+    expect(decodeMessage(encodeMessage(bossSnapshot))).toEqual({ ok: true, message: bossSnapshot });
+  });
+
+  it('round-trips a nonzero boss id', () => {
+    const message = { ...bossSnapshot, boss: { ...boss, id: 7 } };
+
+    expect(decodeMessage(encodeMessage(message))).toEqual({ ok: true, message });
+  });
+
+  it('round-trips a boss attack event', () => {
+    expect(decodeMessage(encodeMessage(bossAttack))).toEqual({ ok: true, message: bossAttack });
+  });
+
+  it('rejects a boss id beyond u16 before encoding', () => {
+    expect(() => encodeMessage({ ...bossSnapshot, boss: { ...boss, id: 0x10000 } })).toThrow(
+      /boss id must be a uint16/,
+    );
+  });
+
+  it('rejects a boss id that does not fit the u16 wire field', () => {
+    const result = decodeMessage(rawSnapshotFrame({ withBoss: true, bossId: 0x10000 }));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('invalid_payload');
+    }
+  });
+
+  it('rejects a v6 header with version_mismatch', () => {
+    const encoded = encodeMessage(bossSnapshot);
+    encoded[4] = 6;
+    const result = decodeMessage(encoded);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('version_mismatch');
+      expect(result.error.receivedVersion).toBe(6);
+    }
+  });
+
+  it('rejects invalid boss fields before encoding', () => {
+    expect(() =>
+      encodeMessage({ ...bossSnapshot, boss: { ...boss, hp: MAX_BOSS_HP + 1 } }),
+    ).toThrow();
+    expect(() =>
+      encodeMessage({
+        ...bossSnapshot,
+        boss: { ...boss, phase: 3 as unknown as SnapshotBoss['phase'] },
+      }),
+    ).toThrow();
+    expect(() =>
+      encodeMessage({
+        ...bossSnapshot,
+        boss: { ...boss, state: 3 as unknown as SnapshotBoss['state'] },
+      }),
+    ).toThrow();
+    expect(() =>
+      encodeMessage({
+        ...bossSnapshot,
+        boss: { ...boss, attackKind: 5 as unknown as SnapshotBoss['attackKind'] },
+      }),
+    ).toThrow();
+    expect(() => encodeMessage({ ...bossSnapshot, serverTimeMs: -1 })).toThrow();
+  });
+
+  it('rejects invalid boss attack fields before encoding', () => {
+    expect(() =>
+      encodeMessage({ ...bossAttack, attackKind: 5 as unknown as BossAttackMessage['attackKind'] }),
+    ).toThrow();
+    expect(() => encodeMessage({ ...bossAttack, attackId: 0x10000 })).toThrow();
+    expect(() => encodeMessage({ ...bossAttack, damage: -1 })).toThrow();
+    expect(() => encodeMessage({ ...bossAttack, impactAtMs: -1 })).toThrow();
+    expect(() => encodeMessage({ ...bossAttack, x: Number.NaN })).toThrow();
+  });
+
+  it('rejects invalid boss fields on the wire', () => {
+    for (const frame of [
+      rawSnapshotFrame({ withBoss: true, bossHp: MAX_BOSS_HP + 1 }),
+      rawSnapshotFrame({ withBoss: true, bossPhase: 3 }),
+      rawSnapshotFrame({ withBoss: true, bossState: 3 }),
+      rawSnapshotFrame({ withBoss: true, bossAttackKind: 5 }),
+    ]) {
+      const result = decodeMessage(frame);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    }
+  });
+
+  it('rejects non-finite boss fields on the wire', () => {
+    for (const frame of [
+      rawSnapshotFrame({ withBoss: true, bossX: Number.NaN }),
+      rawSnapshotFrame({ withBoss: true, bossY: Number.NaN }),
+      rawSnapshotFrame({ withBoss: true, bossHp: Number.NaN }),
+      rawSnapshotFrame({ withBoss: true, bossMaxHp: Number.NaN }),
+    ]) {
+      const result = decodeMessage(frame);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    }
+  });
+
+  it('still accepts attackKind 0 in a boss snapshot', () => {
+    const result = decodeMessage(rawSnapshotFrame({ withBoss: true, bossAttackKind: 0 }));
+
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects attackKind 0 in a boss attack event', () => {
+    const result = decodeMessage(rawBossAttackFrame({ attackKind: BOSS_ATTACK_KIND.none }));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('invalid_payload');
+    }
+  });
+
+  it('rejects non-finite boss attack fields on the wire', () => {
+    for (const frame of [
+      rawBossAttackFrame({ x: Number.NaN }),
+      rawBossAttackFrame({ y: Number.NaN }),
+      rawBossAttackFrame({ angle: Number.NaN }),
+      rawBossAttackFrame({ radius: Number.NaN }),
+      rawBossAttackFrame({ arcDeg: Number.NaN }),
+      rawBossAttackFrame({ damage: Number.NaN }),
+      rawBossAttackFrame({ fireDamage: Number.NaN }),
+      rawBossAttackFrame({ knockback: Number.NaN }),
     ]) {
       const result = decodeMessage(frame);
       expect(result.ok).toBe(false);

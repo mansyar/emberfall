@@ -700,6 +700,15 @@ Two bosses anchor the run: the **Warden** at night 5 and the **Gaunt** at night 
 - **Death:** drops 3 embers, fire heals +10, grants a guaranteed upgrade card (D49).
 - **Target fight length:** 30–45 s.
 
+**As-built note (this track):** the Warden holds a 40 px standoff from the fire and
+applies a soft push to players (D95), rather than closing to melee range. It ships with
+a knight body and a separate shield sprite, a 1 s entry warning and boss HUD/telegraphs,
+a 4 s weak point at the 60% phase-2 transition, and the 120 s enrage above. The death
+reward is one extra dawn pick for every connected player, including downed players,
+rather than an immediate card. The `?art=off` query falls back to shapes for the body
+and shield. Night 7 still uses trash placeholders; the Gaunt and audio do not ship, and
+no four-player clear is claimed here.
+
 ### 15.2 The Gaunt — night 7
 
 **Fantasy:** a tall, long-armed shadow that hunts the fire and punishes clumping.
@@ -725,11 +734,15 @@ Two bosses anchor the run: the **Warden** at night 5 and the **Gaunt** at night 
 
 ### 15.3 Shared boss rules
 
-- Bosses are immune to arena hazards (D84) and to the dawn flare; it only chips them.
+- Bosses are immune to arena hazards (D84). The design states they are also immune to
+  the dawn flare, which only chips them; **as built** the Warden's death ends the night
+  before dawn resolves, so the flare never chips it in this version.
 - Bosses enter from an edge with a 1 s warning; never on top of players.
 - Boss bodies are solid with a soft push (D95); players cannot stand inside them.
-- Attack telegraphs are shape + color: cone/line/circle/ring in danger red with a white edge, plus a distinct sound per attack (D97).
+- Attack telegraphs are shape + color: cone/line/circle/ring in danger red with a white edge (D97). **As built:** per-attack audio is deferred; no audio ships in this track.
 - Phase transitions are a 1.0–1.2 s stagger with a visible weak point and a speed increase (D98).
+- **As built:** boss nights do not end on the 70 s night timer. While the boss lives the
+  timer is clamped and ignored; the Warden's death ends night 5 immediately.
 - Endless: every 3 nights after night 7, alternate Warden and Gaunt with escalating HP and damage.
 
 ---
@@ -1098,6 +1111,9 @@ Tests green, `bun run dev` clean, no console errors, deployed build works from a
 | **M2** | Waves, 5 enemies, 6 weapons, 22 upgrades, Warden, audio, juice | Four players clear night 5 |
 | **M3** | Gaunt, reconnect, settings, presets, balance, private deploy | Siblings play a full evening unaided |
 | **M4** | Endless, meta-progression, more content, Tauri exe | Optional stretch |
+
+The M2 human four-player night-5 clear is a future exit criterion, not a result of this
+track; RM-7 owns that playtest.
 
 ---
 
