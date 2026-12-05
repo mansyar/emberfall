@@ -163,3 +163,15 @@
 **Result:** verified
 **Checkpoint:** 5eb0a5c
 **Evidence:** conductor/tracks/20261205-warden-boss/verification/phase-R1.md
+
+## Phase R2: Review Fixes (Round 2)
+
+- **Goal:** Resolve the round-2 finding N1 (Shield Wall tell has an inner hole over the standoff zone) and tighten N4's radius assertion; record N2 and N3 as debt.
+- **Depends on:** Phase R1
+- **Covers:** N1, N4
+- **Touches:** `client/src/render/boss.ts`, `tests/unit/client-boss.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** not_started
+
+- [ ] **R2.T1: Cover the near-field Shield Wall zone in the tell (N1)** - covers: N1
+- [ ] **R2.T2: Pin the wall telegraph radius to the pistol engagement range (N4)** - covers: N4
