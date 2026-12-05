@@ -14,6 +14,9 @@ import {
   type WelcomeMessage,
 } from '@emberfall/shared';
 
+import { createAudioEngine } from './audio';
+import { AudioSnapshotTracker, createDynamicMixInput } from './audio/events';
+import type { DynamicMixInput } from './audio/types';
 import { installDebugHook, isDebugEnabled, isDevConsoleEnabled, removeDebugHook } from './debug';
 import { DevConsole, isDevToolsDisabledError } from './dev/console';
 import { DomDevConsoleView } from './dev/dom-view';
@@ -41,6 +44,13 @@ const gameSection = requireElement<HTMLElement>('#game');
 const playfieldHost = requireElement<HTMLElement>('#playfield');
 const disconnectOverlay = requireElement<HTMLElement>('#disconnect');
 const reloadButton = requireElement<HTMLButtonElement>('#reload-button');
+
+/** One engine for the whole client; Phase 5 mounts its controls on this instance. */
+export const audio = createAudioEngine();
+audio.bindLifecycle();
+const snapshotTracker = new AudioSnapshotTracker();
+/** Reused on every snapshot so the 20 Hz mix update allocates no objects. */
+const dynamicMixInput: DynamicMixInput = createDynamicMixInput();
 
 const hud = new Hud({
   rosterList: requireElement<HTMLElement>('#roster-list'),
@@ -143,6 +153,10 @@ const connection = new GameConnection({
       return;
     }
     game.pushSnapshot(message);
+    for (const cueId of snapshotTracker.observe(message, dynamicMixInput)) {
+      audio.playCue(cueId);
+    }
+    audio.updateMix(dynamicMixInput);
     const health = game.getHealth();
     const clock = game.getNight();
 
@@ -199,7 +213,10 @@ const connection = new GameConnection({
     const health = game.getHealth();
     hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
   },
-  onBossAttack: (message) => game?.pushBossAttack(message, performance.now()),
+  onBossAttack: (message) => {
+    audio.playCue('boss.telegraph');
+    game?.pushBossAttack(message, performance.now());
+  },
   onOffer: (message) => dawn.showOffer(message),
   onLoadout: (message) => {
     if (game === null) {
@@ -216,6 +233,7 @@ const connection = new GameConnection({
     if (game === null) {
       return;
     }
+    audio.playCue('player.revive_complete');
     game.applyRevive(message.hp);
     const health = game.getHealth();
     hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
@@ -225,18 +243,21 @@ const connection = new GameConnection({
   onReviveBurst: (message) => {
     game?.showReviveBurst(message.targetId);
     if (message.targetId === playerId) {
-      // The target already has the personal revive toast with its HP detail.
+      // The target already got the personal cue and toast; never double-fire.
       return;
     }
+    audio.playCue('player.revive_complete');
     const by = game?.getPlayerName(message.byId) ?? 'An ally';
     const target = game?.getPlayerName(message.targetId) ?? 'a teammate';
     hud.setToast(`${by} revived ${target}`);
   },
   onHelpPing: (message) => {
+    audio.playPing('help');
     game?.showHelpPing(message.playerId, message.x, message.y);
     hud.setToast(`${game?.getPlayerName(message.playerId) ?? 'A teammate'} needs help`);
   },
   onFlareFired: (message) => {
+    audio.playCue('flare.trigger');
     game?.showFlareBurst(message.charge, message.tier);
     hud.setToast(formatFlareToast(message));
   },
@@ -280,6 +301,7 @@ function pickCard(cardId: string): void {
   if (playerId === null) {
     return;
   }
+  audio.playCue('progression.card_pick');
   connection.sendPick(playerId, cardId);
 }
 
@@ -364,6 +386,10 @@ function handleWelcome(message: WelcomeMessage): void {
   pendingJoin = null;
   playerId = message.playerId;
 
+  snapshotTracker.reset();
+  audio.resetForRun();
+  audio.playCue('progression.night_start');
+
   lobbySection.hidden = true;
   gameSection.hidden = false;
   disconnectOverlay.hidden = true;
@@ -421,7 +447,7 @@ function handleWelcome(message: WelcomeMessage): void {
       sendHelpPing: () => connection.sendHelpPing(),
       sendStoke: (phase, charge) => connection.sendStoke(phase, charge),
     },
-    { playerColors, cameraMode: readCameraMode(window.location.search) },
+    { playerColors, cameraMode: readCameraMode(window.location.search), audio },
   );
   session.setRoster(message.roster);
   game = session;
@@ -443,10 +469,12 @@ function handleWelcome(message: WelcomeMessage): void {
   }
 
   if (isDebugEnabled(window.location.search) || devEnabled) {
-    installDebugHook(session, devEnabled ? requestDevCommand : undefined, {
-      restartRun: requestRestart,
-      leaveRoom,
-    });
+    installDebugHook(
+      session,
+      devEnabled ? requestDevCommand : undefined,
+      { restartRun: requestRestart, leaveRoom },
+      () => audio.getAudioState(),
+    );
   }
 
   void session.start(playfieldHost).catch((error: unknown) => {
@@ -525,6 +553,9 @@ function handleRunRestarted(): void {
   }
 
   session.resetRun();
+  snapshotTracker.reset();
+  audio.resetForRun();
+  audio.playCue('progression.night_start');
   restartInFlight = false;
   endShown = false;
   setEndActionsBusy(false);
@@ -550,6 +581,8 @@ function handleRunRestarted(): void {
 
 /** Returns the DOM to a clean lobby without reloading the page. */
 function showLobbyScreen(): void {
+  snapshotTracker.reset();
+  audio.resetToLobby();
   restartInFlight = false;
   endShown = false;
   setEndActionsBusy(false);
@@ -577,6 +610,8 @@ function handleClose(): void {
   const wasLeaving = leaving;
   leaving = false;
   stopTimers();
+  snapshotTracker.reset();
+  audio.resetToLobby();
   hud.setBoss(null);
   game?.destroy();
   game = null;
