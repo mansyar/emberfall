@@ -12,3 +12,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Session-2 readiness: legibility and end-of-run actions** - [20261204-session-2-readiness](./archive/20261204-session-2-readiness/index.md) - feature - high
 - [x] **Track: Stoke and the Dawn Flare** - [20261205-stoke-and-dawn-flare](./archive/20261205-stoke-and-dawn-flare/index.md) - feature - high
 - [x] **Track: Boss Framework and the Warden (Night 5)** - [20261205-warden-boss](./archive/20261205-warden-boss/index.md) - feature - high
+- [ ] **Track: Audio foundation: mixer, SFX, ambience, music, and volume** — [20261206-audio-foundation](./tracks/20261206-audio-foundation/index.md) — feature — high
