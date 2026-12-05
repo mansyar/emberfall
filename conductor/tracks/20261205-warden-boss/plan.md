@@ -107,7 +107,7 @@
 - **Covers:** FR-14, FR-15, FR-16, AC-12, AC-13, AC-14
 - **Touches:** `client/public/art/**`, `client/src/**`, `tests/unit/art-*.test.ts`, `tests/unit/client-*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P5.T1: Boss art and fallback** — covers: FR-16
   - [ ] **P5.T1.1:** Add the Tiny Dungeon knight and shield entries to the manifest and license note; prove `fetch-assets:check` still validates.
