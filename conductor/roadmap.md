@@ -14,14 +14,14 @@
 
 ## Now
 
-| id     | title                                                              | type    | priority | depends_on | track | origin |
-| ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ----- | ------ |
+| id     | title                                                              | type    | priority | depends_on | track                     | origin |
+| ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ------------------------- | ------ |
+| RM-15  | Audio foundation: mixer, SFX, ambience, music, and volume          | feature | high     | —          | 20261206-audio-foundation | user   |
 
 ## Next
 
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
-| RM-15  | Audio foundation: mixer, SFX, ambience, music, and volume         | feature | high     | —          | —     | user   |
 | RM-4   | Arsenal foundation: weapon schema, Scattergun, and Needle Bow     | feature | high     | —          | —     | user   |
 | RM-16  | Flame Wand and Chain Spark: burn and chain mechanics              | feature | medium   | RM-4       | —     | user   |
 | RM-22  | Dawn Bell and the full ~22-card pool                              | feature | medium   | RM-16      | —     | user   |
