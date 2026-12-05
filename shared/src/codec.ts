@@ -13,6 +13,10 @@
  * `decodeMessage`, so a server can drop a bad packet and keep the socket open.
  */
 import {
+  BOSS_ATTACK_KIND,
+  BOSS_PHASE,
+  BOSS_STATE,
+  MAX_BOSS_HP,
   MAX_EMBERS,
   MAX_ENEMIES,
   MAX_FRAME_BYTES,
@@ -22,12 +26,16 @@ import {
   MAX_STRING_BYTES,
   MESSAGE_TAG,
   PROTOCOL_VERSION,
+  type BossPhase,
+  type BossState,
+  type BossAttackKind,
   type CardOffer,
   type DecodeResult,
   type LoadoutCard,
   type ProtocolErrorCode,
   type ProtocolMessage,
   type RosterEntry,
+  type SnapshotBoss,
   type SnapshotEmber,
   type SnapshotEnemy,
   type SnapshotPlayer,
@@ -52,6 +60,15 @@ const MAX_FLARE_TIER = 2;
 const MAX_STOKE_PHASE = 1;
 /** A scaled enemy max is a float32 in `(0, 10000]`; base HP is far below this. */
 const MAX_ENEMY_MAX_HP = 10_000;
+const MAX_BOSS_PHASE = 2;
+const MAX_BOSS_STATE = 2;
+const MAX_BOSS_ATTACK_KIND = 4;
+const MAX_ATTACK_ARC_DEG = 360;
+/**
+ * Snapshot boss block after the presence byte: kind, x, y, hp, maxHp, phase,
+ * state, shield, three u32 timers, attack kind and impact timer.
+ */
+const BOSS_BLOCK_BYTES = 1 + 4 * 4 + 1 + 1 + 1 + 4 * 3 + 1 + 4;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -118,6 +135,20 @@ function assertEnemyMaxHp(value: number, field: string): void {
   assertPositive(value, field);
   if (value > MAX_ENEMY_MAX_HP) {
     throw new Error(`${field} must be at most ${MAX_ENEMY_MAX_HP}, received ${String(value)}`);
+  }
+}
+
+function assertBossHp(value: number, field: string): void {
+  assertFinite(value, field);
+  if (value < 0 || value > MAX_BOSS_HP) {
+    throw new Error(`${field} must be between 0 and ${MAX_BOSS_HP}, received ${String(value)}`);
+  }
+}
+
+function assertBossMaxHp(value: number, field: string): void {
+  assertPositive(value, field);
+  if (value > MAX_BOSS_HP) {
+    throw new Error(`${field} must be at most ${MAX_BOSS_HP}, received ${String(value)}`);
   }
 }
 
@@ -224,7 +255,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       assertEnemyCount(message.enemies.length);
       assertEmberCount(message.embers.length);
       assertProjectileCount(message.projectiles.length);
-      let size = 4;
+      let size = 4 + 4; // tick and serverTimeMs
       size += stringByteLength(message.roomCode, 'roomCode') + 2;
       size += 2 + 1 + 4;
       size += 4 + 4 + 4 + 1;
@@ -241,8 +272,11 @@ function payloadByteLength(message: ProtocolMessage): number {
       size += message.enemies.length * (2 + 1 + 4 * 4);
       size += 1;
       size += message.projectiles.length * (2 + 4 * 3);
+      size += 1 + (message.boss === null ? 0 : BOSS_BLOCK_BYTES);
       return size;
     }
+    case 'bossAttack':
+      return 2 + 1 + 4 * 3 + 4 * 2 + 4 * 5;
     case 'shot':
       return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3;
     case 'hit':
@@ -367,6 +401,22 @@ class Writer {
   }
 }
 
+function writeBoss(writer: Writer, boss: SnapshotBoss): void {
+  writer.u8(boss.kind);
+  writer.f32(boss.x);
+  writer.f32(boss.y);
+  writer.f32(boss.hp);
+  writer.f32(boss.maxHp);
+  writer.u8(boss.phase);
+  writer.u8(boss.state);
+  writer.u8(boss.shieldUp ? 1 : 0);
+  writer.u32(boss.weakPointMs);
+  writer.u32(boss.enrageMs);
+  writer.u32(boss.warningMs);
+  writer.u8(boss.attackKind);
+  writer.u32(boss.attackImpactMs);
+}
+
 function writePayload(writer: Writer, message: ProtocolMessage): void {
   switch (message.type) {
     case 'join':
@@ -394,6 +444,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       return;
     case 'snapshot':
       writer.u32(message.tick);
+      writer.u32(message.serverTimeMs);
       writer.string(message.roomCode);
       writer.u16(message.night);
       writer.u8(message.phase);
@@ -440,6 +491,24 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(projectile.y);
         writer.f32(projectile.radius);
       }
+      writer.u8(message.boss === null ? 0 : 1);
+      if (message.boss !== null) {
+        writeBoss(writer, message.boss);
+      }
+      return;
+    case 'bossAttack':
+      writer.u16(message.attackId);
+      writer.u8(message.attackKind);
+      writer.f32(message.x);
+      writer.f32(message.y);
+      writer.f32(message.angle);
+      writer.u32(message.startedAtMs);
+      writer.u32(message.impactAtMs);
+      writer.f32(message.radius);
+      writer.f32(message.arcDeg);
+      writer.f32(message.damage);
+      writer.f32(message.fireDamage);
+      writer.f32(message.knockback);
       return;
     case 'shot':
       writer.string(message.playerId);
@@ -556,6 +625,7 @@ export function encodeMessage(message: ProtocolMessage): Uint8Array {
   assertBooleanFields(message);
   assertFiniteFields(message);
   assertSnapshotFieldRanges(message);
+  assertBossFields(message);
   assertStokeAndFlareFields(message);
   assertOfferAndLoadoutFields(message);
 
@@ -580,6 +650,7 @@ export function encodeMessage(message: ProtocolMessage): Uint8Array {
 function assertUint32Fields(message: ProtocolMessage): void {
   if (message.type === 'snapshot') {
     assertUint32(message.tick, 'tick');
+    assertUint32(message.serverTimeMs, 'serverTimeMs');
     assertUint32(message.remainingMs, 'remainingMs');
   }
   if (message.type === 'offer') {
@@ -732,6 +803,51 @@ function assertSnapshotFieldRanges(message: ProtocolMessage): void {
     assertIntInRange(player.tag, 0, MAX_TAG, 'player tag');
     assertUint8(player.revives, 'revives');
   }
+}
+
+function assertBossFields(message: ProtocolMessage): void {
+  if (message.type === 'bossAttack') {
+    assertUint16(message.attackId, 'boss attack id');
+    assertIntInRange(
+      message.attackKind,
+      BOSS_ATTACK_KIND.bash,
+      MAX_BOSS_ATTACK_KIND,
+      'boss attack kind',
+    );
+    assertFinite(message.x, 'boss attack x');
+    assertFinite(message.y, 'boss attack y');
+    assertFinite(message.angle, 'boss attack angle');
+    assertUint32(message.startedAtMs, 'boss attack startedAtMs');
+    assertUint32(message.impactAtMs, 'boss attack impactAtMs');
+    assertNonNegative(message.radius, 'boss attack radius');
+    assertIntInRange(message.arcDeg, 0, MAX_ATTACK_ARC_DEG, 'boss attack arcDeg');
+    assertNonNegative(message.damage, 'boss attack damage');
+    assertNonNegative(message.fireDamage, 'boss attack fireDamage');
+    assertNonNegative(message.knockback, 'boss attack knockback');
+  }
+  if (message.type !== 'snapshot' || message.boss === null) {
+    return;
+  }
+
+  const boss = message.boss;
+  assertUint8(boss.kind, 'boss kind');
+  assertFinite(boss.x, 'boss x');
+  assertFinite(boss.y, 'boss y');
+  assertBossHp(boss.hp, 'boss hp');
+  assertBossMaxHp(boss.maxHp, 'boss maxHp');
+  assertIntInRange(boss.phase, BOSS_PHASE.one, MAX_BOSS_PHASE, 'boss phase');
+  assertIntInRange(boss.state, BOSS_STATE.warning, MAX_BOSS_STATE, 'boss state');
+  assertBooleanByte(boss.shieldUp, 'boss shield');
+  assertUint32(boss.weakPointMs, 'boss weakPointMs');
+  assertUint32(boss.enrageMs, 'boss enrageMs');
+  assertUint32(boss.warningMs, 'boss warningMs');
+  assertIntInRange(
+    boss.attackKind,
+    BOSS_ATTACK_KIND.none,
+    MAX_BOSS_ATTACK_KIND,
+    'boss attack kind',
+  );
+  assertUint32(boss.attackImpactMs, 'boss attackImpactMs');
 }
 
 function assertStokeAndFlareFields(message: ProtocolMessage): void {
@@ -1019,6 +1135,100 @@ function readNonNegative(reader: Reader, field: string): number {
   return value;
 }
 
+function readBossHp(reader: Reader, field: string): number {
+  const value = reader.f32();
+  if (!Number.isFinite(value) || value < 0 || value > MAX_BOSS_HP) {
+    throw new DecodeError(
+      'invalid_payload',
+      `${field} must be between 0 and ${MAX_BOSS_HP}, received ${value}`,
+    );
+  }
+  return value;
+}
+
+function readBossMaxHp(reader: Reader, field: string): number {
+  const value = reader.f32();
+  if (!Number.isFinite(value) || value <= 0 || value > MAX_BOSS_HP) {
+    throw new DecodeError(
+      'invalid_payload',
+      `${field} must be in (0, ${MAX_BOSS_HP}], received ${value}`,
+    );
+  }
+  return value;
+}
+
+function readBossPhase(reader: Reader): BossPhase {
+  const value = reader.u8();
+  if (value === BOSS_PHASE.one || value === BOSS_PHASE.two) {
+    return value;
+  }
+  throw new DecodeError(
+    'invalid_payload',
+    `boss phase must be ${BOSS_PHASE.one} or ${BOSS_PHASE.two}, received ${value}`,
+  );
+}
+
+function readBossState(reader: Reader): BossState {
+  const value = reader.u8();
+  if (
+    value === BOSS_STATE.warning ||
+    value === BOSS_STATE.active ||
+    value === BOSS_STATE.staggered
+  ) {
+    return value;
+  }
+  throw new DecodeError(
+    'invalid_payload',
+    `boss state must be between ${BOSS_STATE.warning} and ${MAX_BOSS_STATE}, received ${value}`,
+  );
+}
+
+function readBossAttackKind(reader: Reader): BossAttackKind {
+  const value = reader.u8();
+  if (
+    value === BOSS_ATTACK_KIND.none ||
+    value === BOSS_ATTACK_KIND.bash ||
+    value === BOSS_ATTACK_KIND.wall ||
+    value === BOSS_ATTACK_KIND.slam ||
+    value === BOSS_ATTACK_KIND.summon
+  ) {
+    return value;
+  }
+  throw new DecodeError(
+    'invalid_payload',
+    `boss attack kind must be between ${BOSS_ATTACK_KIND.none} and ${MAX_BOSS_ATTACK_KIND}, received ${value}`,
+  );
+}
+
+function readActiveBossAttackKind(reader: Reader): BossAttackKind {
+  const value = readBossAttackKind(reader);
+  if (value !== BOSS_ATTACK_KIND.none) {
+    return value;
+  }
+  throw new DecodeError(
+    'invalid_payload',
+    `boss attack kind must be between ${BOSS_ATTACK_KIND.bash} and ${MAX_BOSS_ATTACK_KIND}, received ${value}`,
+  );
+}
+
+function readBoss(reader: Reader): SnapshotBoss {
+  return {
+    kind: reader.u8(),
+    x: reader.f32(),
+    y: reader.f32(),
+    hp: readBossHp(reader, 'boss hp'),
+    maxHp: readBossMaxHp(reader, 'boss maxHp'),
+    phase: readBossPhase(reader),
+    state: readBossState(reader),
+    shieldUp: reader.booleanByte('boss shield'),
+    weakPointMs: reader.u32(),
+    enrageMs: reader.u32(),
+    warningMs: reader.u32(),
+    attackKind: readBossAttackKind(reader),
+    attackImpactMs: reader.u32(),
+  };
+}
+
 function readPayload(reader: Reader, tag: number): ProtocolMessage {
   switch (tag) {
     case MESSAGE_TAG.join:
@@ -1047,6 +1257,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       };
     case MESSAGE_TAG.snapshot: {
       const tick = reader.u32();
+      const serverTimeMs = reader.u32();
       const roomCode = reader.string();
       const night = reader.night();
       const phase = reader.phase();
@@ -1101,9 +1312,18 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           radius: readNonNegative(reader, 'projectile radius'),
         });
       }
+      const bossPresent = reader.u8();
+      if (bossPresent !== 0 && bossPresent !== 1) {
+        throw new DecodeError(
+          'invalid_payload',
+          `boss presence must be 0 or 1, received ${bossPresent}`,
+        );
+      }
+      const boss = bossPresent === 1 ? readBoss(reader) : null;
       return {
         type: 'snapshot',
         tick,
+        serverTimeMs,
         roomCode,
         night,
         phase,
@@ -1117,8 +1337,25 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         embers,
         enemies,
         projectiles,
+        boss,
       };
     }
+    case MESSAGE_TAG.bossAttack:
+      return {
+        type: 'bossAttack',
+        attackId: reader.u16(),
+        attackKind: readActiveBossAttackKind(reader),
+        x: reader.f32(),
+        y: reader.f32(),
+        angle: reader.f32(),
+        startedAtMs: reader.u32(),
+        impactAtMs: reader.u32(),
+        radius: readNonNegative(reader, 'boss attack radius'),
+        arcDeg: readNonNegative(reader, 'boss attack arcDeg'),
+        damage: readNonNegative(reader, 'boss attack damage'),
+        fireDamage: readNonNegative(reader, 'boss attack fireDamage'),
+        knockback: readNonNegative(reader, 'boss attack knockback'),
+      };
     case MESSAGE_TAG.shot:
       return {
         type: 'shot',

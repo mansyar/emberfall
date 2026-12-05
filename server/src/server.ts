@@ -220,6 +220,10 @@ export function createServer(options: ServerOptions = {}): GameServer {
     const message: SnapshotMessage = {
       type: 'snapshot',
       tick,
+      // Phase 1 only wires the v7 fields; the boss simulation and server clock
+      // are supplied by the next phase.
+      serverTimeMs: 0,
+      boss: null,
       roomCode: room.code,
       night: world.night,
       phase: world.phase,

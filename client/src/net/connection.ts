@@ -323,6 +323,9 @@ export class GameConnection {
       case 'flareFired':
         this.handlers.onFlareFired(message);
         return;
+      case 'bossAttack':
+        // Boss attack presentation is wired with the boss simulation.
+        return;
       default: {
         const unhandled: never = message;
         throw new Error(`Unhandled server message: ${String(unhandled)}`);
