@@ -64,3 +64,10 @@ application code, so the result carries to `e9b2af0`. Details are in
 - Audio and the Gaunt do not ship; night 7 remains a trash placeholder.
 - Client presentation is verified by client unit tests plus the container E2E; the
   human fun/social gates are future playtests.
+
+## Post-review verification (final code)
+
+- Code state: `092c705 fix(review): cover the near-field Shield Wall tell (N1, N4)`, state `259dad9`.
+- `bun run verify`: 163 files typechecked, 72 test files / 1,116 tests passed, client and server builds green. One review run hit the known timing-sensitive `tests/integration/revive.test.ts` flake under parallel load; the file passed 7/7 in isolation and the full rerun passed.
+- Rebuilt `emberfall:test` from the final tree (`docker build`, exit 0) and ran `bun run test:e2e:smoke`: 12/12 across 7 specs, including the two-client night-five Warden spec at 1.3 m (warning, shield block, phase transition, weak point, death to dawn).
+- AC-17's rebuilt-container half is satisfied on the final code; FR-15/AC-13 are covered after R2; N2/N3 remain recorded debt.

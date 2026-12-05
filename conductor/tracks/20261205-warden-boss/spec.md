@@ -177,6 +177,10 @@ body with a soft push; no contact damage. Phase 1 speed 45 px/s; phase 2 speed
   point.
 - A player joins mid-boss: the snapshot gives them the boss state and current
   attack; reconnect is still out of scope.
+- An attack impact and the 60% phase transition land between snapshots: the client may
+  resolve the impact once before the next snapshot cancels the telegraph (at most one
+  50 ms snapshot window at 20 Hz). Player HP is client-resolved, so this bounded window
+  is accepted and covered by the cancellation-ordering test.
 
 ## Dependencies
 

@@ -306,8 +306,11 @@ proposals above are recorded for the merge decision.
 
 ## Doc sync
 
-`pending` — README/GDD were updated in Phase 6 (night-5 Warden, as-built clock/flare/
-audio notes, banked pick); the post-review sync will confirm after Phase R1.
+`updated` - README and GDD already carried the as-built Phase 6 text (night-5 Warden,
+boss HUD/telegraphs, 40 px standoff, frozen night clock, banked pick, deferred audio and
+Gaunt); the final code adds no product-facing text. This sync added the N3 snapshot-window
+edge case to `spec.md` and the post-review container/verification results to
+`verification/integrated.md`. No code changed, so no verification was re-run for the sync.
 
 ## History
 
