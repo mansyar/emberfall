@@ -189,9 +189,17 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 - `bun install`, then `bun run dev` starts Vite on `5173` and Bun on `3000`, with
   Vite proxying `/ws` to Bun.
 - `bun run fetch-assets` copies the pinned CC0 subset into `client/public/art/`
-  from `client/public/art/manifest.json`; `bun run fetch-assets:check` verifies
-  every checksum and byte count. The subset (55 assets, ~1.4 MB) and its license
-  files are committed so builds are offline and fast.
+  from `client/public/art/manifest.json` and the pinned CC0 audio subset into
+  `client/public/audio/` from `client/public/audio/manifest.json`;
+  `bun run fetch-assets:check` verifies every checksum, license, and byte count
+  offline. The committed subsets (57 art assets, ~1.4 MB; 26 Kenney CC0 audio
+  samples, ~354 KB, added 2026-12-06) and license files keep builds offline and
+  fast.
+- Client audio (added 2026-12-06) uses the native browser Web Audio API only
+  (zero new runtime dependencies): a 4-bus mixer (`master`, `sfx`, `ambience`,
+  `music`) with `localStorage` persistence (`emberfall.audio.v1`), pinned CC0
+  SFX/jingles with procedural fallback synthesis, and procedural campfire/wind
+  ambience + adaptive music beds.
 - The pixel UI font is a `fontTools.subset` rebuild of Kenney `kenpixel.ttf`
   because the upstream file fails Chromium OTS decoding; `fetch-assets` preserves
   the rebuilt file instead of overwriting it.
