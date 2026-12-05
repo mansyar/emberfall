@@ -82,13 +82,17 @@
 - **Covers:** FR-2, FR-5, FR-6, FR-8, NFR-4, NFR-6, AC-2, AC-5, AC-8
 - **Touches:** `client/src/audio/events.ts`, `client/src/game/game.ts`, `client/src/main.ts`, `client/src/debug.ts`, `tests/unit/client-audio-events.test.ts`, `tests/unit/client-debug.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Build pure gameplay transition-to-cue mapper in `client/src/audio/events.ts`** — covers: FR-5, FR-6
-  - [ ] **P4.T1.1: Map combat, player/co-op (hurt, downed, revive, help ping, Last Ember), campfire (stoke, hit, Dawn Flare), progression (night, dawn, card pick, victory/defeat), and Warden boss transitions to typed cues**
-- [ ] **P4.T2: Wire `AudioEngine` into `client/src/game/game.ts` and `client/src/main.ts`** — covers: FR-2, FR-5, FR-6, NFR-6
-  - [ ] **P4.T2.1: Trigger local vs. remote shot/hit cues, progression/boss cues, dynamic mix updates, and clean reset on leave/disconnect/restart**
-- [ ] **P4.T3: Expose read-only `getAudioState()` on `window.__emberfallDebug` and add unit tests** — covers: FR-8, NFR-4, AC-5, AC-8
+- [x] **P4.T1: Build pure gameplay transition-to-cue mapper in `client/src/audio/events.ts`** — covers: FR-5, FR-6
+  - [x] **P4.T1.1: Map combat, player/co-op (hurt, downed, revive, help ping, Last Ember), campfire (stoke, hit, Dawn Flare), progression (night, dawn, card pick, victory/defeat), and Warden boss transitions to typed cues**
+- [x] **P4.T2: Wire `AudioEngine` into `client/src/game/game.ts` and `client/src/main.ts`** — covers: FR-2, FR-5, FR-6, NFR-6
+  - [x] **P4.T2.1: Trigger local vs. remote shot/hit cues, progression/boss cues, dynamic mix updates, and clean reset on leave/disconnect/restart**
+- [x] **P4.T3: Expose read-only `getAudioState()` on `window.__emberfallDebug` and add unit tests** — covers: FR-8, NFR-4, AC-5, AC-8
+
+**Result:** verified
+**Checkpoint:** 7d430d8
+**Evidence:** conductor/tracks/20261206-audio-foundation/verification/phase-4.md
 
 ## Phase 5: Lobby & HUD Mute Toggle and Collapsible Volume Popover
 
