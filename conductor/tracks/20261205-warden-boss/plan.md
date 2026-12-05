@@ -61,7 +61,7 @@
 - **Covers:** FR-5, FR-6, FR-7, FR-10, AC-3, AC-4, AC-5, AC-8
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/unit/boss.test.ts`, `tests/integration/combat-loop.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P3.T1: Bash and Slam geometry** — covers: FR-5, FR-7
   - [ ] **P3.T1.1:** Resolve Bash against a 90° / 70 px cone and Slam against a 90 px circle after their wind-ups; emit the player hitbox event and apply fire damage only when the fire is inside the shape.
