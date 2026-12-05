@@ -17,6 +17,7 @@ import {
   STOKE,
 } from '@emberfall/content';
 import type {
+  BossAttackMessage,
   EnemyContactMessage,
   HitMessage,
   HitResultMessage,
@@ -25,6 +26,7 @@ import type {
   ShotMessage,
   SnapshotEmber,
   SnapshotEnemy,
+  SnapshotBoss,
   SnapshotMessage,
   SnapshotPlayer,
   SnapshotProjectile,
@@ -65,6 +67,7 @@ import {
   stepMotion,
   type MotionState,
 } from '../render/motion';
+import { BossBurstVisual, BOSS_BURST_MS, BossVisual } from '../render/boss';
 import { createHelpPingMarker, type HelpPingMarker } from '../render/markers';
 import { createAfterimageSink, ParticleSystem } from '../render/particles';
 import {
@@ -89,6 +92,7 @@ import {
   stepAmmo,
   type AmmoState,
 } from './ammo';
+import { bossAttackHitsPlayer, bossFxEvents, bossKnockbackVector } from './boss';
 import { moveWithCollision } from './collision';
 import { canPlayerAct, canPlayerMove, isSpectating, moveSpeedFor } from './control';
 import {
@@ -107,6 +111,7 @@ import {
   FULL_HEALTH,
   reviveAt,
   stepRegen,
+  type ContactPoint,
   type HealthState,
 } from './health';
 import { KeyboardInput } from './input';
@@ -164,6 +169,16 @@ interface FlareBurst {
   readonly visual: FlareBurstVisual;
   readonly untilMs: number;
   readonly tier: number;
+}
+
+interface BossBurst {
+  readonly visual: BossBurstVisual;
+  readonly untilMs: number;
+}
+
+interface PendingBossAttack {
+  readonly message: BossAttackMessage;
+  readonly localReceivedAtMs: number;
 }
 
 /** Smoothed rendered velocity for one actor, fed to the pure motion clock. */
@@ -237,10 +252,14 @@ export class Game {
   private readonly globVisuals = new Map<number, GlobVisual>();
   private readonly remoteMotion = new Map<string, VisualMotion>();
   private readonly enemyMotion = new Map<number, VisualMotion>();
+  private bossVisual: BossVisual | null = null;
+  private readonly bossBursts: BossBurst[] = [];
+  private readonly appliedBossAttacks = new Set<number>();
   private pendingRoster: readonly RosterEntry[] | null = null;
   private readonly world = new Container();
   private readonly backgroundLayer = new Container();
   private readonly enemyLayer = new Container();
+  private readonly bossLayer = new Container();
   private readonly emberLayer = new Container();
   private readonly playerLayer = new Container();
   private readonly globLayer = new Container();
@@ -265,6 +284,11 @@ export class Game {
   private latestPlayers: readonly SnapshotPlayer[] = [];
   private latestEmbers: readonly SnapshotEmber[] = [];
   private latestGlobs: readonly SnapshotProjectile[] = [];
+  private latestBoss: SnapshotBoss | null = null;
+  private previousBoss: SnapshotBoss | null = null;
+  private latestBossAttack: PendingBossAttack | null = null;
+  private serverTimeOffsetMs = 0;
+  private serverTimeOffsetKnown = false;
   private lastCarriedEmbers = 0;
   private lightRadiusPx = 0;
   private night = 0;
@@ -355,6 +379,7 @@ export class Game {
       this.arena.container,
       this.emberLayer,
       this.enemyLayer,
+      this.bossLayer,
       this.playerLayer,
       this.globLayer,
       this.projectileLayer,
@@ -459,6 +484,28 @@ export class Game {
     this.latestPlayers = message.players;
     this.latestEmbers = message.embers;
     this.latestGlobs = message.projectiles;
+    if (Number.isFinite(message.serverTimeMs) && message.serverTimeMs > 0) {
+      const offsetMs = message.serverTimeMs - performance.now();
+      if (offsetMs !== 0) {
+        this.serverTimeOffsetMs = offsetMs;
+        this.serverTimeOffsetKnown = true;
+      }
+    }
+    const bossFx = bossFxEvents(this.latestBoss, message.boss);
+    this.previousBoss = this.latestBoss;
+    this.latestBoss = message.boss;
+    if (bossFx.shatter && message.boss !== null) {
+      this.showBossBurst('shatter', message.boss.x, message.boss.y);
+      this.vfx?.emit('impact', message.boss.x, message.boss.y);
+    }
+    if (bossFx.death !== null) {
+      this.showBossBurst('death', bossFx.death.x, bossFx.death.y);
+      this.vfx?.emit('death', bossFx.death.x, bossFx.death.y);
+      this.latestBossAttack = null;
+    }
+    if (message.boss === null) {
+      this.latestBossAttack = null;
+    }
     this.night = message.night;
     this.remainingMs = message.remainingMs;
     const wasNight = this.phase === NIGHT_PHASE.night;
@@ -608,6 +655,18 @@ export class Game {
     }
     this.enemyVisuals.clear();
     this.enemyMotion.clear();
+    this.clearBossVisual();
+    for (const burst of this.bossBursts) {
+      burst.visual.container.removeFromParent();
+      burst.visual.destroy();
+    }
+    this.bossBursts.length = 0;
+    this.latestBoss = null;
+    this.previousBoss = null;
+    this.latestBossAttack = null;
+    this.appliedBossAttacks.clear();
+    this.serverTimeOffsetMs = 0;
+    this.serverTimeOffsetKnown = false;
 
     for (const visual of this.emberVisuals.values()) {
       visual.container.removeFromParent();
@@ -797,6 +856,17 @@ export class Game {
 
   /** A Shade touched us: damage is ours to apply, but only within reach. */
   handleEnemyContact(message: EnemyContactMessage): void {
+    this.applyLocalContact(message);
+  }
+
+  /**
+   * The single local-damage path shared by enemy contacts and boss impacts
+   * (client-owned HP per GDD §16). No damage is sent back to the server.
+   */
+  private applyLocalContact(
+    contact: ContactPoint,
+    knockbackPx: { x: number; y: number } = { x: 0, y: 0 },
+  ): void {
     if (this.ended || this.debugInvulnerable) {
       return;
     }
@@ -804,7 +874,7 @@ export class Game {
     const next = applyContact(
       this.health,
       { x: this.localState.x, y: this.localState.y },
-      message,
+      contact,
       PLAYER_RADIUS_PX,
     );
     // Arm the optimistic bleedout on the alive-to-down edge; until the next
@@ -818,9 +888,57 @@ export class Game {
       this.vfx?.emit('hit', this.localState.x, this.localState.y);
       if (next.hp < this.health.hp) {
         this.damagedThisFrame = true;
+        if (knockbackPx.x !== 0 || knockbackPx.y !== 0) {
+          const pushed = moveWithCollision(
+            { x: this.localState.x, y: this.localState.y },
+            { x: this.localState.x + knockbackPx.x, y: this.localState.y + knockbackPx.y },
+            PLAYER_RADIUS_PX,
+            CAMPSITE,
+          );
+          this.localState = { ...this.localState, x: pushed.x, y: pushed.y };
+        }
       }
     }
     this.health = next;
+  }
+
+  /** Server attack broadcast: scheduled on the local clock, resolved at impact. */
+  pushBossAttack(message: BossAttackMessage, localReceivedAtMs: number): void {
+    if (!this.serverTimeOffsetKnown) {
+      this.serverTimeOffsetMs = message.startedAtMs - localReceivedAtMs;
+    }
+    if (this.latestBossAttack?.message.attackId === message.attackId) {
+      return;
+    }
+    this.latestBossAttack = { message, localReceivedAtMs };
+  }
+
+  private applyBossImpact(nowMs: number): void {
+    const pending = this.latestBossAttack;
+    if (pending === null) {
+      return;
+    }
+    const serverNowMs = nowMs + this.serverTimeOffsetMs;
+    if (serverNowMs < pending.message.impactAtMs) {
+      return;
+    }
+    if (this.appliedBossAttacks.has(pending.message.attackId)) {
+      return;
+    }
+    this.appliedBossAttacks.add(pending.message.attackId);
+    if (
+      bossAttackHitsPlayer(pending.message, this.localState.x, this.localState.y, PLAYER_RADIUS_PX)
+    ) {
+      this.applyLocalContact(
+        {
+          x: pending.message.x,
+          y: pending.message.y,
+          radius: pending.message.radius,
+          damage: pending.message.damage,
+        },
+        bossKnockbackVector(pending.message, this.localState.x, this.localState.y),
+      );
+    }
   }
 
   getLocalState(): LocalState {
@@ -944,6 +1062,20 @@ export class Game {
       return;
     }
     const nowMs = performance.now();
+    if (this.latestBoss?.id === result.enemyId) {
+      // Boss hits have no enemyVisuals entry; spark at the boss instead of
+      // falling through to the local avatar's position.
+      const boss = this.latestBoss;
+      this.bossVisual?.flash(nowMs);
+      const x = this.bossVisual?.container.x ?? boss.x;
+      const y = this.bossVisual?.container.y ?? boss.y;
+      this.vfx?.emit('hit', x, y);
+      if (result.killed) {
+        this.hitStopUntilMs = nowMs + KILL_HIT_STOP_MS;
+        this.shake.addTrauma(0.6);
+      }
+      return;
+    }
     const visual = this.enemyVisuals.get(result.enemyId);
     const snapshot = this.latestEnemies.find((enemy) => enemy.id === result.enemyId);
     const x = visual?.container.x ?? snapshot?.x ?? this.localState.x;
@@ -1331,6 +1463,64 @@ export class Game {
     this.projectiles = survivors;
   }
 
+  /** A shield shatter or boss death: one short expanding ring at its position. */
+  private showBossBurst(kind: 'shatter' | 'death', x: number, y: number): void {
+    const visual = new BossBurstVisual(kind);
+    visual.container.position.set(x, y);
+    visual.setProgress(0, this.reducedMotion);
+    this.bossLayer.addChild(visual.container);
+    this.bossBursts.push({ visual, untilMs: performance.now() + BOSS_BURST_MS });
+  }
+
+  private updateBossBursts(nowMs: number): void {
+    for (let index = this.bossBursts.length - 1; index >= 0; index -= 1) {
+      const burst = this.bossBursts[index];
+      if (burst === undefined) {
+        continue;
+      }
+      const ratio = (burst.untilMs - nowMs) / BOSS_BURST_MS;
+      if (ratio <= 0) {
+        burst.visual.container.removeFromParent();
+        burst.visual.destroy();
+        this.bossBursts.splice(index, 1);
+        continue;
+      }
+      burst.visual.setProgress(1 - ratio, this.reducedMotion);
+    }
+  }
+
+  /** The boss visual is created lazily and removed as soon as the boss leaves. */
+  private syncBoss(nowMs: number): void {
+    const boss = this.latestBoss;
+    if (boss === null) {
+      this.clearBossVisual();
+      return;
+    }
+    let visual = this.bossVisual;
+    if (visual === null) {
+      visual = new BossVisual(this.artLoader, this.reducedMotion);
+      this.bossVisual = visual;
+      this.bossLayer.addChild(visual.telegraph, visual.container);
+    }
+    visual.setState(nowMs, boss);
+    visual.setAttack(nowMs, this.serverTimeOffsetMs, this.latestBossAttack?.message ?? null);
+    const pending = this.latestBossAttack;
+    if (pending !== null && nowMs + this.serverTimeOffsetMs >= pending.message.impactAtMs + 100) {
+      this.latestBossAttack = null;
+    }
+  }
+
+  private clearBossVisual(): void {
+    const visual = this.bossVisual;
+    if (visual === null) {
+      return;
+    }
+    visual.telegraph.removeFromParent();
+    visual.container.removeFromParent();
+    visual.destroy();
+    this.bossVisual = null;
+  }
+
   /**
    * Reuses one visual per enemy id, rebuilding it when the kind or max HP of a
    * recycled id no longer matches.
@@ -1593,7 +1783,10 @@ export class Game {
     }
     this.trails = liveTrails;
 
+    this.applyBossImpact(nowMs);
     this.syncEnemies(nowMs);
+    this.syncBoss(nowMs);
+    this.updateBossBursts(nowMs);
     this.syncEmbers(nowMs);
     this.syncGlobs();
     this.arena?.fire.update(nowMs);
@@ -1655,6 +1848,13 @@ export class Game {
       visual.destroy();
     }
     this.enemyVisuals.clear();
+    this.clearBossVisual();
+    for (const burst of this.bossBursts) {
+      burst.visual.destroy();
+    }
+    this.bossBursts.length = 0;
+    this.latestBoss = null;
+    this.latestBossAttack = null;
     for (const visual of this.projectileVisuals.values()) {
       visual.destroy();
     }

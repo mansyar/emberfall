@@ -187,6 +187,44 @@
   background-color: var(--color-fire-core);
 }
 
+.hud-meter-fill--boss {
+  background-color: var(--color-danger);
+}
+
+.hud-boss {
+  position: absolute;
+  top: var(--space-4);
+  left: calc(50% + 132px);
+  width: 220px;
+  text-align: left;
+}
+
+.hud-boss[hidden] {
+  display: none;
+}
+
+.hud-boss-name {
+  color: var(--color-text);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-boss-hp,
+.hud-boss-meta,
+.hud-boss-enrage {
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
+.hud-boss-enrage--active {
+  color: var(--color-danger);
+}
+
+.hud-night-timer[hidden] {
+  display: none;
+}
+
 .hud-stoke {
   position: absolute;
   top: calc(var(--space-4) + 48px);

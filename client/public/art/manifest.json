@@ -68,6 +68,26 @@
       "sha256": "1e82481db9d95d0cec64ba0ea95b8fadf1e3675936e93731d0ff0e3bc72470b0"
     },
     {
+      "id": "actor.warden",
+      "file": "actors/warden.png",
+      "kind": "actor",
+      "pack": "tiny-dungeon",
+      "source": "Tiles/tile_0097.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "20915fde756b990f5b0c86fda557a93a6c306373d7c4fc07a1991f4ace3271b4"
+    },
+    {
+      "id": "actor.warden-shield",
+      "file": "actors/warden_shield.png",
+      "kind": "actor",
+      "pack": "tiny-dungeon",
+      "source": "Tiles/tile_0092.png",
+      "width": 16,
+      "height": 16,
+      "sha256": "357e08bc52b8dc318ce003681196dce6d2de41298b6253bbcc9bd10283785b37"
+    },
+    {
       "id": "dungeon.crate.51",
       "file": "dungeon/crate_51.png",
       "kind": "prop",

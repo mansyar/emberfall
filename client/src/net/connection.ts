@@ -7,6 +7,7 @@
 import {
   decodeMessage,
   encodeMessage,
+  type BossAttackMessage,
   type ClientMessage,
   type EnemyContactMessage,
   type ErrorMessage,
@@ -53,6 +54,7 @@ export interface ConnectionHandlers {
   readonly onShotEvent: (message: ShotEventMessage) => void;
   readonly onHitResult: (message: HitResultMessage) => void;
   readonly onEnemyContact: (message: EnemyContactMessage) => void;
+  readonly onBossAttack: (message: BossAttackMessage) => void;
   readonly onOffer: (message: OfferMessage) => void;
   readonly onLoadout: (message: LoadoutMessage) => void;
   readonly onError: (message: ErrorMessage) => void;
@@ -324,7 +326,7 @@ export class GameConnection {
         this.handlers.onFlareFired(message);
         return;
       case 'bossAttack':
-        // Boss attack presentation is wired with the boss simulation.
+        this.handlers.onBossAttack(message);
         return;
       default: {
         const unhandled: never = message;
