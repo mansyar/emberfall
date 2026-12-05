@@ -14,7 +14,7 @@
 - **Covers:** FR-1, FR-3, AC-2, AC-16
 - **Touches:** `content/src/**`, `shared/src/**`, `tests/unit/content.test.ts`, `tests/unit/protocol.test.ts`, `tests/unit/snapshot-budget.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P1.T1: Boss schema and Warden data** — covers: FR-1
   - [ ] **P1.T1.1:** Add strict boss, attack, phase, summon, enrage, and reward schemas; validate unique boss ids/kinds and night references at load.
