@@ -14,19 +14,23 @@
 - **Covers:** FR-1, FR-2, FR-5, FR-6, NFR-1, NFR-3, NFR-4, AC-1, AC-2, AC-6
 - **Touches:** `client/src/audio/types.ts`, `client/src/audio/settings.ts`, `client/src/audio/cues.ts`, `client/src/audio/mixer.ts`, `tests/unit/client-audio-settings.test.ts`, `tests/unit/client-audio-mixer.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Define audio types, cue registry, and `localStorage` settings model** — covers: FR-1, FR-5, NFR-3
-  - [ ] **P1.T1.1: Define bus, settings, dynamic-mix, and telemetry types in `client/src/audio/types.ts`**
-  - [ ] **P1.T1.2: Implement `emberfall.audio.v1` persistence with clamping and corrupt/blocked storage fallback in `client/src/audio/settings.ts`**
-  - [ ] **P1.T1.3: Define the typed cue catalog with extensible `weapon.fire.<id>` and `ping.<id>` resolution in `client/src/audio/cues.ts`**
-- [ ] **P1.T2: Implement 4-bus Web Audio mixer and lifecycle manager** — covers: FR-1, FR-2, NFR-1, NFR-3
-  - [ ] **P1.T2.1: Wire `master`, `sfx`, `ambience`, and `music` gain buses with smooth ramps and headless/no-`AudioContext` safe fallback**
-  - [ ] **P1.T2.2: Implement first-gesture unlock (`pointerdown`/`keydown`) and `visibilitychange` suspend/resume**
-- [ ] **P1.T3: Implement co-op SFX voice scheduler and priority ducking** — covers: FR-6, NFR-4
-  - [ ] **P1.T3.1: Enforce remote-player ~45% gain attenuation, per-cue cooldowns, and <= 16 concurrent normal SFX voices**
-  - [ ] **P1.T3.2: Mark priority alerts (`campfire.hit`, `player.downed`, `player.revive_complete`, `flare.trigger`) to bypass voice caps and briefly duck `music`/`ambience`**
-- [ ] **P1.T4: Add unit tests for settings, lifecycle, voice caps, and ducking** — covers: AC-1, AC-2, AC-6
+- [x] **P1.T1: Define audio types, cue registry, and `localStorage` settings model** — covers: FR-1, FR-5, NFR-3
+  - [x] **P1.T1.1: Define bus, settings, dynamic-mix, and telemetry types in `client/src/audio/types.ts`**
+  - [x] **P1.T1.2: Implement `emberfall.audio.v1` persistence with clamping and corrupt/blocked storage fallback in `client/src/audio/settings.ts`**
+  - [x] **P1.T1.3: Define the typed cue catalog with extensible `weapon.fire.<id>` and `ping.<id>` resolution in `client/src/audio/cues.ts`**
+- [x] **P1.T2: Implement 4-bus Web Audio mixer and lifecycle manager** — covers: FR-1, FR-2, NFR-1, NFR-3
+  - [x] **P1.T2.1: Wire `master`, `sfx`, `ambience`, and `music` gain buses with smooth ramps and headless/no-`AudioContext` safe fallback**
+  - [x] **P1.T2.2: Implement first-gesture unlock (`pointerdown`/`keydown`) and `visibilitychange` suspend/resume**
+- [x] **P1.T3: Implement co-op SFX voice scheduler and priority ducking** — covers: FR-6, NFR-4
+  - [x] **P1.T3.1: Enforce remote-player ~45% gain attenuation, per-cue cooldowns, and <= 16 concurrent normal SFX voices**
+  - [x] **P1.T3.2: Mark priority alerts (`campfire.hit`, `player.downed`, `player.revive_complete`, `flare.trigger`) to bypass voice caps and briefly duck `music`/`ambience`**
+- [x] **P1.T4: Add unit tests for settings, lifecycle, voice caps, and ducking** — covers: AC-1, AC-2, AC-6
+
+**Result:** verified
+**Checkpoint:** d609098
+**Evidence:** conductor/tracks/20261206-audio-foundation/verification/phase-1.md
 
 ## Phase 2: Pinned CC0 Audio Asset Pipeline and Sample Loader
 
