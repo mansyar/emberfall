@@ -36,7 +36,7 @@
 - **Covers:** FR-2, FR-4, FR-9, FR-12, AC-1, AC-7, AC-10
 - **Touches:** `server/src/sim/**`, `server/src/server.ts`, `tests/unit/boss.test.ts`, `tests/integration/night-loop.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P2.T1: Boss state and entry** — covers: FR-2, FR-4
   - [ ] **P2.T1.1:** Add `BossState` and `world.boss`; create, clear, and reset it on start, jump, restart, end, and defeat.
