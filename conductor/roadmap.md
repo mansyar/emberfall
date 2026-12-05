@@ -16,7 +16,7 @@
 
 | id     | title                                                              | type    | priority | depends_on | track | origin |
 | ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ----- | ------ |
-| RM-3   | Boss framework and the Warden (night 5)                            | feature | high     | —          | —     | user   |
+| RM-3   | Boss framework and the Warden (night 5)                            | feature | high     | —          | 20261205-warden-boss | user   |
 
 ## Next
 
