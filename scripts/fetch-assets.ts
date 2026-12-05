@@ -1,23 +1,31 @@
 /**
- * Fetch, verify, and copy the pinned CC0 art subset (FR-1, AC-12).
+ * Fetch, verify, and copy the pinned CC0 art and audio subsets (FR-1, FR-3, AC-3, AC-12).
  *
- * `bun run fetch-assets` downloads the six pinned archives into `.cache/art`,
- * verifies each archive hash, extracts them, copies every manifest-listed file,
- * hashes the result, and fails on any mismatch.
+ * `bun run fetch-assets` downloads the pinned archives into `.cache/art` and
+ * `.cache/audio`, verifies each archive hash, extracts them, copies every
+ * manifest-listed file, hashes the result, and fails on any mismatch.
  *
- * `bun run fetch-assets:check` never touches the network: it validates
- * `client/public/art/manifest.json` and hashes every committed file.
+ * `bun run fetch-assets:check` never touches the network: it validates both
+ * `client/public/art/manifest.json` and `client/public/audio/manifest.json`,
+ * hashes every committed file, and enforces the 2.0 MB audio budget (NFR-2).
  *
  * Offline bootstrap flags:
  * - `--source <dir>` copies from already-extracted packs instead of downloading.
- * - `--write` regenerates the manifest dimensions and checksums from the copied
- *   files. This is how the initial manifest was produced; normal runs verify the
- *   committed manifest only.
+ * - `--write` regenerates the manifests and checksums from the copied files.
+ * - `--audio-only` writes/verifies only the audio subset, leaving art untouched.
  */
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 
+import type { CueId } from '../client/src/audio/cues';
+import {
+  validateAudioManifest,
+  verifyAudioManifestFiles,
+  type AudioAsset,
+  type AudioAssetKind,
+  type AudioPack,
+} from '../client/src/audio/manifest';
 import {
   validateManifest,
   verifyManifestFiles,
@@ -34,7 +42,35 @@ const CACHE_DIR = join('.cache', 'art');
 const ARCHIVE_DIR = join(CACHE_DIR, 'archives');
 const EXTRACT_DIR = join(CACHE_DIR, 'extract');
 
-interface PackSource extends ArtPack {
+const AUDIO_DIR = join('client', 'public', 'audio');
+const AUDIO_MANIFEST_PATH = join(AUDIO_DIR, 'manifest.json');
+const AUDIO_LICENSES_DIR = join(AUDIO_DIR, 'licenses');
+const AUDIO_CACHE_DIR = join('.cache', 'audio');
+const AUDIO_ARCHIVE_DIR = join(AUDIO_CACHE_DIR, 'archives');
+const AUDIO_EXTRACT_DIR = join(AUDIO_CACHE_DIR, 'extract');
+
+interface ArchivePack {
+  readonly archive: string;
+  readonly url: string;
+  readonly archiveSha256: string;
+}
+
+interface AudioPackSource extends AudioPack, ArchivePack {
+  /** Directory name in the local `--source` probe layout. */
+  readonly probeDir: string;
+  /** License filename at the pack root; `undefined` means write an attribution note. */
+  readonly licenseFile?: string;
+}
+
+interface AudioSelectionEntry {
+  readonly id: CueId;
+  readonly file: string;
+  readonly kind: AudioAssetKind;
+  readonly pack: string;
+  readonly source: string;
+}
+
+interface PackSource extends ArtPack, ArchivePack {
   /** Directory name in the local `--source` probe layout. */
   readonly probeDir: string;
   /** License filename at the pack root, or `undefined` when none ships. */
@@ -52,6 +88,7 @@ interface SelectionEntry {
 interface CliOptions {
   readonly check: boolean;
   readonly write: boolean;
+  readonly audioOnly: boolean;
   readonly source?: string;
 }
 
@@ -419,6 +456,239 @@ const SELECTION: readonly SelectionEntry[] = [
   ...FONT,
 ];
 
+/** Pinned OpenGameArt CC0-1.0 Kenney packs used for the audio subset. */
+const AUDIO_PACKS: readonly AudioPackSource[] = [
+  {
+    id: 'interface-sounds',
+    name: 'Kenney Interface Sounds',
+    author: 'Kenney',
+    license: 'CC0-1.0',
+    url: 'https://opengameart.org/sites/default/files/kenney_interfaceSounds.zip',
+    archive: 'kenney_interfaceSounds.zip',
+    archiveSha256: 'f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232',
+    probeDir: 'interface-sounds',
+    licenseFile: 'License.txt',
+  },
+  {
+    id: 'rpg-audio',
+    name: 'Kenney RPG Sound Effects',
+    author: 'Kenney Vleugels',
+    license: 'CC0-1.0',
+    url: 'https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip',
+    archive: 'RPGsounds_Kenney.zip',
+    archiveSha256: '3ae398ad63e293f9c450bda22d5d81c3af69c74df66fc1400f33c012c0bbc231',
+    probeDir: 'rpg-audio',
+    licenseFile: 'license.txt',
+  },
+  {
+    id: 'digital-sfx',
+    name: 'Kenney Digital Sound Effects',
+    author: 'Kenney Vleugels',
+    license: 'CC0-1.0',
+    url: 'https://opengameart.org/sites/default/files/Digital_SFX_Set.zip',
+    archive: 'Digital_SFX_Set.zip',
+    archiveSha256: '022f0f4b73da55989567fe2b373c8af89d74f5d015257e293cab497ca606d063',
+    probeDir: 'digital-sfx',
+  },
+  {
+    id: 'music-jingles',
+    name: 'Kenney Short Music Jingles',
+    author: 'Kenney Vleugels',
+    license: 'CC0-1.0',
+    url: 'https://opengameart.org/sites/default/files/jingleSounds_Kenney.zip',
+    archive: 'jingleSounds_Kenney.zip',
+    archiveSha256: 'be324b6cf26e35c95c2a344569a2470512819d0246cc81328bef3499de3682e5',
+    probeDir: 'music-jingles',
+    licenseFile: 'license.txt',
+  },
+] as const satisfies readonly AudioPackSource[];
+
+/** One curated file per gameplay cue; all 26 CueIds are covered (FR-3, AC-3). */
+const AUDIO_SELECTION: readonly AudioSelectionEntry[] = [
+  {
+    id: 'weapon.fire.ember_pistol',
+    file: 'digital-sfx/laser1.mp3',
+    kind: 'sfx',
+    pack: 'digital-sfx',
+    source: 'laser1.mp3',
+  },
+  {
+    id: 'combat.hit',
+    file: 'rpg-audio/metalClick.ogg',
+    kind: 'sfx',
+    pack: 'rpg-audio',
+    source: 'OGG/metalClick.ogg',
+  },
+  {
+    id: 'combat.enemy_death',
+    file: 'rpg-audio/chop.ogg',
+    kind: 'sfx',
+    pack: 'rpg-audio',
+    source: 'OGG/chop.ogg',
+  },
+  {
+    id: 'combat.dash',
+    file: 'rpg-audio/cloth1.ogg',
+    kind: 'sfx',
+    pack: 'rpg-audio',
+    source: 'OGG/cloth1.ogg',
+  },
+  {
+    id: 'combat.reload',
+    file: 'rpg-audio/metalLatch.ogg',
+    kind: 'sfx',
+    pack: 'rpg-audio',
+    source: 'OGG/metalLatch.ogg',
+  },
+  {
+    id: 'player.hurt',
+    file: 'interface-sounds/error_003.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/error_003.ogg',
+  },
+  {
+    id: 'player.downed',
+    file: 'interface-sounds/error_008.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/error_008.ogg',
+  },
+  {
+    id: 'player.revive_tick',
+    file: 'interface-sounds/tick_001.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/tick_001.ogg',
+  },
+  {
+    id: 'player.revive_complete',
+    file: 'interface-sounds/confirmation_003.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/confirmation_003.ogg',
+  },
+  {
+    id: 'ping.help',
+    file: 'interface-sounds/question_002.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/question_002.ogg',
+  },
+  {
+    id: 'player.last_ember',
+    file: 'interface-sounds/bong_001.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/bong_001.ogg',
+  },
+  {
+    id: 'campfire.stoke_tick',
+    file: 'interface-sounds/tick_004.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/tick_004.ogg',
+  },
+  {
+    id: 'campfire.stoke_complete',
+    file: 'interface-sounds/confirmation_001.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/confirmation_001.ogg',
+  },
+  {
+    id: 'campfire.hit',
+    file: 'rpg-audio/metalPot1.ogg',
+    kind: 'sfx',
+    pack: 'rpg-audio',
+    source: 'OGG/metalPot1.ogg',
+  },
+  {
+    id: 'flare.trigger',
+    file: 'digital-sfx/phaseJump1.mp3',
+    kind: 'sfx',
+    pack: 'digital-sfx',
+    source: 'phaseJump1.mp3',
+  },
+  {
+    id: 'progression.night_start',
+    file: 'music-jingles/jingles_NES00.ogg',
+    kind: 'jingle',
+    pack: 'music-jingles',
+    source: 'OGG/jingles_NES/jingles_NES00.ogg',
+  },
+  {
+    id: 'progression.dawn_jingle',
+    file: 'music-jingles/jingles_PIZZA00.ogg',
+    kind: 'jingle',
+    pack: 'music-jingles',
+    source: 'OGG/jingles_PIZZA/jingles_PIZZA00.ogg',
+  },
+  {
+    id: 'progression.card_pick',
+    file: 'interface-sounds/select_005.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/select_005.ogg',
+  },
+  {
+    id: 'progression.victory',
+    file: 'music-jingles/jingles_SAX16.ogg',
+    kind: 'jingle',
+    pack: 'music-jingles',
+    source: 'OGG/jingles_SAX/jingles_SAX16.ogg',
+  },
+  {
+    id: 'progression.defeat',
+    file: 'music-jingles/jingles_STEEL16.ogg',
+    kind: 'jingle',
+    pack: 'music-jingles',
+    source: 'OGG/jingles_STEEL/jingles_STEEL16.ogg',
+  },
+  {
+    id: 'boss.warden_intro',
+    file: 'music-jingles/jingles_STEEL08.ogg',
+    kind: 'jingle',
+    pack: 'music-jingles',
+    source: 'OGG/jingles_STEEL/jingles_STEEL08.ogg',
+  },
+  {
+    id: 'boss.telegraph',
+    file: 'rpg-audio/creak2.ogg',
+    kind: 'sfx',
+    pack: 'rpg-audio',
+    source: 'OGG/creak2.ogg',
+  },
+  {
+    id: 'boss.impact',
+    file: 'rpg-audio/metalPot2.ogg',
+    kind: 'sfx',
+    pack: 'rpg-audio',
+    source: 'OGG/metalPot2.ogg',
+  },
+  {
+    id: 'boss.weakpoint_break',
+    file: 'interface-sounds/glass_003.ogg',
+    kind: 'sfx',
+    pack: 'interface-sounds',
+    source: 'Audio/glass_003.ogg',
+  },
+  {
+    id: 'boss.enrage',
+    file: 'digital-sfx/powerUp12.mp3',
+    kind: 'sfx',
+    pack: 'digital-sfx',
+    source: 'powerUp12.mp3',
+  },
+  {
+    id: 'boss.defeat',
+    file: 'music-jingles/jingles_HIT16.ogg',
+    kind: 'jingle',
+    pack: 'music-jingles',
+    source: 'OGG/jingles_HIT/jingles_HIT16.ogg',
+  },
+];
+
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 function sha256Hex(bytes: Uint8Array): string {
@@ -458,35 +728,43 @@ function packForManifest(pack: PackSource): ArtPack {
   };
 }
 
-async function downloadArchive(url: string, destination: string): Promise<void> {
+async function downloadArchive(url: string, destination: string, scope = 'art'): Promise<void> {
   const response = await fetch(url);
   if (!response.ok) {
-    throw new Error(`art fetch: ${url} returned ${response.status}`);
+    throw new Error(`${scope} fetch: ${url} returned ${response.status}`);
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
   await mkdir(dirname(destination), { recursive: true });
   await writeFile(destination, bytes);
 }
 
-async function ensureArchive(pack: PackSource): Promise<string> {
-  const path = join(ARCHIVE_DIR, pack.archive);
+async function ensureArchive(
+  pack: ArchivePack,
+  archiveDir = ARCHIVE_DIR,
+  scope = 'art',
+): Promise<string> {
+  const path = join(archiveDir, pack.archive);
   if (await fileExists(path)) {
     const cached = sha256Hex(await readFile(path));
     if (cached === pack.archiveSha256) {
       return path;
     }
   }
-  await downloadArchive(pack.url, path);
+  await downloadArchive(pack.url, path, scope);
   const actual = sha256Hex(await readFile(path));
   if (actual !== pack.archiveSha256) {
     throw new Error(
-      `art fetch: ${pack.archive} sha256 ${actual} does not match pinned ${pack.archiveSha256}`,
+      `${scope} fetch: ${pack.archive} sha256 ${actual} does not match pinned ${pack.archiveSha256}`,
     );
   }
   return path;
 }
 
-async function extractArchive(archivePath: string, destination: string): Promise<void> {
+async function extractArchive(
+  archivePath: string,
+  destination: string,
+  scope = 'art',
+): Promise<void> {
   await rm(destination, { recursive: true, force: true });
   await mkdir(destination, { recursive: true });
 
@@ -500,7 +778,7 @@ async function extractArchive(archivePath: string, destination: string): Promise
   const exitCode = await child.exited;
   if (exitCode !== 0) {
     const stderr = await new Response(child.stderr).text();
-    throw new Error(`art fetch: ${command[0]} failed (${exitCode}): ${stderr.trim()}`);
+    throw new Error(`${scope} fetch: ${command[0]} failed (${exitCode}): ${stderr.trim()}`);
   }
 }
 
@@ -617,9 +895,148 @@ async function checkCommittedManifest(): Promise<void> {
   }
 }
 
+function audioPackForManifest(pack: AudioPackSource): AudioPack {
+  return {
+    id: pack.id,
+    name: pack.name,
+    author: pack.author,
+    license: pack.license,
+    url: pack.url,
+    archive: pack.archive,
+    archiveSha256: pack.archiveSha256,
+  };
+}
+
+const DIGITAL_SFX_LICENSE_NOTE = `Digital SFX Set - Kenney Vleugels (www.kenney.nl)
+Pinned archive: https://opengameart.org/sites/default/files/Digital_SFX_Set.zip
+License: CC0-1.0 (Creative Commons Zero, public domain dedication)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+The upstream zip ships a readme.txt stating the sounds are free to use in
+personal and commercial projects, but no separate license file. This note
+records the CC0-1.0 declaration of the pinned OpenGameArt listing.
+`;
+
+async function copyAudioAssets(
+  entries: readonly AudioSelectionEntry[],
+  roots: ReadonlyMap<string, string>,
+): Promise<void> {
+  for (const entry of entries) {
+    const root = roots.get(entry.pack);
+    if (root === undefined) {
+      throw new Error(`audio fetch: no extracted source for pack "${entry.pack}"`);
+    }
+    const destination = join(AUDIO_DIR, entry.file);
+    await mkdir(dirname(destination), { recursive: true });
+    await copyFile(join(root, entry.source), destination);
+  }
+}
+
+async function copyAudioLicenses(roots: ReadonlyMap<string, string>): Promise<void> {
+  await mkdir(AUDIO_LICENSES_DIR, { recursive: true });
+  for (const pack of AUDIO_PACKS) {
+    const notePath = join(AUDIO_LICENSES_DIR, `${pack.id}.txt`);
+    if (pack.licenseFile === undefined) {
+      await writeFile(notePath, DIGITAL_SFX_LICENSE_NOTE);
+      continue;
+    }
+    const root = roots.get(pack.id);
+    if (root === undefined) {
+      throw new Error(`audio fetch: no extracted source for pack "${pack.id}"`);
+    }
+    await copyFile(join(root, pack.licenseFile), notePath);
+  }
+
+  const rows = AUDIO_PACKS.map(
+    (pack) => `| ${pack.id} | ${pack.author} | ${pack.url} | ${pack.license} |`,
+  );
+  await writeFile(
+    join(AUDIO_DIR, 'LICENSES.md'),
+    `# Audio licenses\n\nAll samples in this directory are CC0-1.0 (Creative Commons Zero).\n\n` +
+      `| Pack | Author | Source | License |\n| --- | --- | --- | --- |\n${rows.join('\n')}\n\n` +
+      `Per-pack license text is in \`licenses/<pack-id>.txt\`.\n`,
+  );
+}
+
+async function writeAudioManifest(): Promise<void> {
+  const assets: AudioAsset[] = [];
+  for (const entry of AUDIO_SELECTION) {
+    const bytes = await readFile(join(AUDIO_DIR, entry.file));
+    assets.push({
+      id: entry.id,
+      file: entry.file,
+      kind: entry.kind,
+      pack: entry.pack,
+      source: entry.source,
+      bytes: bytes.byteLength,
+      sha256: sha256Hex(bytes),
+    });
+  }
+  assets.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const manifest = {
+    version: 1 as const,
+    packs: AUDIO_PACKS.map(audioPackForManifest),
+    assets,
+  };
+  await mkdir(AUDIO_DIR, { recursive: true });
+  await writeFile(AUDIO_MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+async function readAudioManifestIfPresent(): Promise<
+  ReturnType<typeof validateAudioManifest> | undefined
+> {
+  try {
+    const text = await readFile(AUDIO_MANIFEST_PATH, 'utf8');
+    return validateAudioManifest(JSON.parse(text) as unknown);
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+async function checkCommittedAudioManifest(): Promise<void> {
+  const manifest = await readAudioManifestIfPresent();
+  if (manifest === undefined) {
+    throw new Error(`audio fetch: ${AUDIO_MANIFEST_PATH} is missing`);
+  }
+
+  const result = await verifyAudioManifestFiles(
+    manifest,
+    async (file) => readFile(join(AUDIO_DIR, file)),
+    sha256Hex,
+  );
+  for (const error of result.errors) {
+    console.error(`audio: ${error}`);
+  }
+  if (!result.ok) {
+    throw new Error(`audio fetch: ${result.errors.length} asset checksum problem(s)`);
+  }
+
+  for (const pack of AUDIO_PACKS) {
+    const note = join(AUDIO_LICENSES_DIR, `${pack.id}.txt`);
+    const text = await readFile(note, 'utf8');
+    if (text.trim().length === 0) {
+      throw new Error(`audio fetch: empty license file ${note}`);
+    }
+  }
+  const licenses = await readFile(join(AUDIO_DIR, 'LICENSES.md'), 'utf8');
+  for (const pack of AUDIO_PACKS) {
+    if (!licenses.includes(pack.id) || !licenses.includes('CC0-1.0')) {
+      throw new Error(`audio fetch: LICENSES.md missing ${pack.id} CC0-1.0 entry`);
+    }
+  }
+
+  const total = manifest.assets.reduce((sum, asset) => sum + asset.bytes, 0);
+  console.log(`audio: ${result.checked} assets verified (${total} bytes / 2000000 budget)`);
+}
+
 function parseArgs(argv: readonly string[]): CliOptions {
   let check = false;
   let write = false;
+  let audioOnly = false;
   let source: string | undefined;
   let index = 0;
 
@@ -637,56 +1054,85 @@ function parseArgs(argv: readonly string[]): CliOptions {
       write = true;
       continue;
     }
+    if (arg === '--audio-only') {
+      audioOnly = true;
+      continue;
+    }
     if (arg === '--source') {
       const value = argv[index];
       index += 1;
       if (value === undefined) {
-        throw new Error('art fetch: --source needs a directory');
+        throw new Error('fetch: --source needs a directory');
       }
       source = value;
       continue;
     }
-    throw new Error(`art fetch: unknown argument "${arg}"`);
+    throw new Error(`fetch: unknown argument "${arg}"`);
   }
 
-  return { check, write, source };
+  return { check, write, audioOnly, source };
 }
 
 async function run(argv: readonly string[]): Promise<void> {
   const options = parseArgs(argv);
   if (options.check) {
-    await checkCommittedManifest();
+    if (!options.audioOnly) {
+      await checkCommittedManifest();
+    }
+    await checkCommittedAudioManifest();
     return;
   }
 
   const roots = new Map<string, string>();
+  const audioRoots = new Map<string, string>();
   if (options.source !== undefined) {
     const sourceDir = resolve(options.source);
-    for (const pack of PACKS) {
-      roots.set(pack.id, join(sourceDir, pack.probeDir));
+    if (!options.audioOnly) {
+      for (const pack of PACKS) {
+        roots.set(pack.id, join(sourceDir, pack.probeDir));
+      }
+    }
+    for (const pack of AUDIO_PACKS) {
+      audioRoots.set(pack.id, join(sourceDir, pack.probeDir));
     }
   } else {
-    for (const pack of PACKS) {
-      const archive = await ensureArchive(pack);
-      const destination = join(EXTRACT_DIR, pack.id);
-      await extractArchive(archive, destination);
-      roots.set(pack.id, destination);
+    if (!options.audioOnly) {
+      for (const pack of PACKS) {
+        const archive = await ensureArchive(pack);
+        const destination = join(EXTRACT_DIR, pack.id);
+        await extractArchive(archive, destination);
+        roots.set(pack.id, destination);
+      }
+    }
+    for (const pack of AUDIO_PACKS) {
+      const archive = await ensureArchive(pack, AUDIO_ARCHIVE_DIR, 'audio');
+      const destination = join(AUDIO_EXTRACT_DIR, pack.id);
+      await extractArchive(archive, destination, 'audio');
+      audioRoots.set(pack.id, destination);
     }
   }
 
-  const existing = await readManifestIfPresent();
-  // `--write` rebuilds from the pinned selection so newly declared assets are
-  // copied before the manifest that lists them is regenerated.
-  const entries: readonly SelectionEntry[] = options.write
-    ? SELECTION
-    : (existing?.assets ?? SELECTION);
-  await copyAssets(entries, roots);
-  await copyLicenses(roots);
-
-  if (options.write) {
-    await writeManifest(SELECTION);
+  if (!options.audioOnly) {
+    const existing = await readManifestIfPresent();
+    // `--write` rebuilds from the pinned selection so newly declared assets are
+    // copied before the manifest that lists them is regenerated.
+    const entries: readonly SelectionEntry[] = options.write
+      ? SELECTION
+      : (existing?.assets ?? SELECTION);
+    await copyAssets(entries, roots);
+    await copyLicenses(roots);
+    if (options.write) {
+      await writeManifest(SELECTION);
+    }
+    await checkCommittedManifest();
   }
-  await checkCommittedManifest();
+
+  await copyAudioAssets(AUDIO_SELECTION, audioRoots);
+  await copyAudioLicenses(audioRoots);
+  if (options.write) {
+    await writeAudioManifest();
+  }
+  await checkCommittedAudioManifest();
 }
 
 if (typeof Bun !== 'undefined' && import.meta.main) {

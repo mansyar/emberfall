@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "interface-sounds",
+      "name": "Kenney Interface Sounds",
+      "author": "Kenney",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/kenney_interfaceSounds.zip",
+      "archive": "kenney_interfaceSounds.zip",
+      "archiveSha256": "f2193d072726d6758a5f7871b2dcc54dcce0d5c35c6f0a62f92549b327c81232"
+    },
+    {
+      "id": "rpg-audio",
+      "name": "Kenney RPG Sound Effects",
+      "author": "Kenney Vleugels",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip",
+      "archive": "RPGsounds_Kenney.zip",
+      "archiveSha256": "3ae398ad63e293f9c450bda22d5d81c3af69c74df66fc1400f33c012c0bbc231"
+    },
+    {
+      "id": "digital-sfx",
+      "name": "Kenney Digital Sound Effects",
+      "author": "Kenney Vleugels",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/Digital_SFX_Set.zip",
+      "archive": "Digital_SFX_Set.zip",
+      "archiveSha256": "022f0f4b73da55989567fe2b373c8af89d74f5d015257e293cab497ca606d063"
+    },
+    {
+      "id": "music-jingles",
+      "name": "Kenney Short Music Jingles",
+      "author": "Kenney Vleugels",
+      "license": "CC0-1.0",
+      "url": "https://opengameart.org/sites/default/files/jingleSounds_Kenney.zip",
+      "archive": "jingleSounds_Kenney.zip",
+      "archiveSha256": "be324b6cf26e35c95c2a344569a2470512819d0246cc81328bef3499de3682e5"
+    }
+  ],
+  "assets": [
+    {
+      "id": "boss.defeat",
+      "file": "music-jingles/jingles_HIT16.ogg",
+      "kind": "jingle",
+      "pack": "music-jingles",
+      "source": "OGG/jingles_HIT/jingles_HIT16.ogg",
+      "bytes": 8445,
+      "sha256": "8b17f8af468e06cc158d5afb3853fde2e4baf9dc072b7f65b9a0fe8cb083ef2c"
+    },
+    {
+      "id": "boss.enrage",
+      "file": "digital-sfx/powerUp12.mp3",
+      "kind": "sfx",
+      "pack": "digital-sfx",
+      "source": "powerUp12.mp3",
+      "bytes": 14040,
+      "sha256": "2e28a0fc250171dd9e149410a7428d683cb7212ed226737975b4a06660a7ca9e"
+    },
+    {
+      "id": "boss.impact",
+      "file": "rpg-audio/metalPot2.ogg",
+      "kind": "sfx",
+      "pack": "rpg-audio",
+      "source": "OGG/metalPot2.ogg",
+      "bytes": 22471,
+      "sha256": "8e1f820d217d380fde10e969d109db34303e3f4d11c3951926eddef813d04ae2"
+    },
+    {
+      "id": "boss.telegraph",
+      "file": "rpg-audio/creak2.ogg",
+      "kind": "sfx",
+      "pack": "rpg-audio",
+      "source": "OGG/creak2.ogg",
+      "bytes": 19012,
+      "sha256": "8a990afdc03aebb91d528f5385e2f95582dbfa8e2c12c71098ab01be9142294a"
+    },
+    {
+      "id": "boss.warden_intro",
+      "file": "music-jingles/jingles_STEEL08.ogg",
+      "kind": "jingle",
+      "pack": "music-jingles",
+      "source": "OGG/jingles_STEEL/jingles_STEEL08.ogg",
+      "bytes": 13885,
+      "sha256": "8b0df04c5e9e1adfd1d7a99c111894956e18374db03c681e14f2fd2c7d387626"
+    },
+    {
+      "id": "boss.weakpoint_break",
+      "file": "interface-sounds/glass_003.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/glass_003.ogg",
+      "bytes": 5732,
+      "sha256": "9a6f16e3c2eff6fe5d017a4755a28306b14555728831cd00d70308e8f9689566"
+    },
+    {
+      "id": "campfire.hit",
+      "file": "rpg-audio/metalPot1.ogg",
+      "kind": "sfx",
+      "pack": "rpg-audio",
+      "source": "OGG/metalPot1.ogg",
+      "bytes": 31619,
+      "sha256": "159def979e8e386c2c539f5e99cc30a080eb2dcb6c911fa2e4ccc0785b2522fd"
+    },
+    {
+      "id": "campfire.stoke_complete",
+      "file": "interface-sounds/confirmation_001.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/confirmation_001.ogg",
+      "bytes": 8968,
+      "sha256": "063564703b6094d70718a3e787a55cc9141611e4ecd6b6637f8828f79b4a8c3a"
+    },
+    {
+      "id": "campfire.stoke_tick",
+      "file": "interface-sounds/tick_004.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/tick_004.ogg",
+      "bytes": 5031,
+      "sha256": "0253d5f7d8d2afbbc370eac2a4539bb844239f0c98343e516d376b137c06d27c"
+    },
+    {
+      "id": "combat.dash",
+      "file": "rpg-audio/cloth1.ogg",
+      "kind": "sfx",
+      "pack": "rpg-audio",
+      "source": "OGG/cloth1.ogg",
+      "bytes": 16508,
+      "sha256": "ddb93a3671233f95da0e0b10367f082f7eb42fa6caaddcf776410aa8833c747d"
+    },
+    {
+      "id": "combat.enemy_death",
+      "file": "rpg-audio/chop.ogg",
+      "kind": "sfx",
+      "pack": "rpg-audio",
+      "source": "OGG/chop.ogg",
+      "bytes": 9370,
+      "sha256": "d00c2b3c9fff07e376145c8c8c45c90e5084ec192f6ce0387db233f7b86f1486"
+    },
+    {
+      "id": "combat.hit",
+      "file": "rpg-audio/metalClick.ogg",
+      "kind": "sfx",
+      "pack": "rpg-audio",
+      "source": "OGG/metalClick.ogg",
+      "bytes": 13615,
+      "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    {
+      "id": "combat.reload",
+      "file": "rpg-audio/metalLatch.ogg",
+      "kind": "sfx",
+      "pack": "rpg-audio",
+      "source": "OGG/metalLatch.ogg",
+      "bytes": 10208,
+      "sha256": "ba9ba60b172b3ebc131a940f25793cd2e207aca7af73dc80d637277f060f1708"
+    },
+    {
+      "id": "flare.trigger",
+      "file": "digital-sfx/phaseJump1.mp3",
+      "kind": "sfx",
+      "pack": "digital-sfx",
+      "source": "phaseJump1.mp3",
+      "bytes": 15357,
+      "sha256": "bf227d8dd70117318e3b4e12c88797fdc4c350fe29211302f539a179a99083c9"
+    },
+    {
+      "id": "ping.help",
+      "file": "interface-sounds/question_002.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/question_002.ogg",
+      "bytes": 9455,
+      "sha256": "46056f10c70dda860e93bd27b66f4d33c0b7154eff28def06471b50028efa5b3"
+    },
+    {
+      "id": "player.downed",
+      "file": "interface-sounds/error_008.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/error_008.ogg",
+      "bytes": 9215,
+      "sha256": "eba17ecb2a426bfd4a8a6acff5f8a86202b6424a77af0fd842e37809a1ab6d81"
+    },
+    {
+      "id": "player.hurt",
+      "file": "interface-sounds/error_003.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/error_003.ogg",
+      "bytes": 12256,
+      "sha256": "885b28175c7b511118bcffab95675b48bbac9005cf6514656ebdad979276b3ab"
+    },
+    {
+      "id": "player.last_ember",
+      "file": "interface-sounds/bong_001.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/bong_001.ogg",
+      "bytes": 4848,
+      "sha256": "d21d0f0b782445db579d11e2506b24cd1ac9d664ee33aeaf807761aa7b6fd710"
+    },
+    {
+      "id": "player.revive_complete",
+      "file": "interface-sounds/confirmation_003.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/confirmation_003.ogg",
+      "bytes": 9535,
+      "sha256": "3091bf0be0497f825769ee0733ca7bdc3bcd59bd6c6e8f2ba8f93d580ff38022"
+    },
+    {
+      "id": "player.revive_tick",
+      "file": "interface-sounds/tick_001.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/tick_001.ogg",
+      "bytes": 4497,
+      "sha256": "9d057b918024c787bbe6c00beed13a7ef72a3fa0c259add3cef36582792f4230"
+    },
+    {
+      "id": "progression.card_pick",
+      "file": "interface-sounds/select_005.ogg",
+      "kind": "sfx",
+      "pack": "interface-sounds",
+      "source": "Audio/select_005.ogg",
+      "bytes": 6767,
+      "sha256": "ad09146e4ea33b931b2f5dfb4051a4f1fe4a36f1a48c42c5e9269c292ae21214"
+    },
+    {
+      "id": "progression.dawn_jingle",
+      "file": "music-jingles/jingles_PIZZA00.ogg",
+      "kind": "jingle",
+      "pack": "music-jingles",
+      "source": "OGG/jingles_PIZZA/jingles_PIZZA00.ogg",
+      "bytes": 10382,
+      "sha256": "b442ade3308a2bbda4b8c572c86f9f1071c7bdbcfb1e6f915d35c605b61bd475"
+    },
+    {
+      "id": "progression.defeat",
+      "file": "music-jingles/jingles_STEEL16.ogg",
+      "kind": "jingle",
+      "pack": "music-jingles",
+      "source": "OGG/jingles_STEEL/jingles_STEEL16.ogg",
+      "bytes": 15473,
+      "sha256": "03f2048dc74dae100bc29b8cd59b4497ac7a057dae32c207916495c5dc214083"
+    },
+    {
+      "id": "progression.night_start",
+      "file": "music-jingles/jingles_NES00.ogg",
+      "kind": "jingle",
+      "pack": "music-jingles",
+      "source": "OGG/jingles_NES/jingles_NES00.ogg",
+      "bytes": 39948,
+      "sha256": "1010c9b566d6c090ff03a4aaaf7439e26eb4cc4f20373800d0b7e6a9057b795d"
+    },
+    {
+      "id": "progression.victory",
+      "file": "music-jingles/jingles_SAX16.ogg",
+      "kind": "jingle",
+      "pack": "music-jingles",
+      "source": "OGG/jingles_SAX/jingles_SAX16.ogg",
+      "bytes": 10588,
+      "sha256": "4d18848cf2d60c39d80808efa747386e329cca246381fc2ee32d16bba915f8b0"
+    },
+    {
+      "id": "weapon.fire.ember_pistol",
+      "file": "digital-sfx/laser1.mp3",
+      "kind": "sfx",
+      "pack": "digital-sfx",
+      "source": "laser1.mp3",
+      "bytes": 26575,
+      "sha256": "64b302be565315557d4b4c6c568329200064e666563cda8340513e07ac2c5c6b"
+    }
+  ]
+}

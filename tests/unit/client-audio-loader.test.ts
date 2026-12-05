@@ -1,0 +1,294 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { CUE_IDS } from '../../client/src/audio/cues';
+import {
+  AudioSampleLoader,
+  type AudioBufferLike,
+  type AudioDecodeContext,
+} from '../../client/src/audio/loader';
+import { validateAudioManifest, type AudioManifest } from '../../client/src/audio/manifest';
+import {
+  createSampleOrSynthRenderer,
+  playProceduralCue,
+  type SynthContextLike,
+} from '../../client/src/audio/synth';
+import type { VoiceRenderRequest } from '../../client/src/audio/types';
+
+const PACK = {
+  id: 'interface-sounds',
+  name: 'Kenney Interface Sounds',
+  author: 'Kenney',
+  license: 'CC0-1.0' as const,
+  url: 'https://example.test/kenney_interfaceSounds.zip',
+  archive: 'kenney_interfaceSounds.zip',
+  archiveSha256: 'a'.repeat(64),
+};
+
+const manifest: AudioManifest = validateAudioManifest({
+  version: 1,
+  packs: [PACK],
+  assets: [
+    {
+      id: 'combat.hit',
+      file: 'interface-sounds/hit.ogg',
+      kind: 'sfx',
+      pack: 'interface-sounds',
+      source: 'Audio/click_003.ogg',
+      bytes: 4,
+      sha256: 'b'.repeat(64),
+    },
+    {
+      id: 'progression.dawn_jingle',
+      file: 'music-jingles/dawn.ogg',
+      kind: 'jingle',
+      pack: 'interface-sounds',
+      source: 'OGG/jingles_PIZZA/jingles_PIZZA00.ogg',
+      bytes: 4,
+      sha256: 'c'.repeat(64),
+    },
+  ],
+});
+
+const decodedBuffer: AudioBufferLike = {
+  duration: 0.5,
+  getChannelData: () => new Float32Array(4),
+};
+
+function param() {
+  return {
+    value: 0,
+    setTargetAtTime: vi.fn(),
+    setValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn(),
+    exponentialRampToValueAtTime: vi.fn(),
+  };
+}
+
+function createContextStub(): {
+  context: SynthContextLike & AudioDecodeContext;
+  counts: {
+    oscillators: number;
+    bufferSources: number;
+    starts: number;
+    stops: number;
+    disconnects: number;
+    decodes: number;
+  };
+} {
+  const counts = {
+    oscillators: 0,
+    bufferSources: 0,
+    starts: 0,
+    stops: 0,
+    disconnects: 0,
+    decodes: 0,
+  };
+  const node = () => ({
+    connect: vi.fn(),
+    disconnect: vi.fn(() => {
+      counts.disconnects += 1;
+    }),
+  });
+
+  const context: SynthContextLike & AudioDecodeContext = {
+    currentTime: 0,
+    sampleRate: 48000,
+    state: 'running',
+    destination: node(),
+    createGain: () => ({ ...node(), gain: param() }),
+    createOscillator: () => {
+      counts.oscillators += 1;
+      return {
+        ...node(),
+        type: 'sine',
+        frequency: param(),
+        start: vi.fn(() => {
+          counts.starts += 1;
+        }),
+        stop: vi.fn(() => {
+          counts.stops += 1;
+        }),
+      };
+    },
+    createBufferSource: () => {
+      counts.bufferSources += 1;
+      return {
+        ...node(),
+        buffer: null,
+        start: vi.fn(() => {
+          counts.starts += 1;
+        }),
+        stop: vi.fn(() => {
+          counts.stops += 1;
+        }),
+      };
+    },
+    createBiquadFilter: () => ({
+      ...node(),
+      type: 'bandpass',
+      frequency: param(),
+      Q: param(),
+    }),
+    createBuffer: (_channels: number, length: number, rate: number) => ({
+      duration: length / rate,
+      getChannelData: () => new Float32Array(length),
+    }),
+    resume: async () => {},
+    suspend: async () => {},
+    decodeAudioData: async () => {
+      counts.decodes += 1;
+      return decodedBuffer;
+    },
+  };
+  return { context, counts };
+}
+
+function response(ok: boolean, bytes = new ArrayBuffer(4)) {
+  return { ok, arrayBuffer: async () => bytes };
+}
+
+function request(
+  cueId: string,
+  context: SynthContextLike & AudioDecodeContext,
+): VoiceRenderRequest {
+  const { context: audioContext } = createContextStub();
+  return {
+    cueId,
+    gainNode: audioContext.createGain(),
+    gain: 0.8,
+    remote: false,
+    context,
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('AudioSampleLoader', () => {
+  it('decodes each file once and shares concurrent requests', async () => {
+    const fetchImpl = vi.fn(async () => response(true));
+    const { context, counts } = createContextStub();
+    const loader = new AudioSampleLoader(manifest, { fetchImpl });
+
+    const [first, second] = await Promise.all([
+      loader.load('combat.hit', context),
+      loader.load('combat.hit', context),
+    ]);
+
+    expect(first).toBe(decodedBuffer);
+    expect(second).toBe(decodedBuffer);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(counts.decodes).toBe(1);
+    expect(await loader.load('combat.hit', context)).toBe(decodedBuffer);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(loader.getAudioState().loadedCount).toBe(1);
+  });
+
+  it('caches failures and never logs console errors', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const { context } = createContextStub();
+    const loader = new AudioSampleLoader(manifest, { fetchImpl });
+
+    expect(await loader.load('combat.hit', context)).toBeNull();
+    expect(await loader.load('combat.hit', context)).toBeNull();
+
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(loader.getAudioState().failedIds).toEqual(['combat.hit']);
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('returns null cleanly on HTTP errors, decode errors, missing context and unknown cues', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { context } = createContextStub();
+    const httpLoader = new AudioSampleLoader(manifest, {
+      fetchImpl: async () => response(false),
+    });
+    const decodeContext = {
+      ...context,
+      decodeAudioData: async () => {
+        throw new Error('bad vorbis');
+      },
+    };
+    const decodeLoader = new AudioSampleLoader(manifest, {
+      fetchImpl: async () => response(true),
+    });
+
+    expect(await httpLoader.load('combat.hit', context)).toBeNull();
+    expect(await decodeLoader.load('combat.hit', decodeContext)).toBeNull();
+    expect(await decodeLoader.load('combat.hit', undefined)).toBeNull();
+    expect(await decodeLoader.load('not.a.cue' as never, context)).toBeNull();
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('preloads every cue and reports loaded telemetry', async () => {
+    const fetchImpl = vi.fn(async () => response(true));
+    const { context } = createContextStub();
+    const loader = new AudioSampleLoader(manifest, { fetchImpl });
+
+    await loader.preload(context);
+
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(loader.get('combat.hit')).toBe(decodedBuffer);
+    expect(loader.get('progression.dawn_jingle')).toBe(decodedBuffer);
+    expect(loader.getAudioState()).toEqual({ loadedCount: 2, failedIds: [] });
+    loader.dispose();
+    expect(loader.get('combat.hit')).toBeNull();
+  });
+});
+
+describe('createSampleOrSynthRenderer', () => {
+  it('plays a cached sample and releases it on end', async () => {
+    const { context, counts } = createContextStub();
+    const loader = new AudioSampleLoader(manifest, { fetchImpl: async () => response(true) });
+    await loader.load('combat.hit', context);
+    const render = createSampleOrSynthRenderer(loader);
+
+    const handle = render(request('combat.hit', context));
+
+    expect(handle).toBeDefined();
+    expect(counts.bufferSources).toBe(1);
+    expect(counts.oscillators).toBe(0);
+    expect(counts.starts).toBe(1);
+    handle?.end();
+    handle?.end();
+    expect(counts.stops).toBe(1);
+  });
+
+  it('falls back to a procedural voice when no sample is cached', () => {
+    const { context, counts } = createContextStub();
+    const loader = new AudioSampleLoader(manifest, { fetchImpl: async () => response(false) });
+
+    const handle = createSampleOrSynthRenderer(loader)(request('combat.hit', context));
+
+    expect(handle?.cueId).toBe('combat.hit');
+    expect(counts.oscillators).toBeGreaterThan(0);
+    expect(counts.starts).toBeGreaterThan(0);
+    handle?.end();
+    expect(counts.stops).toBeGreaterThan(0);
+  });
+});
+
+describe('playProceduralCue', () => {
+  it('produces a distinct, stoppable voice for every committed cue', () => {
+    for (const cueId of CUE_IDS) {
+      const { context, counts } = createContextStub();
+      const handle = playProceduralCue(context, cueId, context.destination, 0.7);
+
+      expect(handle.cueId, cueId).toBe(cueId);
+      expect(counts.oscillators + counts.bufferSources, cueId).toBeGreaterThan(0);
+      expect(counts.starts, cueId).toBeGreaterThan(0);
+      handle.end();
+      handle.end();
+      expect(counts.stops, cueId).toBeGreaterThan(0);
+    }
+  });
+
+  it('supports an unknown cue without throwing', () => {
+    const { context } = createContextStub();
+    expect(() => playProceduralCue(context, 'unknown.cue', context.destination, 1)).not.toThrow();
+  });
+});
