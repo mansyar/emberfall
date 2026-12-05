@@ -131,7 +131,7 @@
 - **Covers:** FR-17, AC-15, AC-17
 - **Touches:** `server/src/dev.ts`, `client/src/dev/**`, `tests/e2e/**`, `tests/integration/dev-console.test.ts`, `README.md`, `docs/GDD.md`
 - **Verification:** `bun run verify && docker build -t emberfall:test . && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **P6.T1: Boss dev verbs** — covers: FR-17
   - [ ] **P6.T1.1:** Implement `boss warden`, `boss hp <n>`, `boss phase <1|2>`, `boss attack <bash|wall|slam|summon>`, and `boss weakpoint <on|off>` under `DEV_TOOLS=1`.
