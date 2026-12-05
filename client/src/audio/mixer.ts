@@ -287,11 +287,13 @@ export class AudioMixer {
         onEnded: () => handle.end(),
       });
     }
-    // A renderer can only signal completion once a context exists. Recording
-    // a pre-unlock handle would wedge a cap slot forever; headless tests with
-    // no renderer still track handles so they can exercise manual end().
-    if (context || this.renderVoice === undefined) {
+    // A renderer can only signal completion when it returns a live handle and
+    // has not already ended synchronously. Headless tests with no renderer
+    // still track handles so they can exercise manual end().
+    if (!ended && (this.renderVoice === undefined || rendered !== undefined)) {
       this.voices.set(handle, cue.priority);
+    } else if (!ended) {
+      voiceGain?.disconnect();
     }
 
     if (cue.duck) {

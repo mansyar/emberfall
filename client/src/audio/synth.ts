@@ -378,6 +378,7 @@ export function playProceduralCue(
     recipe(context, voice, destination, level);
   } catch {
     // NFR-3: keep the mixer alive; a partially built voice is still released.
+    voice.end();
   }
   return voice.handle();
 }

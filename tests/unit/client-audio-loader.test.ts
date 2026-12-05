@@ -376,4 +376,35 @@ describe('renderer completion callbacks', () => {
     expect(peaks[1]).toBeCloseTo(0.16, 6);
     handle?.end();
   });
+
+  it('releases partial nodes and notifies onEnded when a procedural recipe throws', () => {
+    const { context } = createContextStub();
+    let created = 0;
+    const stopSpy = vi.fn();
+    const realCreateOscillator = context.createOscillator.bind(context);
+    context.createOscillator = () => {
+      created += 1;
+      if (created > 1) {
+        throw new Error('node factory failed');
+      }
+      const osc = realCreateOscillator();
+      osc.stop = stopSpy;
+      return osc;
+    };
+
+    let ended = 0;
+    const handle = playProceduralCue(
+      context,
+      'progression.dawn_jingle',
+      context.createGain(),
+      1,
+      () => {
+        ended += 1;
+      },
+    );
+
+    expect(handle).toBeDefined();
+    expect(stopSpy).toHaveBeenCalled();
+    expect(ended).toBe(1);
+  });
 });

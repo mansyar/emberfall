@@ -391,4 +391,21 @@ describe('co-op SFX voice scheduler', () => {
       ducking: false,
     });
   });
+
+  it('does not wedge a voice slot when a renderer ends synchronously or returns undefined', () => {
+    const syncEnd = harness({
+      renderVoice: (request) => {
+        request.onEnded();
+        return { cueId: request.cueId, end: () => {} };
+      },
+    });
+    unlockWithGestures(syncEnd);
+    expect(syncEnd.mixer.playCue('combat.hit')).toBeDefined();
+    expect(syncEnd.mixer.getMixerState().activeVoiceCount).toBe(0);
+
+    const noHandle = harness({ renderVoice: () => undefined });
+    unlockWithGestures(noHandle);
+    expect(noHandle.mixer.playCue('combat.hit')).toBeDefined();
+    expect(noHandle.mixer.getMixerState().activeVoiceCount).toBe(0);
+  });
 });
