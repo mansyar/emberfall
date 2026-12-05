@@ -31,7 +31,11 @@ import {
   SIM,
   STOKE,
   SWARMLING,
+  bossById,
+  bossByKind,
+  bossHpForPlayers,
   enemyByKind,
+  type Boss,
   type Enemy,
   type EnemyBehavior,
   type LightSettings,
@@ -40,6 +44,9 @@ import {
   type RunSettings,
 } from '@emberfall/content';
 import {
+  BOSS_ATTACK_KIND,
+  BOSS_PHASE,
+  BOSS_STATE,
   MAX_EMBERS,
   MAX_ENEMIES,
   MAX_HP,
@@ -49,6 +56,9 @@ import {
   clampCircleToArena,
   lightRadiusForNight,
   resolveCircleObstacles,
+  type BossAttackKind,
+  type BossPhase,
+  type BossState,
   type Vec2,
 } from '@emberfall/shared';
 
@@ -188,6 +198,34 @@ export interface EnemyState {
   fuseAtMs: number;
 }
 
+/**
+ * One server-owned boss. Bosses live outside the enemy list: they never consume
+ * the enemy cap, never gnaw, and only take damage from accepted hit reports.
+ */
+export interface BossEntity {
+  /** Wire u16 from the room's enemy id space; this is the id clients report. */
+  id: number;
+  kind: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  phase: BossPhase;
+  state: BossState;
+  shieldUp: boolean;
+  weakPointUntilMs: number;
+  staggerUntilMs: number;
+  warningUntilMs: number;
+  enragedAtMs: number;
+  nextSummonAtMs: number;
+  rewardsPaid: boolean;
+  /** Phase 3/4 attack fields stay initialized and inert until those phases. */
+  attackKind: BossAttackKind;
+  attackUntilMs: number;
+  attackImpactMs: number;
+  nextAttackAtMs: number;
+}
+
 /** One server-owned enemy projectile in flight. */
 export interface ProjectileState {
   id: number;
@@ -264,6 +302,8 @@ export interface WorldState {
   collisionEnabled: boolean;
   players: Map<string, PlayerCombatState>;
   enemies: EnemyState[];
+  /** At most one boss per room, active on boss nights only. */
+  boss: BossEntity | null;
   nextEnemyId: number;
   started: boolean;
   nextFieldAtMs: number;
@@ -538,6 +578,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     collisionEnabled: true,
     players: new Map(),
     enemies: [],
+    boss: null,
     nextEnemyId: 1,
     started: false,
     nextFieldAtMs: 0,
@@ -662,7 +703,7 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
     state.bleedoutMs = world.revive.bleedoutMs;
   }
 
-  const position = world.collisionEnabled
+  let position = world.collisionEnabled
     ? resolveCircleObstacles(
         { x: report.x, y: report.y },
         previous,
@@ -677,6 +718,23 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
         CAMPSITE.width,
         CAMPSITE.height,
       );
+
+  // The boss body is a soft obstacle: a reported avatar inside it is nudged to
+  // its edge instead of being teleported or damaged by contact.
+  const boss = world.boss;
+  if (boss !== null) {
+    const minDistance = (bossByKind(boss.kind)?.radius ?? 0) + PLAYER_RADIUS_PX;
+    const dx = position.x - boss.x;
+    const dy = position.y - boss.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < minDistance) {
+      const scale = distance > 0 ? minDistance / distance : 1;
+      const x = distance > 0 ? boss.x + dx * scale : boss.x + minDistance;
+      const y = distance > 0 ? boss.y + dy * scale : boss.y;
+      position = clampCircleToArena({ x, y }, PLAYER_RADIUS_PX, CAMPSITE.width, CAMPSITE.height);
+    }
+  }
+
   state.lastPosition = position;
 
   if (state.downed) {
@@ -758,6 +816,7 @@ function endRun(world: WorldState): void {
   world.ended = true;
   world.phase = NIGHT_PHASE.defeat;
   world.enemies = [];
+  world.boss = null;
   world.spawnQueue = [];
   world.projectiles = [];
   world.nightRemainingMs = 0;
@@ -1012,6 +1071,102 @@ function findEnemy(world: WorldState, enemyId: number): EnemyState | undefined {
   return world.enemies.find((enemy) => enemy.id === enemyId);
 }
 
+/** Living players as chase targets, taken from the authoritative roster. */
+function rosterChaseTargets(world: WorldState): ChaseablePlayer[] {
+  return [...world.players.entries()]
+    .filter(([, state]) => isTargetable(state))
+    .map(([id, state]) => ({ id, x: state.lastPosition.x, y: state.lastPosition.y }));
+}
+
+/**
+ * Brings a boss into the world at a clear spawn point. The id comes from the
+ * shared enemy id space so clients can report it as `enemyId` without a new
+ * wire type, but the boss stays outside `world.enemies` and its cap.
+ */
+export function spawnBoss(world: WorldState, config: Boss, simNowMs: number): BossEntity | null {
+  const point = chooseSpawnPoint(world, config.radius, rosterChaseTargets(world));
+  if (point === null) {
+    return null;
+  }
+
+  const maxHp = bossHpForPlayers(config, world.players.size);
+  const boss: BossEntity = {
+    id: world.nextEnemyId,
+    kind: config.kind,
+    x: point.x,
+    y: point.y,
+    hp: maxHp,
+    maxHp,
+    phase: BOSS_PHASE.one,
+    state: BOSS_STATE.warning,
+    shieldUp: true,
+    weakPointUntilMs: 0,
+    staggerUntilMs: 0,
+    warningUntilMs: simNowMs + config.warningMs,
+    enragedAtMs: simNowMs + config.enrage.atMs,
+    nextSummonAtMs: simNowMs + config.enrage.atMs,
+    rewardsPaid: false,
+    attackKind: BOSS_ATTACK_KIND.none,
+    attackUntilMs: 0,
+    attackImpactMs: 0,
+    nextAttackAtMs: 0,
+  };
+  world.nextEnemyId += 1;
+  world.boss = boss;
+  return boss;
+}
+
+/** Switches the Warden to phase two once its HP crosses the content threshold. */
+function enterPhaseTwo(world: WorldState, boss: BossEntity, simNowMs: number): void {
+  const config = bossByKind(boss.kind);
+  if (config === undefined) {
+    return;
+  }
+  boss.phase = BOSS_PHASE.two;
+  boss.state = BOSS_STATE.staggered;
+  boss.shieldUp = false;
+  boss.staggerUntilMs = simNowMs + config.staggerMs;
+  boss.weakPointUntilMs = simNowMs + config.weakPointMs;
+  boss.attackKind = BOSS_ATTACK_KIND.none;
+  boss.attackUntilMs = 0;
+  boss.attackImpactMs = 0;
+  boss.nextAttackAtMs = boss.staggerUntilMs;
+  world.boss = boss;
+}
+
+/**
+ * Pays the death rewards exactly once: embers at the corpse, a fire heal, and
+ * one banked pick for every connected player (downed players included). Ending
+ * the night here means death wins a race against the night clock.
+ */
+function killBoss(world: WorldState, boss: BossEntity, position: Vec2): void {
+  if (boss.rewardsPaid) {
+    return;
+  }
+  boss.rewardsPaid = true;
+  boss.hp = 0;
+  const config = bossByKind(boss.kind);
+  if (config !== undefined) {
+    for (let index = 0; index < config.rewards.embers; index += 1) {
+      if (world.droppedEmbers.length >= MAX_EMBERS) {
+        break;
+      }
+      world.droppedEmbers.push({
+        id: world.nextEmberId,
+        x: position.x,
+        y: position.y,
+      });
+      world.nextEmberId += 1;
+    }
+    world.fireHp = Math.min(world.fireMaxHp, world.fireHp + config.rewards.fireHeal);
+    for (const state of world.players.values()) {
+      state.bankedPicks += config.rewards.bankedPicks;
+    }
+  }
+  world.boss = null;
+  endNight(world);
+}
+
 /**
  * Validates one hit report and applies it when accepted. Checks run in a fixed
  * order so a refusal is deterministic and never mutates HP:
@@ -1051,7 +1206,9 @@ export function acceptHit(
   seq?: number,
 ): HitOutcome {
   const enemy = findEnemy(world, enemyId);
-  const enemyHp = enemy?.hp ?? 0;
+  const boss = world.boss !== null && world.boss.id === enemyId ? world.boss : null;
+  const target: EnemyState | BossEntity | undefined = boss ?? enemy ?? undefined;
+  const enemyHp = target?.hp ?? 0;
   const shooter = world.players.get(playerId);
   if (shooter === undefined || !isTargetable(shooter)) {
     return { accepted: false, reason: 'downed', enemyHp };
@@ -1082,38 +1239,53 @@ export function acceptHit(
     return { accepted: false, reason: 'rate', enemyHp };
   }
 
-  if (enemy === undefined) {
+  if (boss !== null && boss.state === BOSS_STATE.warning) {
+    // Only the entry warning is untargetable. The phase-two stagger opens the
+    // weak point, so a staggered boss must still accept hits.
+    return { accepted: false, reason: 'no_enemy', enemyHp: boss.hp };
+  }
+  if (target === undefined) {
     return { accepted: false, reason: 'no_enemy', enemyHp: 0 };
   }
 
   if (!Number.isFinite(damage) || damage <= 0 || damage > maxDamage + 1e-6) {
-    return { accepted: false, reason: 'damage', enemyHp: enemy.hp };
+    return { accepted: false, reason: 'damage', enemyHp: target.hp };
   }
 
   const shotOrigin = seq === undefined ? undefined : world.shotOrigins.get(playerId)?.get(seq);
   const measuredFrom = shotOrigin ?? from;
   if (
-    Math.hypot(enemy.x - measuredFrom.x, enemy.y - measuredFrom.y) >
+    Math.hypot(target.x - measuredFrom.x, target.y - measuredFrom.y) >
     PISTOL.range + HIT_RANGE_TOLERANCE_PX
   ) {
-    return { accepted: false, reason: 'range', enemyHp: enemy.hp };
+    return { accepted: false, reason: 'range', enemyHp: target.hp };
   }
 
-  enemy.hp -= Math.min(damage, enemy.hp);
-  const killed = enemy.hp <= 0;
+  target.hp -= Math.min(damage, target.hp);
+  const killed = target.hp <= 0;
   if (killed) {
-    const lastPosition = { x: enemy.x, y: enemy.y };
-    enemy.hp = 0;
-    killEnemy(world, enemyId);
-    recordKill(world, playerId);
-    awardEmberDrop(world, shooter, enemy.kind, lastPosition);
+    const lastPosition = { x: target.x, y: target.y };
+    target.hp = 0;
+    if (boss !== null) {
+      killBoss(world, boss, lastPosition);
+    } else {
+      killEnemy(world, enemyId);
+      recordKill(world, playerId);
+      awardEmberDrop(world, shooter, target.kind, lastPosition);
+    }
+  } else if (boss !== null && boss.phase === BOSS_PHASE.one) {
+    const config = bossByKind(boss.kind);
+    const threshold = config === undefined ? 0 : boss.maxHp * config.phase2AtPct;
+    if (boss.hp <= threshold) {
+      enterPhaseTwo(world, boss, world.simTimeMs);
+    }
   }
 
   if (seq !== undefined) {
     rememberHitBody(world, playerId, seq, enemyId);
   }
   recent.push(nowMs);
-  return { accepted: true, enemyHp: enemy.hp, killed };
+  return { accepted: true, enemyHp: target.hp, killed };
 }
 
 function distanceSquared(a: Vec2, b: Vec2): number {
@@ -1282,6 +1454,7 @@ export function startCombat(world: WorldState, players: Iterable<ChaseablePlayer
   }
 
   world.started = true;
+  world.boss = null;
   world.night = 1;
   world.phase = NIGHT_PHASE.night;
   world.nightRemainingMs = world.nights[0]?.durationMs ?? 0;
@@ -1330,6 +1503,7 @@ export function jumpToNight(world: WorldState, night: number): boolean {
   }
 
   world.enemies = [];
+  world.boss = null;
   world.spawnQueue = [];
   world.projectiles = [];
   world.droppedEmbers = [];
@@ -1355,6 +1529,13 @@ export function jumpToNight(world: WorldState, night: number): boolean {
     state.stokeStartMs = null;
   }
   closeStokeChannel(world);
+
+  if (table.bossId !== undefined && table.bossId !== null) {
+    const config = bossById(table.bossId);
+    if (config !== undefined) {
+      spawnBoss(world, config, world.simTimeMs);
+    }
+  }
 
   return true;
 }
@@ -1389,6 +1570,7 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
   const roster = [...players];
 
   world.enemies = [];
+  world.boss = null;
   world.spawnQueue = [];
   world.projectiles = [];
   world.droppedEmbers = [];
@@ -1497,6 +1679,61 @@ function moveAlongField(
   );
   enemy.x = resolved.x;
   enemy.y = resolved.y;
+}
+
+/**
+ * One boss tick. Timers are simulated, never wall-clock, and the body marches
+ * along the fire flow field to a fixed center-distance standoff. It has no
+ * contact hitbox and no fire-damage behavior.
+ */
+function advanceBoss(
+  world: WorldState,
+  boss: BossEntity,
+  config: Boss,
+  simNowMs: number,
+  dtMs: number,
+): void {
+  if (boss.state === BOSS_STATE.warning) {
+    if (simNowMs >= boss.warningUntilMs) {
+      boss.state = BOSS_STATE.active;
+    }
+    return;
+  }
+  if (boss.state === BOSS_STATE.staggered) {
+    if (simNowMs >= boss.staggerUntilMs) {
+      boss.state = BOSS_STATE.active;
+    }
+    return;
+  }
+  if (boss.state !== BOSS_STATE.active) {
+    return;
+  }
+
+  const distance = Math.hypot(boss.x - CAMPSITE.fire.x, boss.y - CAMPSITE.fire.y);
+  if (distance <= config.standoffPx) {
+    return;
+  }
+  const field = world.fields.get('fire');
+  if (field === undefined) {
+    return;
+  }
+  const direction = sampleDirection(field, CAMPSITE.width, CAMPSITE.height, boss);
+  if (direction.x === 0 && direction.y === 0) {
+    return;
+  }
+
+  const speed = config.speed * (boss.phase === BOSS_PHASE.two ? 1 + config.phase2SpeedPct : 1);
+  const stepPx = Math.min((speed * dtMs) / 1000, distance - config.standoffPx);
+  const resolved = resolveCircleObstacles(
+    { x: boss.x + direction.x * stepPx, y: boss.y + direction.y * stepPx },
+    boss,
+    config.radius,
+    CAMPSITE.obstacles,
+    CAMPSITE.width,
+    CAMPSITE.height,
+  );
+  boss.x = resolved.x;
+  boss.y = resolved.y;
 }
 
 /** Moves an enemy directly away from `target`, resolving obstacles. */
@@ -1899,6 +2136,7 @@ export function endNight(world: WorldState): void {
   closeStokeChannel(world);
 
   world.enemies = [];
+  world.boss = null;
   world.spawnQueue = [];
   world.projectiles = [];
   world.pulseRemainingMs = 0;
@@ -2081,6 +2319,7 @@ export function startNextNight(world: WorldState): void {
     world.phase = NIGHT_PHASE.victory;
     world.ended = true;
     world.enemies = [];
+    world.boss = null;
     world.spawnQueue = [];
     world.projectiles = [];
     world.nightRemainingMs = 0;
@@ -2094,6 +2333,14 @@ export function startNextNight(world: WorldState): void {
   world.dawnRemainingMs = 0;
   world.pulseRemainingMs = NIGHT_PULSE_MS;
   world.carriedPoints = 0;
+  world.boss = null;
+  const table = world.nights[world.night - 1];
+  if (table !== undefined && table.bossId !== undefined && table.bossId !== null) {
+    const config = bossById(table.bossId);
+    if (config !== undefined) {
+      spawnBoss(world, config, world.simTimeMs);
+    }
+  }
 }
 
 /**
@@ -2120,6 +2367,7 @@ export function stepWorld(
   }
   if (world.ended) {
     world.enemies = [];
+    world.boss = null;
     world.spawnQueue = [];
     world.projectiles = [];
     return [];
@@ -2172,6 +2420,14 @@ export function stepWorld(
   if (simNowMs >= world.nextFieldAtMs) {
     rebuildFields(world, living);
     world.nextFieldAtMs = simNowMs + FIELD_INTERVAL_MS;
+  }
+
+  const boss = world.boss;
+  if (boss !== null) {
+    const config = bossByKind(boss.kind);
+    if (config !== undefined) {
+      advanceBoss(world, boss, config, simNowMs, dtMs);
+    }
   }
 
   const contacts: EnemyContactEvent[] = [];

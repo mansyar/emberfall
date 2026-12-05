@@ -30,6 +30,7 @@ import {
   type ServerMessage,
   type ShotEventMessage,
   type ShotMessage,
+  type SnapshotBoss,
   type SnapshotEmber,
   type SnapshotEnemy,
   type SnapshotMessage,
@@ -187,7 +188,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
     return world;
   }
 
-  function broadcastSnapshot(room: Room): void {
+  function broadcastSnapshot(room: Room, nowMs: number): void {
     const sockets = socketsByRoom.get(room.code);
     if (sockets === undefined || sockets.size === 0) {
       return;
@@ -217,13 +218,35 @@ export function createServer(options: ServerOptions = {}): GameServer {
       });
     }
 
+    let boss: SnapshotBoss | null = null;
+    const entity = world.boss;
+    if (entity !== null) {
+      const simNowMs = world.simTimeMs;
+      const remaining = (untilMs: number): number => Math.max(0, Math.round(untilMs - simNowMs));
+      boss = {
+        id: entity.id,
+        kind: entity.kind,
+        x: entity.x,
+        y: entity.y,
+        hp: Math.max(0, Math.round(entity.hp)),
+        maxHp: Math.round(entity.maxHp),
+        phase: entity.phase,
+        state: entity.state,
+        shieldUp: entity.shieldUp,
+        weakPointMs: remaining(entity.weakPointUntilMs),
+        enrageMs: remaining(entity.enragedAtMs),
+        warningMs: remaining(entity.warningUntilMs),
+        attackKind: entity.attackKind,
+        attackImpactMs: remaining(entity.attackImpactMs),
+      };
+    }
+
     const message: SnapshotMessage = {
       type: 'snapshot',
       tick,
-      // Phase 1 only wires the v7 fields; the boss simulation and server clock
-      // are supplied by the next phase.
-      serverTimeMs: 0,
-      boss: null,
+      // u32 milliseconds since this server booted; sim deadlines use sim time.
+      serverTimeMs: Math.max(0, nowMs - startedAtMs) >>> 0,
+      boss,
       roomCode: room.code,
       night: world.night,
       phase: world.phase,
@@ -440,7 +463,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       attach(socket, room, playerId);
       sendWelcome(socket, room, playerId);
       sendLoadout(socket, world, playerId);
-      broadcastSnapshot(room);
+      broadcastSnapshot(room, Date.now());
       return;
     }
 
@@ -467,7 +490,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       beginDawnOffer(world, playerId);
       sendOffer(socket, world, playerId);
     }
-    broadcastSnapshot(joined.room);
+    broadcastSnapshot(joined.room, Date.now());
   }
 
   function handleState(socket: Socket, message: StateMessage): void {
@@ -881,7 +904,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
     restartRun(world, room.players.values());
     // Arm the idempotent window: a second press a moment later must not error.
     restartedRooms.add(room.code);
-    broadcastSnapshot(room);
+    broadcastSnapshot(room, Date.now());
 
     const sockets = socketsByRoom.get(room.code);
     if (sockets === undefined || sockets.size === 0) {
@@ -1067,7 +1090,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
     if (result.ok && verb === 'restart') {
       sendRoomLoadouts(room, world);
-      broadcastSnapshot(room);
+      broadcastSnapshot(room, Date.now());
     }
 
     // The invulnerability switch is the one dev edit every client should see,
@@ -1133,7 +1156,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         removePlayer(world, playerId);
         evaluateEnd(world, room.players.values());
       }
-      broadcastSnapshot(room);
+      broadcastSnapshot(room, Date.now());
     }
   }
 
@@ -1243,7 +1266,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
           world.offersIssued = true;
         }
       }
-      broadcastSnapshot(room);
+      broadcastSnapshot(room, nowMs);
     }
   }, TICK_MS);
 
