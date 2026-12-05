@@ -120,7 +120,11 @@
 - **Covers:** FR-1, FR-2, FR-4, FR-5, FR-7, FR-8, NFR-3, AC-1, AC-2, AC-3, AC-4, AC-5, AC-7, AC-8
 - **Touches:** `tests/e2e/audio.spec.ts`
 - **Verification:** `bun run fetch-assets:check && bun run verify && bun run test:e2e -- tests/e2e/audio.spec.ts && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P6.T1: Add Playwright tests for volume/mute persistence, `M` suppression, and Lobby-to-HUD sync** — covers: AC-1, AC-7, NFR-3
-- [ ] **P6.T2: Add Playwright tests for live match audio telemetry, dynamic mix updates, and leave/restart reset** — covers: AC-2, AC-4, AC-5, AC-8, NFR-3
+- [x] **P6.T1: Add Playwright tests for volume/mute persistence, `M` suppression, and Lobby-to-HUD sync** — covers: AC-1, AC-7, NFR-3
+- [x] **P6.T2: Add Playwright tests for live match audio telemetry, dynamic mix updates, and leave/restart reset** — covers: AC-2, AC-4, AC-5, AC-8, NFR-3
+
+**Result:** verified
+**Checkpoint:** 556fbcd
+**Evidence:** conductor/tracks/20261206-audio-foundation/verification/phase-6.md
