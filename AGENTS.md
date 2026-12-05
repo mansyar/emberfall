@@ -1,6 +1,7 @@
 # Emberfall
 
 <!-- conductor:start -->
+
 ## Conductor
 
 This project uses Conductor for spec-driven development.
@@ -12,4 +13,5 @@ This project uses Conductor for spec-driven development.
 - Treat `conductor/tracks/*/plan.md`, `metadata.json`, `tracks.md`, and
   `review.md` as Conductor state. Do not edit them outside the Conductor
   workflow.
+
 <!-- conductor:end -->
