@@ -170,6 +170,9 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
     }
 
     await dev(aria, 'pause off');
+    // Half speed doubles the real-time window before the Warden reaches its
+    // standoff and starts an attack, which buys a slow runner several samples.
+    await dev(aria, 'timescale 0.5');
     await expect
       .poll(async () => (await bossState(bram))?.state, { timeout: 10000 })
       .toBe(BOSS_STATE.active);
@@ -189,13 +192,15 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
           }
           return Math.hypot(boss.x - CAMPSITE.fire.x, boss.y - CAMPSITE.fire.y);
         },
-        { timeout: 30000, intervals: [100] },
+        { timeout: 60_000, intervals: [250] },
       )
       .toBeLessThan(450);
     await dev(aria, 'pause on');
     await runDevCommand(aria, 'boss attack wall', 'Warden wall attack started.');
-    await dev(aria, 'pause off');
+    // Slow first, then run: unpausing before the timescale lands would burn
+    // wall-clock seconds of a one-timescale wind-up on a slow runner.
     await dev(aria, 'timescale 0.25');
+    await dev(aria, 'pause off');
     // A fixed pause point beats polling the dev console: each state read is a
     // WebSocket round trip through a busy renderer, and on a slow runner the
     // 3.3-second wall can expire between samples. At quarter speed 1.5 s of
