@@ -726,6 +726,24 @@ describe('boss enrage (AC-9)', () => {
     expect(second.lastBossAttack?.impactAtSimMs).toBe(800);
   });
 
+  it('prefers Shield Wall in phase 1 and Slam in phase 2 over a ready Bash', () => {
+    const first = bossWorld();
+    const firstBoss = rangedBoss(first, WARDEN.standoffPx);
+    firstBoss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = 1_000_000;
+    firstBoss.nextAttackAtMs = 0;
+    stepWorld(first, rosterFor(['p1']), first.simTimeMs, 50);
+    expect(firstBoss.attackKind).toBe(BOSS_ATTACK_KIND.wall);
+
+    const second = bossWorld();
+    const secondBoss = rangedBoss(second, WARDEN.standoffPx);
+    secondBoss.phase = BOSS_PHASE.two;
+    secondBoss.shieldUp = false;
+    secondBoss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = 1_000_000;
+    secondBoss.nextAttackAtMs = 0;
+    stepWorld(second, rosterFor(['p1']), second.simTimeMs, 50);
+    expect(secondBoss.attackKind).toBe(BOSS_ATTACK_KIND.slam);
+  });
+
   it('exposes a positive enrage timer that reaches zero once enrage fires', () => {
     const world = bossWorld();
     const boss = rangedBoss(world, 200);

@@ -39,6 +39,7 @@ const PULSE_MS = 500;
 export class BossVisual {
   readonly container = new Container();
   readonly telegraph = new Graphics();
+  readonly kind: number;
 
   private readonly body = new Container();
   private readonly shape = new Graphics();
@@ -56,9 +57,10 @@ export class BossVisual {
   private warningVisible = false;
   private boss: SnapshotBoss | null = null;
 
-  constructor(loader: AssetLoader | null, reducedMotion = false) {
+  constructor(kind: number, loader: AssetLoader | null, reducedMotion = false) {
     this.reducedMotion = reducedMotion;
-    const spriteId = bossSpriteForKind(WARDEN.kind);
+    this.kind = kind;
+    const spriteId = bossSpriteForKind(kind);
     const bodyTexture = spriteId !== null && loader !== null ? loader.get(spriteId) : null;
     const shieldTexture = loader !== null ? loader.get(SHIELD_ID) : null;
     const plan = bossVisualPlan(

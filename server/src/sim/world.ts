@@ -2167,15 +2167,22 @@ function advanceBoss(
     return;
   }
 
-  const order =
-    boss.phase === BOSS_PHASE.two
-      ? [BOSS_ATTACK_KIND.summon, BOSS_ATTACK_KIND.slam, BOSS_ATTACK_KIND.bash]
-      : [BOSS_ATTACK_KIND.summon, BOSS_ATTACK_KIND.bash, BOSS_ATTACK_KIND.wall];
+  // One fixed priority order; phase and availability filter it rather than
+  // reorder it, so Wall preempts Bash in phase 1 and Slam preempts it in phase 2.
+  const order: BossAttackKind[] = [
+    BOSS_ATTACK_KIND.summon,
+    BOSS_ATTACK_KIND.wall,
+    BOSS_ATTACK_KIND.slam,
+    BOSS_ATTACK_KIND.bash,
+  ];
   for (const kind of order) {
+    if (!bossAttackReady(boss, kind, simNowMs)) {
+      continue;
+    }
     if (kind === BOSS_ATTACK_KIND.summon && boss.enraged) {
       continue;
     }
-    if (bossAttackReady(boss, kind, simNowMs) && startBossAttack(world, kind, simNowMs)) {
+    if (startBossAttack(world, kind, simNowMs)) {
       return;
     }
   }

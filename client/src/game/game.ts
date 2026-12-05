@@ -34,6 +34,7 @@ import type {
 } from '@emberfall/shared';
 import {
   BASE_MAX_HP,
+  BOSS_ATTACK_KIND,
   BOSS_STATE,
   computeStats,
   DASH_SPEED,
@@ -94,7 +95,12 @@ import {
   stepAmmo,
   type AmmoState,
 } from './ammo';
-import { bossAttackHitsPlayer, bossFxEvents, bossKnockbackVector } from './boss';
+import {
+  bossFxEvents,
+  resolveBossImpact,
+  shouldCancelBossAttack,
+  synthesizeBossAttack,
+} from './boss';
 import { moveWithCollision } from './collision';
 import { canPlayerAct, canPlayerMove, isSpectating, moveSpeedFor } from './control';
 import {
@@ -257,6 +263,8 @@ export class Game {
   private bossVisual: BossVisual | null = null;
   private readonly bossBursts: BossBurst[] = [];
   private readonly appliedBossAttacks = new Set<number>();
+  /** Negative, decreasing ids mark attacks synthesized from a mid-join snapshot. */
+  private nextLocalBossAttackId = -1;
   private pendingRoster: readonly RosterEntry[] | null = null;
   private readonly world = new Container();
   private readonly backgroundLayer = new Container();
@@ -505,8 +513,28 @@ export class Game {
       this.vfx?.emit('death', bossFx.death.x, bossFx.death.y);
       this.latestBossAttack = null;
     }
-    if (message.boss === null) {
+    // A snapshot showing the boss gone, no attack, or a different active kind
+    // cancels the local windup; a same-kind snapshot does not (F1).
+    if (shouldCancelBossAttack(message.boss, this.latestBossAttack?.message ?? null)) {
       this.latestBossAttack = null;
+    }
+    // A mid-join client never receives the start event; rebuild the tell from
+    // the snapshot itself. Synthesis happens only after the cancel check, so a
+    // none snapshot can never resurrect a canceled attack (F2).
+    if (
+      this.latestBossAttack === null &&
+      message.boss !== null &&
+      message.boss.attackKind !== BOSS_ATTACK_KIND.none
+    ) {
+      const synthesized = synthesizeBossAttack(
+        message.boss,
+        message.serverTimeMs,
+        this.nextLocalBossAttackId,
+      );
+      if (synthesized !== null) {
+        this.nextLocalBossAttackId -= 1;
+        this.latestBossAttack = { message: synthesized, localReceivedAtMs: performance.now() };
+      }
     }
     this.night = message.night;
     this.remainingMs = message.remainingMs;
@@ -912,6 +940,16 @@ export class Game {
     if (this.latestBossAttack?.message.attackId === message.attackId) {
       return;
     }
+    // A synthesized tell is provisional: the real server event supersedes it.
+    // Preserve the applied marker so one attack can never damage twice.
+    const prior = this.latestBossAttack;
+    if (
+      prior !== null &&
+      prior.message.attackId < 0 &&
+      this.appliedBossAttacks.has(prior.message.attackId)
+    ) {
+      this.appliedBossAttacks.add(message.attackId);
+    }
     this.latestBossAttack = { message, localReceivedAtMs };
   }
 
@@ -920,27 +958,25 @@ export class Game {
     if (pending === null) {
       return;
     }
-    const serverNowMs = nowMs + this.serverTimeOffsetMs;
-    if (serverNowMs < pending.message.impactAtMs) {
+    const effect = resolveBossImpact(
+      pending.message,
+      nowMs,
+      this.serverTimeOffsetMs,
+      this.appliedBossAttacks,
+      { x: this.localState.x, y: this.localState.y, radiusPx: PLAYER_RADIUS_PX },
+    );
+    if (effect === null) {
       return;
     }
-    if (this.appliedBossAttacks.has(pending.message.attackId)) {
-      return;
-    }
-    this.appliedBossAttacks.add(pending.message.attackId);
-    if (
-      bossAttackHitsPlayer(pending.message, this.localState.x, this.localState.y, PLAYER_RADIUS_PX)
-    ) {
-      this.applyLocalContact(
-        {
-          x: pending.message.x,
-          y: pending.message.y,
-          radius: pending.message.radius,
-          damage: pending.message.damage,
-        },
-        bossKnockbackVector(pending.message, this.localState.x, this.localState.y),
-      );
-    }
+    this.applyLocalContact(
+      {
+        x: pending.message.x,
+        y: pending.message.y,
+        radius: pending.message.radius,
+        damage: effect.damage,
+      },
+      effect.knockback,
+    );
   }
 
   getLocalState(): LocalState {
@@ -1511,8 +1547,12 @@ export class Game {
       return;
     }
     let visual = this.bossVisual;
+    if (visual !== null && visual.kind !== boss.kind) {
+      this.clearBossVisual();
+      visual = null;
+    }
     if (visual === null) {
-      visual = new BossVisual(this.artLoader, this.reducedMotion);
+      visual = new BossVisual(boss.kind, this.artLoader, this.reducedMotion);
       this.bossVisual = visual;
       this.bossLayer.addChild(visual.telegraph, visual.container);
     }

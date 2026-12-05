@@ -2,10 +2,18 @@
  * Pure boss presentation logic (FR-14–16). No Pixi, DOM, or server imports:
  * the telegraph clock, HUD model, and art plans can be unit-tested in Node.
  */
-import { WARDEN } from '@emberfall/content';
+import {
+  bossByKind,
+  CAMPSITE,
+  WARDEN,
+  type Boss,
+  type BossAttack,
+  type BossAttackId,
+} from '@emberfall/content';
 import {
   BOSS_ATTACK_KIND,
   BOSS_STATE,
+  type BossAttackKind,
   type BossAttackMessage,
   type SnapshotBoss,
 } from '@emberfall/shared';
@@ -22,8 +30,11 @@ export const BOSS_WEAK_POINT_COLOR = COLOR_AMBER;
 export const BOSS_TELEGRAPH_COLOR = '#e94560';
 /** White outline that keeps the telegraph readable over the arena. */
 export const BOSS_TELEGRAPH_EDGE = '#ffffff';
-/** Shield Wall's event has no radius; draw a readable front arc at this size. */
-export const BOSS_TELEGRAPH_WALL_RADIUS_PX = 40;
+/**
+ * Shield Wall's event has no radius; draw the tell at the real front-arc
+ * engagement range so a shooter standing 200 px ahead still sees it.
+ */
+export const BOSS_TELEGRAPH_WALL_RADIUS_PX = 520;
 /** Summon's event has no radius; draw a readable ring at this size. */
 export const BOSS_TELEGRAPH_SUMMON_RADIUS_PX = 28;
 /** The Warden is a 16×16 tile drawn at 2×, like the survivor. */
@@ -69,9 +80,25 @@ export interface BossFxEvents {
   readonly death: { readonly x: number; readonly y: number } | null;
 }
 
-/** Maps the boss content kind to its pinned manifest id. */
+/** Countdown starts only inside this window; before it the HUD stays quiet. */
+export const BOSS_ENRAGE_TELL_MS = 90_000;
+
+/** The one boss with pinned art; every other kind falls back to a drawn shape. */
+const BOSS_SPRITE_BY_KIND: Readonly<Record<number, string>> = {
+  [WARDEN.kind]: 'actor.warden',
+};
+
+/** Resolves art by `boss.kind`; content lookup keeps unknown kinds off the Warden sprite. */
 export function bossSpriteForKind(kind: number): string | null {
-  return kind === WARDEN.kind ? 'actor.warden' : null;
+  if (bossByKind(kind) === undefined) {
+    return null;
+  }
+  return BOSS_SPRITE_BY_KIND[kind] ?? null;
+}
+
+/** Resolves the HUD name from content, never hard-coded to the Warden. */
+export function bossNameForKind(kind: number): string {
+  return bossByKind(kind)?.name ?? 'Boss';
 }
 
 /** True only when the pinned sprite should be drawn; otherwise draw a shape. */
@@ -102,13 +129,18 @@ export function bossHudModel(boss: SnapshotBoss | null): BossHudModel | null {
   }
 
   const enraged = boss.enrageMs <= 0;
+  const enrageLabel = enraged
+    ? 'Enraged'
+    : boss.enrageMs <= BOSS_ENRAGE_TELL_MS
+      ? `Enrage ${formatClock(boss.enrageMs)}`
+      : '';
   return {
-    name: WARDEN.name,
+    name: bossNameForKind(boss.kind),
     hpRatio,
     hpFill: `${(hpRatio * 100).toFixed(1)}%`,
     hpLabel: `HP ${Math.round(boss.hp)}/${Math.round(boss.maxHp)}`,
     meta: meta.join(' · '),
-    enrageLabel: enraged ? 'Enraged' : `Enrage ${formatClock(boss.enrageMs)}`,
+    enrageLabel,
     enraged,
     nightTimerHidden: true,
   };
@@ -251,4 +283,155 @@ export function bossFxEvents(
       ? { x: previous.x, y: previous.y }
       : null;
   return { shatter, death };
+}
+
+/**
+ * A snapshot invalidates the pending attack when the boss is gone or now
+ * reports a different (or no) attack. A snapshot reporting the same active
+ * kind is not a cancel: the attack event follows its start snapshot in the
+ * same tick (F1).
+ */
+export function shouldCancelBossAttack(
+  boss: SnapshotBoss | null,
+  pending: BossAttackMessage | null,
+): boolean {
+  if (pending === null) {
+    return false;
+  }
+  if (boss === null) {
+    return true;
+  }
+  return boss.attackKind === BOSS_ATTACK_KIND.none || boss.attackKind !== pending.attackKind;
+}
+
+const ATTACK_ID_BY_KIND: Readonly<Partial<Record<BossAttackKind, BossAttackId>>> = {
+  [BOSS_ATTACK_KIND.bash]: 'bash',
+  [BOSS_ATTACK_KIND.wall]: 'wall',
+  [BOSS_ATTACK_KIND.slam]: 'slam',
+  [BOSS_ATTACK_KIND.summon]: 'summon',
+};
+
+function attackForKind(config: Boss, kind: BossAttackKind): BossAttack | undefined {
+  const id = ATTACK_ID_BY_KIND[kind];
+  return id === undefined ? undefined : config.attacks.find((attack) => attack.id === id);
+}
+
+/**
+ * Builds the attack a mid-join client missed from the snapshot's own state.
+ * Geometry comes from content resolved by kind (never by array position) and
+ * the id is client-only, so it can never be mistaken for a server event (F2).
+ */
+export function synthesizeBossAttack(
+  boss: SnapshotBoss,
+  serverTimeMs: number,
+  attackId: number,
+): BossAttackMessage | null {
+  if (boss.attackKind === BOSS_ATTACK_KIND.none || boss.state === BOSS_STATE.warning) {
+    return null;
+  }
+  // A lingering active kind with no time left already hit the client; rebuilding
+  // it would deal a second instance of damage under a fresh client-only id.
+  if (boss.attackImpactMs <= 0) {
+    return null;
+  }
+  const config = bossByKind(boss.kind);
+  const attack = config === undefined ? undefined : attackForKind(config, boss.attackKind);
+  if (attack === undefined) {
+    return null;
+  }
+
+  const angle = Math.atan2(CAMPSITE.fire.y - boss.y, CAMPSITE.fire.x - boss.x);
+  let radiusPx = 0;
+  let arcDeg = 360;
+  let damage = 0;
+  let fireDamage = 0;
+  let knockbackPx = 0;
+  switch (attack.id) {
+    case 'bash':
+      radiusPx = attack.rangePx;
+      arcDeg = attack.arcDeg;
+      damage = attack.playerDamage;
+      fireDamage = attack.fireDamage;
+      knockbackPx = attack.knockbackPx;
+      break;
+    case 'wall':
+      arcDeg = attack.blockArcDeg;
+      break;
+    case 'slam':
+      radiusPx = attack.radiusPx;
+      damage = attack.playerDamage;
+      fireDamage = attack.fireDamage;
+      break;
+    case 'summon':
+      break;
+  }
+  return {
+    type: 'bossAttack',
+    attackId,
+    attackKind: boss.attackKind,
+    x: boss.x,
+    y: boss.y,
+    angle,
+    startedAtMs: serverTimeMs,
+    impactAtMs: serverTimeMs + boss.attackImpactMs,
+    radius: radiusPx,
+    arcDeg,
+    damage,
+    fireDamage,
+    knockback: knockbackPx,
+  };
+}
+
+export interface BossImpactTarget {
+  readonly x: number;
+  readonly y: number;
+  readonly radiusPx: number;
+}
+
+export interface BossImpactEffect {
+  /** Positive HP the client's health helper must remove. */
+  readonly damage: number;
+  readonly knockback: { readonly x: number; readonly y: number };
+}
+
+/** The real impact calculation shared by the game loop and its unit tests (F5). */
+export function bossImpactFor(
+  attack: BossAttackMessage,
+  target: BossImpactTarget,
+): BossImpactEffect | null {
+  if (!bossAttackHitsPlayer(attack, target.x, target.y, target.radiusPx)) {
+    return null;
+  }
+  return {
+    damage: attack.damage,
+    knockback: bossKnockbackVector(attack, target.x, target.y),
+  };
+}
+
+/** Due-time plus once-per-attack guard used before applying an impact (F5). */
+export function bossImpactDue(
+  attack: BossAttackMessage,
+  nowMs: number,
+  offsetMs: number,
+  appliedIds: ReadonlySet<number>,
+): boolean {
+  return nowMs + offsetMs >= attack.impactAtMs && !appliedIds.has(attack.attackId);
+}
+
+/**
+ * The complete per-attack resolution: timing, once-only marking, and geometry.
+ * The game loop calls this, so tests exercise the very path that touches HP.
+ */
+export function resolveBossImpact(
+  attack: BossAttackMessage,
+  nowMs: number,
+  offsetMs: number,
+  appliedIds: Set<number>,
+  target: BossImpactTarget,
+): BossImpactEffect | null {
+  if (!bossImpactDue(attack, nowMs, offsetMs, appliedIds)) {
+    return null;
+  }
+  appliedIds.add(attack.attackId);
+  return bossImpactFor(attack, target);
 }
