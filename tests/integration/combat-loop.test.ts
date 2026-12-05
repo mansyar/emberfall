@@ -221,7 +221,9 @@ describe('boss attack frames (AC-8)', () => {
 
     const attack = asBossAttack(await ada.client.waitForType('bossAttack', 12000));
     expect(attack.attackId).toBeGreaterThan(0);
-    expect([BOSS_ATTACK_KIND.bash, BOSS_ATTACK_KIND.wall]).toContain(attack.attackKind);
+    expect([BOSS_ATTACK_KIND.bash, BOSS_ATTACK_KIND.wall, BOSS_ATTACK_KIND.summon]).toContain(
+      attack.attackKind,
+    );
     expect(attack.impactAtMs).toBeGreaterThan(attack.startedAtMs);
     expect(attack.startedAtMs).toBeGreaterThanOrEqual(0);
     expect(attack.x).toBeGreaterThan(0);

@@ -15,7 +15,11 @@ const SHORT_DAWN_MS = 300;
 const port = Number(Bun.env.PORT ?? 3000);
 const server = createServer({
   port,
-  nights: NIGHTS.map((night) => ({ ...night, durationMs: SHORT_NIGHT_MS })),
+  // Short nights must not spawn a boss: a boss night now ends on death, not on this clock.
+  nights: NIGHTS.map(({ bossId: _bossId, ...night }) => ({
+    ...night,
+    durationMs: SHORT_NIGHT_MS,
+  })),
   run: { ...RUN, dawnDurationMs: SHORT_DAWN_MS },
   light: LIGHT,
 });

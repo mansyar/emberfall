@@ -15,7 +15,12 @@ const FAST_DAWN_MS = 90;
 const port = Number(Bun.env.PORT ?? 3000);
 const server = createServer({
   port,
-  nights: NIGHTS.map((night) => ({ ...night, durationMs: FAST_NIGHT_MS })),
+  // This fixture fast-forwards every night; the Warden's night must not spawn
+  // a boss whose clock no longer ends on the table duration.
+  nights: NIGHTS.map(({ bossId: _bossId, ...night }) => ({
+    ...night,
+    durationMs: FAST_NIGHT_MS,
+  })),
   run: { ...RUN, dawnDurationMs: FAST_DAWN_MS },
   light: LIGHT,
 });

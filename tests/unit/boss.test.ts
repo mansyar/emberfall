@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BASE_MAX_HP,
   BOSS_ATTACK_KIND,
   BOSS_PHASE,
   BOSS_STATE,
   MAX_EMBERS,
+  MAX_ENEMIES,
   MAX_HP,
   NIGHT_PHASE,
+  circleIntersectsRect,
   createRng,
 } from '@emberfall/shared';
-import { CAMPSITE, NIGHTS, RUN, WARDEN, bossHpForPlayers } from '@emberfall/content';
+import {
+  CAMPSITE,
+  CINDER,
+  NIGHTS,
+  RUN,
+  SHADE,
+  SWARMLING,
+  WARDEN,
+  bossHpForPlayers,
+} from '@emberfall/content';
 
 import {
   PLAYER_RADIUS_PX,
@@ -20,6 +32,7 @@ import {
   ensurePlayer,
   jumpToNight,
   spawnBoss,
+  spawnEnemy,
   startBossAttack,
   stepWorld,
   type BossEntity,
@@ -411,11 +424,12 @@ describe('boss attack geometry (FR-5, FR-7)', () => {
     expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 4820)).toBe(true);
   });
 
-  it('refuses none and summon and rejects attacks during warning or stagger', () => {
+  it('refuses none, gates summon, and rejects attacks during warning or stagger', () => {
     const world = bossWorld();
     const boss = rangedBoss(world, 50);
 
     expect(startBossAttack(world, BOSS_ATTACK_KIND.none, 0)).toBe(false);
+    // Summon is a real attack now, but its phase-one gate is still 12 s away.
     expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(false);
     boss.state = BOSS_STATE.warning;
     expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 0)).toBe(false);
@@ -528,5 +542,199 @@ describe('weak-point damage (FR-10)', () => {
       enemyHp: 0,
     });
     expect(world.fireHp).toBe(world.fireMaxHp);
+  });
+});
+
+describe('boss summons and caps (AC-6)', () => {
+  /** Starts a summon now and steps past its 500 ms wind-up. */
+  function summonNow(world: WorldState, boss: BossEntity): void {
+    boss.attackKind = BOSS_ATTACK_KIND.none;
+    boss.nextSummonAtMs = world.simTimeMs;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = world.simTimeMs;
+    // Keep the scheduler from starting an unrelated attack during the wind-up.
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.bash] = Number.POSITIVE_INFINITY;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.wall] = Number.POSITIVE_INFINITY;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.slam] = Number.POSITIVE_INFINITY;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, world.simTimeMs)).toBe(true);
+    stepTicks(world, 11);
+  }
+
+  it('spawns three marked Swarmlings at impact with a zero-damage event', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(false);
+    boss.nextSummonAtMs = 0;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = 0;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(true);
+    expect(world.lastBossAttack).toEqual({
+      attackId: 1,
+      kind: BOSS_ATTACK_KIND.summon,
+      x: boss.x,
+      y: boss.y,
+      angle: 0,
+      startedAtSimMs: 0,
+      impactAtSimMs: 500,
+      radius: 0,
+      arcDeg: 360,
+      damage: 0,
+      fireDamage: 0,
+      knockback: 0,
+    });
+    expect(boss.attackUntilMs).toBe(500);
+    // Like every other attack, the cooldown runs from the end of the wind-up.
+    expect(boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon]).toBe(12_500);
+    expect(boss.nextSummonAtMs).toBe(12_500);
+    expect(world.enemies).toHaveLength(0);
+
+    stepTicks(world, 9);
+    expect(world.enemies).toHaveLength(0);
+    stepTicks(world, 2);
+    expect(world.enemies).toHaveLength(3);
+    for (const enemy of world.enemies) {
+      expect(enemy.kind).toBe(SWARMLING.kind);
+      expect(enemy.bossAdd).toBe(true);
+    }
+    expect(world.players.get('p1')?.hp).toBe(BASE_MAX_HP);
+  });
+
+  it('stops at six living phase-one adds but still consumes the summon gate', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+
+    summonNow(world, boss);
+    expect(world.enemies).toHaveLength(3);
+    summonNow(world, boss);
+    expect(world.enemies).toHaveLength(6);
+    summonNow(world, boss);
+    expect(world.enemies).toHaveLength(6);
+    expect(boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon]).toBeGreaterThan(world.simTimeMs);
+  });
+
+  it('does not count or mark pulse trash toward the add cap', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    const trash = spawnEnemy(world, SHADE.kind, rosterFor(['p1']));
+    expect(trash).not.toBeNull();
+    expect(trash?.bossAdd).toBeUndefined();
+
+    summonNow(world, boss);
+    expect(world.enemies.filter((enemy) => enemy.bossAdd === true)).toHaveLength(3);
+    expect(world.enemies).toHaveLength(4);
+
+    for (let index = 0; index < 6; index += 1) {
+      expect(spawnEnemy(world, SHADE.kind, rosterFor(['p1']))).not.toBeNull();
+    }
+    summonNow(world, boss);
+    // Trash is outside the add cap: two more Swarmlings still join the seven Shades.
+    expect(world.enemies).toHaveLength(13);
+    expect(world.enemies.filter((enemy) => enemy.bossAdd === true)).toHaveLength(6);
+    expect(world.enemies.length).toBeLessThanOrEqual(MAX_ENEMIES);
+  });
+
+  it('keeps the six-add cap when pulse trash fills the shared enemy cap', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    summonNow(world, boss);
+    summonNow(world, boss);
+    while (world.enemies.length < MAX_ENEMIES) {
+      expect(spawnEnemy(world, SHADE.kind, rosterFor(['p1']))).not.toBeNull();
+    }
+
+    summonNow(world, boss);
+    expect(world.enemies.filter((enemy) => enemy.bossAdd === true)).toHaveLength(6);
+    expect(world.enemies).toHaveLength(MAX_ENEMIES);
+  });
+
+  it('summons two marked Cinders on a 15 s phase-two gate', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    boss.phase = BOSS_PHASE.two;
+
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(false);
+    boss.nextSummonAtMs = 0;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = 0;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(true);
+    expect(boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon]).toBe(15_500);
+    stepTicks(world, 11);
+    expect(world.enemies).toHaveLength(2);
+    for (const enemy of world.enemies) {
+      expect(enemy.kind).toBe(CINDER.kind);
+      expect(enemy.bossAdd).toBe(true);
+    }
+  });
+
+  it('places adds in clear space beside the boss', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    summonNow(world, boss);
+    expect(world.enemies).toHaveLength(3);
+
+    for (const enemy of world.enemies) {
+      const distance = Math.hypot(enemy.x - boss.x, enemy.y - boss.y);
+      expect(distance).toBeGreaterThanOrEqual(WARDEN.radius + SWARMLING.radius);
+      expect(distance).toBeLessThanOrEqual(WARDEN.radius + SWARMLING.radius + 16);
+      expect(
+        CAMPSITE.obstacles.some((obstacle) =>
+          circleIntersectsRect(enemy, SWARMLING.radius, obstacle),
+        ),
+      ).toBe(false);
+    }
+  });
+});
+
+describe('boss enrage (AC-9)', () => {
+  it('shortens remaining cooldowns by 25 percent at the 120 s boundary', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    expect(boss.enraged).toBe(false);
+    expect(boss.enragedAtMs).toBe(WARDEN.enrage.atMs);
+
+    boss.enragedAtMs = 1000;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.bash] = 2000;
+    world.simTimeMs = 1000;
+    stepWorld(world, rosterFor(['p1']), 1000, 50);
+    expect(boss.enraged).toBe(true);
+    expect(boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.bash]).toBeCloseTo(1750, 5);
+    expect(boss.enragedAtMs).toBeLessThanOrEqual(world.simTimeMs);
+  });
+
+  it('refuses new summons once enraged but still starts shortened Bash and Slam', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    boss.enraged = true;
+    boss.nextSummonAtMs = 0;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = 0;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(false);
+
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 0)).toBe(true);
+    expect(boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.bash]).toBeCloseTo(
+      1320 + 3500 * (1 - WARDEN.enrage.cooldownPct),
+      5,
+    );
+    expect(world.lastBossAttack?.impactAtSimMs).toBe(700);
+
+    const second = bossWorld();
+    const secondBoss = rangedBoss(second, 200);
+    secondBoss.phase = BOSS_PHASE.two;
+    secondBoss.enraged = true;
+    expect(startBossAttack(second, BOSS_ATTACK_KIND.slam, 0)).toBe(true);
+    expect(secondBoss.attackCooldownUntilMs[BOSS_ATTACK_KIND.slam]).toBeCloseTo(
+      1850 + 6000 * (1 - WARDEN.enrage.cooldownPct),
+      5,
+    );
+    expect(second.lastBossAttack?.impactAtSimMs).toBe(800);
+  });
+
+  it('exposes a positive enrage timer that reaches zero once enrage fires', () => {
+    const world = bossWorld();
+    const boss = rangedBoss(world, 200);
+    // The snapshot encodes `remaining(enragedAtMs)`; no wire field changes here.
+    const snapshotEnrageMs = (): number =>
+      Math.max(0, Math.round(boss.enragedAtMs - world.simTimeMs));
+    expect(snapshotEnrageMs()).toBeGreaterThan(0);
+
+    boss.enragedAtMs = world.simTimeMs;
+    expect(snapshotEnrageMs()).toBe(0);
   });
 });
