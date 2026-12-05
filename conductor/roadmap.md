@@ -16,7 +16,6 @@
 
 | id     | title                                                              | type    | priority | depends_on | track                     | origin |
 | ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ------------------------- | ------ |
-| RM-15  | Audio foundation: mixer, SFX, ambience, music, and volume          | feature | high     | —          | 20261206-audio-foundation | user   |
 
 ## Next
 
