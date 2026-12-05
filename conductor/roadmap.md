@@ -16,7 +16,6 @@
 
 | id     | title                                                              | type    | priority | depends_on | track | origin |
 | ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ----- | ------ |
-| RM-3   | Boss framework and the Warden (night 5)                            | feature | high     | —          | 20261205-warden-boss | user   |
 
 ## Next
 
@@ -26,7 +25,7 @@
 | RM-4   | Arsenal foundation: weapon schema, Scattergun, and Needle Bow     | feature | high     | —          | —     | user   |
 | RM-16  | Flame Wand and Chain Spark: burn and chain mechanics              | feature | medium   | RM-4       | —     | user   |
 | RM-22  | Dawn Bell and the full ~22-card pool                              | feature | medium   | RM-16      | —     | user   |
-| RM-5   | The Gaunt: second boss and its night-7 fight                      | feature | medium   | RM-3       | —     | user   |
+| RM-5   | The Gaunt: second boss and its night-7 fight                      | feature | medium   | —          | —     | user   |
 
 ## Later
 
