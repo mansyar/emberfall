@@ -99,6 +99,14 @@ test('Lobby volume and mute persist across reloads, M is suppressed while typing
     await expect(page.locator('#hud-audio-music')).toHaveValue('25');
     await expect(page.locator('#hud-audio-mute')).toHaveAttribute('aria-pressed', 'false');
 
+    const hudAudioBox = await page.locator('#hud-audio').boundingBox();
+    const hudRoomBox = await page.locator('.hud-room').boundingBox();
+    expect(hudAudioBox).not.toBeNull();
+    expect(hudRoomBox).not.toBeNull();
+    if (hudAudioBox && hudRoomBox) {
+      expect(hudAudioBox.y).toBeGreaterThanOrEqual(hudRoomBox.y + hudRoomBox.height);
+    }
+
     await page.locator('#hud-audio-toggle').click();
     await expect(page.locator('#hud-audio-popover')).toBeVisible();
     await expect(page.locator('#hud-audio-toggle')).toHaveAttribute('aria-expanded', 'true');

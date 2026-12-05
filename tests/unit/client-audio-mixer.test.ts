@@ -214,6 +214,45 @@ describe('audio mixer lifecycle', () => {
     expect(h.context.state).toBe('suspended');
   });
 
+  it('retries a rejected resume on the next gesture without rebuilding the context', async () => {
+    const context = new FakeContext();
+    let attempts = 0;
+    context.resume = () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return Promise.reject(new Error('autoplay blocked'));
+      }
+      context.state = 'running';
+      return Promise.resolve();
+    };
+    let creations = 0;
+    const target = new FakeLifecycle();
+    const mixer = new AudioMixer({
+      storage: memoryStorage(),
+      createContext: () => {
+        creations += 1;
+        return context;
+      },
+      now: () => 1000,
+      autoRestoreDuck: false,
+    });
+    mixer.bindLifecycle(target);
+
+    target.fire('pointerdown');
+    await Promise.resolve();
+    expect(attempts).toBe(1);
+    expect(mixer.getMixerState()).toMatchObject({ unlocked: true, suspended: true });
+    expect(creations).toBe(1);
+
+    target.fire('keydown');
+    await Promise.resolve();
+    expect(attempts).toBe(2);
+    expect(context.state).toBe('running');
+    expect(mixer.getMixerState().suspended).toBe(false);
+    expect(creations).toBe(1);
+    mixer.dispose();
+  });
+
   it('rebinds without leaking listeners and tears them all down on dispose', () => {
     const h = harness();
     const first = h.mixer.bindLifecycle(h.target);

@@ -54,12 +54,14 @@ const decodedBuffer: AudioBufferLike = {
   getChannelData: () => new Float32Array(4),
 };
 
-function param() {
+function param(onLinearRamp?: (value: number) => void) {
   return {
     value: 0,
     setTargetAtTime: vi.fn(),
     setValueAtTime: vi.fn(),
-    linearRampToValueAtTime: vi.fn(),
+    linearRampToValueAtTime: vi.fn((value: number) => {
+      onLinearRamp?.(value);
+    }),
     exponentialRampToValueAtTime: vi.fn(),
   };
 }
@@ -74,6 +76,8 @@ function createContextStub(): {
     disconnects: number;
     decodes: number;
   };
+  /** Every started source, so tests can simulate Web Audio's onended callback. */
+  sources: Array<{ onended?: (() => void) | null }>;
 } {
   const counts = {
     oscillators: 0,
@@ -83,6 +87,7 @@ function createContextStub(): {
     disconnects: 0,
     decodes: 0,
   };
+  const sources: Array<{ onended?: (() => void) | null }> = [];
   const node = () => ({
     connect: vi.fn(),
     disconnect: vi.fn(() => {
@@ -98,8 +103,9 @@ function createContextStub(): {
     createGain: () => ({ ...node(), gain: param() }),
     createOscillator: () => {
       counts.oscillators += 1;
-      return {
+      const oscillator = {
         ...node(),
+        onended: null as (() => void) | null,
         type: 'sine',
         frequency: param(),
         start: vi.fn(() => {
@@ -109,11 +115,14 @@ function createContextStub(): {
           counts.stops += 1;
         }),
       };
+      sources.push(oscillator);
+      return oscillator;
     },
     createBufferSource: () => {
       counts.bufferSources += 1;
-      return {
+      const source = {
         ...node(),
+        onended: null as (() => void) | null,
         buffer: null,
         start: vi.fn(() => {
           counts.starts += 1;
@@ -122,6 +131,8 @@ function createContextStub(): {
           counts.stops += 1;
         }),
       };
+      sources.push(source);
+      return source;
     },
     createBiquadFilter: () => ({
       ...node(),
@@ -140,7 +151,7 @@ function createContextStub(): {
       return decodedBuffer;
     },
   };
-  return { context, counts };
+  return { context, counts, sources };
 }
 
 function response(ok: boolean, bytes = new ArrayBuffer(4)) {
@@ -158,6 +169,7 @@ function request(
     gain: 0.8,
     remote: false,
     context,
+    onEnded: () => {},
   };
 }
 
@@ -290,5 +302,78 @@ describe('playProceduralCue', () => {
   it('supports an unknown cue without throwing', () => {
     const { context } = createContextStub();
     expect(() => playProceduralCue(context, 'unknown.cue', context.destination, 1)).not.toThrow();
+  });
+});
+
+describe('renderer completion callbacks', () => {
+  it('notifies once when a cached sample finishes and ignores a later manual stop', async () => {
+    const { context, sources } = createContextStub();
+    const loader = new AudioSampleLoader(manifest, { fetchImpl: async () => response(true) });
+    await loader.load('combat.hit', context);
+    let ended = 0;
+    const handle = createSampleOrSynthRenderer(loader)({
+      ...request('combat.hit', context),
+      onEnded: () => {
+        ended += 1;
+      },
+    });
+
+    expect(handle).toBeDefined();
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.onended).toBeTypeOf('function');
+    sources[0]?.onended?.();
+    expect(ended).toBe(1);
+    handle?.end();
+    expect(ended).toBe(1);
+  });
+
+  it('completes a procedural voice only when its last source ends', () => {
+    const { context, sources } = createContextStub();
+    const loader = new AudioSampleLoader(manifest, { fetchImpl: async () => response(false) });
+    let ended = 0;
+    const handle = createSampleOrSynthRenderer(loader)({
+      ...request('combat.hit', context),
+      onEnded: () => {
+        ended += 1;
+      },
+    });
+
+    expect(handle).toBeDefined();
+    expect(sources.length).toBeGreaterThan(1);
+    for (const source of sources.slice(0, -1)) {
+      source.onended?.();
+      expect(ended).toBe(0);
+    }
+    sources.at(-1)?.onended?.();
+    expect(ended).toBe(1);
+    sources.at(-1)?.onended?.();
+    expect(ended).toBe(1);
+    handle?.end();
+    expect(ended).toBe(1);
+  });
+
+  it('applies request.gain exactly once in the procedural fallback', () => {
+    const { context } = createContextStub();
+    const peaks: number[] = [];
+    context.createGain = () => ({
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      gain: param((value) => peaks.push(value)),
+    });
+    const { context: gainContext } = createContextStub();
+    const loader = new AudioSampleLoader(manifest, { fetchImpl: async () => response(false) });
+    const handle = createSampleOrSynthRenderer(loader)({
+      cueId: 'combat.hit',
+      gainNode: gainContext.createGain(),
+      gain: 0.45,
+      remote: false,
+      context,
+      onEnded: () => {},
+    });
+
+    expect(peaks[0]).toBeCloseTo(0.34, 6);
+    expect(peaks[0]).not.toBeCloseTo(0.34 * 0.45, 6);
+    expect(peaks[1]).toBeCloseTo(0.16, 6);
+    handle?.end();
   });
 });

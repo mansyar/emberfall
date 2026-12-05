@@ -17,12 +17,14 @@ export interface SynthAudioParam extends AudioParamLike {
 export interface SynthOscillator extends AudioNodeLike {
   type: string;
   frequency: SynthAudioParam;
+  onended?: (() => void) | null;
   start(when?: number): void;
   stop(when?: number): void;
 }
 
 export interface SynthBufferSource extends AudioNodeLike {
   buffer: AudioBufferLike | null;
+  onended?: (() => void) | null;
   start(when?: number): void;
   stop(when?: number): void;
 }
@@ -52,10 +54,14 @@ const noiseCache = new WeakMap<SynthContextLike, AudioBufferLike>();
 
 class VoiceBuilder {
   private ended = false;
-  private readonly sources: Array<{ stop(when?: number): void }> = [];
+  private remainingSources = 0;
+  private readonly sources: Array<SynthOscillator | SynthBufferSource> = [];
   private readonly nodes: AudioNodeLike[] = [];
 
-  constructor(private readonly cueId: string) {}
+  constructor(
+    private readonly cueId: string,
+    private onEnded?: () => void,
+  ) {}
 
   addNode<T extends AudioNodeLike>(node: T): T {
     this.nodes.push(node);
@@ -64,6 +70,13 @@ class VoiceBuilder {
 
   addSource(source: SynthOscillator | SynthBufferSource): void {
     this.sources.push(source);
+    this.remainingSources += 1;
+    source.onended = () => {
+      this.remainingSources -= 1;
+      if (this.remainingSources <= 0) {
+        this.end();
+      }
+    };
   }
 
   handle(): VoiceHandle {
@@ -75,6 +88,7 @@ class VoiceBuilder {
     this.ended = true;
     for (const source of this.sources) {
       try {
+        source.onended = null;
         source.stop();
       } catch {
         // Source already stopped; idempotent cleanup is intentional.
@@ -87,6 +101,9 @@ class VoiceBuilder {
         // Node already disconnected; nothing left to release.
       }
     }
+    const callback = this.onEnded;
+    this.onEnded = undefined;
+    callback?.();
   }
 }
 
@@ -352,8 +369,9 @@ export function playProceduralCue(
   cueId: CueId | string,
   destination: AudioNodeLike,
   gain: number,
+  onEnded?: () => void,
 ): VoiceHandle {
-  const voice = new VoiceBuilder(cueId);
+  const voice = new VoiceBuilder(cueId, onEnded);
   const level = Number.isFinite(gain) ? Math.max(0, Math.min(1, gain)) : 0;
   try {
     const recipe = isCueId(cueId) ? RECIPES[cueId] : FALLBACK_VOICE;
@@ -376,13 +394,17 @@ export function createSampleOrSynthRenderer(loader: AudioSampleLoader): VoiceRen
           const source = context.createBufferSource();
           source.buffer = buffer;
           source.connect(request.gainNode);
-          source.start();
           let ended = false;
+          source.onended = () => {
+            request.onEnded();
+          };
+          source.start(context.currentTime);
           return {
             cueId,
             end: () => {
               if (ended) return;
               ended = true;
+              source.onended = null;
               try {
                 source.stop();
               } catch {
@@ -400,6 +422,6 @@ export function createSampleOrSynthRenderer(loader: AudioSampleLoader): VoiceRen
         }
       }
     }
-    return playProceduralCue(context, cueId, request.gainNode, request.gain);
+    return playProceduralCue(context, cueId, request.gainNode, 1, request.onEnded);
   };
 }

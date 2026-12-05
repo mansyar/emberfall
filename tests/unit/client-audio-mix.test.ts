@@ -71,6 +71,7 @@ class FakeGain extends FakeNode implements GainNodeLike {
 class FakeBufferSource extends FakeNode {
   buffer: AudioBufferLike | null = null;
   loop = false;
+  onended?: (() => void) | null;
   startCount = 0;
   stopCount = 0;
 
@@ -87,6 +88,7 @@ class FakeOscillator extends FakeNode {
   type = 'sine';
   readonly frequency = new FakeParam();
   readonly Q = new FakeParam();
+  onended?: (() => void) | null;
   startCount = 0;
   stopCount = 0;
 
@@ -355,6 +357,104 @@ describe('AudioEngine facade', () => {
     engine.playPing('unknown_ping');
     const played = engine.getAudioState().recentCues.map((cue) => cue.cueId);
     expect(played).toEqual(['weapon.fire.ember_pistol', 'ping.help']);
+    engine.dispose();
+  });
+
+  it('frees synth voices on source end so the 16-voice cap never saturates', () => {
+    const context = new FakeContext();
+    let nowMs = 0;
+    const engine = createAudioEngine({
+      createContext: () => context,
+      manifest: { version: 1, packs: [], assets: [] },
+      now: () => nowMs,
+    });
+    engine.unlock();
+    const ambientSources = context.sources.length;
+    const ambientOscillators = context.oscillators.length;
+
+    for (let index = 0; index < 20; index += 1) {
+      nowMs += 5000;
+      expect(engine.playCue('combat.hit'), `cue ${index}`).toBeDefined();
+      for (const source of context.sources.slice(ambientSources)) source.onended?.();
+      for (const oscillator of context.oscillators.slice(ambientOscillators)) {
+        oscillator.onended?.();
+      }
+      expect(engine.getAudioState().activeVoiceCount).toBe(0);
+    }
+    expect(engine.getAudioState().recentCues).toHaveLength(20);
+    engine.dispose();
+  });
+
+  it('omits throttled and capped cues from recent-cue telemetry', () => {
+    let nowMs = 0;
+    const throttled = createAudioEngine({ createContext: () => undefined, now: () => nowMs });
+    expect(throttled.playCue('combat.hit')).toBeDefined();
+    expect(throttled.playCue('combat.hit')).toBeUndefined();
+    expect(throttled.getAudioState().recentCues).toHaveLength(1);
+    throttled.dispose();
+
+    const context = new FakeContext();
+    const capped = createAudioEngine({
+      createContext: () => context,
+      manifest: { version: 1, packs: [], assets: [] },
+      now: () => nowMs,
+    });
+    capped.unlock();
+    for (let index = 0; index < 16; index += 1) {
+      nowMs += 5000;
+      expect(capped.playCue('combat.hit')).toBeDefined();
+    }
+    nowMs += 5000;
+    expect(capped.playCue('combat.hit')).toBeUndefined();
+    expect(capped.getAudioState().recentCues).toHaveLength(16);
+    capped.dispose();
+  });
+
+  it('keeps pre-unlock cues inert and clears live voices on reset', () => {
+    const context = new FakeContext();
+    let nowMs = 0;
+    const engine = createAudioEngine({
+      createContext: () => context,
+      manifest: { version: 1, packs: [], assets: [] },
+      now: () => nowMs,
+    });
+    expect(engine.playCue('combat.hit')).toBeDefined();
+    expect(engine.getAudioState().activeVoiceCount).toBe(0);
+
+    engine.unlock();
+    for (let index = 0; index < 5; index += 1) {
+      nowMs += 5000;
+      engine.playCue('combat.hit');
+    }
+    expect(engine.getAudioState().activeVoiceCount).toBe(5);
+    engine.resetForRun();
+    expect(engine.getAudioState().activeVoiceCount).toBe(0);
+    expect(engine.getAudioState().musicState).toBe('night');
+    engine.dispose();
+  });
+
+  it('cleans up a partially started ambience bed when the wind source throws', () => {
+    const context = new FakeContext();
+    const createBufferSource = context.createBufferSource.bind(context);
+    context.createBufferSource = () => {
+      const source = createBufferSource();
+      if (context.sources.length === 2) {
+        source.start = () => {
+          throw new Error('wind start failed');
+        };
+      }
+      return source;
+    };
+    const engine = createAudioEngine({
+      createContext: () => context,
+      manifest: { version: 1, packs: [], assets: [] },
+      now: () => 0,
+    });
+
+    expect(() => engine.unlock()).not.toThrow();
+    expect(context.sources).toHaveLength(2);
+    expect(context.sources.every((source) => source.stopCount === 1)).toBe(true);
+    expect(context.sources.every((source) => source.connections.length === 0)).toBe(true);
     engine.dispose();
   });
 });

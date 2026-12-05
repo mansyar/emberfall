@@ -42,6 +42,7 @@ export interface AudioControlHost {
 
 export interface AudioControlButton {
   addEventListener(type: 'click', listener: () => void): void;
+  removeEventListener(type: 'click', listener: () => void): void;
   setAttribute(name: string, value: string): void;
   getAttribute(name: string): string | null;
   focus(): void;
@@ -50,6 +51,7 @@ export interface AudioControlButton {
 
 export interface AudioControlSlider {
   addEventListener(type: 'input', listener: () => void): void;
+  removeEventListener(type: 'input', listener: () => void): void;
   value: string;
   setAttribute(name: string, value: string): void;
   getAttribute(name: string): string | null;
@@ -75,6 +77,7 @@ export interface AudioControlsElements {
 
 export interface AudioControlsContainer {
   addEventListener(type: 'pointerdown', listener: () => void): void;
+  removeEventListener(type: 'pointerdown', listener: () => void): void;
 }
 
 function defaultAudioControlHost(): AudioControlHost {
@@ -167,6 +170,7 @@ export class AudioControls {
   private readonly elements: AudioControlsElements;
   private readonly host: AudioControlHost;
   private readonly unsubscribeSettings: () => void;
+  private readonly sliderInputs = new Map<AudioBusId, () => void>();
   private isOpen = false;
   private pointerInside = false;
 
@@ -183,7 +187,9 @@ export class AudioControls {
     elements.toggleButton.addEventListener('click', this.handleToggleClick);
     elements.container.addEventListener('pointerdown', this.handleContainerPointerDown);
     for (const bus of AUDIO_CONTROL_BUSES) {
-      elements.sliders[bus].addEventListener('input', () => this.handleSliderInput(bus));
+      const listener = (): void => this.handleSliderInput(bus);
+      this.sliderInputs.set(bus, listener);
+      elements.sliders[bus].addEventListener('input', listener);
     }
     host.addEventListener('keydown', this.handleHostKeydown);
     host.addEventListener('pointerdown', this.handleHostPointerDown);
@@ -194,6 +200,16 @@ export class AudioControls {
 
   destroy(): void {
     this.unsubscribeSettings();
+    this.elements.muteButton.removeEventListener('click', this.handleMuteClick);
+    this.elements.toggleButton.removeEventListener('click', this.handleToggleClick);
+    this.elements.container.removeEventListener('pointerdown', this.handleContainerPointerDown);
+    for (const bus of AUDIO_CONTROL_BUSES) {
+      const listener = this.sliderInputs.get(bus);
+      if (listener !== undefined) {
+        this.elements.sliders[bus].removeEventListener('input', listener);
+      }
+    }
+    this.sliderInputs.clear();
     this.host.removeEventListener('keydown', this.handleHostKeydown);
     this.host.removeEventListener('pointerdown', this.handleHostPointerDown);
   }

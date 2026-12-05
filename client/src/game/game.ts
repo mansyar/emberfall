@@ -99,6 +99,7 @@ import {
 } from './ammo';
 import {
   bossFxEvents,
+  bossImpactDue,
   resolveBossImpact,
   shouldCancelBossAttack,
   synthesizeBossAttack,
@@ -974,26 +975,35 @@ export class Game {
     if (pending === null) {
       return;
     }
+    const attack = pending.message;
+    // resolveBossImpact marks the id applied before it checks geometry, so this
+    // pre-check fires the impact cue once even when the player dodged the AoE.
+    const resolvedImpact =
+      (attack.attackKind === BOSS_ATTACK_KIND.bash ||
+        attack.attackKind === BOSS_ATTACK_KIND.slam) &&
+      bossImpactDue(attack, nowMs, this.serverTimeOffsetMs, this.appliedBossAttacks);
     const effect = resolveBossImpact(
-      pending.message,
+      attack,
       nowMs,
       this.serverTimeOffsetMs,
       this.appliedBossAttacks,
       { x: this.localState.x, y: this.localState.y, radiusPx: PLAYER_RADIUS_PX },
     );
+    if (resolvedImpact) {
+      this.audio?.playCue('boss.impact');
+    }
     if (effect === null) {
       return;
     }
     this.applyLocalContact(
       {
-        x: pending.message.x,
-        y: pending.message.y,
-        radius: pending.message.radius,
+        x: attack.x,
+        y: attack.y,
+        radius: attack.radius,
         damage: effect.damage,
       },
       effect.knockback,
     );
-    this.audio?.playCue('boss.impact');
   }
 
   getLocalState(): LocalState {
@@ -1302,7 +1312,7 @@ export class Game {
     if (stokeStep.charging) {
       this.audio?.playCue('campfire.stoke_tick');
     }
-    if (stokeStep.send?.phase === 'stop') {
+    if (stokeStep.send?.phase === 'stop' && stokeStep.send.charge > 0) {
       this.audio?.playCue('campfire.stoke_complete');
     }
     if (stokeStep.send !== null) {
@@ -1319,7 +1329,6 @@ export class Game {
       : this.input.read();
     if (this.input.consumePing() && downed && !spectating) {
       this.callbacks.sendHelpPing?.();
-      this.audio?.playPing('help');
     }
     const lightRadiusPx = this.effectiveLightRadiusPx();
     const insideLight = isInsideLight(

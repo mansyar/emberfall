@@ -181,9 +181,11 @@ export class AmbienceController {
       windGain.gain.value = 0.02;
       crackleBand.frequency.value = 1400;
       windLow.frequency.value = 500;
+      // Mark running before the first start() so a failure in the second one
+      // still reaches stop() and releases the partially created bed.
+      this.running = true;
       crackleSource.start(at);
       windSource.start(at);
-      this.running = true;
       this.applyTargets();
     } catch {
       // NFR-3: a broken node factory must not break gameplay or leave partial nodes.

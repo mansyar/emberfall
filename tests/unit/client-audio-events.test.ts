@@ -14,7 +14,6 @@ import {
   detectSnapshotCues,
   isLastEmber,
   musicStateForSnapshot,
-  phaseTransitionCue,
   writeDynamicMixInput,
 } from '../../client/src/audio/events';
 
@@ -87,13 +86,6 @@ describe('snapshot music and mix mapping', () => {
     expect(musicStateForSnapshot(10, NIGHT_PHASE.victory)).toBe('victory');
     expect(musicStateForSnapshot(10, NIGHT_PHASE.defeat)).toBe('defeat');
     expect(musicStateForSnapshot(1, -1)).toBe('lobby');
-  });
-
-  it('names the jingle cues owned by music-state transitions', () => {
-    expect(phaseTransitionCue(NIGHT_PHASE.night, NIGHT_PHASE.dawn)).toBe('progression.dawn_jingle');
-    expect(phaseTransitionCue(NIGHT_PHASE.dawn, NIGHT_PHASE.victory)).toBe('progression.victory');
-    expect(phaseTransitionCue(NIGHT_PHASE.dawn, NIGHT_PHASE.defeat)).toBe('progression.defeat');
-    expect(phaseTransitionCue(NIGHT_PHASE.night, NIGHT_PHASE.night)).toBeUndefined();
   });
 
   it('writes mix values into the caller object without allocating', () => {
@@ -184,25 +176,46 @@ describe('snapshot transition cues', () => {
       detectSnapshotCues(snapshot({ tick: 1 }), snapshot({ tick: 2, boss: boss() }), false),
     ).toEqual(['boss.warden_intro']);
 
-    const broken = boss({ shieldUp: false, weakPointMs: 300, state: BOSS_STATE.staggered });
+    const broken = boss({ weakPointMs: 300, state: BOSS_STATE.staggered });
     const cues = detectSnapshotCues(
       snapshot({ tick: 1, boss: boss() }),
       snapshot({ tick: 2, boss: broken }),
       false,
     );
     expect(cues.filter((cue) => cue === 'boss.weakpoint_break')).toHaveLength(1);
+    expect(
+      detectSnapshotCues(
+        snapshot({ tick: 1, boss: boss({ weakPointMs: 300 }) }),
+        snapshot({ tick: 2, boss: boss() }),
+        false,
+      ),
+    ).not.toContain('boss.weakpoint_break');
 
     expect(
       detectSnapshotCues(
         snapshot({ tick: 1, boss: boss() }),
+        snapshot({ tick: 2, boss: boss({ enrageMs: 0 }) }),
+        false,
+      ),
+    ).toContain('boss.enrage');
+    expect(
+      detectSnapshotCues(
+        snapshot({ tick: 1, boss: boss({ enrageMs: 0, phase: BOSS_PHASE.two }) }),
         snapshot({ tick: 2, boss: boss({ enrageMs: 0, phase: BOSS_PHASE.two }) }),
         false,
       ),
-    ).toEqual(['boss.enrage']);
+    ).not.toContain('boss.enrage');
 
     expect(
       detectSnapshotCues(snapshot({ tick: 1, boss: boss() }), snapshot({ tick: 2 }), false),
     ).toEqual(['boss.defeat']);
+    expect(
+      detectSnapshotCues(
+        snapshot({ tick: 1, boss: boss() }),
+        snapshot({ tick: 2, phase: NIGHT_PHASE.defeat }),
+        false,
+      ),
+    ).not.toContain('boss.defeat');
   });
 });
 

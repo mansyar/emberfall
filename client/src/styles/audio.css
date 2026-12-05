@@ -24,10 +24,10 @@
   right: var(--space-4);
 }
 
-/* Top-right, directly below .hud-room. At 1280x720 this stays clear of
-   .hud-fire/.hud-stoke (centre), .hud-boss (centre-right), and .hud-ping. */
+/* Top-right, below .hud-room. A 16 + (2 x 32) = 80px offset clears the room
+   panel at 1280x720; other HUD clusters stay untouched. */
 .audio-control--hud {
-  top: calc(var(--space-4) + var(--space-6));
+  top: calc(var(--space-4) + var(--space-8) * 2);
   right: var(--space-4);
 }
 

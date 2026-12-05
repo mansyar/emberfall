@@ -20,6 +20,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import type { CueId } from '../client/src/audio/cues';
 import {
+  AUDIO_MAX_TOTAL_BYTES,
   validateAudioManifest,
   verifyAudioManifestFiles,
   type AudioAsset,
@@ -1030,7 +1031,9 @@ async function checkCommittedAudioManifest(): Promise<void> {
   }
 
   const total = manifest.assets.reduce((sum, asset) => sum + asset.bytes, 0);
-  console.log(`audio: ${result.checked} assets verified (${total} bytes / 2000000 budget)`);
+  console.log(
+    `audio: ${result.checked} assets verified (${total} bytes / ${AUDIO_MAX_TOTAL_BYTES} budget)`,
+  );
 }
 
 function parseArgs(argv: readonly string[]): CliOptions {

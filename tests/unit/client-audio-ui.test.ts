@@ -262,6 +262,24 @@ describe('AudioControls', () => {
     audio.setMuted(true);
     expect(fixture.mute.getAttribute('aria-pressed')).toBe('false');
   });
+
+  it('removes every element listener on destroy', () => {
+    const fixture = createFixture(new FakeAudio());
+    const before = fixture.audio.getSettings();
+    fixture.controls.destroy();
+
+    fixture.mute.fire('click');
+    fixture.toggle.fire('click');
+    fixture.container.fire('pointerdown');
+    for (const bus of AUDIO_CONTROL_BUSES) {
+      fixture.sliders[bus].value = '10';
+      fixture.sliders[bus].fire('input');
+    }
+
+    expect(fixture.audio.getSettings()).toEqual(before);
+    expect(fixture.audio.unlockCalls).toBe(0);
+    expect(fixture.popover.hidden).toBe(true);
+  });
 });
 
 describe('shouldIgnoreMuteShortcut', () => {
@@ -387,5 +405,12 @@ describe('audio control markup and styles', () => {
     expect(css).toContain('var(--space-4)');
     expect(css).toContain('.audio-control-popover[hidden]');
     expect(css).toMatch(/\.hud-overlay--ended \{[^}]*z-index: 2;/s);
+  });
+
+  it('places the HUD controls below the room panel', async () => {
+    const css = await audioCss();
+    expect(css).toMatch(
+      /\.audio-control--hud \{[^}]*top: calc\(var\(--space-4\) \+ var\(--space-8\) \* 2\)/s,
+    );
   });
 });

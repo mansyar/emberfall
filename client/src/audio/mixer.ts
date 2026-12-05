@@ -162,7 +162,15 @@ export class AudioMixer {
 
   /** Called by the first gesture or directly by the M shortcut. */
   unlock(): void {
-    if (this.unlocked || this.disposed) {
+    if (this.disposed) {
+      return;
+    }
+    if (this.unlocked) {
+      // Autoplay can reject the first gesture. A later gesture retries the
+      // resume without recreating the context or its buses.
+      if (this.context?.state === 'suspended' && !this.hidden && !this.settings.muted) {
+        void this.resumeContext();
+      }
       return;
     }
     this.unlocked = true;
@@ -254,29 +262,36 @@ export class AudioMixer {
     this.lastCueAtMs.set(cueId, nowMs);
     const gain = cue.baseGain * (options.remote === true ? REMOTE_PLAYER_GAIN : 1);
     const voiceGain = this.makeVoiceGain(cue.bus, gain);
-    let finish = (): void => {
-      this.voices.delete(handle);
-      voiceGain?.disconnect();
+    let rendered: VoiceHandle | undefined;
+    let ended = false;
+    const handle: VoiceHandle = {
+      cueId,
+      end: () => {
+        // Strictly idempotent: a source's onended and a manual stop may race.
+        if (ended) return;
+        ended = true;
+        this.voices.delete(handle);
+        voiceGain?.disconnect();
+        rendered?.end();
+      },
     };
-    const handle: VoiceHandle = { cueId, end: () => finish() };
-    this.voices.set(handle, cue.priority);
 
     const context = this.context;
     if (context && voiceGain) {
-      const rendered = this.renderVoice?.({
+      rendered = this.renderVoice?.({
         cueId,
         gainNode: voiceGain,
         gain,
         remote: options.remote === true,
         context,
+        onEnded: () => handle.end(),
       });
-      if (rendered) {
-        finish = (): void => {
-          this.voices.delete(handle);
-          voiceGain.disconnect();
-          rendered.end();
-        };
-      }
+    }
+    // A renderer can only signal completion once a context exists. Recording
+    // a pre-unlock handle would wedge a cap slot forever; headless tests with
+    // no renderer still track handles so they can exercise manual end().
+    if (context || this.renderVoice === undefined) {
+      this.voices.set(handle, cue.priority);
     }
 
     if (cue.duck) {
@@ -310,6 +325,14 @@ export class AudioMixer {
     };
   }
 
+  /** Frees every live voice slot, e.g. on a room leave or run restart. */
+  stopActiveVoices(): void {
+    for (const handle of Array.from(this.voices.keys())) {
+      handle.end();
+    }
+    this.voices.clear();
+  }
+
   dispose(): void {
     if (this.disposed) {
       return;
@@ -321,10 +344,7 @@ export class AudioMixer {
       clearTimeout(this.duckTimer);
       this.duckTimer = undefined;
     }
-    for (const handle of Array.from(this.voices.keys())) {
-      handle.end();
-    }
-    this.voices.clear();
+    this.stopActiveVoices();
     this.buses.clear();
     this.duckGains.clear();
     this.context = undefined;

@@ -170,12 +170,13 @@ export class AudioEngine {
 
   playCue(cueId: CueId, options: PlayCueOptions = {}): VoiceHandle | undefined {
     if (this.disposed) return undefined;
-    const atMs = this.now();
+    const handle = this.mixer.playCue(cueId, options);
+    if (handle === undefined) return undefined;
     if (this.recentCues.length >= MAX_RECENT_CUES) {
       this.recentCues.shift();
     }
-    this.recentCues.push({ cueId, atMs, remote: options.remote === true });
-    return this.mixer.playCue(cueId, options);
+    this.recentCues.push({ cueId, atMs: this.now(), remote: options.remote === true });
+    return handle;
   }
 
   playWeaponFire(weaponId: string, options?: PlayCueOptions): VoiceHandle | undefined {
@@ -210,6 +211,7 @@ export class AudioEngine {
   /** Room leave / lobby return: calm bed, cozy baseline, no night pulse. */
   resetToLobby(): void {
     if (this.disposed) return;
+    this.mixer.stopActiveVoices();
     this.setMusicState('lobby');
     this.updateMix({
       fireHpRatio: 1,
@@ -222,6 +224,7 @@ export class AudioEngine {
   /** Run restart: Night 1 bed with a fresh, undamaged campfire. */
   resetForRun(): void {
     if (this.disposed) return;
+    this.mixer.stopActiveVoices();
     this.setMusicState('night');
     this.updateMix({
       fireHpRatio: 1,

@@ -81,6 +81,8 @@ export interface VoiceRenderRequest {
   readonly gain: number;
   readonly remote: boolean;
   readonly context: AudioContextLike;
+  /** Notified once by the renderer when its last source finishes. */
+  readonly onEnded: () => void;
 }
 
 /** Phase 2 supplies the sample/procedural source; it must call `end()` on finish. */

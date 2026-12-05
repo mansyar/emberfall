@@ -4,7 +4,6 @@
  * simulation (FR-5, FR-6, NFR-6). Nothing here reads the DOM or Web Audio.
  */
 import {
-  BOSS_PHASE,
   BOSS_STATE,
   NIGHT_PHASE,
   type SnapshotBoss,
@@ -16,23 +15,8 @@ import type { CueId } from './cues';
 import { resolveMusicState } from './mix';
 import type { DynamicMixInput, MusicState } from './types';
 
-/** Dawn, victory and defeat jingles belong to the music controller, so the
- * mapper reports only their target bed; replaying them here would double-fire. */
-export function phaseTransitionCue(previous: number, next: number): CueId | undefined {
-  if (previous === next) {
-    return undefined;
-  }
-  switch (next) {
-    case NIGHT_PHASE.dawn:
-      return 'progression.dawn_jingle';
-    case NIGHT_PHASE.victory:
-      return 'progression.victory';
-    case NIGHT_PHASE.defeat:
-      return 'progression.defeat';
-    default:
-      return undefined;
-  }
-}
+/** Dawn, victory and defeat jingles belong to the music controller's state
+ * transition, so the snapshot mapper never replays them here. */
 
 /** Maps the wire phase (and night number) onto one of the six music beds. */
 export function musicStateForSnapshot(night: number, phase: number): MusicState {
@@ -92,7 +76,11 @@ function anyNewlyDowned(
   return false;
 }
 
-function bossCues(previous: SnapshotBoss | null, next: SnapshotBoss | null): CueId[] {
+function bossCues(
+  previous: SnapshotBoss | null,
+  next: SnapshotBoss | null,
+  nextPhase: number,
+): CueId[] {
   const cues: CueId[] = [];
   if (previous === null && next !== null) {
     cues.push('boss.warden_intro');
@@ -100,18 +88,18 @@ function bossCues(previous: SnapshotBoss | null, next: SnapshotBoss | null): Cue
   if (previous !== null && next !== null && previous.id === next.id) {
     const weakPointBreak =
       (previous.shieldUp && !next.shieldUp) ||
-      (previous.weakPointMs > 0 && next.weakPointMs <= 0) ||
+      (previous.weakPointMs <= 0 && next.weakPointMs > 0) ||
       (previous.state !== BOSS_STATE.staggered && next.state === BOSS_STATE.staggered);
     if (weakPointBreak) {
       cues.push('boss.weakpoint_break');
     }
-    const enraged =
-      next.enrageMs <= 0 && (previous.enrageMs > 0 || previous.phase !== BOSS_PHASE.two);
+    const enraged = previous.enrageMs > 0 && next.enrageMs <= 0;
     if (enraged) {
       cues.push('boss.enrage');
     }
   }
-  if (previous !== null && next === null) {
+  // A wipe already plays progression.defeat through the music controller.
+  if (previous !== null && next === null && nextPhase !== NIGHT_PHASE.defeat) {
     cues.push('boss.defeat');
   }
   return cues;
@@ -146,7 +134,7 @@ export function detectSnapshotCues(
   ) {
     cues.push('progression.night_start');
   }
-  cues.push(...bossCues(previous.boss, next.boss));
+  cues.push(...bossCues(previous.boss, next.boss, next.phase));
   return cues;
 }
 
