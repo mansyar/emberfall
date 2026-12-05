@@ -171,7 +171,7 @@
 - **Covers:** N1, N4
 - **Touches:** `client/src/render/boss.ts`, `tests/unit/client-boss.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** not_started
+- **Status:** in_progress
 
 - [ ] **R2.T1: Cover the near-field Shield Wall zone in the tell (N1)** - covers: N1
 - [ ] **R2.T2: Pin the wall telegraph radius to the pistol engagement range (N4)** - covers: N4
