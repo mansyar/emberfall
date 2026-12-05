@@ -215,11 +215,13 @@ export interface SnapshotProjectile {
 }
 
 /**
- * The boss block of a server snapshot. `kind` is the content discriminator
- * (6 = Warden); timer fields are remaining milliseconds, not wall-clock times.
+ * The boss block of a server snapshot. `id` is the runtime wire id used by
+ * the hit path; `kind` is the content discriminator (6 = Warden). Timer
+ * fields are remaining milliseconds, not wall-clock times.
  * The attack event carries the absolute server timestamps.
  */
 export interface SnapshotBoss {
+  readonly id: number;
   readonly kind: number;
   readonly x: number;
   readonly y: number;

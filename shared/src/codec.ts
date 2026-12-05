@@ -65,10 +65,10 @@ const MAX_BOSS_STATE = 2;
 const MAX_BOSS_ATTACK_KIND = 4;
 const MAX_ATTACK_ARC_DEG = 360;
 /**
- * Snapshot boss block after the presence byte: kind, x, y, hp, maxHp, phase,
- * state, shield, three u32 timers, attack kind and impact timer.
+ * Snapshot boss block after the presence byte: id, kind, x, y, hp, maxHp,
+ * phase, state, shield, three u32 timers, attack kind and impact timer.
  */
-const BOSS_BLOCK_BYTES = 1 + 4 * 4 + 1 + 1 + 1 + 4 * 3 + 1 + 4;
+const BOSS_BLOCK_BYTES = 2 + 1 + 4 * 4 + 1 + 1 + 1 + 4 * 3 + 1 + 4;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -402,6 +402,7 @@ class Writer {
 }
 
 function writeBoss(writer: Writer, boss: SnapshotBoss): void {
+  writer.u16(boss.id);
   writer.u8(boss.kind);
   writer.f32(boss.x);
   writer.f32(boss.y);
@@ -830,6 +831,7 @@ function assertBossFields(message: ProtocolMessage): void {
   }
 
   const boss = message.boss;
+  assertUint16(boss.id, 'boss id');
   assertUint8(boss.kind, 'boss kind');
   assertFinite(boss.x, 'boss x');
   assertFinite(boss.y, 'boss y');
@@ -1213,6 +1215,7 @@ function readActiveBossAttackKind(reader: Reader): BossAttackKind {
 
 function readBoss(reader: Reader): SnapshotBoss {
   return {
+    id: reader.u16(),
     kind: reader.u8(),
     x: reader.f32(),
     y: reader.f32(),

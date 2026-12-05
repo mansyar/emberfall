@@ -264,6 +264,7 @@ interface RawSnapshotOptions {
   readonly projectileCount?: number;
   readonly serverTimeMs?: number;
   readonly withBoss?: boolean;
+  readonly bossId?: number;
   readonly bossX?: number;
   readonly bossY?: number;
   readonly bossHp?: number;
@@ -334,6 +335,13 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
 
   writer.u8(options.withBoss ? 1 : 0);
   if (options.withBoss) {
+    // Values beyond u16 are written as u32 so the decoder sees a malformed field.
+    const bossId = options.bossId ?? 1;
+    if (bossId > 0xffff) {
+      writer.u32(bossId);
+    } else {
+      writer.u16(bossId);
+    }
     writer.u8(6);
     writer.f32(options.bossX ?? 640);
     writer.f32(options.bossY ?? 360);
@@ -1535,6 +1543,7 @@ describe('v6 stoke and dawn flare messages', () => {
 
 describe('v7 boss snapshot and attack messages', () => {
   const boss: SnapshotBoss = {
+    id: 1,
     kind: 6,
     x: 640,
     y: 360,
@@ -1616,7 +1625,7 @@ describe('v7 boss snapshot and attack messages', () => {
   it('writes the documented payload sizes', () => {
     expect(declared(encodeMessage(bossAttack))).toBe(45);
     expect(declared(encodeMessage(bossSnapshot))).toBe(
-      declared(encodeMessage({ ...bossSnapshot, boss: null })) + 37,
+      declared(encodeMessage({ ...bossSnapshot, boss: null })) + 39,
     );
   });
 
@@ -1624,8 +1633,29 @@ describe('v7 boss snapshot and attack messages', () => {
     expect(decodeMessage(encodeMessage(bossSnapshot))).toEqual({ ok: true, message: bossSnapshot });
   });
 
+  it('round-trips a nonzero boss id', () => {
+    const message = { ...bossSnapshot, boss: { ...boss, id: 7 } };
+
+    expect(decodeMessage(encodeMessage(message))).toEqual({ ok: true, message });
+  });
+
   it('round-trips a boss attack event', () => {
     expect(decodeMessage(encodeMessage(bossAttack))).toEqual({ ok: true, message: bossAttack });
+  });
+
+  it('rejects a boss id beyond u16 before encoding', () => {
+    expect(() => encodeMessage({ ...bossSnapshot, boss: { ...boss, id: 0x10000 } })).toThrow(
+      /boss id must be a uint16/,
+    );
+  });
+
+  it('rejects a boss id that does not fit the u16 wire field', () => {
+    const result = decodeMessage(rawSnapshotFrame({ withBoss: true, bossId: 0x10000 }));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('invalid_payload');
+    }
   });
 
   it('rejects a v6 header with version_mismatch', () => {
