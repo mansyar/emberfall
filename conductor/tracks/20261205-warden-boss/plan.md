@@ -107,22 +107,22 @@
 - **Covers:** FR-14, FR-15, FR-16, AC-12, AC-13, AC-14
 - **Touches:** `client/public/art/**`, `client/src/**`, `tests/unit/art-*.test.ts`, `tests/unit/client-*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** in_progress
+- **Status:** verified
 
-- [ ] **P5.T1: Boss art and fallback** — covers: FR-16
-  - [ ] **P5.T1.1:** Add the Tiny Dungeon knight and shield entries to the manifest and license note; prove `fetch-assets:check` still validates.
-  - [ ] **P5.T1.2:** Load the boss and shield textures, apply the cold-shadow tint and amber weak-point overlay, and fall back to shapes when art is off or missing.
-- [ ] **P5.T2: Snapshot and event plumbing** — covers: FR-3, FR-14, FR-15
-  - [ ] **P5.T2.1:** Handle the boss snapshot and `bossAttack` event in `connection.ts`.
-  - [ ] **P5.T2.2:** Store the boss, current attack, and server-time offset in `game.ts`/`main.ts`; expose the boss to the HUD and renderers.
-- [ ] **P5.T3: Rendering and HUD** — covers: FR-14, FR-15
-  - [ ] **P5.T3.1:** Draw the boss, separate shield, weak-point glow, entry warning marker, and death/shield-shatter FX.
-  - [ ] **P5.T3.2:** Draw cone, circle, front-arc, and summon telegraphs in danger red with a white edge, timed to the server impact within 100 ms.
-  - [ ] **P5.T3.3:** Add the boss HP bar, phase, shield state, and enrage countdown; hide the night countdown on boss nights.
-- [ ] **P5.T4: Client tests** — covers: AC-12, AC-13, AC-14
-  - [ ] **P5.T4.1:** Prove the manifest and fallback paths.
-  - [ ] **P5.T4.2:** Prove telegraph scheduling from a server-timed event and the warning marker.
-  - [ ] **P5.T4.3:** Prove the HUD state mapping (phase, shield, enrage, hidden night clock).
+- [x] **P5.T1: Boss art and fallback** — covers: FR-16
+  - [x] **P5.T1.1:** Add the Tiny Dungeon knight and shield entries to the manifest and license note; prove `fetch-assets:check` still validates.
+  - [x] **P5.T1.2:** Load the boss and shield textures, apply the cold-shadow tint and amber weak-point overlay, and fall back to shapes when art is off or missing.
+- [x] **P5.T2: Snapshot and event plumbing** — covers: FR-3, FR-14, FR-15
+  - [x] **P5.T2.1:** Handle the boss snapshot and `bossAttack` event in `connection.ts`.
+  - [x] **P5.T2.2:** Store the boss, current attack, and server-time offset in `game.ts`/`main.ts`; expose the boss to the HUD and renderers.
+- [x] **P5.T3: Rendering and HUD** — covers: FR-14, FR-15
+  - [x] **P5.T3.1:** Draw the boss, separate shield, weak-point glow, entry warning marker, and death/shield-shatter FX.
+  - [x] **P5.T3.2:** Draw cone, circle, front-arc, and summon telegraphs in danger red with a white edge, timed to the server impact within 100 ms.
+  - [x] **P5.T3.3:** Add the boss HP bar, phase, shield state, and enrage countdown; hide the night countdown on boss nights.
+- [x] **P5.T4: Client tests** — covers: AC-12, AC-13, AC-14
+  - [x] **P5.T4.1:** Prove the manifest and fallback paths.
+  - [x] **P5.T4.2:** Prove telegraph scheduling from a server-timed event and the warning marker.
+  - [x] **P5.T4.3:** Prove the HUD state mapping (phase, shield, enrage, hidden night clock).
 
 ## Phase 6: Dev tools, container E2E, and docs
 
