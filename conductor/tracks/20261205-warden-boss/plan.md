@@ -150,7 +150,7 @@
 - **Covers:** F1, F2, F4, F5, F6, F7, F9
 - **Touches:** `client/src/game/game.ts`, `client/src/game/boss.ts`, `tests/unit/client-boss.test.ts` (or a new Game-level client test), `server/src/sim/world.ts`, `tests/unit/boss.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** in_progress
 
 - [ ] **R1.T1: Cancel the client attack on a server-side phase transition (F1)** — covers: F1
 - [ ] **R1.T2: Synthesize the current attack on a mid-join snapshot (F2)** — covers: F2
