@@ -51,4 +51,12 @@ An independent review found that `syncBoss` clears the pending attack at `impact
 
 - No `Game`-level harness exists (the class needs a Pixi `Application`, `window`, and DOM host, and is not instantiated in `tests/`), so F1/F5 use pure helpers in `client/src/game/boss.ts` that `game.ts` calls directly. The `resolvePending` test helper composes only those real helpers.
 - `BossVisual` gained a `kind` argument; this was the smallest way to honor F9's art resolution without changing the wire.
-- `bun run test:e2e` was run as a supplementary check and failed 12/12 with `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3000` — no dev/container server was running. This is environmental, not a code failure; the phase gate (`bun run verify`) passed. Generated Playwright artifacts are under `test-results/` and are ignored.
+- `bun run test:e2e` was run as a supplementary check and failed 12/12 with `net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3000` - no dev/container server was running. This is environmental, not a code failure; the phase gate (`bun run verify`) passed. Generated Playwright artifacts are under `test-results/` and are ignored.
+
+## Primary verification
+
+- Command: `bun run verify`
+- Exit code: 0
+- Result: 163 files typechecked, 72 test files / 1,115 tests passed, client and server builds green.
+- Working tree: only untracked `.conductor/` after the phase commits.
+- Diff vs. base: 6 feature/test files plus this evidence file; all deviations reviewed and accepted (pure helper extraction because no Game harness exists; `BossVisual` kind argument for F9).
