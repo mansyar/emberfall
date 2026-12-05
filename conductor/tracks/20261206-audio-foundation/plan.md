@@ -128,3 +128,17 @@
 **Result:** verified
 **Checkpoint:** 556fbcd
 **Evidence:** conductor/tracks/20261206-audio-foundation/verification/phase-6.md
+
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve Round 1 review findings F1–F12 (voice auto-release, Warden boss cue edges, rejected-cue telemetry filtering, procedural double-gain fix, HUD overlap offset, unlock retry, UI listener cleanup, ambience partial-start cleanup, gameplay cue edge guards, and budget constant reuse) with regression tests.
+- **Depends on:** Phase 6
+- **Covers:** F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12
+- **Touches:** `client/src/audio/types.ts`, `client/src/audio/mixer.ts`, `client/src/audio/synth.ts`, `client/src/audio/ambience.ts`, `client/src/audio/index.ts`, `client/src/audio/events.ts`, `client/src/game/game.ts`, `client/src/ui/audio-controls.ts`, `client/src/styles/audio.css`, `scripts/fetch-assets.ts`, `tests/unit/client-audio-mixer.test.ts`, `tests/unit/client-audio-loader.test.ts`, `tests/unit/client-audio-mix.test.ts`, `tests/unit/client-audio-events.test.ts`, `tests/unit/client-audio-ui.test.ts`, `tests/e2e/audio.spec.ts`
+- **Verification:** `bun run fetch-assets:check && bun run verify && bun run test:e2e -- tests/e2e/audio.spec.ts`
+- **Status:** pending
+
+- [ ] **R1.T1: Resolve F1, F3, F4, F6, F8 — voice `onended` auto-release, telemetry filtering, synth single-gain, unlock retry, and ambience cleanup** — covers: F1, F3, F4, F6, F8
+- [ ] **R1.T2: Resolve F2, F9, F10, F11, F12 — Warden boss cue edges, help ping single-trigger, dodged boss impact, stoke zero-charge guard, and `AUDIO_MAX_TOTAL_BYTES` reuse** — covers: F2, F9, F10, F11, F12
+- [ ] **R1.T3: Resolve F5, F7 — HUD audio offset below `.hud-room` and `AudioControls.destroy()` listener cleanup + regression tests** — covers: F5, F7
