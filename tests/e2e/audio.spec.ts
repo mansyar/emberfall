@@ -168,14 +168,14 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
     if (baseline === null) {
       throw new Error('The audio telemetry getter is not installed.');
     }
-    await devCommand(page, 'set fire - hp 20');
     await devCommand(page, 'spawn swarmling 12');
-    await expect
-      .poll(async () => (await audioState(page))?.mix.fireHpRatio ?? 1, { timeout: 15_000 })
-      .toBeLessThanOrEqual(0.3);
     await expect
       .poll(async () => (await audioState(page))?.mix.enemyCount ?? 0, { timeout: 15_000 })
       .toBeGreaterThanOrEqual(12);
+    await devCommand(page, 'set fire - hp 30');
+    await expect
+      .poll(async () => (await audioState(page))?.mix.fireHpRatio ?? 1, { timeout: 15_000 })
+      .toBeLessThanOrEqual(0.3);
     const damaged = await audioState(page);
     expect(damaged).not.toBeNull();
     if (damaged === null) {

@@ -154,6 +154,16 @@ mountAudioControls('lobby');
 mountAudioControls('hud');
 bindAudioMuteShortcut(audio);
 
+window.addEventListener('pagehide', () => {
+  stopTimers();
+  game?.destroy();
+  game = null;
+  devConsole?.destroy();
+  devConsole = null;
+  connection.close();
+  audio.dispose();
+});
+
 let game: Game | null = null;
 let playerId: string | null = null;
 const playerColors = createPlayerColors();

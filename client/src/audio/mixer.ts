@@ -347,10 +347,18 @@ export class AudioMixer {
       this.duckTimer = undefined;
     }
     this.stopActiveVoices();
+    const context = this.context;
     this.buses.clear();
     this.duckGains.clear();
     this.context = undefined;
     this.suspended = true;
+    if (context && context.state !== 'closed') {
+      try {
+        void Promise.resolve(context.close?.()).catch(() => {});
+      } catch {
+        // Closing an already-tearing-down context must stay silent (NFR-3).
+      }
+    }
   }
 
   private persist(): void {

@@ -51,13 +51,22 @@ export async function setLongClock(page: Page, seconds = 300): Promise<void> {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     }, value);
-  const remaining = () =>
-    page.evaluate(() => window.__emberfallDebug?.getDebugState().remainingMs ?? 0);
-  const inNight = () => page.evaluate(() => window.__emberfallDebug?.getDebugState().phase === 0);
+  const waitForClock = async (timeoutMs = 2500): Promise<boolean> => {
+    const minMs = seconds * 900;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const state = await page.evaluate(() => window.__emberfallDebug?.getDebugState() ?? null);
+      if (state !== null && state.phase === 0 && state.remainingMs >= minMs) {
+        return true;
+      }
+      await page.waitForTimeout(50);
+    }
+    return false;
+  };
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const set = await clock(seconds);
-    if (set?.ok === true && (await remaining()) >= seconds * 900 && (await inNight())) {
+    if (set?.ok === true && (await waitForClock())) {
       return;
     }
     const restarted = await page.evaluate(async () => {
@@ -73,7 +82,7 @@ export async function setLongClock(page: Page, seconds = 300): Promise<void> {
   }
 
   await clock(seconds);
-  if ((await remaining()) < seconds * 900 || !(await inNight())) {
+  if (!(await waitForClock())) {
     throw new Error(`the room clock did not hold: expected about ${seconds}s of night`);
   }
 }

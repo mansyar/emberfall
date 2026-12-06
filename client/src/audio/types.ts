@@ -73,6 +73,7 @@ export interface AudioContextLike {
   createGain(): GainNodeLike;
   resume(): Promise<void>;
   suspend(): Promise<void>;
+  close?(): Promise<void> | void;
 }
 
 export interface VoiceRenderRequest {

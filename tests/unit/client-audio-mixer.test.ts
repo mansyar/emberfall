@@ -79,6 +79,8 @@ class FakeContext implements AudioContextLike {
     this.state = 'suspended';
     return Promise.resolve();
   }
+
+  close?: () => Promise<void> | void;
 }
 
 class FakeLifecycle implements LifecycleTarget {
@@ -407,5 +409,19 @@ describe('co-op SFX voice scheduler', () => {
     unlockWithGestures(noHandle);
     expect(noHandle.mixer.playCue('combat.hit')).toBeDefined();
     expect(noHandle.mixer.getMixerState().activeVoiceCount).toBe(0);
+  });
+
+  it('closes the AudioContext on dispose and ignores close failures', () => {
+    let closed = 0;
+    const h = harness();
+    h.context.close = () => {
+      closed += 1;
+      return Promise.reject(new Error('already closing'));
+    };
+    unlockWithGestures(h);
+    expect(() => h.mixer.dispose()).not.toThrow();
+    expect(closed).toBe(1);
+    expect(() => h.mixer.dispose()).not.toThrow();
+    expect(closed).toBe(1);
   });
 });
