@@ -95,6 +95,8 @@ test('Lobby volume and mute persist across reloads, M is suppressed while typing
 
     await page.getByRole('button', { name: 'Create room' }).click();
     await expect(page.locator('.playfield-canvas')).toBeVisible();
+    await setLongClock(page);
+    await page.evaluate(() => window.__emberfallDebug?.invulnerable());
     await expect(page.locator('#hud-audio-master')).toHaveValue('40');
     await expect(page.locator('#hud-audio-music')).toHaveValue('25');
     await expect(page.locator('#hud-audio-mute')).toHaveAttribute('aria-pressed', 'false');
@@ -140,6 +142,7 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
     await page.goto('/?dev=1');
     await createDevRoom(page, 'Aria', false);
     await setLongClock(page);
+    await page.evaluate(() => window.__emberfallDebug?.invulnerable());
 
     await expect.poll(async () => (await audioState(page))?.unlocked ?? false).toBe(true);
     await expect.poll(async () => (await audioState(page))?.musicState ?? '').toBe('night');

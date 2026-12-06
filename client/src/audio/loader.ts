@@ -30,6 +30,8 @@ export interface AudioLoaderState {
   readonly failedIds: readonly CueId[];
 }
 
+const PRELOAD_CONCURRENCY = 2;
+
 /**
  * Decode-once cache for committed CC0 samples. Missing or undecodable samples are
  * cached as failures and reported to telemetry so the mixer can fall back to the
@@ -67,12 +69,21 @@ export class AudioSampleLoader {
     return this.loadFile(asset, context, cueId);
   }
 
-  /** Warms the cache for every committed cue; safe to call repeatedly. */
+  /** Warms the cache with bounded concurrency so room join is not CPU-starved. */
   async preload(context: AudioDecodeContext | undefined): Promise<void> {
     if (!context) return;
-    await Promise.all(
-      [...this.assets.values()].map((asset) => this.loadFile(asset, context, asset.id)),
-    );
+    const queue = [...this.assets.values()];
+    let cursor = 0;
+    const worker = async (): Promise<void> => {
+      while (cursor < queue.length) {
+        const asset = queue[cursor];
+        cursor += 1;
+        if (!asset) continue;
+        await this.loadFile(asset, context, asset.id);
+      }
+    };
+    const workerCount = Math.min(PRELOAD_CONCURRENCY, queue.length);
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
   }
 
   getAudioState(): AudioLoaderState {

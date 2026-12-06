@@ -51,6 +51,7 @@ interface AmbienceTextures {
 }
 
 const RAMP_SECONDS = 0.12;
+const TARGET_EPSILON = 1e-4;
 const texturesByContext = new WeakMap<AmbienceContextLike, AmbienceTextures>();
 
 function makeNoise(context: AmbienceContextLike, kind: 'crackle' | 'wind'): AudioBufferLike {
@@ -125,6 +126,8 @@ export class AmbienceController {
 
   private running = false;
   private disposed = false;
+  private appliedCrackle = Number.NaN;
+  private appliedWind = Number.NaN;
 
   constructor(context: AmbienceContextLike | undefined, destination: AmbienceNodeLike | undefined) {
     this.context = isUsable(context) ? context : undefined;
@@ -233,6 +236,8 @@ export class AmbienceController {
     this.crackleGain = undefined;
     this.windLow = undefined;
     this.windGain = undefined;
+    this.appliedCrackle = Number.NaN;
+    this.appliedWind = Number.NaN;
   }
 
   dispose(): void {
@@ -243,9 +248,17 @@ export class AmbienceController {
   private applyTargets(): void {
     const context = this.context;
     if (!context || !this.running || !this.crackleGain || !this.windGain) return;
-    const at = context.currentTime;
     const crackle = this.targets.crackle;
     const wind = this.targets.wind;
+    if (
+      Math.abs(crackle - this.appliedCrackle) < TARGET_EPSILON &&
+      Math.abs(wind - this.appliedWind) < TARGET_EPSILON
+    ) {
+      return;
+    }
+    this.appliedCrackle = crackle;
+    this.appliedWind = wind;
+    const at = context.currentTime;
     this.crackleGain.gain.setTargetAtTime(0.02 + 0.3 * crackle, at, RAMP_SECONDS);
     this.windGain.gain.setTargetAtTime(0.02 + 0.22 * wind, at, RAMP_SECONDS);
     this.crackleBand?.frequency.setTargetAtTime(1200 + 1600 * crackle, at, RAMP_SECONDS);

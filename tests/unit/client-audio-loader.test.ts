@@ -250,6 +250,40 @@ describe('AudioSampleLoader', () => {
     loader.dispose();
     expect(loader.get('combat.hit')).toBeNull();
   });
+
+  it('bounds preload decode concurrency to avoid CPU spikes on room join', async () => {
+    const sixAssets = CUE_IDS.slice(0, 6).map((id, index) => ({
+      id,
+      file: `interface-sounds/sample_${index}.ogg`,
+      kind: 'sfx' as const,
+      pack: 'interface-sounds',
+      source: `Audio/sample_${index}.ogg`,
+      bytes: 4,
+      sha256: `${index}`.repeat(64),
+    }));
+    const bigManifest = validateAudioManifest({ version: 1, packs: [PACK], assets: sixAssets });
+    let active = 0;
+    let peak = 0;
+    const { context } = createContextStub();
+    const slowContext: AudioDecodeContext = {
+      ...context,
+      decodeAudioData: async () => {
+        active += 1;
+        peak = Math.max(peak, active);
+        await Promise.resolve();
+        active -= 1;
+        return decodedBuffer;
+      },
+    };
+    const loader = new AudioSampleLoader(bigManifest, {
+      fetchImpl: async () => response(true),
+    });
+
+    await loader.preload(slowContext);
+
+    expect(loader.getAudioState().loadedCount).toBe(6);
+    expect(peak).toBeLessThanOrEqual(2);
+  });
 });
 
 describe('createSampleOrSynthRenderer', () => {

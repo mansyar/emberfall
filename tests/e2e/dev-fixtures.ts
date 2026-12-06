@@ -44,7 +44,13 @@ export async function joinDevRoom(
  */
 export async function setLongClock(page: Page, seconds = 300): Promise<void> {
   const clock = (value: number) =>
-    page.evaluate((v) => window.__emberfallDebug?.dev?.(`clock ${v}`), value);
+    page.evaluate(async (v) => {
+      try {
+        return await window.__emberfallDebug?.dev?.(`clock ${v}`);
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    }, value);
   const remaining = () =>
     page.evaluate(() => window.__emberfallDebug?.getDebugState().remainingMs ?? 0);
   const inNight = () => page.evaluate(() => window.__emberfallDebug?.getDebugState().phase === 0);
@@ -54,7 +60,13 @@ export async function setLongClock(page: Page, seconds = 300): Promise<void> {
     if (set?.ok === true && (await remaining()) >= seconds * 900 && (await inNight())) {
       return;
     }
-    const restarted = await page.evaluate(() => window.__emberfallDebug?.dev?.('restart'));
+    const restarted = await page.evaluate(async () => {
+      try {
+        return await window.__emberfallDebug?.dev?.('restart');
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
     if (restarted?.ok !== true) {
       throw new Error(restarted?.error ?? set?.error ?? 'the clock dev verb was rejected');
     }

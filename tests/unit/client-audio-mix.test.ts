@@ -457,4 +457,25 @@ describe('AudioEngine facade', () => {
     expect(context.sources.every((source) => source.connections.length === 0)).toBe(true);
     engine.dispose();
   });
+
+  it('skips redundant AudioParam ramps when consecutive updateMix ticks are unchanged', () => {
+    const { engine, context } = withContext();
+    engine.unlock();
+    const steady = input({ fireHpRatio: 0.75, enemyCount: 8, nightNumber: 2 });
+    engine.updateMix(steady);
+    const gainRampCount = () =>
+      context.gains.reduce((sum, node) => sum + node.gain.targets.length, 0);
+    const oscRampCount = () =>
+      context.oscillators.reduce((sum, node) => sum + node.frequency.targets.length, 0);
+    const beforeGains = gainRampCount();
+    const beforeOscs = oscRampCount();
+
+    for (let tick = 0; tick < 20; tick += 1) {
+      engine.updateMix(steady);
+    }
+
+    expect(gainRampCount()).toBe(beforeGains);
+    expect(oscRampCount()).toBe(beforeOscs);
+    engine.dispose();
+  });
 });

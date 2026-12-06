@@ -98,6 +98,7 @@ const PALETTES: Readonly<Record<MusicState, Palette>> = {
 };
 
 const RAMP_SECONDS = 0.1;
+const TARGET_EPSILON = 1e-4;
 
 export interface MusicControllerOptions {
   /** Called once on entering a state with an accompanying progression jingle. */
@@ -142,6 +143,10 @@ export class MusicController {
 
   private running = false;
   private disposed = false;
+  private appliedState: MusicState | undefined;
+  private appliedPulse = Number.NaN;
+  private appliedWarmth = Number.NaN;
+  private appliedDuck = Number.NaN;
 
   constructor(
     context: MusicContextLike | undefined,
@@ -269,6 +274,10 @@ export class MusicController {
     this.bedGain = undefined;
     this.lfo = undefined;
     this.lfoDepth = undefined;
+    this.appliedState = undefined;
+    this.appliedPulse = Number.NaN;
+    this.appliedWarmth = Number.NaN;
+    this.appliedDuck = Number.NaN;
   }
 
   dispose(): void {
@@ -281,6 +290,19 @@ export class MusicController {
     if (!context || !this.running || !this.bedGain || !this.filter || !this.lfo || !this.lfoDepth) {
       return;
     }
+    const stateChanged = immediate || this.appliedState !== this.state;
+    const mixChanged =
+      Math.abs(this.pulse - this.appliedPulse) >= TARGET_EPSILON ||
+      Math.abs(this.warmth - this.appliedWarmth) >= TARGET_EPSILON ||
+      Math.abs(this.duck - this.appliedDuck) >= TARGET_EPSILON;
+    if (!stateChanged && !mixChanged) {
+      return;
+    }
+    this.appliedState = this.state;
+    this.appliedPulse = this.pulse;
+    this.appliedWarmth = this.warmth;
+    this.appliedDuck = this.duck;
+
     const at = context.currentTime;
     const palette = PALETTES[this.state];
     const cutoff = palette.cutoff * (0.7 + 0.5 * this.warmth);
@@ -288,16 +310,20 @@ export class MusicController {
 
     writeParam(this.bedGain.gain, 0.55 * this.duck, at, immediate);
     writeParam(this.filter.frequency, cutoff + (pulsing ? 600 * this.pulse : 0), at, immediate);
-    writeParam(this.lfo.frequency, palette.pulseRate, at, immediate);
+    if (stateChanged) {
+      writeParam(this.lfo.frequency, palette.pulseRate, at, immediate);
+    }
     writeParam(this.lfoDepth.gain, pulsing ? 0.28 * this.pulse : 0, at, immediate);
 
     for (let index = 0; index < this.oscillators.length; index += 1) {
       const oscillator = this.oscillators[index];
       const voiceGain = this.voiceGains[index];
       if (!oscillator || !voiceGain) continue;
-      oscillator.type = palette.types[index] ?? 'sine';
-      const frequency = palette.frequencies[index] ?? 220;
-      writeParam(oscillator.frequency, frequency, at, immediate);
+      if (stateChanged) {
+        oscillator.type = palette.types[index] ?? 'sine';
+        const frequency = palette.frequencies[index] ?? 220;
+        writeParam(oscillator.frequency, frequency, at, immediate);
+      }
       writeParam(
         voiceGain.gain,
         (palette.levels[index] ?? 0.05) * (0.75 + 0.25 * this.warmth),
