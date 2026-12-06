@@ -4,6 +4,7 @@
  * and removes it on disconnect. Nothing here changes authority: shots and hits
  * still go through the server, which validates sequence, range, and damage.
  */
+import type { AudioTelemetryState } from './audio';
 import type { DevResultFrame } from './dev/frames';
 import type { Game } from './game/game';
 import type { CameraMode } from './render/camera';
@@ -69,6 +70,8 @@ export interface EmberfallDebug {
   enemies(): EmberfallDebugEnemy[];
   /** Read-only night, light, and ammo telemetry for the E2E. */
   getDebugState(): EmberfallDebugState;
+  /** Read-only audio mixer/music/cue telemetry (FR-8, AC-8). */
+  getAudioState(): AudioTelemetryState;
   /** Fires one validated shot from the local muzzle; the caller spaces calls. */
   attackEnemy(enemyId: number): boolean;
   /** Takes the local avatar down without ending a teammate's room. */
@@ -92,6 +95,21 @@ declare global {
   }
 }
 
+/** Safe fallback so callers that install the hook without an engine still work. */
+export const FALLBACK_AUDIO_STATE: AudioTelemetryState = {
+  unlocked: false,
+  suspended: true,
+  muted: false,
+  volumes: { master: 0.8, music: 0.55, sfx: 0.85, ambience: 0.65 },
+  activeVoiceCount: 0,
+  ducking: false,
+  musicState: 'lobby',
+  mix: { fireHpRatio: 1, enemyCount: 0, crackle: 0, wind: 0, nightPulse: 0 },
+  loadedSampleCount: 0,
+  failedSampleIds: [],
+  recentCues: [],
+};
+
 export function installDebugHook(
   game: Game,
   devRunner?: (command: string) => Promise<DevResultFrame>,
@@ -99,11 +117,13 @@ export function installDebugHook(
     restartRun: () => undefined,
     leaveRoom: () => undefined,
   },
+  getAudioState: () => AudioTelemetryState = () => FALLBACK_AUDIO_STATE,
 ): void {
   window.__emberfallDebug = {
     players: () => game.debugPlayers(),
     enemies: () => game.debugEnemies(),
     getDebugState: () => game.getDebugState(),
+    getAudioState,
     attackEnemy: (enemyId) => game.debugAttackEnemy(enemyId),
     down: () => game.debugDown(),
     invulnerable: () => game.debugInvulnerableOn(),

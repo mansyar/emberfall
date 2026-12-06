@@ -1,0 +1,8 @@
+Digital SFX Set - Kenney Vleugels (www.kenney.nl)
+Pinned archive: https://opengameart.org/sites/default/files/Digital_SFX_Set.zip
+License: CC0-1.0 (Creative Commons Zero, public domain dedication)
+http://creativecommons.org/publicdomain/zero/1.0/
+
+The upstream zip ships a readme.txt stating the sounds are free to use in
+personal and commercial projects, but no separate license file. This note
+records the CC0-1.0 declaration of the pinned OpenGameArt listing.

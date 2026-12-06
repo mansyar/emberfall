@@ -24,6 +24,9 @@ export default defineConfig({
         '--disable-backgrounding-occluded-windows',
         '--disable-renderer-backgrounding',
         '--disable-features=CalculateNativeWinOcclusion',
+        // Headless Linux CI has no PulseAudio/ALSA hardware; disabling audio
+        // output avoids ALSA fallback hangs on close while keeping AudioContext alive.
+        '--disable-audio-output',
       ],
     },
   },

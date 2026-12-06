@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom, setLongClock } from './dev-fixtures';
+import { createDevRoom, joinDevRoom, setLongClock, setPaused } from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -99,20 +99,11 @@ test('two players share a room, see each other move, kill the same Shade, and se
     // leaves Aria's fire alone long enough for night one to end before Bram joins.
     await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
 
-    const code = await createDevRoom(aria, 'Aria', false);
-    await joinDevRoom(bram, 'Bram', code, false);
-    // startCombat resets the clock on the first state report, so pin it now.
+    const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
+    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
+    // Pin the clock while paused, then resume with both clients at full HP.
     await setLongClock(aria);
-
-    // E2E only: keep both avatars up from the first frame. Night one now fields
-    // five Swarmlings plus the Shade, and stacked contact would otherwise end the
-    // room before the timed proofs can read the night state.
-    for (const page of [aria, bram]) {
-      await expect
-        .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
-        .toBe(true);
-      await page.evaluate(() => window.__emberfallDebug?.invulnerable());
-    }
+    await setPaused(aria, false);
 
     await expect(aria.locator('#room-code-display')).toHaveText(code);
     await expect(bram.locator('#room-code-display')).toHaveText(code);

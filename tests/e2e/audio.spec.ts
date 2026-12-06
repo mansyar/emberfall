@@ -1,0 +1,218 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { createDevRoom, setLongClock } from './dev-fixtures';
+
+interface RecentCue {
+  readonly cueId: string;
+  readonly atMs: number;
+  readonly remote: boolean;
+}
+
+interface AudioMix {
+  readonly fireHpRatio: number;
+  readonly enemyCount: number;
+  readonly crackle: number;
+  readonly wind: number;
+  readonly nightPulse: number;
+}
+
+interface AudioState {
+  readonly unlocked: boolean;
+  readonly suspended: boolean;
+  readonly muted: boolean;
+  readonly musicState: string;
+  readonly mix: AudioMix;
+  readonly recentCues: readonly RecentCue[];
+}
+
+function watchErrors(page: Page, pageErrors: string[], consoleErrors: string[]): void {
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') consoleErrors.push(message.text());
+  });
+}
+
+async function audioState(page: Page): Promise<AudioState | null> {
+  return page.evaluate(() => window.__emberfallDebug?.getAudioState() ?? null);
+}
+
+function hasCue(state: AudioState | null, cueId: string): boolean {
+  return state?.recentCues.some((cue) => cue.cueId === cueId) ?? false;
+}
+
+async function devCommand(page: Page, command: string): Promise<void> {
+  const result = await page.evaluate((text) => window.__emberfallDebug?.dev?.(text), command);
+  expect(result?.ok, `dev verb "${command}" failed: ${result?.error ?? 'no result'}`).toBe(true);
+}
+
+async function setRangeValue(page: Page, selector: string, value: number): Promise<void> {
+  await page.locator(selector).evaluate((element, next) => {
+    const input = element as unknown as HTMLInputElement;
+    input.value = String(next);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+}
+
+test('Lobby volume and mute persist across reloads, M is suppressed while typing, and settings sync to the HUD', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  watchErrors(page, pageErrors, consoleErrors);
+
+  try {
+    await page.goto('/?dev=1');
+
+    await page.locator('#lobby-audio-toggle').click();
+    await expect(page.locator('#lobby-audio-popover')).toBeVisible();
+    await expect(page.locator('#lobby-audio-toggle')).toHaveAttribute('aria-expanded', 'true');
+
+    await setRangeValue(page, '#lobby-audio-master', 40);
+    await setRangeValue(page, '#lobby-audio-music', 25);
+    await expect(page.locator('#lobby-audio-master-value')).toHaveText('40%');
+    await expect(page.locator('#lobby-audio-music-value')).toHaveText('25%');
+
+    await page.locator('#lobby-audio-mute').click();
+    await expect(page.locator('#lobby-audio-mute')).toHaveAttribute('aria-pressed', 'true');
+    const saved = await page.evaluate(() => localStorage.getItem('emberfall.audio.v1'));
+    expect(saved).not.toBeNull();
+    expect(JSON.parse(saved ?? '{}')).toMatchObject({ master: 0.4, music: 0.25, muted: true });
+
+    await page.reload();
+    await expect(page.locator('#lobby-audio-mute')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#lobby-audio-master')).toHaveValue('40');
+    await expect(page.locator('#lobby-audio-music')).toHaveValue('25');
+
+    await page.locator('#lobby-audio-mute').click();
+    await expect(page.locator('#lobby-audio-mute')).toHaveAttribute('aria-pressed', 'false');
+    await page.locator('#display-name').focus();
+    await page.keyboard.type('Mila');
+    await expect(page.locator('#display-name')).toHaveValue('Mila');
+    await expect(page.locator('#lobby-audio-mute')).toHaveAttribute('aria-pressed', 'false');
+
+    await page.getByRole('button', { name: 'Create room' }).click();
+    await expect(page.locator('.playfield-canvas')).toBeVisible();
+    await setLongClock(page);
+    await page.evaluate(() => window.__emberfallDebug?.invulnerable());
+    await expect(page.locator('#hud-audio-master')).toHaveValue('40');
+    await expect(page.locator('#hud-audio-music')).toHaveValue('25');
+    await expect(page.locator('#hud-audio-mute')).toHaveAttribute('aria-pressed', 'false');
+
+    const hudAudioBox = await page.locator('#hud-audio').boundingBox();
+    const hudRoomBox = await page.locator('.hud-room').boundingBox();
+    expect(hudAudioBox).not.toBeNull();
+    expect(hudRoomBox).not.toBeNull();
+    if (hudAudioBox && hudRoomBox) {
+      expect(hudAudioBox.y).toBeGreaterThanOrEqual(hudRoomBox.y + hudRoomBox.height);
+    }
+
+    await page.locator('#hud-audio-toggle').click();
+    await expect(page.locator('#hud-audio-popover')).toBeVisible();
+    await expect(page.locator('#hud-audio-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#hud-audio-popover')).toBeHidden();
+    await expect(page.locator('#hud-audio-toggle')).toHaveAttribute('aria-expanded', 'false');
+
+    await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('m');
+    await expect(page.locator('#hud-audio-mute')).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => (await audioState(page))?.muted ?? false).toBe(true);
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+test('live match audio telemetry follows cues, dynamic mix, Night 10, restart and leave', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  watchErrors(page, pageErrors, consoleErrors);
+
+  try {
+    await page.goto('/?dev=1');
+    await createDevRoom(page, 'Aria', false, { invulnerable: true });
+    await setLongClock(page);
+
+    await expect.poll(async () => (await audioState(page))?.unlocked ?? false).toBe(true);
+    await expect.poll(async () => (await audioState(page))?.musicState ?? '').toBe('night');
+    await expect
+      .poll(async () => (await audioState(page))?.recentCues.length ?? 0)
+      .toBeGreaterThan(0);
+    const initial = await audioState(page);
+    expect(initial).not.toBeNull();
+    if (initial === null) {
+      throw new Error('The audio telemetry getter is not installed.');
+    }
+    expect(initial.recentCues.length).toBeLessThanOrEqual(50);
+    await expect
+      .poll(async () => hasCue(await audioState(page), 'progression.night_start'))
+      .toBe(true);
+
+    await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('Space');
+    await expect.poll(async () => hasCue(await audioState(page), 'combat.dash')).toBe(true);
+
+    const baseline = await audioState(page);
+    expect(baseline).not.toBeNull();
+    if (baseline === null) {
+      throw new Error('The audio telemetry getter is not installed.');
+    }
+    await devCommand(page, 'spawn swarmling 12');
+    await expect
+      .poll(async () => (await audioState(page))?.mix.enemyCount ?? 0, { timeout: 15_000 })
+      .toBeGreaterThanOrEqual(12);
+    await devCommand(page, 'set fire - hp 30');
+    await expect
+      .poll(async () => (await audioState(page))?.mix.fireHpRatio ?? 1, { timeout: 15_000 })
+      .toBeLessThanOrEqual(0.3);
+    const damaged = await audioState(page);
+    expect(damaged).not.toBeNull();
+    if (damaged === null) {
+      throw new Error('The audio telemetry getter is not installed.');
+    }
+    expect(damaged.mix.crackle).toBeLessThan(baseline.mix.crackle);
+    expect(damaged.mix.nightPulse).toBeGreaterThan(baseline.mix.nightPulse);
+    await expect
+      .poll(async () => hasCue(await audioState(page), 'campfire.hit'), { timeout: 15_000 })
+      .toBe(true);
+
+    await devCommand(page, 'phase dawn');
+    await expect
+      .poll(async () => (await audioState(page))?.musicState ?? '', { timeout: 15_000 })
+      .toBe('dawn');
+    await expect
+      .poll(async () => hasCue(await audioState(page), 'progression.dawn_jingle'))
+      .toBe(true);
+
+    await devCommand(page, 'night 10');
+    await expect
+      .poll(async () => (await audioState(page))?.musicState ?? '', { timeout: 15_000 })
+      .toBe('night10');
+
+    await devCommand(page, 'restart');
+    await expect
+      .poll(async () => (await audioState(page))?.musicState ?? '', { timeout: 15_000 })
+      .toBe('night');
+    await expect
+      .poll(async () => (await audioState(page))?.mix.fireHpRatio ?? 0, { timeout: 15_000 })
+      .toBeGreaterThanOrEqual(0.99);
+
+    await page.evaluate(() => window.__emberfallDebug?.leaveRoom());
+    await expect(page.locator('#lobby')).toBeVisible({ timeout: 15_000 });
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

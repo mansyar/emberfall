@@ -47,6 +47,8 @@ import {
 } from '@emberfall/shared';
 import { Application, Container } from 'pixi.js';
 
+import type { CueId } from '../audio/cues';
+import type { PlayCueOptions } from '../audio/types';
 import {
   AssetLoader,
   createPixiTextureLoader,
@@ -97,6 +99,7 @@ import {
 } from './ammo';
 import {
   bossFxEvents,
+  bossImpactDue,
   resolveBossImpact,
   shouldCancelBossAttack,
   synthesizeBossAttack,
@@ -162,11 +165,20 @@ export interface GameCallbacks {
   readonly sendStoke?: (phase: 'start' | 'stop', charge: number) => void;
 }
 
+/** Narrow audio surface the game needs; `AudioEngine` satisfies it structurally. */
+export interface GameAudio {
+  playCue(cueId: CueId, options?: PlayCueOptions): void;
+  playWeaponFire(weaponId: string, options?: PlayCueOptions): void;
+  playPing(pingId: string, options?: PlayCueOptions): void;
+}
+
 export interface GameOptions {
   /** Shared with the HUD so a player's color matches in both places. */
   readonly playerColors?: PlayerColors;
   /** `?camera=fixed` restores the shipped static view; the default is follow. */
   readonly cameraMode?: CameraMode;
+  /** Optional so headless unit callers can construct a `Game` without audio. */
+  readonly audio?: GameAudio;
 }
 
 interface Trail {
@@ -248,6 +260,7 @@ export class Game {
   private readonly localPlayerId: string;
   private readonly callbacks: GameCallbacks;
   private readonly playerColors: PlayerColors;
+  private readonly audio: GameAudio | undefined;
   private readonly input = new KeyboardInput(window);
   private readonly timeline = new SnapshotTimeline();
   private readonly visuals = new Map<string, PlayerVisual>();
@@ -288,6 +301,7 @@ export class Game {
   private seq = 0;
   private nextFireAtMs = 0;
   private ammo: AmmoState = createAmmo(PISTOL.magazineSize);
+  private wasReloading = false;
   private dash: DashState = IDLE_DASH;
   private projectiles: LocalShot[] = [];
   private latestEnemies: readonly SnapshotEnemy[] = [];
@@ -343,6 +357,7 @@ export class Game {
     this.localPlayerId = localPlayerId;
     this.callbacks = callbacks;
     this.playerColors = options.playerColors ?? createPlayerColors();
+    this.audio = options.audio;
     this.localMotion = createMotionState(motionOffsetForId(localPlayerId));
     this.camera = new FollowCamera(options.cameraMode ?? 'follow', {
       width: PLAYFIELD_WIDTH_PX,
@@ -652,6 +667,7 @@ export class Game {
     this.fireAlive = true;
     this.stokeArc.reset();
     this.ammo = createAmmo(PISTOL.magazineSize);
+    this.wasReloading = false;
     this.dash = IDLE_DASH;
     this.localState = centeredState();
     this.aimRad = 0;
@@ -917,6 +933,7 @@ export class Game {
       this.lastDamageAtMs = performance.now();
       this.vfx?.emit('hit', this.localState.x, this.localState.y);
       if (next.hp < this.health.hp) {
+        this.audio?.playCue('player.hurt');
         this.damagedThisFrame = true;
         if (knockbackPx.x !== 0 || knockbackPx.y !== 0) {
           const pushed = moveWithCollision(
@@ -958,21 +975,31 @@ export class Game {
     if (pending === null) {
       return;
     }
+    const attack = pending.message;
+    // resolveBossImpact marks the id applied before it checks geometry, so this
+    // pre-check fires the impact cue once even when the player dodged the AoE.
+    const resolvedImpact =
+      (attack.attackKind === BOSS_ATTACK_KIND.bash ||
+        attack.attackKind === BOSS_ATTACK_KIND.slam) &&
+      bossImpactDue(attack, nowMs, this.serverTimeOffsetMs, this.appliedBossAttacks);
     const effect = resolveBossImpact(
-      pending.message,
+      attack,
       nowMs,
       this.serverTimeOffsetMs,
       this.appliedBossAttacks,
       { x: this.localState.x, y: this.localState.y, radiusPx: PLAYER_RADIUS_PX },
     );
+    if (resolvedImpact) {
+      this.audio?.playCue('boss.impact');
+    }
     if (effect === null) {
       return;
     }
     this.applyLocalContact(
       {
-        x: pending.message.x,
-        y: pending.message.y,
-        radius: pending.message.radius,
+        x: attack.x,
+        y: attack.y,
+        radius: attack.radius,
         damage: effect.damage,
       },
       effect.knockback,
@@ -1091,6 +1118,7 @@ export class Game {
     if (message.playerId === this.localPlayerId) {
       return;
     }
+    this.audio?.playWeaponFire('ember_pistol', { remote: true });
     const visual = new ShotTrailVisual(message.x, message.y, message.aim, performance.now());
     this.effectLayer.addChild(visual.container);
     this.trails.push({ visual });
@@ -1101,6 +1129,8 @@ export class Game {
     if (!result.accepted) {
       return;
     }
+    // A hitResult is sent only to the reporting client, so every hit is local.
+    this.audio?.playCue(result.killed ? 'combat.enemy_death' : 'combat.hit');
     const nowMs = performance.now();
     if (this.latestBoss?.id === result.enemyId) {
       // Boss hits have no enemyVisuals entry; spark at the boss instead of
@@ -1279,10 +1309,19 @@ export class Game {
     const stokeStep = stepStoke(this.stoke, stokeConditions, nowMs);
     this.stoke = stokeStep.state;
     this.stokeEligible = stokeStep.charging || isStokeAvailable(stokeConditions);
+    if (stokeStep.charging) {
+      this.audio?.playCue('campfire.stoke_tick');
+    }
+    if (stokeStep.send?.phase === 'stop' && stokeStep.send.charge > 0) {
+      this.audio?.playCue('campfire.stoke_complete');
+    }
     if (stokeStep.send !== null) {
       this.callbacks.sendStoke?.(stokeStep.send.phase, stokeStep.send.charge);
     }
     const channeling = held && this.revive.targetId !== null;
+    if (channeling) {
+      this.audio?.playCue('player.revive_tick');
+    }
     const blocked =
       !canPlayerAct({ downed, ended: this.ended }) || channeling || stokeStep.charging;
     const movement = frozen
@@ -1315,6 +1354,7 @@ export class Game {
         conditions.dashCooldownMs,
       );
       if (this.dash.active) {
+        this.audio?.playCue('combat.dash');
         const dashAngle = Math.atan2(this.dash.direction.y, this.dash.direction.x);
         this.vfx?.emit('dash', this.localState.x, this.localState.y, dashAngle);
         this.afterimages?.spawn(
@@ -1398,6 +1438,10 @@ export class Game {
       this.advanceProjectiles(deltaMS);
     }
 
+    if (this.ammo.reloading && !this.wasReloading) {
+      this.audio?.playCue('combat.reload');
+    }
+    this.wasReloading = this.ammo.reloading;
     this.damagedThisFrame = false;
   }
 
@@ -1440,6 +1484,7 @@ export class Game {
     const seq = this.nextSeq();
 
     this.callbacks.sendShot({ seq, x: muzzleX, y: muzzleY, aim: this.aimRad });
+    this.audio?.playWeaponFire('ember_pistol');
 
     const projectile: Projectile = {
       uid: this.nextProjectileUid,

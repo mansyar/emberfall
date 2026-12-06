@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/src/styles/fonts.css" />
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/base.css" />
+    <link rel="stylesheet" href="/src/styles/audio.css" />
     <link rel="stylesheet" href="/src/styles/lobby.css" />
     <link rel="stylesheet" href="/src/styles/hud.css" />
     <link rel="stylesheet" href="/src/styles/dawn.css" />
@@ -67,6 +68,100 @@
 
           <p class="lobby-error" id="lobby-error" role="alert"></p>
         </form>
+
+        <div
+          class="audio-control audio-control--lobby"
+          id="lobby-audio"
+          aria-label="Audio controls"
+        >
+          <button
+            class="button button--compact pixel-panel pixel-panel--compact audio-control-mute"
+            id="lobby-audio-mute"
+            type="button"
+            aria-label="Mute"
+            aria-pressed="false"
+          >
+            Mute
+          </button>
+          <button
+            class="button button--compact pixel-panel pixel-panel--compact audio-control-toggle"
+            id="lobby-audio-toggle"
+            type="button"
+            aria-label="Volume"
+            aria-controls="lobby-audio-popover"
+            aria-expanded="false"
+          >
+            Volume
+          </button>
+          <div
+            class="audio-control-popover pixel-panel pixel-panel--compact"
+            id="lobby-audio-popover"
+            role="group"
+            aria-label="Volume"
+            hidden
+          >
+            <label class="audio-control-row" for="lobby-audio-master">
+              <span class="audio-control-label">Master</span>
+              <input
+                class="audio-control-slider"
+                id="lobby-audio-master"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                aria-label="Master volume"
+                aria-valuenow="80"
+                aria-valuetext="80%"
+              />
+              <output class="audio-control-value" id="lobby-audio-master-value">80%</output>
+            </label>
+            <label class="audio-control-row" for="lobby-audio-music">
+              <span class="audio-control-label">Music</span>
+              <input
+                class="audio-control-slider"
+                id="lobby-audio-music"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                aria-label="Music volume"
+                aria-valuenow="55"
+                aria-valuetext="55%"
+              />
+              <output class="audio-control-value" id="lobby-audio-music-value">55%</output>
+            </label>
+            <label class="audio-control-row" for="lobby-audio-sfx">
+              <span class="audio-control-label">SFX</span>
+              <input
+                class="audio-control-slider"
+                id="lobby-audio-sfx"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                aria-label="SFX volume"
+                aria-valuenow="85"
+                aria-valuetext="85%"
+              />
+              <output class="audio-control-value" id="lobby-audio-sfx-value">85%</output>
+            </label>
+            <label class="audio-control-row" for="lobby-audio-ambience">
+              <span class="audio-control-label">Ambience</span>
+              <input
+                class="audio-control-slider"
+                id="lobby-audio-ambience"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                aria-label="Ambience volume"
+                aria-valuenow="65"
+                aria-valuetext="65%"
+              />
+              <output class="audio-control-value" id="lobby-audio-ambience-value">65%</output>
+            </label>
+          </div>
+        </div>
       </section>
 
       <section class="game" id="game" hidden aria-label="Playfield">
@@ -82,6 +177,100 @@
             <div class="hud-room pixel-backing">
               <p class="hud-room-label">Room</p>
               <p class="hud-room-code" id="room-code-display">----</p>
+            </div>
+
+            <div
+              class="audio-control audio-control--hud"
+              id="hud-audio"
+              aria-label="Audio controls"
+            >
+              <button
+                class="button button--compact pixel-panel pixel-panel--compact audio-control-mute"
+                id="hud-audio-mute"
+                type="button"
+                aria-label="Mute"
+                aria-pressed="false"
+              >
+                Mute
+              </button>
+              <button
+                class="button button--compact pixel-panel pixel-panel--compact audio-control-toggle"
+                id="hud-audio-toggle"
+                type="button"
+                aria-label="Volume"
+                aria-controls="hud-audio-popover"
+                aria-expanded="false"
+              >
+                Volume
+              </button>
+              <div
+                class="audio-control-popover pixel-panel pixel-panel--compact"
+                id="hud-audio-popover"
+                role="group"
+                aria-label="Volume"
+                hidden
+              >
+                <label class="audio-control-row" for="hud-audio-master">
+                  <span class="audio-control-label">Master</span>
+                  <input
+                    class="audio-control-slider"
+                    id="hud-audio-master"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="Master volume"
+                    aria-valuenow="80"
+                    aria-valuetext="80%"
+                  />
+                  <output class="audio-control-value" id="hud-audio-master-value">80%</output>
+                </label>
+                <label class="audio-control-row" for="hud-audio-music">
+                  <span class="audio-control-label">Music</span>
+                  <input
+                    class="audio-control-slider"
+                    id="hud-audio-music"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="Music volume"
+                    aria-valuenow="55"
+                    aria-valuetext="55%"
+                  />
+                  <output class="audio-control-value" id="hud-audio-music-value">55%</output>
+                </label>
+                <label class="audio-control-row" for="hud-audio-sfx">
+                  <span class="audio-control-label">SFX</span>
+                  <input
+                    class="audio-control-slider"
+                    id="hud-audio-sfx"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="SFX volume"
+                    aria-valuenow="85"
+                    aria-valuetext="85%"
+                  />
+                  <output class="audio-control-value" id="hud-audio-sfx-value">85%</output>
+                </label>
+                <label class="audio-control-row" for="hud-audio-ambience">
+                  <span class="audio-control-label">Ambience</span>
+                  <input
+                    class="audio-control-slider"
+                    id="hud-audio-ambience"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="Ambience volume"
+                    aria-valuenow="65"
+                    aria-valuetext="65%"
+                  />
+                  <output class="audio-control-value" id="hud-audio-ambience-value">65%</output>
+                </label>
+              </div>
             </div>
 
             <div class="hud-fire pixel-backing" aria-label="Fire">

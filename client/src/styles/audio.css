@@ -1,0 +1,89 @@
+/**
+ * Lobby and HUD audio controls (FR-1, FR-7, NFR-5). Both mounts share this
+ * chrome; only their anchoring differs. All colors and spacing come from
+ * tokens.css — no new art URLs and no rounded pill shapes.
+ */
+
+.lobby {
+  position: relative;
+}
+
+.audio-control {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* The HUD is pointer-events: none so the playfield keeps the mouse; the
+     controls opt back in so clicks and slider drags land on them. */
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.audio-control--lobby {
+  top: var(--space-4);
+  right: var(--space-4);
+}
+
+/* Top-right, below .hud-room. A 16 + (2 x 32) = 80px offset clears the room
+   panel at 1280x720; other HUD clusters stay untouched. */
+.audio-control--hud {
+  top: calc(var(--space-4) + var(--space-8) * 2);
+  right: var(--space-4);
+}
+
+.audio-control-mute,
+.audio-control-toggle {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.audio-control-popover {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  background-color: var(--color-deep-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 232px;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+/* A class display rule would otherwise beat the hidden attribute's UA rule. */
+.audio-control-popover[hidden] {
+  display: none;
+}
+
+.audio-control-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 36px;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.audio-control-label {
+  color: var(--color-text-muted);
+}
+
+.audio-control-slider {
+  width: 100%;
+  height: var(--space-2);
+  margin: 0;
+  accent-color: var(--color-fire-mid);
+  cursor: pointer;
+}
+
+.audio-control-value {
+  color: var(--color-fire-mid);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Keep the popover beneath the end card (2), dawn/victory (2), and dev
+   console (3) while still sitting above the pane-through HUD elements. */
+.hud-overlay--ended {
+  z-index: 2;
+}
