@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom, setLongClock } from './dev-fixtures';
+import { createDevRoom, joinDevRoom, setLongClock, setPaused } from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -52,16 +52,13 @@ async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> 
     // `?dev=1` installs the debug hook and the dev console together, so both
     // `dev()` and the read-only helpers are available on either page.
     await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
-    const code = await createDevRoom(aria, 'Aria', false);
-    await joinDevRoom(bram, 'Bram', code, false);
-    // startCombat resets the clock on the first state report, so pin it now.
+    const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
+    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
+    // Pin the clock while paused, then resume with both clients at full HP.
     await setLongClock(aria);
+    await setPaused(aria, false);
 
     for (const page of [aria, bram]) {
-      await expect
-        .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
-        .toBe(true);
-      await page.evaluate(() => window.__emberfallDebug?.invulnerable());
       await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 5000 });
     }
 

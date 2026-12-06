@@ -51,10 +51,14 @@ function defaultCreateContext(): AudioContextLike | undefined {
     return undefined;
   }
   try {
-    return new ContextConstructor();
+    return new ContextConstructor({ latencyHint: 'playback' });
   } catch {
-    // Autoplay policy or a stubbed browser: stay locked and silent.
-    return undefined;
+    try {
+      return new ContextConstructor();
+    } catch {
+      // Autoplay policy or a stubbed browser: stay locked and silent.
+      return undefined;
+    }
   }
 }
 

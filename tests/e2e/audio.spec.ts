@@ -140,9 +140,8 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
 
   try {
     await page.goto('/?dev=1');
-    await createDevRoom(page, 'Aria', false);
+    await createDevRoom(page, 'Aria', false, { invulnerable: true });
     await setLongClock(page);
-    await page.evaluate(() => window.__emberfallDebug?.invulnerable());
 
     await expect.poll(async () => (await audioState(page))?.unlocked ?? false).toBe(true);
     await expect.poll(async () => (await audioState(page))?.musicState ?? '').toBe('night');

@@ -1,20 +1,56 @@
 import { expect, type Page } from '@playwright/test';
 
+export interface DevJoinOptions {
+  readonly invulnerable?: boolean;
+  readonly pause?: boolean;
+}
+
+/** Toggles the server simulation pause via the dev console. */
+export async function setPaused(page: Page, paused: boolean): Promise<void> {
+  const mode = paused ? 'on' : 'off';
+  const result = await page.evaluate((cmd) => window.__emberfallDebug?.dev?.(cmd), `pause ${mode}`);
+  expect(result?.ok, result?.error ?? `pause ${mode} was rejected`).toBe(true);
+}
+
 /**
  * Dev-console E2E fixtures. They mirror `fixtures.ts` but open `/?dev=1`, which
  * installs the read-only debug hook and the backtick overlay together. The
  * smoke spec uses these too, because it needs the `clock` dev verb to keep a
  * slow runner inside night one.
  */
-export async function createDevRoom(page: Page, name: string, navigate = true): Promise<string> {
+export async function createDevRoom(
+  page: Page,
+  name: string,
+  navigate = true,
+  options: DevJoinOptions = {},
+): Promise<string> {
   if (navigate) await page.goto('/?dev=1');
   await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: 'Create room' }).click();
-  await expect(page.locator('.playfield-canvas')).toBeVisible();
+  if (options.invulnerable || options.pause) {
+    await expect
+      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 10_000 })
+      .toBe(true);
+    if (options.invulnerable) {
+      await page.evaluate(() => window.__emberfallDebug?.invulnerable());
+    }
+    if (options.pause) {
+      await setPaused(page, true);
+    }
+  }
+  await expect(page.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
 
   const code = (await page.locator('#room-code-display').textContent())?.trim() ?? '';
   expect(code).toMatch(/^[A-Z2-9]{4}$/);
   return code;
+}
+
+/** Polls for the debug hook and arms contact-damage invulnerability for E2E. */
+export async function makeInvulnerable(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
+    .toBe(true);
+  await page.evaluate(() => window.__emberfallDebug?.invulnerable());
 }
 
 /** Joins an existing room with the dev console enabled and waits for the playfield. */
@@ -23,12 +59,19 @@ export async function joinDevRoom(
   name: string,
   code: string,
   navigate = true,
+  options: DevJoinOptions = {},
 ): Promise<void> {
   if (navigate) await page.goto('/?dev=1');
   await page.getByLabel('Name').fill(name);
   await page.locator('#room-code').fill(code);
   await page.getByRole('button', { name: 'Join room' }).click();
-  await expect(page.locator('.playfield-canvas')).toBeVisible();
+  if (options.invulnerable) {
+    await expect
+      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 10_000 })
+      .toBe(true);
+    await page.evaluate(() => window.__emberfallDebug?.invulnerable());
+  }
+  await expect(page.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
 }
 
 /**
@@ -51,6 +94,17 @@ export async function setLongClock(page: Page, seconds = 300): Promise<void> {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
     }, value);
+  const readPhase = () => page.evaluate(() => window.__emberfallDebug?.getDebugState().phase ?? -1);
+  const waitForNight = async (timeoutMs = 2500): Promise<boolean> => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if ((await readPhase()) === 0) {
+        return true;
+      }
+      await page.waitForTimeout(50);
+    }
+    return false;
+  };
   const waitForClock = async (timeoutMs = 2500): Promise<boolean> => {
     const minMs = seconds * 900;
     const deadline = Date.now() + timeoutMs;
@@ -68,6 +122,15 @@ export async function setLongClock(page: Page, seconds = 300): Promise<void> {
     const set = await clock(seconds);
     if (set?.ok === true && (await waitForClock())) {
       return;
+    }
+    const phase = await readPhase();
+    if (phase === 2 || phase === 3) {
+      // dev('restart') does not broadcast runRestarted, leaving downed clients
+      // sending stale downed state once the 1s grace expires. Use the real
+      // binary restart when the run has ended so every client resets locally.
+      await page.evaluate(() => window.__emberfallDebug?.restartRun());
+      await waitForNight();
+      continue;
     }
     const restarted = await page.evaluate(async () => {
       try {

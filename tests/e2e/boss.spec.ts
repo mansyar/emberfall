@@ -9,7 +9,14 @@ import {
 } from '@emberfall/shared';
 import { CAMPSITE } from '@emberfall/content';
 
-import { closeDevConsole, createDevRoom, joinDevRoom, runDevCommand } from './dev-fixtures';
+import {
+  closeDevConsole,
+  createDevRoom,
+  joinDevRoom,
+  runDevCommand,
+  setLongClock,
+  setPaused,
+} from './dev-fixtures';
 
 interface BossDevState {
   readonly id: number;
@@ -122,15 +129,10 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
     // page cold-loads, then keep both avatars up for the whole scripted fight.
     await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
 
-    const code = await createDevRoom(aria, 'Aria', false);
-    await joinDevRoom(bram, 'Bram', code, false);
-
-    for (const page of [aria, bram]) {
-      await expect
-        .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
-        .toBe(true);
-      await page.evaluate(() => window.__emberfallDebug?.invulnerable());
-    }
+    const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
+    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
+    await setLongClock(aria);
+    await setPaused(aria, false);
 
     /** Fires one shot through the client's attack path and waits for its verdict. */
     async function shootBoss(): Promise<HitResultMessage> {
