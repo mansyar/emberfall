@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { PISTOL, SHADE } from '@emberfall/content';
-import { createRng } from '@emberfall/shared';
+import {
+  DEFAULT_WEAPON_ID,
+  NEEDLE,
+  NIGHTS,
+  PISTOL,
+  SCATTER,
+  SHADE,
+  WARDEN,
+} from '@emberfall/content';
+import { BOSS_ATTACK_KIND, BOSS_STATE, NIGHT_PHASE, createRng } from '@emberfall/shared';
 
 import {
   HIT_RATE_LIMIT,
@@ -12,6 +20,8 @@ import {
   createWorld,
   ensurePlayer,
   registerShot,
+  spawnBoss,
+  startBossAttack,
   type EnemyState,
   type WorldState,
 } from '../../server/src/sim/world.ts';
@@ -387,5 +397,179 @@ describe('shot-origin range', () => {
       reason: 'range',
       enemyHp: SHADE.hp,
     });
+  });
+});
+
+describe('per-weapon hit validation (AC-5)', () => {
+  function shooterWithWeapon(weaponId: string, loadout: Record<string, number> = {}): WorldState {
+    const world = createWorld(createRng(1));
+    const shooter = ensurePlayer(world, SHOOTER);
+    shooter.weaponId = weaponId;
+    shooter.loadout = loadout;
+    return world;
+  }
+
+  it('accepts six Scattergun pellets on one body and rejects the seventh as duplicate', () => {
+    const world = shooterWithWeapon(SCATTER.id);
+    const enemy = shade(SHADE_ID, { hp: 1000, maxHp: 1000 });
+    world.enemies = [enemy];
+    const origin = { x: enemy.x, y: enemy.y };
+
+    expect(registerShot(world, SHOOTER, 1, origin)).toBe(true);
+    for (let pellet = 0; pellet < SCATTER.pellets; pellet += 1) {
+      expect(hitAt(world, enemy, pellet, SCATTER.damage, origin, 1)).toEqual({
+        accepted: true,
+        enemyHp: 1000 - (pellet + 1) * SCATTER.damage,
+        killed: false,
+      });
+    }
+
+    expect(hitAt(world, enemy, 6, SCATTER.damage, origin, 1)).toEqual({
+      accepted: false,
+      reason: 'duplicate',
+      enemyHp: 1000 - SCATTER.pellets * SCATTER.damage,
+    });
+    expect(world.hitTimes.get(SHOOTER)).toHaveLength(SCATTER.pellets);
+  });
+
+  it('lets a Needle Bow shot pierce two bodies, or three with Through and Through', () => {
+    const origin = { x: 100, y: 300 };
+    const enemies = [
+      shade(1, { hp: 1000, maxHp: 1000 }),
+      shade(2, { hp: 1000, maxHp: 1000 }),
+      shade(3, { hp: 1000, maxHp: 1000 }),
+      shade(4, { hp: 1000, maxHp: 1000 }),
+      shade(5, { hp: 1000, maxHp: 1000 }),
+    ];
+
+    for (const [loadout, acceptedBodies] of [
+      [{}, NEEDLE.basePierce + 1],
+      [{ through_and_through: 1 }, NEEDLE.basePierce + 2],
+    ] as const) {
+      const world = shooterWithWeapon(NEEDLE.id, { ...loadout });
+      world.enemies = [...enemies];
+      expect(registerShot(world, SHOOTER, 1, origin)).toBe(true);
+
+      for (const enemy of enemies.slice(0, acceptedBodies)) {
+        expect(hitAt(world, enemy, 0, NEEDLE.damage, origin, 1).accepted).toBe(true);
+      }
+      const rejected = enemies[acceptedBodies];
+      if (rejected === undefined) {
+        throw new Error('The fixture must provide one more enemy than the pierce budget.');
+      }
+      expect(hitAt(world, rejected, 10, NEEDLE.damage, origin, 1)).toEqual({
+        accepted: false,
+        reason: 'pierce',
+        enemyHp: 1000,
+      });
+    }
+  });
+
+  it('enforces each weapon damage and range ceiling', () => {
+    const { world, enemy } = worldWithShade({ x: 0, y: 0, hp: 1000, maxHp: 1000 });
+    const shooter = world.players.get(SHOOTER);
+    if (shooter === undefined) {
+      return;
+    }
+    shooter.weaponId = SCATTER.id;
+
+    expect(hitAt(world, enemy, 0, SCATTER.damage, { x: 0, y: 0 })).toEqual({
+      accepted: true,
+      enemyHp: 1000 - SCATTER.damage,
+      killed: false,
+    });
+    expect(hitAt(world, enemy, 10, SCATTER.damage + 1, { x: 0, y: 0 })).toEqual({
+      accepted: false,
+      reason: 'damage',
+      enemyHp: 1000 - SCATTER.damage,
+    });
+    // A pistol-range shot exceeds the Scattergun ceiling, but not the Needle's.
+    const pistolEdge = PISTOL.range + PISTOL.projectileRadius + SHADE.radius;
+    expect(
+      acceptHit(world, SHOOTER, enemy.id, SCATTER.damage, { x: pistolEdge, y: 0 }, 20),
+    ).toEqual({
+      accepted: false,
+      reason: 'range',
+      enemyHp: 1000 - SCATTER.damage,
+    });
+    shooter.weaponId = NEEDLE.id;
+    expect(acceptHit(world, SHOOTER, enemy.id, NEEDLE.damage, { x: pistolEdge, y: 0 }, 30)).toEqual(
+      {
+        accepted: true,
+        enemyHp: 1000 - SCATTER.damage - NEEDLE.damage,
+        killed: false,
+      },
+    );
+    expect(acceptHit(world, SHOOTER, enemy.id, NEEDLE.damage + 1, { x: 0, y: 0 }, 40)).toEqual({
+      accepted: false,
+      reason: 'damage',
+      enemyHp: 1000 - SCATTER.damage - NEEDLE.damage,
+    });
+  });
+
+  it('keeps multiple Scattergun bursts inside the rolling hit bucket', () => {
+    const world = shooterWithWeapon(SCATTER.id);
+    const enemy = shade(SHADE_ID, { hp: 5000, maxHp: 5000 });
+    world.enemies = [enemy];
+    const origin = { x: enemy.x, y: enemy.y };
+
+    for (let seq = 1; seq <= 3; seq += 1) {
+      expect(registerShot(world, SHOOTER, seq, origin)).toBe(true);
+      for (let pellet = 0; pellet < SCATTER.pellets; pellet += 1) {
+        expect(
+          hitAt(world, enemy, (seq - 1) * 80 + pellet, SCATTER.damage, origin, seq).accepted,
+        ).toBe(true);
+      }
+    }
+    expect(world.hitTimes.get(SHOOTER)).toHaveLength(3 * SCATTER.pellets);
+  });
+
+  it('keeps the Warden shield and weak-point bonus per weapon', () => {
+    const nights = NIGHTS.map((night) => ({ ...night, durationMs: 3_600_000 }));
+    const world = createWorld(createRng(1), { nights });
+    const shooter = ensurePlayer(world, SHOOTER);
+    shooter.weaponId = SCATTER.id;
+    world.night = 5;
+    world.phase = NIGHT_PHASE.night;
+    world.started = true;
+    const boss = spawnBoss(world, WARDEN, 0);
+    expect(boss).not.toBeNull();
+    if (boss === null) {
+      return;
+    }
+    boss.state = BOSS_STATE.active;
+    boss.warningUntilMs = 0;
+    boss.x = 100;
+    boss.y = 300;
+    boss.facingRad = 0;
+    world.enemies = [];
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.wall, 0)).toBe(true);
+    // The wall only blocks between windup and impact, not while it is starting.
+    world.simTimeMs = 1000;
+
+    const hpBefore = boss.hp;
+    expect(
+      acceptHit(world, SHOOTER, boss.id, SCATTER.damage, { x: boss.x + 100, y: boss.y }, 0),
+    ).toEqual({ accepted: false, reason: 'shield', enemyHp: hpBefore });
+    expect(
+      acceptHit(world, SHOOTER, boss.id, SCATTER.damage, { x: boss.x - 100, y: boss.y }, 10),
+    ).toMatchObject({ accepted: true, enemyHp: hpBefore - SCATTER.damage });
+
+    boss.shieldUp = false;
+    boss.weakPointUntilMs = world.simTimeMs + 1000;
+    const beforeWeakPoint = boss.hp;
+    expect(
+      acceptHit(world, SHOOTER, boss.id, SCATTER.damage, { x: boss.x, y: boss.y }, 20),
+    ).toMatchObject({ accepted: true, enemyHp: beforeWeakPoint - 2 * SCATTER.damage });
+  });
+
+  it('falls back to the pistol when a player has no weapon id', () => {
+    const { world, enemy } = worldWithShade();
+    const shooter = world.players.get(SHOOTER);
+    if (shooter === undefined) {
+      return;
+    }
+    expect(shooter.weaponId).toBe(DEFAULT_WEAPON_ID);
+    expect(hitAt(world, enemy, 0).accepted).toBe(true);
   });
 });

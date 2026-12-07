@@ -8,6 +8,9 @@ import {
   CAMPSITE,
   CARDS,
   CINDER,
+  DEFAULT_WEAPON_ID,
+  NEEDLE,
+  SCATTER,
   REVIVE,
   SHADE,
   SPITTER,
@@ -22,6 +25,7 @@ import {
   PLAYER_RADIUS_PX,
   acceptHit,
   applyReport,
+  beginDawnOffer,
   createWorld,
   damageFire,
   endNight,
@@ -30,6 +34,7 @@ import {
   flareTier,
   isTargetable,
   jumpToNight,
+  pickCard,
   kindsClearedByTier,
   recordKill,
   removePlayer,
@@ -87,6 +92,7 @@ function freshPlayer(): PlayerCombatState {
     embers: 0,
     emberPity: 0,
     loadout: {},
+    weaponId: DEFAULT_WEAPON_ID,
     tag: 0,
     offer: [],
     picksRemaining: 0,
@@ -1312,5 +1318,91 @@ describe('dawn flare tiers', () => {
 
     endNight(world);
     expect(world.lastFlare).toEqual({ charge: 0, tier: 0, cleared: 0, emberHeal: 0 });
+  });
+});
+
+describe('weapon loadouts (FR-3, FR-5, AC-2, AC-3)', () => {
+  function dawnWorld(): WorldState {
+    const world = createWorld(() => 0.5);
+    const state = ensurePlayer(world, 'p1');
+    world.phase = NIGHT_PHASE.dawn;
+    state.picksRemaining = 1;
+    return world;
+  }
+
+  it('starts every player on the pistol with no picked weapons', () => {
+    const world = createWorld(() => 0.5);
+    const state = ensurePlayer(world, 'late_joiner');
+
+    expect(state.weaponId).toBe(DEFAULT_WEAPON_ID);
+    expect(state.loadout).toEqual({});
+  });
+
+  it('equips a picked weapon without erasing a nonzero badge tag', () => {
+    const world = dawnWorld();
+    const state = world.players.get('p1');
+    expect(state).toBeDefined();
+    if (state === undefined) {
+      return;
+    }
+    state.tag = 3;
+    state.offer = ['w_scatter'];
+
+    expect(pickCard(world, 'p1', 'w_scatter')).toBe(true);
+    expect(state.weaponId).toBe(SCATTER.id);
+    expect(state.loadout.w_scatter).toBe(1);
+    expect(state.tag).toBe(3);
+    expect(state.picksRemaining).toBe(0);
+  });
+
+  it('does not replace a badge tag with the neutral tag of a weapon card', () => {
+    const world = dawnWorld();
+    const state = world.players.get('p1');
+    if (state === undefined) {
+      return;
+    }
+    state.tag = 2;
+    state.offer = ['w_scatter'];
+
+    pickCard(world, 'p1', 'w_scatter');
+    expect(state.tag).toBe(2);
+  });
+
+  it('records picked weapons permanently for offer exclusion', () => {
+    const world = dawnWorld();
+    const state = world.players.get('p1');
+    if (state === undefined) {
+      return;
+    }
+    state.offer = ['w_needle'];
+
+    expect(pickCard(world, 'p1', 'w_needle')).toBe(true);
+    expect(state.weaponId).toBe(NEEDLE.id);
+
+    state.picksRemaining = 1;
+    for (let seed = 0; seed < 15; seed += 1) {
+      world.random = () => seed / 15;
+      beginDawnOffer(world, 'p1');
+      expect(state.offer).not.toContain('w_needle');
+      expect(state.offer).not.toContain('w_scatter');
+    }
+  });
+
+  it('restores the pistol and clears picked history on restart', () => {
+    const world = dawnWorld();
+    const state = world.players.get('p1');
+    if (state === undefined) {
+      return;
+    }
+    state.offer = ['w_needle'];
+    pickCard(world, 'p1', 'w_needle');
+    expect(state.weaponId).toBe(NEEDLE.id);
+
+    restartRun(world, [{ id: 'p1', x: CAMPSITE.fire.x, y: CAMPSITE.fire.y }]);
+
+    const fresh = world.players.get('p1');
+    expect(fresh?.weaponId).toBe(DEFAULT_WEAPON_ID);
+    expect(fresh?.loadout).toEqual({});
+    expect(fresh?.tag).toBe(0);
   });
 });

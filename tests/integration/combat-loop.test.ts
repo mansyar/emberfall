@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { CAMPSITE, PISTOL, SHADE } from '@emberfall/content';
+import { CAMPSITE, EMBER_PISTOL, PISTOL, SCATTER, SHADE } from '@emberfall/content';
 import {
   BOSS_ATTACK_KIND,
   MAX_HP,
@@ -198,6 +198,44 @@ describe('combat loop (AC-1, AC-9)', () => {
     await expect(aria.client.waitFor((message) => message.type === 'error', 300)).rejects.toThrow();
     await expect(bram.client.waitFor((message) => message.type === 'error', 300)).rejects.toThrow();
     expect(bramEnded.players.map((player) => player.name).sort()).toEqual(['Aria', 'Bram']);
+  });
+});
+
+describe('weapon wire state (FR-3, AC-2)', () => {
+  it('reports and relays the server-authoritative active weapon', async () => {
+    bossHarness = await startServer('tests/integration/dawn-entry.ts', { DEV_TOOLS: '1' });
+    const aria = await join('Aria');
+    const bram = await join('Bram', aria.welcome.roomCode);
+
+    const initial = await snapshotWhere(aria.client, (snapshot) => snapshot.players.length === 2);
+    expect(initial.players.every((player) => player.weaponId === EMBER_PISTOL.wireId)).toBe(true);
+
+    aria.client.sendText(JSON.stringify({ type: 'dev', command: 'card w_scatter' }));
+    await aria.client.waitForText((text) => text.includes('"devResult"'));
+
+    const equipped = await snapshotWhere(
+      bram.client,
+      (snapshot) =>
+        snapshot.players.find((player) => player.id === aria.welcome.playerId)?.weaponId ===
+        SCATTER.wireId,
+    );
+    expect(equipped.players.find((player) => player.id === bram.welcome.playerId)?.weaponId).toBe(
+      EMBER_PISTOL.wireId,
+    );
+
+    aria.client.send({
+      type: 'shot',
+      playerId: aria.welcome.playerId,
+      seq: 1,
+      x: 640,
+      y: 300,
+      aim: 0,
+      weaponId: EMBER_PISTOL.wireId,
+    });
+    const shot = await bram.client.waitFor(
+      (message) => message.type === 'shotEvent' && message.seq === 1,
+    );
+    expect(shot).toMatchObject({ type: 'shotEvent', weaponId: SCATTER.wireId });
   });
 });
 

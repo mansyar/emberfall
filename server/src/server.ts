@@ -42,6 +42,7 @@ import {
 import {
   cardById,
   PISTOL,
+  weaponById,
   type LightSettings,
   type Night,
   type ReviveSettings,
@@ -95,6 +96,11 @@ interface SocketData {
 }
 
 type Socket = ServerWebSocket<SocketData>;
+
+/** The wire id of a player's authoritative active weapon, never client-supplied. */
+function wireIdFor(state: { readonly weaponId?: string }): number {
+  return weaponById(state.weaponId ?? '')?.wireId ?? PISTOL.wireId;
+}
 
 /** The server handle plus the deterministic cleanup seams used by integration tests. */
 export type GameServer = Server<SocketData> & {
@@ -240,7 +246,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         tag: combat.tag,
         bleedoutMs: Math.max(0, Math.round(combat.bleedoutMs)),
         revives: combat.revives,
-        weaponId: PISTOL.wireId,
+        weaponId: wireIdFor(combat),
       });
     }
 
@@ -455,7 +461,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'loadout',
       playerId,
       cards: loadoutCards(state.loadout),
-      weaponId: PISTOL.wireId,
+      weaponId: wireIdFor(state),
     });
   }
 
@@ -677,6 +683,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
     if (player === undefined) {
       return;
     }
+    const shooter = ensurePlayer(world, playerId);
     const origin = clampShotOrigin({ x: message.x, y: message.y }, { x: player.x, y: player.y });
     if (!registerShot(world, playerId, message.seq, origin)) {
       return;
@@ -694,7 +701,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       x: origin.x,
       y: origin.y,
       aim: message.aim,
-      weaponId: message.weaponId,
+      weaponId: wireIdFor(shooter),
     };
     let frame: Uint8Array;
     try {

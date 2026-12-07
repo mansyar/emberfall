@@ -110,6 +110,7 @@ export { acceptHit, clampShotOrigin, registerShot } from './combat.ts';
 export { spawnBoss, startBossAttack } from './boss.ts';
 export { spawnEnemy, spawnEnemyAt, startCombat } from './enemies.ts';
 export {
+  applyPickedCard,
   beginDawnOffer,
   capCarriedPoints,
   endNight,

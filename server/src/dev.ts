@@ -13,6 +13,7 @@
 import {
   CAMPSITE,
   CARDS,
+  DEFAULT_WEAPON_ID,
   EMBER,
   ENEMIES,
   WARDEN,
@@ -37,6 +38,7 @@ import {
 import type { Room, RoomPlayer } from './rooms.ts';
 import { statsFor } from './sim/loadout.ts';
 import {
+  applyPickedCard,
   autoPickPending,
   clearEnemies,
   endNight,
@@ -1296,7 +1298,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
         return target.result;
       }
       const state = ensurePlayer(context.world, target.player.id);
-      state.hp = statsFor(state.loadout, CARDS).maxHp;
+      state.hp = statsFor(state.loadout, CARDS, state.weaponId).maxHp;
       state.downed = false;
       state.bleedoutMs = 0;
       return {
@@ -1334,7 +1336,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       const state = ensurePlayer(context.world, target.player.id);
       state.downed = false;
       state.hp = Math.floor(
-        statsFor(state.loadout, CARDS).maxHp * context.world.run.reviveHpPercent,
+        statsFor(state.loadout, CARDS, state.weaponId).maxHp * context.world.run.reviveHpPercent,
       );
       state.bleedoutMs = 0;
       return {
@@ -1459,9 +1461,9 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       if (stacks >= card.maxStacks) {
         return invalidPhase(`${card.id} is already at ${card.maxStacks} stack(s).`);
       }
-
-      state.loadout = { ...state.loadout, [card.id]: stacks + 1 };
-      state.tag = card.tag;
+      if (!applyPickedCard(state, card.id)) {
+        return invalidPhase(`${card.id} could not be applied.`);
+      }
       return {
         ok: true,
         output: `${target.player.displayName} gained ${card.id} (${stacks + 1}/${card.maxStacks}).`,
@@ -1484,6 +1486,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       }
       const state = ensurePlayer(context.world, target.player.id);
       state.loadout = {};
+      state.weaponId = DEFAULT_WEAPON_ID;
       state.tag = 0;
       state.offer = [];
       state.picksRemaining = 0;

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { CARDS, PISTOL, SHADE, cardById } from '@emberfall/content';
+import {
+  CARDS,
+  DEFAULT_WEAPON_ID,
+  NEEDLE,
+  PISTOL,
+  SCATTER,
+  SHADE,
+  cardById,
+} from '@emberfall/content';
 import { createRng, type CardDefinition } from '@emberfall/shared';
 
 import {
@@ -74,6 +82,26 @@ describe('buildOffer', () => {
   it('is deterministic for one random stream', () => {
     expect(buildOffer(CARDS, {}, createRng(9))).toEqual(buildOffer(CARDS, {}, createRng(9)));
   });
+
+  it('never re-offers a picked weapon card, even after switching weapons', () => {
+    const loadout = { w_scatter: 1, w_needle: 1 };
+
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const offer = buildOffer(CARDS, loadout, createRng(seed));
+      expect(offer).not.toContain('w_scatter');
+      expect(offer).not.toContain('w_needle');
+    }
+  });
+
+  it('does not treat a neutral tag as an owned synergy', () => {
+    const small: readonly CardDefinition[] = [
+      { id: 'neutral', tag: 0, maxStacks: 2, modifiers: {} },
+      { id: 'fire', tag: 1, maxStacks: 2, modifiers: {} },
+    ];
+
+    // With tag 0 wrongly owned, `neutral` would outrank `fire` on synergy.
+    expect(autoPickCard(small, { neutral: 1 }, ['fire', 'neutral'])).toBe('fire');
+  });
 });
 
 describe('pickFromOffer', () => {
@@ -123,6 +151,14 @@ describe('pickFromOffer', () => {
       ),
     ).toEqual({ ok: false, reason: 'maxed' });
   });
+
+  it('returns a neutral tag without treating it as a synergy', () => {
+    expect(pickFromOffer(CARDS, {}, ['w_scatter'], 'w_scatter')).toEqual({
+      ok: true,
+      loadout: { w_scatter: 1 },
+      tag: 0,
+    });
+  });
 });
 
 describe('autoPickCard', () => {
@@ -155,6 +191,35 @@ describe('statsFor', () => {
     expect(stats.damage).toBeCloseTo(PISTOL.damage * 1.2);
     expect(stats.maxHp).toBe(120);
     expect(stats.moveSpeed).toBe(150);
+    expect(stats.weaponId).toBe(DEFAULT_WEAPON_ID);
+  });
+
+  it('resolves the active weapon profile alongside passive stacks', () => {
+    const scatter = statsFor({ sharpened_embers: 1 }, CARDS, SCATTER.id);
+    const needle = statsFor({ through_and_through: 1 }, CARDS, NEEDLE.id);
+
+    expect(scatter.weaponId).toBe(SCATTER.id);
+    expect(scatter.weaponWireId).toBe(SCATTER.wireId);
+    expect(scatter.damage).toBeCloseTo(SCATTER.damage * 1.2);
+    expect(scatter.pellets).toBe(6);
+    expect(scatter.range).toBe(SCATTER.range);
+    expect(needle.weaponId).toBe(NEEDLE.id);
+    expect(needle.damage).toBe(NEEDLE.damage);
+    expect(needle.pierce).toBe(NEEDLE.basePierce + 1);
+    expect(needle.range).toBe(NEEDLE.range);
+  });
+
+  it('keeps passive stacks intact when the weapon changes', () => {
+    const picked = pickFromOffer(CARDS, { sharpened_embers: 2 }, ['w_needle'], 'w_needle');
+    expect(picked.ok).toBe(true);
+    if (!picked.ok) {
+      return;
+    }
+
+    const stats = statsFor(picked.loadout, CARDS, NEEDLE.id);
+    expect(picked.loadout.sharpened_embers).toBe(2);
+    expect(stats.damage).toBeCloseTo(NEEDLE.damage * 1.4);
+    expect(stats.weaponId).toBe(NEEDLE.id);
   });
 
   it('turns Night Eyes into the maximum accepted hit damage', () => {

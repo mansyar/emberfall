@@ -4,7 +4,15 @@
  * Nothing here imports another `sim` module at runtime except type-only
  * imports, so domain modules may all import downward without forming a cycle.
  */
-import { CAMPSITE, PISTOL, SHADE, SIM, type Boss, type BossAttack } from '@emberfall/content';
+import {
+  CAMPSITE,
+  DEFAULT_WEAPON_ID,
+  PISTOL,
+  SHADE,
+  SIM,
+  type Boss,
+  type BossAttack,
+} from '@emberfall/content';
 import { MAX_EMBERS, NIGHT_PHASE, circleIntersectsRect, type Vec2 } from '@emberfall/shared';
 
 import { awardKillEmbers, emberWeightForKill } from './embers.ts';
@@ -156,6 +164,7 @@ export function ensurePlayer(world: WorldState, playerId: string): PlayerCombatS
     embers: 0,
     emberPity: 0,
     loadout: {},
+    weaponId: DEFAULT_WEAPON_ID,
     tag: 0,
     offer: [],
     picksRemaining: 0,

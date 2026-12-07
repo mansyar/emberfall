@@ -30,6 +30,8 @@ export interface CardDefinition {
   readonly tag: number;
   readonly maxStacks: number;
   readonly modifiers: CardModifiers;
+  /** Weapon id this card swaps in, when it is a weapon card. */
+  readonly replacesWeaponId?: string;
 }
 
 /** The structural weapon shape `computeStats` needs; content provides the values. */

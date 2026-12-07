@@ -4,7 +4,7 @@
  * Night endings pay flare rewards once; a boss death ends the night just like
  * the clock, so death wins a race against the night timer.
  */
-import { CARDS, ENEMIES, STOKE, bossById, bossByKind } from '@emberfall/content';
+import { CARDS, ENEMIES, STOKE, bossById, bossByKind, cardById } from '@emberfall/content';
 import {
   MAX_EMBERS,
   MAX_ENEMIES,
@@ -16,13 +16,7 @@ import {
 import { awardKillEmbers, emberWeightForKill } from './embers.ts';
 import { spawnEnemy } from './enemies.ts';
 import { spawnBoss } from './boss.ts';
-import {
-  autoPickCard,
-  buildOffer,
-  pickFromOffer,
-  statsFor,
-  CATCH_UP_PICKS_CAP,
-} from './loadout.ts';
+import { autoPickCard, buildOffer, statsFor, CATCH_UP_PICKS_CAP } from './loadout.ts';
 import {
   CARRIED_POINTS_CAP,
   NIGHT_PULSE_MS,
@@ -178,7 +172,9 @@ export function endNight(world: WorldState): void {
   for (const state of world.players.values()) {
     if (state.downed) {
       state.downed = false;
-      state.hp = Math.floor(statsFor(state.loadout, CARDS).maxHp * world.run.reviveHpPercent);
+      state.hp = Math.floor(
+        statsFor(state.loadout, CARDS, state.weaponId).maxHp * world.run.reviveHpPercent,
+      );
       state.bleedoutMs = 0;
       state.reviveGraceUntilMs = world.simTimeMs + REVIVE_STALE_REPORT_GRACE_MS;
     }
@@ -217,15 +213,38 @@ export function beginDawnOffer(world: WorldState, playerId: string): void {
   }
 }
 
-/** Applies one offered card, decrementing picks and clearing the offer. */
-function takeOfferedCard(state: PlayerCombatState, cardId: string): boolean {
-  const result = pickFromOffer(CARDS, state.loadout, state.offer, cardId);
-  if (!result.ok) {
+/**
+ * Applies one owned card to a player: records its stack, swaps the active weapon
+ * when the card replaces one, and only publishes a nonzero badge tag. Neutral
+ * cards must never wipe an earned badge.
+ */
+export function applyPickedCard(state: PlayerCombatState, cardId: string): boolean {
+  const card = cardById(cardId);
+  if (card === undefined) {
     return false;
   }
 
-  state.loadout = result.loadout;
-  state.tag = result.tag;
+  const stacks = state.loadout[cardId] ?? 0;
+  if (stacks >= card.maxStacks) {
+    return false;
+  }
+
+  state.loadout = { ...state.loadout, [cardId]: stacks + 1 };
+  if (card.replacesWeaponId !== undefined) {
+    state.weaponId = card.replacesWeaponId;
+  }
+  if (card.tag !== 0) {
+    state.tag = card.tag;
+  }
+  return true;
+}
+
+/** Applies one offered card, decrementing picks and clearing the offer. */
+function takeOfferedCard(state: PlayerCombatState, cardId: string): boolean {
+  if (!state.offer.includes(cardId) || !applyPickedCard(state, cardId)) {
+    return false;
+  }
+
   state.picksRemaining -= 1;
   state.offer = [];
   return true;
