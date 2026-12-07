@@ -121,3 +121,16 @@
   - [x] **P6.T1.2: Update `server/src/dev.ts` or `client/src/dev/autocomplete.ts` if any static lists need the new IDs**
 - [x] **P6.T2: Verify 2-client Playwright E2E smoke on protocol v9** — covers: AC-10
   - [x] **P6.T2.1: Run `bun run test:e2e:smoke` and fix any protocol v9 fixture expectations**
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve Round 1 review findings F1–F8 with regression tests.
+- **Depends on:** Phase 6
+- **Covers:** F1, F2, F3, F4, F5, F6, F7, F8
+- **Touches:** `server/src/sim/combat.ts`, `server/src/sim/world.ts`, `server/src/server.ts`, `content/src/cards.ts`, `shared/src/loadout.ts`, `shared/src/protocol.ts`, `client/src/game/entity-sync.ts`, `tests/unit/cone-chain.test.ts`, `tests/unit/content.test.ts`, `tests/integration/cone-chain.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **R1.T1: Fix lethal cone iteration (F1), forged cone/chain hit validation (F2), chainArc seq guard (F4), and restartRun cone rate reset (F5)** — covers: F1, F2, F4, F5
+- [ ] **R1.T2: Suppress ShotEventMessage broadcast on rejected/throttled cone shots (F3)** — covers: F3
+- [ ] **R1.T3: Fix kindling card copy (F6), JSDoc comments (F7), and burnGateAtMs despawn cleanup (F8)** — covers: F6, F7, F8
