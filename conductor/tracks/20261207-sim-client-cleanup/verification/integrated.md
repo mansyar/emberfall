@@ -33,3 +33,9 @@
 
 - Zero changes to `shared/src/protocol.ts`, `shared/src/codec.ts`, or `PROTOCOL_VERSION` (`NFR-1`).
 - During the sequential `bun run test:e2e:smoke` run, 7 of 8 specs (13/14 tests) passed on the first attempt; `tests/e2e/dev-console.spec.ts` hit a local software-WebGL timeout before `pause on` ran and passed cleanly (`1 passed (1.3m)`) when re-run against the built server (`DEV_TOOLS=1 bun server/dist/index.js`).
+
+## Post-Review Verification (`8fd07f2`)
+
+- Command: `bun run verify`
+- Exit code: `0`
+- Summary: Re-verified after resolving review findings `F-1`..`F-4` (`8fd07f2`): 203 files typechecked, 0 lint warnings/errors, 229 files formatted, 80/80 test files / 1,221/1,221 tests passed, client Vite + server Bun builds green.
