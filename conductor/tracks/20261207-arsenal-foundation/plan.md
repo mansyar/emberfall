@@ -33,14 +33,17 @@
 - **Covers:** FR-3, FR-4, AC-3, AC-4, NFR-1, NFR-2
 - **Touches:** `shared/src/loadout.ts`, `shared/src/protocol.ts`, `shared/src/codec.ts`, `shared/src/index.ts`, `server/src/rooms.ts`, `server/src/sim/world.ts`, `server/src/sim/world-types.ts`, `server/src/sim/loadout.ts`, `client/src/net/connection.ts`, `client/src/game/game.ts`, `client/src/game/combat-controller.ts`, `client/src/game/entity-sync.ts`, `client/src/game/run-controller.ts`, `tests/unit/loadout.test.ts`, `tests/unit/protocol.test.ts`, `tests/unit/snapshot-budget.test.ts`, `tests/integration/helpers.ts`, `tests/integration/rooms.test.ts`, `tests/integration/combat-loop.test.ts`, `tests/integration/dawn-cards.test.ts`
 - **Verification:** `bun run verify && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 01ebfc8
+- **Evidence:** conductor/tracks/20261207-arsenal-foundation/verification/phase-2.md
 
-- [ ] **P2.T1: Extend `shared/src/loadout.ts` for active weapon profiles** — covers: FR-3
-  - [ ] **P2.T1.1: Write failing unit tests for `computeStats` combining active weapon (`basePierce`, `magazineSize`, `reloadMs`, `pellets`, `spreadDeg`, `range`, `projectileSpeed`, `projectileRadius`) with passive card stacks**
-  - [ ] **P2.T1.2: Implement weapon-aware `WeaponProfile`, `PlayerStats`, and `computeStats`**
-- [ ] **P2.T2: Bump wire protocol to `PROTOCOL_VERSION = 8` with 1-byte `weaponId`** — covers: FR-4
-  - [ ] **P2.T2.1: Write failing codec round-trip, v7 rejection, and snapshot byte-budget tests**
-  - [ ] **P2.T2.2: Update `protocol.ts`, `codec.ts`, and server/client callers to encode and decode `weaponId` on `shot`, `shotEvent`, `snapshot.players`, and `loadout`**
+- [x] **P2.T1: Extend `shared/src/loadout.ts` for active weapon profiles** — covers: FR-3
+  - [x] **P2.T1.1: Write failing unit tests for `computeStats` combining active weapon (`basePierce`, `magazineSize`, `reloadMs`, `pellets`, `spreadDeg`, `range`, `projectileSpeed`, `projectileRadius`) with passive card stacks**
+  - [x] **P2.T1.2: Implement weapon-aware `WeaponProfile`, `PlayerStats`, and `computeStats`**
+- [x] **P2.T2: Bump wire protocol to `PROTOCOL_VERSION = 8` with 1-byte `weaponId`** — covers: FR-4
+  - [x] **P2.T2.1: Write failing codec round-trip, v7 rejection, and snapshot byte-budget tests**
+  - [x] **P2.T2.2: Update `protocol.ts`, `codec.ts`, and server/client callers to encode and decode `weaponId` on `shot`, `shotEvent`, `snapshot.players`, and `loadout`**
 
 ## Phase 3: Server Weapon Switching, Offer Exclusion, and Multi-Pellet Hit Validation
 
