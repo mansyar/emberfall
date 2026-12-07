@@ -99,6 +99,7 @@ const hud = new Hud({
   hpFill: requireElement<HTMLElement>('#hp-fill'),
   hpLabel: requireElement<HTMLElement>('#hp-label'),
   dashLabel: requireElement<HTMLElement>('#dash-label'),
+  weaponLabel: requireElement<HTMLElement>('#weapon-label'),
   ammoLabel: requireElement<HTMLElement>('#ammo-label'),
   embersLabel: requireElement<HTMLElement>('#embers-label'),
   killsLabel: requireElement<HTMLElement>('#kills-label'),
@@ -190,6 +191,7 @@ const connection = new GameConnection({
       return;
     }
     game.pushSnapshot(message);
+    hud.setWeapon(game.stats.weaponId);
     for (const cueId of snapshotTracker.observe(message, dynamicMixInput)) {
       audio.playCue(cueId);
     }
@@ -259,7 +261,8 @@ const connection = new GameConnection({
     if (game === null) {
       return;
     }
-    game.applyLoadout(message.cards);
+    game.applyLoadout(message.cards, message.weaponId);
+    hud.setWeapon(game.stats.weaponId);
     const health = game.getHealth();
     hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
     dawn.enableReady();
@@ -488,6 +491,7 @@ function handleWelcome(message: WelcomeMessage): void {
   );
   session.setRoster(message.roster);
   game = session;
+  hud.setWeapon(session.stats.weaponId);
   hud.setAmmo(session.getAmmoStatus(performance.now()));
 
   const devEnabled = isDevConsoleEnabled(window.location.search);
@@ -604,6 +608,7 @@ function handleRunRestarted(): void {
   hud.setStokeGauge(0);
   hud.setStokePrompt(false);
   hud.setSelfHp(Math.round(session.getHealth().hp), session.getMaxHp(), false);
+  hud.setWeapon(session.stats.weaponId);
   hud.setAmmo(session.getAmmoStatus(performance.now()));
   hud.setDash(0);
   hud.setNight(1, session.getNight().remainingMs);

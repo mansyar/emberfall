@@ -6,7 +6,7 @@
 import { cardById } from '@emberfall/content';
 import type { OfferMessage } from '@emberfall/shared';
 
-import { formatClock, tagModifier, tagName } from './tags';
+import { formatClock, tagLabel, tagModifier } from './tags';
 
 export interface DawnElements {
   readonly container: HTMLElement;
@@ -125,8 +125,11 @@ export class DawnOverlay {
 
       const tag = document.createElement('span');
       tag.className = `dawn-card-tag ${tagModifier(entry.tag)}`;
-      tag.textContent = tagName(entry.tag);
-      tag.title = `${tagName(entry.tag)} card`;
+      if (entry.tag === 0) {
+        tag.classList.add('dawn-card-tag--neutral');
+      }
+      tag.textContent = tagLabel(entry.tag);
+      tag.title = `${tagLabel(entry.tag)} card`;
 
       button.append(name, description, stack, tag);
       button.addEventListener('click', () => this.pick(entry.cardId));

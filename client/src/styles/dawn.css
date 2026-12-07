@@ -113,6 +113,11 @@
   border-radius: 2px;
 }
 
+.dawn-card-tag--neutral {
+  color: var(--color-muted-stone);
+  border-style: dashed;
+}
+
 .dawn-waiting {
   grid-column: 1 / -1;
   color: var(--color-text-muted);

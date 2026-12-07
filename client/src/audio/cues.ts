@@ -7,6 +7,8 @@ import type { CueBusId, CuePriority } from './types';
 
 export const CUE_IDS = [
   'weapon.fire.ember_pistol',
+  'weapon.fire.scatter',
+  'weapon.fire.needle',
   'combat.hit',
   'combat.enemy_death',
   'combat.dash',
@@ -64,6 +66,20 @@ export const CUE_CATALOG = {
     bus: 'sfx',
     baseGain: 0.5,
     cooldownMs: 60,
+    priority: 'normal',
+  },
+  'weapon.fire.scatter': {
+    id: 'weapon.fire.scatter',
+    bus: 'sfx',
+    baseGain: 0.62,
+    cooldownMs: 80,
+    priority: 'normal',
+  },
+  'weapon.fire.needle': {
+    id: 'weapon.fire.needle',
+    bus: 'sfx',
+    baseGain: 0.5,
+    cooldownMs: 80,
     priority: 'normal',
   },
   'combat.hit': { id: 'combat.hit', bus: 'sfx', baseGain: 0.4, cooldownMs: 80, priority: 'normal' },
