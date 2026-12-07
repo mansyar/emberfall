@@ -1,7 +1,7 @@
 import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { PISTOL, REVIVE, STOKE } from '@emberfall/content';
+import { NEEDLE, PISTOL, REVIVE, SCATTER, STOKE } from '@emberfall/content';
 import { describe, expect, it } from 'vitest';
 
 import { PLAYER_RADIUS_PX, PLAYER_VISUAL_RADIUS_PX } from '../../client/src/game/constants';
@@ -15,7 +15,13 @@ import {
   WISP_GLOW_RADIUS_PX,
 } from '../../client/src/render/playfield';
 import { loadUiFont, type UiFontSet } from '../../client/src/ui/font';
-import { DEFAULT_STOKE_PROMPT, formatFlareToast, formatStokePrompt } from '../../client/src/ui/hud';
+import {
+  DEFAULT_STOKE_PROMPT,
+  formatFlareToast,
+  formatStokePrompt,
+  formatWeaponName,
+} from '../../client/src/ui/hud';
+import { NEUTRAL_TAG_LABEL, tagLabel, tagModifier } from '../../client/src/ui/tags';
 
 const STYLE_DIR = join(process.cwd(), 'client', 'src', 'styles');
 const ART_DIR = join(process.cwd(), 'client', 'public', 'art');
@@ -338,5 +344,43 @@ describe('loadUiFont', () => {
     };
 
     await expect(loadUiFont(fonts)).resolves.toBeUndefined();
+  });
+});
+
+describe('active weapon readout and neutral dawn tags', () => {
+  it('uses canonical title-case weapon names with a safe fallback', () => {
+    expect(formatWeaponName(PISTOL.id)).toBe('Ember Pistol');
+    expect(formatWeaponName(SCATTER.id)).toBe('Scattergun');
+    expect(formatWeaponName(NEEDLE.id)).toBe('Needle Bow');
+    expect(formatWeaponName('not_a_weapon')).toBe('Ember Pistol');
+    for (const id of [PISTOL.id, SCATTER.id, NEEDLE.id]) {
+      expect(formatWeaponName(id)).not.toContain('!');
+    }
+  });
+
+  it('mounts the weapon label beside the ammo readout', async () => {
+    const html = await indexHtml();
+    expect(html).toContain('<p class="hud-weapon" id="weapon-label">Ember Pistol</p>');
+    expect(await stylesheet('hud.css')).toContain('.hud-weapon');
+
+    const mainSource = await readFile(join(process.cwd(), 'client', 'src', 'main.ts'), 'utf8');
+    expect(mainSource).toContain("weaponLabel: requireElement<HTMLElement>('#weapon-label')");
+    expect(mainSource).toContain('game.applyLoadout(message.cards, message.weaponId)');
+    expect(mainSource).toContain('hud.setWeapon(game.stats.weaponId)');
+  });
+
+  it('renders tag 0 as a clean neutral weapon badge', async () => {
+    expect(tagLabel(0)).toBe(NEUTRAL_TAG_LABEL);
+    expect(NEUTRAL_TAG_LABEL).toBe('Weapon');
+    expect(tagModifier(0)).toBe('tag--neutral');
+    expect(tagLabel(1)).not.toBe(NEUTRAL_TAG_LABEL);
+
+    const dawnSource = await readFile(
+      join(process.cwd(), 'client', 'src', 'ui', 'dawn.ts'),
+      'utf8',
+    );
+    expect(dawnSource).toContain('tag.textContent = tagLabel(entry.tag);');
+    expect(dawnSource).not.toContain('tag.textContent = tagName(entry.tag);');
+    expect(await stylesheet('dawn.css')).toContain('.dawn-card-tag--neutral');
   });
 });

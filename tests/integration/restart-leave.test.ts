@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { EMBER_PISTOL, SCATTER } from '@emberfall/content';
 import {
   BASE_MAX_HP,
   type ErrorMessage,
@@ -116,6 +117,14 @@ describe('restarting a finished run (FR-6, FR-7, AC-6, AC-7)', () => {
 
     const adaId = ada.welcome.playerId;
     const boId = bo.welcome.playerId;
+    await dev(ada.client, 'card w_scatter');
+    const equipped = await snapshotWhere(
+      ada.client,
+      (snapshot) =>
+        snapshot.players.find((player) => player.id === adaId)?.weaponId === SCATTER.wireId,
+    );
+    expect(playerIn(equipped, adaId)?.weaponId).toBe(SCATTER.wireId);
+
     await endRun(ada.client, [
       { client: ada.client, id: adaId },
       { client: bo.client, id: boId },
@@ -145,6 +154,7 @@ describe('restarting a finished run (FR-6, FR-7, AC-6, AC-7)', () => {
     expect(playerIn(fresh, boId)?.downed).toBe(false);
     expect(playerIn(fresh, adaId)?.hp).toBe(BASE_MAX_HP);
     expect(playerIn(fresh, boId)?.hp).toBe(BASE_MAX_HP);
+    expect(playerIn(fresh, adaId)?.weaponId).toBe(EMBER_PISTOL.wireId);
   });
 
   it('also restarts from a player who is spectating', async () => {

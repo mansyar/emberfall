@@ -215,6 +215,7 @@ describe('accepted hit reports', () => {
       x: origin.x,
       y: origin.y,
       aim: 0,
+      weaponId: PISTOL.wireId,
     });
     client.send({
       type: 'hit',
@@ -264,6 +265,7 @@ describe('accepted hit reports', () => {
       x: origin.x,
       y: origin.y,
       aim: Math.atan2(dy, dx),
+      weaponId: PISTOL.wireId,
     });
     client.send({
       type: 'hit',
@@ -301,6 +303,7 @@ describe('shot fanout', () => {
       x: 320,
       y: 240,
       aim: 1.25,
+      weaponId: PISTOL.wireId,
     });
 
     const event = asShotEvent(
@@ -313,6 +316,7 @@ describe('shot fanout', () => {
       x: 320,
       y: 240,
       aim: 1.25,
+      weaponId: PISTOL.wireId,
     });
 
     await expect(
@@ -343,6 +347,7 @@ describe('shot fanout', () => {
       x: 5000,
       y: -500,
       aim: 0.5,
+      weaponId: PISTOL.wireId,
     });
 
     const event = asShotEvent(
@@ -473,6 +478,7 @@ describe('rejected hit reports', () => {
       x: from.x,
       y: from.y,
       aim: 0,
+      weaponId: PISTOL.wireId,
     });
     client.send({
       type: 'hit',

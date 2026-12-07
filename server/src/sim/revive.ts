@@ -88,7 +88,9 @@ export function revivePlayer(
     return { ok: false, reason: 'range' };
   }
 
-  const hp = Math.floor(statsFor(target.loadout, CARDS).maxHp * world.run.reviveHpPercent);
+  const hp = Math.floor(
+    statsFor(target.loadout, CARDS, target.weaponId).maxHp * world.run.reviveHpPercent,
+  );
   target.downed = false;
   target.hp = hp;
   target.bleedoutMs = 0;

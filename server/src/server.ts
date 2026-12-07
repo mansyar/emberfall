@@ -41,6 +41,8 @@ import {
 } from '@emberfall/shared';
 import {
   cardById,
+  PISTOL,
+  weaponById,
   type LightSettings,
   type Night,
   type ReviveSettings,
@@ -94,6 +96,11 @@ interface SocketData {
 }
 
 type Socket = ServerWebSocket<SocketData>;
+
+/** The wire id of a player's authoritative active weapon, never client-supplied. */
+function wireIdFor(state: { readonly weaponId?: string }): number {
+  return weaponById(state.weaponId ?? '')?.wireId ?? PISTOL.wireId;
+}
 
 /** The server handle plus the deterministic cleanup seams used by integration tests. */
 export type GameServer = Server<SocketData> & {
@@ -239,6 +246,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         tag: combat.tag,
         bleedoutMs: Math.max(0, Math.round(combat.bleedoutMs)),
         revives: combat.revives,
+        weaponId: wireIdFor(combat),
       });
     }
 
@@ -453,6 +461,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'loadout',
       playerId,
       cards: loadoutCards(state.loadout),
+      weaponId: wireIdFor(state),
     });
   }
 
@@ -674,6 +683,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
     if (player === undefined) {
       return;
     }
+    const shooter = ensurePlayer(world, playerId);
     const origin = clampShotOrigin({ x: message.x, y: message.y }, { x: player.x, y: player.y });
     if (!registerShot(world, playerId, message.seq, origin)) {
       return;
@@ -691,6 +701,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       x: origin.x,
       y: origin.y,
       aim: message.aim,
+      weaponId: wireIdFor(shooter),
     };
     let frame: Uint8Array;
     try {
@@ -1153,17 +1164,22 @@ export function createServer(options: ServerOptions = {}): GameServer {
     sendDevResult(socket, { ...result, requestId });
     recordDevAttempt(room.code, playerId, verb, result);
 
-    // A dev transition out of dawn auto-picks any outstanding card, and a card
-    // edit changes the private loadout; push both just as the dawn path does.
+    // A dev transition out of dawn auto-picks any outstanding card, and card
+    // and weapon edits change the private loadout; push it as the dawn path does.
     if (
       result.ok &&
-      (verb === 'skip' || verb === 'phase' || verb === 'card' || verb === 'clearCards')
+      (verb === 'skip' ||
+        verb === 'phase' ||
+        verb === 'card' ||
+        verb === 'clearCards' ||
+        verb === 'restart' ||
+        verb === 'weapon')
     ) {
       sendRoomLoadouts(room, world);
     }
 
-    if (result.ok && verb === 'restart') {
-      sendRoomLoadouts(room, world);
+    // A weapon edit also changes a public combat field, so push a fresh snapshot.
+    if (result.ok && (verb === 'restart' || verb === 'weapon')) {
       broadcastSnapshot(room, Date.now());
     }
 

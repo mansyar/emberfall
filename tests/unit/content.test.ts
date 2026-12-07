@@ -4,17 +4,23 @@ import {
   BOSSES,
   CAMPSITE,
   CARDS,
+  CARDS_PER_BUNDLE,
   CONTENT,
+  DEFAULT_WEAPON_ID,
   EMBER,
+  EMBER_PISTOL,
   ENEMIES,
   LIGHT,
+  NEEDLE,
   NIGHTS,
   PISTOL,
   REVIVE,
   RUN,
+  SCATTER,
   SHADE,
   STOKE,
   WARDEN,
+  WEAPONS,
   bossById,
   bossByKind,
   bossHpForPlayers,
@@ -22,6 +28,8 @@ import {
   enemyByKind,
   loadContent,
   validateContent,
+  weaponById,
+  weaponByWireId,
 } from '@emberfall/content';
 
 const MIN_SPAWN_FIRE_DISTANCE_PX = 220;
@@ -59,9 +67,12 @@ function cardAt(index: number) {
 }
 
 describe('content definitions', () => {
-  it('defines the pistol with the locked tuning values', () => {
-    expect(PISTOL).toEqual({
-      id: 'pistol',
+  it('defines the Ember Pistol with the locked tuning values', () => {
+    expect(EMBER_PISTOL).toEqual({
+      kind: 'projectile',
+      id: 'ember_pistol',
+      wireId: 1,
+      name: 'Ember Pistol',
       damage: 8,
       fireRatePerSecond: 3,
       projectileSpeed: 600,
@@ -69,7 +80,69 @@ describe('content definitions', () => {
       projectileRadius: 3,
       magazineSize: 12,
       reloadMs: 1200,
+      pellets: 1,
+      spreadDeg: 0,
+      basePierce: 0,
     });
+  });
+
+  it('defines the Scattergun with the locked tuning values', () => {
+    expect(SCATTER).toEqual({
+      kind: 'projectile',
+      id: 'scatter',
+      wireId: 2,
+      name: 'Scattergun',
+      damage: 5,
+      fireRatePerSecond: 1.2,
+      projectileSpeed: 560,
+      range: 260,
+      projectileRadius: 2.5,
+      magazineSize: 6,
+      reloadMs: 1200,
+      pellets: 6,
+      spreadDeg: 30,
+      basePierce: 0,
+    });
+  });
+
+  it('defines the Needle Bow with the locked tuning values', () => {
+    expect(NEEDLE).toEqual({
+      kind: 'projectile',
+      id: 'needle',
+      wireId: 3,
+      name: 'Needle Bow',
+      damage: 18,
+      fireRatePerSecond: 1.5,
+      projectileSpeed: 820,
+      range: 680,
+      projectileRadius: 3,
+      magazineSize: 8,
+      reloadMs: 1200,
+      pellets: 1,
+      spreadDeg: 0,
+      basePierce: 2,
+    });
+  });
+
+  it('ships three weapons with unique ids and wire ids', () => {
+    expect(WEAPONS).toEqual([EMBER_PISTOL, SCATTER, NEEDLE]);
+    expect(new Set(WEAPONS.map((weapon) => weapon.id)).size).toBe(3);
+    expect(WEAPONS.map((weapon) => weapon.wireId)).toEqual([1, 2, 3]);
+  });
+
+  it('looks weapons up by id and wire id, and defaults to the Ember Pistol', () => {
+    expect(DEFAULT_WEAPON_ID).toBe('ember_pistol');
+    expect(weaponById(DEFAULT_WEAPON_ID)).toEqual(EMBER_PISTOL);
+    expect(weaponById('scatter')?.name).toBe('Scattergun');
+    expect(weaponByWireId(2)).toEqual(SCATTER);
+    expect(weaponByWireId(3)?.id).toBe('needle');
+    expect(weaponById('missing')).toBeUndefined();
+    expect(weaponByWireId(99)).toBeUndefined();
+  });
+
+  it('keeps PISTOL as an alias of the Ember Pistol for existing callers', () => {
+    expect(PISTOL).toBe(EMBER_PISTOL);
+    expect(PISTOL.id).toBe('ember_pistol');
   });
 
   it('defines the shade with the locked tuning values', () => {
@@ -150,10 +223,10 @@ describe('content definitions', () => {
     expect(NIGHTS.map((night) => night.pulsePoints)).toEqual([0, 4, 5, 6, 8, 9, 11, 12, 14, 16]);
   });
 
-  it('carries eight cards covering every tag', () => {
-    expect(CARDS).toHaveLength(8);
-    expect(new Set(CARDS.map((card) => card.id)).size).toBe(8);
-    expect(new Set(CARDS.map((card) => card.tag))).toEqual(new Set([1, 2, 3, 4]));
+  it('carries ten cards covering every tag, including neutral', () => {
+    expect(CARDS).toHaveLength(CARDS_PER_BUNDLE);
+    expect(new Set(CARDS.map((card) => card.id)).size).toBe(CARDS_PER_BUNDLE);
+    expect(new Set(CARDS.map((card) => card.tag))).toEqual(new Set([0, 1, 2, 3, 4]));
   });
 
   it('carries five enemies with unique kinds and first nights', () => {
@@ -170,6 +243,27 @@ describe('content definitions', () => {
     expect(cardById('sharpened_embers')?.modifiers.damagePct).toBe(0.2);
     expect(cardById('night_eyes')?.modifiers.outsideLightDamagePct).toBe(0.1);
     expect(cardById('missing')).toBeUndefined();
+  });
+
+  it('ships weapon cards that resolve to catalog weapons', () => {
+    expect(cardById('w_scatter')).toEqual({
+      id: 'w_scatter',
+      name: 'Scattergun',
+      description: 'Six pellets in a close cone. Equips the Scattergun.',
+      tag: 0,
+      maxStacks: 1,
+      replacesWeaponId: 'scatter',
+      modifiers: {},
+    });
+    expect(cardById('w_needle')).toEqual({
+      id: 'w_needle',
+      name: 'Needle Bow',
+      description: 'A fast bolt that pierces two more bodies. Equips the Needle Bow.',
+      tag: 2,
+      maxStacks: 1,
+      replacesWeaponId: 'needle',
+      modifiers: {},
+    });
   });
 
   it('defines a 1280x720 campsite with a 100 HP fire', () => {
@@ -211,7 +305,7 @@ describe('content definitions', () => {
   });
 
   it('exposes the validated content bundle', () => {
-    expect(CONTENT.weapons).toEqual([PISTOL]);
+    expect(CONTENT.weapons).toEqual(WEAPONS);
     expect(CONTENT.enemies).toEqual(ENEMIES);
     expect(CONTENT.cards).toEqual(CARDS);
     expect(CONTENT.nights).toEqual(NIGHTS);
@@ -444,6 +538,36 @@ describe('content validation', () => {
     ).toThrow(/Invalid Emberfall content/);
   });
 
+  it('rejects duplicate weapon wire ids', () => {
+    expect(() =>
+      validateContent({ ...CONTENT, weapons: [EMBER_PISTOL, { ...SCATTER, wireId: 1 }] }),
+    ).toThrow(/wire ids/);
+  });
+
+  it('rejects a weapon wire id outside 1..255', () => {
+    expect(() => validateContent(weaponWith({ wireId: 0 }))).toThrow(/Invalid Emberfall content/);
+    expect(() => validateContent(weaponWith({ wireId: 256 }))).toThrow(/Invalid Emberfall content/);
+  });
+
+  it('rejects a weapon with no pellets', () => {
+    expect(() => validateContent(weaponWith({ pellets: 0 }))).toThrow(/Invalid Emberfall content/);
+  });
+
+  it('rejects a weapon with negative spread or pierce', () => {
+    expect(() => validateContent(weaponWith({ spreadDeg: -1 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(weaponWith({ basePierce: -1 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+  });
+
+  it('rejects a weapon kind other than projectile', () => {
+    expect(() => validateContent(weaponWith({ kind: 'beam' }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+  });
+
   it('rejects duplicate enemy ids', () => {
     expect(() => validateContent({ ...CONTENT, enemies: [SHADE, { ...SHADE, hp: 30 }] })).toThrow(
       /Invalid Emberfall content/,
@@ -469,10 +593,26 @@ describe('content validation', () => {
     expect(() => validateContent(cardsWith(cards))).toThrow(/Invalid Emberfall content/);
   });
 
-  it('rejects a card bundle without exactly eight cards', () => {
-    expect(() => validateContent(cardsWith(CARDS.slice(0, 7)))).toThrow(
+  it('rejects a card bundle without exactly ten cards', () => {
+    expect(() => validateContent(cardsWith(CARDS.slice(0, CARDS_PER_BUNDLE - 1)))).toThrow(
       /Invalid Emberfall content/,
     );
+  });
+
+  it('rejects an out-of-range card tag', () => {
+    const first = cardAt(0);
+
+    expect(() => validateContent(cardsWith([{ ...first, tag: 5 }, ...CARDS.slice(1)]))).toThrow(
+      /Invalid Emberfall content/,
+    );
+  });
+
+  it('rejects a card whose replacesWeaponId does not resolve', () => {
+    const first = cardAt(0);
+
+    expect(() =>
+      validateContent(cardsWith([{ ...first, replacesWeaponId: 'missing' }, ...CARDS.slice(1)])),
+    ).toThrow(/replacesWeaponId/);
   });
 
   it('rejects a night table that is missing or has an extra night', () => {

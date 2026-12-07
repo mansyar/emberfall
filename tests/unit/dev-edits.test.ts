@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CAMPSITE, CARDS, EMBER, REVIVE, SHADE, SIM } from '@emberfall/content';
+import { CAMPSITE, CARDS, EMBER, REVIVE, SHADE, SIM, WEAPONS } from '@emberfall/content';
 import {
   MAX_ENEMIES,
   MAX_HP,
@@ -881,6 +881,68 @@ describe('dev edits: bleedout', () => {
     ]) {
       expectRejected(executeDevCommand(command, context), 'invalid_args');
     }
+  });
+});
+
+describe('dev edits: weapon', () => {
+  it('equips each valid weapon id immediately and preserves passive stacks', () => {
+    const context = makeContext();
+    const state = combatOf(context, 'p1');
+    state.loadout = { sharpened_embers: 2, quick_hands: 1 };
+    state.tag = 1;
+
+    for (const weapon of WEAPONS) {
+      const data = dataOf<{
+        playerId: string;
+        weaponId: string;
+        wireId: number;
+        name: string;
+      }>(executeDevCommand(`weapon ${weapon.id}`, context));
+
+      expect(data).toMatchObject({
+        playerId: 'p1',
+        weaponId: weapon.id,
+        wireId: weapon.wireId,
+        name: weapon.name,
+      });
+      expect(state.weaponId, weapon.id).toBe(weapon.id);
+      expect(state.loadout, weapon.id).toEqual({ sharpened_embers: 2, quick_hands: 1 });
+      expect(state.tag, weapon.id).toBe(1);
+    }
+  });
+
+  it('rejects unknown and missing weapon ids without changing the loadout', () => {
+    const context = makeContext();
+    const state = combatOf(context, 'p1');
+    state.loadout = { quick_hands: 1 };
+    const before = state.weaponId;
+
+    const unknown = executeDevCommand('weapon nope', context);
+    expectRejected(unknown, 'invalid_args');
+    for (const weapon of WEAPONS) {
+      expect(unknown.message ?? '', weapon.id).toContain(weapon.id);
+    }
+
+    for (const command of ['weapon', 'weapon scatter extra', 'weapon Ember_Pistol']) {
+      expectRejected(executeDevCommand(command, context), 'invalid_args');
+    }
+    expect(state.weaponId).toBe(before);
+    expect(state.loadout).toEqual({ quick_hands: 1 });
+  });
+
+  it('reports the active weapon in loadout and documents the verb in help', () => {
+    const context = makeContext();
+    dataOf(executeDevCommand('weapon needle', context));
+
+    const loadouts = dataOf<{ players: Array<{ id: string; weaponId: string }> }>(
+      executeDevCommand('loadout', context),
+    );
+    expect(loadouts.players.find((player) => player.id === 'p1')?.weaponId).toBe('needle');
+
+    const help = dataOf<HelpData>(executeDevCommand('help', context));
+    const entry = help.commands.find((command) => command.verb === 'weapon');
+    expect(entry?.usage).toBe('weapon <id>');
+    expect(entry?.summary.length).toBeGreaterThan(0);
   });
 });
 

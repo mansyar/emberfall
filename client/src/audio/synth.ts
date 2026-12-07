@@ -256,6 +256,17 @@ const RECIPES: Record<CueId, VoiceRecipe> = {
     blip(c, v, d, l, 620, 140, 0.14, 'sawtooth', 0.32);
     burst(c, v, d, l, 0.08, 1800, 0.18, 'highpass');
   },
+  'weapon.fire.scatter': (c, v, d, l) => {
+    // Low-mid blast with a short top-end crack: a six-pellet boom, not a click.
+    blip(c, v, d, l, 220, 70, 0.26, 'sawtooth', 0.4);
+    burst(c, v, d, l, 0.22, 480, 0.32, 'lowpass');
+    burst(c, v, d, l, 0.07, 1600, 0.14, 'highpass');
+  },
+  'weapon.fire.needle': (c, v, d, l) => {
+    // Crisp high-velocity snap rising into a short bowstring twang.
+    burst(c, v, d, l, 0.06, 3200, 0.26, 'highpass');
+    blip(c, v, d, l, 980, 1600, 0.1, 'triangle', 0.2, 0.01);
+  },
   'combat.hit': (c, v, d, l) => {
     blip(c, v, d, l, 320, 110, 0.11, 'triangle', 0.34);
     burst(c, v, d, l, 0.05, 900, 0.16);

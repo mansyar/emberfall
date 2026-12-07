@@ -22,6 +22,7 @@ function player(id: string, x: number, y = 0, aim = 0): SnapshotPlayer {
     tag: 0,
     bleedoutMs: 0,
     revives: 0,
+    weaponId: 1,
   };
 }
 

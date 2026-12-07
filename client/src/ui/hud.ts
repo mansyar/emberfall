@@ -3,7 +3,7 @@
  * code, controls hint, ping, and non-blocking status. The roster DOM is rebuilt
  * only when its visible state changes.
  */
-import { REVIVE, STOKE } from '@emberfall/content';
+import { PISTOL, REVIVE, STOKE, weaponById } from '@emberfall/content';
 import { MAX_PLAYERS, type SnapshotBoss } from '@emberfall/shared';
 
 import { bossHudModel } from '../game/boss';
@@ -46,6 +46,7 @@ export interface HudElements {
   readonly hpFill: HTMLElement;
   readonly hpLabel: HTMLElement;
   readonly dashLabel: HTMLElement;
+  readonly weaponLabel: HTMLElement;
   readonly ammoLabel: HTMLElement;
   readonly embersLabel: HTMLElement;
   readonly killsLabel: HTMLElement;
@@ -99,6 +100,11 @@ function barWidth(hp: number, maxHp: number): string {
   }
   const ratio = Math.max(0, Math.min(1, hp / maxHp));
   return `${ratio * 100}%`;
+}
+
+/** Canonical content name for the active weapon; unknown ids keep the starter. */
+export function formatWeaponName(weaponId: string): string {
+  return weaponById(weaponId)?.name ?? PISTOL.name;
 }
 
 /** `Bleedout 12.4s`; the timer is text, never ring-only. */
@@ -310,6 +316,14 @@ export class Hud {
   setDash(remainingMs: number): void {
     this.elements.dashLabel.textContent =
       remainingMs <= 0 ? 'Dash ready' : `Dash ${(remainingMs / 1000).toFixed(1)}s`;
+  }
+
+  /** Title-case weapon name beside the ammo readout; safe to call every frame. */
+  setWeapon(weaponId: string): void {
+    const name = formatWeaponName(weaponId);
+    if (this.elements.weaponLabel.textContent !== name) {
+      this.elements.weaponLabel.textContent = name;
+    }
   }
 
   /** `Ammo 7/12` while loaded, `Reloading 64%` while the magazine refills. */

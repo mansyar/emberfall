@@ -2,7 +2,7 @@
  * Snapshot adoption and run lifecycle. All of it reads and writes only the
  * public `GameInternals` state, so `game.ts` stays a wiring shell.
  */
-import { CAMPSITE, CARDS, PISTOL, REVIVE, STOKE } from '@emberfall/content';
+import { CAMPSITE, CARDS, PISTOL, REVIVE, STOKE, weaponByWireId } from '@emberfall/content';
 import {
   BASE_MAX_HP,
   computeStats,
@@ -11,8 +11,9 @@ import {
   type PlayerStats,
   type SnapshotMessage,
   type StatBase,
+  type WeaponProfile,
 } from '@emberfall/shared';
-import { cancelReload, createAmmo, resetAmmo } from './ammo';
+import { cancelReload, createAmmo, equipWeapon, resetAmmo } from './ammo';
 import { MOVE_SPEED_PX_PER_SEC } from './constants';
 import { resolveConditions } from './conditions';
 import { IDLE_DASH } from './dash';
@@ -31,6 +32,28 @@ export const BASE_PLAYER_STATS: StatBase = {
 /** Fresh base stats for a new client; never shared between instances. */
 export function initialStats(): PlayerStats {
   return computeStats(BASE_PLAYER_STATS, {}, CARDS);
+}
+
+/** Unknown wire ids are treated as the starter weapon rather than a crash. */
+function resolveWeapon(wireId: number | undefined): WeaponProfile {
+  return weaponByWireId(wireId ?? PISTOL.wireId) ?? PISTOL;
+}
+
+/**
+ * A weapon change refills its magazine instantly and drops any reload in
+ * progress; re-applying the same weapon leaves a half-spent magazine alone.
+ */
+function equip(self: GameInternals, weapon: WeaponProfile): void {
+  if (self.activeWeapon.id === weapon.id) {
+    return;
+  }
+  self.activeWeapon = weapon;
+  self.stats = computeStats({ ...BASE_PLAYER_STATS, weapon }, self.loadout, CARDS);
+  self.ammo = equipWeapon(self.ammo, {
+    id: self.stats.weaponId,
+    magazineSize: self.stats.magazineSize,
+  });
+  self.applyConditions();
 }
 
 export function centeredState(): MovementState {
@@ -78,6 +101,7 @@ export function pushSnapshot(self: GameInternals, message: SnapshotMessage): voi
   self.applyConditions();
   const local = message.players.find((player) => player.id === self.localPlayerId);
   if (local !== undefined) {
+    equip(self, resolveWeapon(local.weaponId));
     if (local.embers !== self.lastCarriedEmbers) {
       // Pickups, deposits, and downed drops all change the carried count; flash
       // locally so the change is visible without adding client authority.
@@ -132,13 +156,24 @@ function adoptBleedout(self: GameInternals, serverDowned: boolean, bleedoutMs: n
  * current HP is kept (and only clamped down to the new cap), and any light
  * radius bonus applies at once.
  */
-export function applyLoadout(self: GameInternals, cards: readonly LoadoutCard[]): void {
+export function applyLoadout(
+  self: GameInternals,
+  cards: readonly LoadoutCard[],
+  wireId?: number,
+): void {
   const loadout: Record<string, number> = {};
   for (const card of cards) {
     loadout[card.cardId] = card.stacks;
   }
   self.loadout = loadout;
-  self.stats = computeStats(BASE_PLAYER_STATS, self.loadout, CARDS);
+  if (wireId !== undefined) {
+    equip(self, resolveWeapon(wireId));
+  }
+  self.stats = computeStats(
+    { ...BASE_PLAYER_STATS, weapon: self.activeWeapon },
+    self.loadout,
+    CARDS,
+  );
   self.health = {
     hp: Math.min(self.health.hp, self.stats.maxHp),
     downed: self.health.downed,
@@ -157,6 +192,7 @@ export function applyRevive(self: GameInternals, hp: number): void {
 /** In-place reset after the server restarts the run. */
 export function resetRun(self: GameInternals): void {
   self.loadout = {};
+  self.activeWeapon = PISTOL;
   self.stats = computeStats(BASE_PLAYER_STATS, self.loadout, CARDS);
   self.conditions = resolveConditions(self.stats, false, 0);
   self.health = FULL_HEALTH;
@@ -167,7 +203,7 @@ export function resetRun(self: GameInternals): void {
   self.flareCharge = 0;
   self.fireAlive = true;
   self.stokeArc.reset();
-  self.ammo = createAmmo(PISTOL.magazineSize);
+  self.ammo = createAmmo(PISTOL.magazineSize, PISTOL.id);
   self.wasReloading = false;
   self.dash = IDLE_DASH;
   self.localState = centeredState();

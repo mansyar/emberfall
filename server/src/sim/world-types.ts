@@ -32,9 +32,14 @@ export interface PlayerCombatState {
   embers: number;
   /** Weighted kills since the last dropped ember. */
   emberPity: number;
-  /** Owned dawn cards: card id to stack count. */
+  /** Owned dawn cards: card id to stack count. Weapon cards also record history. */
   loadout: Record<string, number>;
-  /** Tag of the most recent pick, or 0. This is all other players learn. */
+  /**
+   * Active weapon content id. Optional so test literals created before weapon
+   * swapping stay valid; `ensurePlayer` always sets it in the live simulation.
+   */
+  weaponId?: string;
+  /** Tag of the most recent nonzero pick, or 0. This is all other players learn. */
   tag: number;
   /** The private dawn offer, empty when no offer is outstanding. */
   offer: string[];
@@ -225,8 +230,8 @@ export interface WorldState {
   shotSeq: Map<string, number>;
   /** Recent accepted shot origins per player, keyed by sequence, oldest first. */
   shotOrigins: Map<string, Map<number, Vec2>>;
-  /** Enemy ids already damaged per shot sequence, bounded like shot origins. */
-  hitBodies: Map<string, Map<number, Set<number>>>;
+  /** Per-shot hits per enemy id, bounded like shot origins. */
+  hitBodies: Map<string, Map<number, Map<number, number>>>;
   /** Accepted hit timestamps per player for the rolling rate bucket. */
   hitTimes: Map<string, number[]>;
   random: () => number;

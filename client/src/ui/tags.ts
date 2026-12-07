@@ -18,6 +18,13 @@ export function tagModifier(tag: number): string {
   return name === undefined ? 'tag--neutral' : `tag--${name}`;
 }
 
+/** Weapon cards carry tag 0; they get a neutral badge, not an `unknown` tag. */
+export const NEUTRAL_TAG_LABEL = 'Weapon';
+
+export function tagLabel(tag: number): string {
+  return tag === 0 ? NEUTRAL_TAG_LABEL : tagName(tag);
+}
+
 export function formatClock(remainingMs: number): string {
   const totalSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
   const minutes = Math.floor(totalSeconds / 60);

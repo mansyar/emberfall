@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import {
   BOSS_PHASE,
   BOSS_STATE,
@@ -8,6 +11,19 @@ import {
 } from '@emberfall/shared';
 import { describe, expect, it } from 'vitest';
 
+import { getCue, isCueId, resolveWeaponFireCue, type CueId } from '../../client/src/audio/cues';
+import { createAudioEngine } from '../../client/src/audio/index';
+import {
+  playProceduralCue,
+  type SynthAudioParam,
+  type SynthBufferSource,
+  type SynthContextLike,
+  type SynthFilter,
+  type SynthGain,
+  type SynthOscillator,
+} from '../../client/src/audio/synth';
+import type { AudioBufferLike } from '../../client/src/audio/loader';
+import type { AudioNodeLike } from '../../client/src/audio/types';
 import {
   AudioSnapshotTracker,
   createDynamicMixInput,
@@ -31,6 +47,7 @@ function player(id: string, overrides: Partial<SnapshotPlayer> = {}): SnapshotPl
     tag: 0,
     bleedoutMs: 0,
     revives: 0,
+    weaponId: 1,
     ...overrides,
   };
 }
@@ -249,5 +266,160 @@ describe('AudioSnapshotTracker', () => {
     expect(tracker.observe(snapshot({ tick: 5, players: lastEmber.players }), out)).toEqual([
       'player.last_ember',
     ]);
+  });
+});
+
+class FakeAudioParam implements SynthAudioParam {
+  value = 0;
+
+  setValueAtTime(value: number, _at: number): void {
+    this.value = value;
+  }
+
+  linearRampToValueAtTime(value: number, _at: number): void {
+    this.value = value;
+  }
+
+  exponentialRampToValueAtTime(value: number, _at: number): void {
+    this.value = value;
+  }
+
+  setTargetAtTime(target: number, _at: number, _ramp: number): void {
+    this.value = target;
+  }
+}
+
+class FakeNode implements AudioNodeLike {
+  connect(_destination: AudioNodeLike): void {}
+  disconnect(): void {}
+}
+
+class FakeSynthGain extends FakeNode implements SynthGain {
+  readonly gain = new FakeAudioParam();
+}
+
+class FakeSynthOscillator extends FakeNode implements SynthOscillator {
+  type = 'sine';
+  readonly frequency = new FakeAudioParam();
+  onended?: (() => void) | null;
+
+  start(): void {}
+  stop(): void {}
+}
+
+class FakeSynthBufferSource extends FakeNode implements SynthBufferSource {
+  buffer: AudioBufferLike | null = null;
+  onended?: (() => void) | null;
+
+  start(): void {}
+  stop(): void {}
+}
+
+class FakeSynthFilter extends FakeNode implements SynthFilter {
+  type = 'lowpass';
+  readonly frequency = new FakeAudioParam();
+  readonly Q = new FakeAudioParam();
+}
+
+class FakeSynthContext implements SynthContextLike {
+  readonly currentTime = 0;
+  readonly sampleRate = 44100;
+  readonly destination: AudioNodeLike = new FakeNode();
+  readonly oscillators: FakeSynthOscillator[] = [];
+  readonly sources: FakeSynthBufferSource[] = [];
+  readonly filters: FakeSynthFilter[] = [];
+
+  createGain(): SynthGain {
+    return new FakeSynthGain();
+  }
+
+  createOscillator(): SynthOscillator {
+    const oscillator = new FakeSynthOscillator();
+    this.oscillators.push(oscillator);
+    return oscillator;
+  }
+
+  createBufferSource(): SynthBufferSource {
+    const source = new FakeSynthBufferSource();
+    this.sources.push(source);
+    return source;
+  }
+
+  createBiquadFilter(): SynthFilter {
+    const filter = new FakeSynthFilter();
+    this.filters.push(filter);
+    return filter;
+  }
+
+  createBuffer(_channels: number, length: number, sampleRate: number): AudioBufferLike {
+    const data = new Float32Array(length);
+    return { duration: length / sampleRate, getChannelData: () => data };
+  }
+}
+
+function synthFor(cueId: CueId): FakeSynthContext {
+  const context = new FakeSynthContext();
+  playProceduralCue(context, cueId, context.destination, 1);
+  return context;
+}
+
+describe('weapon fire audio cues', () => {
+  it('resolves every content weapon to its own cue with a safe fallback', () => {
+    expect(resolveWeaponFireCue('ember_pistol')).toBe('weapon.fire.ember_pistol');
+    expect(resolveWeaponFireCue('scatter')).toBe('weapon.fire.scatter');
+    expect(resolveWeaponFireCue('needle')).toBe('weapon.fire.needle');
+    expect(resolveWeaponFireCue('not_a_weapon')).toBe('weapon.fire.ember_pistol');
+    for (const id of ['weapon.fire.scatter', 'weapon.fire.needle']) {
+      expect(isCueId(id)).toBe(true);
+      expect(getCue(id as CueId).bus).toBe('sfx');
+      expect(getCue(id as CueId).cooldownMs).toBeLessThan(100);
+    }
+  });
+
+  it('gives scatter a low-mid blast and needle a crisp high snap', () => {
+    const pistol = synthFor('weapon.fire.ember_pistol');
+    const scatter = synthFor('weapon.fire.scatter');
+    const needle = synthFor('weapon.fire.needle');
+    const signature = (context: FakeSynthContext): string =>
+      JSON.stringify({
+        tones: context.oscillators.map((oscillator) => [
+          oscillator.type,
+          oscillator.frequency.value,
+        ]),
+        noise: context.filters.map((filter) => [filter.type, filter.frequency.value]),
+      });
+
+    expect(new Set([signature(pistol), signature(scatter), signature(needle)]).size).toBe(3);
+    expect(scatter.filters.map((filter) => filter.type)).toContain('lowpass');
+    expect(scatter.oscillators[0]?.frequency.value).toBe(70);
+    expect(needle.filters.map((filter) => filter.type)).toContain('highpass');
+    expect(needle.oscillators[0]?.frequency.value).toBe(1600);
+    expect(needle.filters[0]?.frequency.value).toBeGreaterThan(
+      pistol.filters[0]?.frequency.value ?? 0,
+    );
+  });
+
+  it('plays the weapon-specific cue locally and marks remote shots as attenuated', () => {
+    let nowMs = 0;
+    const engine = createAudioEngine({ createContext: () => undefined, now: () => nowMs });
+
+    expect(engine.playWeaponFire('scatter')?.cueId).toBe('weapon.fire.scatter');
+    nowMs += 100;
+    expect(engine.playWeaponFire('needle', { remote: true })?.cueId).toBe('weapon.fire.needle');
+
+    expect(engine.getAudioState().recentCues).toEqual([
+      { cueId: 'weapon.fire.scatter', atMs: 0, remote: false },
+      { cueId: 'weapon.fire.needle', atMs: 100, remote: true },
+    ]);
+    engine.dispose();
+  });
+
+  it('wires local and remote shot events to the weapon fire facade', async () => {
+    const source = await readFile(
+      join(process.cwd(), 'client', 'src', 'game', 'combat-controller.ts'),
+      'utf8',
+    );
+    expect(source).toContain('playWeaponFire(self.stats.weaponId)');
+    expect(source).toContain("playWeaponFire(weapon?.id ?? 'ember_pistol', { remote: true })");
   });
 });

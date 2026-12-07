@@ -1,8 +1,9 @@
 import type { Card } from './schemas.ts';
 
 /**
- * The eight dawn cards. Tags are 1 fire, 2 pierce, 3 support, 4 greed; the
- * server only ever tells other players the tag of a pick, never the card.
+ * The ten dawn cards. Tag 0 is neutral, then 1 fire, 2 pierce, 3 support,
+ * 4 greed; the server only ever tells other players the tag of a pick, never
+ * the card.
  */
 export const CARDS_DATA: readonly Card[] = [
   {
@@ -68,5 +69,23 @@ export const CARDS_DATA: readonly Card[] = [
     tag: 4,
     maxStacks: 2,
     modifiers: { outsideLightDamagePct: 0.1, outsideLightSpeedPct: 0.05 },
+  },
+  {
+    id: 'w_scatter',
+    name: 'Scattergun',
+    description: 'Six pellets in a close cone. Equips the Scattergun.',
+    tag: 0,
+    maxStacks: 1,
+    replacesWeaponId: 'scatter',
+    modifiers: {},
+  },
+  {
+    id: 'w_needle',
+    name: 'Needle Bow',
+    description: 'A fast bolt that pierces two more bodies. Equips the Needle Bow.',
+    tag: 2,
+    maxStacks: 1,
+    replacesWeaponId: 'needle',
+    modifiers: {},
   },
 ];

@@ -56,13 +56,16 @@ async function readCommittedManifest(): Promise<AudioManifest> {
 }
 
 describe('committed audio manifest', () => {
-  it('maps every cue with unique sorted ids and verifies every committed file', async () => {
+  it('maps only known cues with unique sorted ids and verifies every committed file', async () => {
     const manifest = await readCommittedManifest();
     const ids = manifest.assets.map((asset) => asset.id);
 
     expect(ids).toEqual([...ids].sort());
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual([...CUE_IDS].sort());
+    // A cue may be procedural-only; the reverse (an unknown sample) is not allowed.
+    for (const id of ids) {
+      expect(CUE_IDS, `manifest cue ${id}`).toContain(id);
+    }
 
     const result = await verifyAudioManifestFiles(
       manifest,
@@ -72,6 +75,13 @@ describe('committed audio manifest', () => {
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
     expect(result.checked).toBe(manifest.assets.length);
+  });
+
+  it('leaves the new weapon fire hooks to procedural synthesis', async () => {
+    const manifest = await readCommittedManifest();
+    const ids = manifest.assets.map((asset) => asset.id);
+    expect(ids).not.toContain('weapon.fire.scatter');
+    expect(ids).not.toContain('weapon.fire.needle');
   });
 
   it('stays within the 2.0 MB audio byte budget', async () => {

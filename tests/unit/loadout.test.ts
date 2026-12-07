@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { EMBER_PISTOL, NEEDLE, SCATTER } from '@emberfall/content';
 import {
   BASE_DASH_COOLDOWN_MS,
   MIN_DASH_COOLDOWN_MS,
@@ -11,7 +12,7 @@ import {
 const base = {
   maxHp: 100,
   moveSpeed: 200,
-  weapon: { damage: 8, fireRatePerSecond: 3 },
+  weapon: EMBER_PISTOL,
 };
 
 const cards: readonly CardDefinition[] = [
@@ -40,9 +41,18 @@ describe('computeStats', () => {
     expect(computeStats(base, {}, cards)).toEqual({
       maxHp: 100,
       moveSpeed: 200,
+      weaponId: 'ember_pistol',
+      weaponWireId: 1,
       damage: 8,
       fireRatePerSecond: 3,
       pierce: 0,
+      magazineSize: 12,
+      reloadMs: 1200,
+      pellets: 1,
+      spreadDeg: 0,
+      range: 520,
+      projectileSpeed: 600,
+      projectileRadius: 3,
       regenInsidePerSecond: 0,
       lightRadiusFlat: 0,
       dashCooldownMs: BASE_DASH_COOLDOWN_MS,
@@ -117,5 +127,59 @@ describe('computeStats', () => {
     const loadout: Loadout = { mystery_card: 5, sharpened_embers: 0 };
 
     expect(computeStats(base, loadout, cards)).toEqual(computeStats(base, {}, cards));
+  });
+
+  it('defaults to the Ember Pistol when no weapon is supplied', () => {
+    const stats = computeStats({ maxHp: 100, moveSpeed: 200 }, {}, cards);
+
+    expect(stats.weaponId).toBe('ember_pistol');
+    expect(stats.weaponWireId).toBe(1);
+    expect(stats.damage).toBe(8);
+    expect(stats.magazineSize).toBe(12);
+  });
+
+  it('resolves every projectile stat from the active weapon', () => {
+    const stats = computeStats({ ...base, weapon: SCATTER }, {}, cards);
+
+    expect(stats).toMatchObject({
+      weaponId: 'scatter',
+      weaponWireId: 2,
+      damage: 5,
+      fireRatePerSecond: 1.2,
+      pierce: 0,
+      magazineSize: 6,
+      reloadMs: 1200,
+      pellets: 6,
+      spreadDeg: 30,
+      range: 260,
+      projectileSpeed: 560,
+      projectileRadius: 2.5,
+    });
+  });
+
+  it('adds the weapon base pierce to pierce card stacks', () => {
+    // AC-3: Needle Bow with one Through and Through reaches three bodies.
+    const stats = computeStats({ ...base, weapon: NEEDLE }, { through_and_through: 1 }, cards);
+
+    expect(stats.pierce).toBe(3);
+  });
+
+  it('applies passive damage stacks to the active weapon', () => {
+    // AC-3: Scattergun with one Sharpened Embers deals six damage.
+    const stats = computeStats({ ...base, weapon: SCATTER }, { sharpened_embers: 1 }, cards);
+
+    expect(stats.damage).toBe(6);
+  });
+
+  it('keeps passive stacks when the active weapon changes', () => {
+    const loadout: Loadout = { through_and_through: 1 };
+    const scatter = computeStats({ ...base, weapon: SCATTER }, loadout, cards);
+    const needle = computeStats({ ...base, weapon: NEEDLE }, loadout, cards);
+
+    expect(needle.weaponId).toBe('needle');
+    expect(needle.pierce).toBe(3);
+    expect(scatter.pierce).toBe(1);
+    expect(needle.maxHp).toBe(scatter.maxHp);
+    expect(needle.lightRadiusFlat).toBe(scatter.lightRadiusFlat);
   });
 });

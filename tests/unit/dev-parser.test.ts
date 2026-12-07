@@ -5,6 +5,7 @@ import {
   DEV_FRAME_MAX_BYTES,
   DEV_LOG_CAP,
   DevLog,
+  devVerb,
   parseDevFrame,
   type DevLogEntry,
 } from '../../server/src/dev.ts';
@@ -12,6 +13,18 @@ import {
 function entry(overrides: Partial<DevLogEntry> = {}): DevLogEntry {
   return { at: '2026-12-03T00:00:00.000Z', playerId: 'p1', verb: 'state', ok: true, ...overrides };
 }
+
+describe('parseDevFrame: weapon verb', () => {
+  it('parses weapon commands and exposes the verb', () => {
+    const parsed = parseDevFrame('{"type":"dev","command":"weapon scatter","requestId":"w1"}');
+
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) {
+      return;
+    }
+    expect(devVerb(parsed.request.command)).toBe('weapon');
+  });
+});
 
 describe('parseDevFrame', () => {
   it('accepts a typed dev request and echoes the requestId', () => {

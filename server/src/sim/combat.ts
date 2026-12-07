@@ -4,14 +4,13 @@
  * Hit reports are checked in a fixed order so a refusal is deterministic and
  * never mutates HP. Accepted kills are idempotent.
  */
-import { CARDS, PISTOL, bossByKind } from '@emberfall/content';
+import { CARDS, SHADE, bossByKind } from '@emberfall/content';
 import { BOSS_ATTACK_KIND, BOSS_PHASE, BOSS_STATE, type Vec2 } from '@emberfall/shared';
 
 import { statsFor } from './loadout.ts';
 import { enterPhaseTwo } from './boss.ts';
 import { killBoss } from './nights.ts';
 import {
-  HIT_RANGE_TOLERANCE_PX,
   HIT_RATE_LIMIT,
   HIT_RATE_WINDOW_MS,
   SHOT_ORIGIN_HISTORY,
@@ -92,7 +91,7 @@ function rememberShotOrigin(world: WorldState, playerId: string, seq: number, or
   }
 }
 
-/** Records one damaged body for a shot sequence, capped like shot origins. */
+/** Counts one more hit on a body for a shot sequence, capped like shot origins. */
 function rememberHitBody(world: WorldState, playerId: string, seq: number, enemyId: number): void {
   let sequences = world.hitBodies.get(playerId);
   if (sequences === undefined) {
@@ -101,10 +100,10 @@ function rememberHitBody(world: WorldState, playerId: string, seq: number, enemy
   }
   let bodies = sequences.get(seq);
   if (bodies === undefined) {
-    bodies = new Set();
+    bodies = new Map();
     sequences.set(seq, bodies);
   }
-  bodies.add(enemyId);
+  bodies.set(enemyId, (bodies.get(enemyId) ?? 0) + 1);
 
   while (sequences.size > SHOT_ORIGIN_HISTORY) {
     const oldest = sequences.keys().next();
@@ -120,9 +119,10 @@ function rememberHitBody(world: WorldState, playerId: string, seq: number, enemy
  * order so a refusal is deterministic and never mutates HP:
  *
  * 1. `downed` — the shooter must exist and be targetable.
- * 2. `duplicate` — a shot sequence may damage one body only once.
- * 3. `pierce` — a shot sequence may touch at most `stats.pierce + 1` distinct
- *    bodies, so a piercing shot is not mistaken for a rate-limit abuse.
+ * 2. `duplicate` — a shot sequence may hit one body at most once per pellet.
+ * 3. `pierce` — a shot sequence may register at most `pellets * (pierce + 1)`
+ *    hits in total across all bodies, so a burst cannot fan out past its
+ *    budget and a piercing shot is not mistaken for a rate-limit abuse.
  * 4. `rate` — the per-player bucket admits at most {@link HIT_RATE_LIMIT}
  *    accepted hits per {@link HIT_RATE_WINDOW_MS}; only accepted hits count.
  * 5. `no_enemy` — the id must still name a live enemy.
@@ -132,9 +132,9 @@ function rememberHitBody(world: WorldState, playerId: string, seq: number, enemy
  *    downed. Night Eyes is trusted outside the light, so the outside-light
  *    multiplier is the cap rather than a penalty the server re-checks; the
  *    client owns its own distance to the fire.
- * 7. `range` — the hit must be within pistol range plus the collision radii of
- *    the accepted shot origin for its sequence; a hit without a matching shot
- *    is measured from the reporter's position.
+ * 7. `range` — the hit must be within the active weapon's range plus collision
+ *    radii of the accepted shot origin for its sequence; a hit without a
+ *    matching shot is measured from the reporter's position.
  *
  * A hit without a sequence keeps the global bucket only: older callers stay
  * valid, and omitting `seq` cannot bypass the global cap.
@@ -162,7 +162,12 @@ export function acceptHit(
     return { accepted: false, reason: 'downed', enemyHp };
   }
 
-  const stats = statsFor(shooter.loadout, CARDS);
+  const stats = statsFor(shooter.loadout, CARDS, shooter.weaponId);
+  // One shot may spend `pellets * (pierce + 1)` hits: each pellet may strike a
+  // body once, and a piercing projectile may cross that many distinct bodies.
+  const pellets = Math.max(1, stats.pellets);
+  const pierce = Math.max(0, stats.pierce);
+  const hitsPerShot = pellets * (pierce + 1);
   // Last Ember is roster state: only the server's down count may lift the
   // ceiling, by the same bonus the client applies to its damage report.
   const downedCount = [...world.players.values()].filter((player) => player.downed).length;
@@ -171,19 +176,25 @@ export function acceptHit(
 
   if (seq !== undefined) {
     const bodies = world.hitBodies.get(playerId)?.get(seq);
-    if (bodies?.has(enemyId) === true) {
+    if ((bodies?.get(enemyId) ?? 0) >= pellets) {
       return { accepted: false, reason: 'duplicate', enemyHp };
     }
-    if (bodies !== undefined && bodies.size >= stats.pierce + 1) {
+    let totalHits = 0;
+    for (const hits of bodies?.values() ?? []) {
+      totalHits += hits;
+    }
+    if (totalHits >= hitsPerShot) {
       return { accepted: false, reason: 'pierce', enemyHp };
     }
   }
 
+  // The global bucket is sized in pellet slots, so a burst does not exhaust the
+  // allowance meant for one trigger pull.
   const cutoffMs = nowMs - HIT_RATE_WINDOW_MS;
   const recent = (world.hitTimes.get(playerId) ?? []).filter((atMs) => atMs > cutoffMs);
   world.hitTimes.set(playerId, recent);
 
-  if (recent.length >= HIT_RATE_LIMIT) {
+  if (recent.length >= HIT_RATE_LIMIT * hitsPerShot) {
     return { accepted: false, reason: 'rate', enemyHp };
   }
 
@@ -225,7 +236,7 @@ export function acceptHit(
   const measuredFrom = shotOrigin ?? from;
   if (
     Math.hypot(target.x - measuredFrom.x, target.y - measuredFrom.y) >
-    PISTOL.range + HIT_RANGE_TOLERANCE_PX
+    stats.range + stats.projectileRadius + SHADE.radius
   ) {
     return { accepted: false, reason: 'range', enemyHp: target.hp };
   }

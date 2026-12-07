@@ -13,10 +13,13 @@
 import {
   CAMPSITE,
   CARDS,
+  DEFAULT_WEAPON_ID,
   EMBER,
   ENEMIES,
   WARDEN,
+  WEAPONS,
   enemyByKind,
+  weaponById,
   type Enemy,
 } from '@emberfall/content';
 import {
@@ -37,6 +40,7 @@ import {
 import type { Room, RoomPlayer } from './rooms.ts';
 import { statsFor } from './sim/loadout.ts';
 import {
+  applyPickedCard,
   autoPickPending,
   clearEnemies,
   endNight,
@@ -225,6 +229,11 @@ const DEV_COMMANDS: readonly DevCommandInfo[] = [
   },
   { verb: 'card', usage: 'card <id> [target]', summary: 'Grant one stack of a known card.' },
   {
+    verb: 'weapon',
+    usage: 'weapon <id>',
+    summary: 'Equip a known weapon immediately for the calling player.',
+  },
+  {
     verb: 'clearCards',
     usage: 'clearCards [target]',
     summary: 'Clear a loadout, tag, offer, and picks.',
@@ -253,6 +262,7 @@ interface PlayerSummary {
   kills: number;
   embers: number;
   loadout: Record<string, number>;
+  weaponId: string;
   tag: number;
   picksRemaining: number;
   ready: boolean;
@@ -365,6 +375,7 @@ function playerSummaries(context: DevContext): PlayerSummary[] {
       kills: combat?.kills ?? 0,
       embers: combat?.embers ?? 0,
       loadout: { ...combat?.loadout },
+      weaponId: combat?.weaponId ?? DEFAULT_WEAPON_ID,
       tag: combat?.tag ?? 0,
       picksRemaining: combat?.picksRemaining ?? 0,
       ready: combat?.ready ?? false,
@@ -927,6 +938,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       const players = playerSummaries(context).map((player) => ({
         id: player.id,
         loadout: player.loadout,
+        weaponId: player.weaponId,
         tag: player.tag,
         picksRemaining: player.picksRemaining,
         ready: player.ready,
@@ -1296,7 +1308,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
         return target.result;
       }
       const state = ensurePlayer(context.world, target.player.id);
-      state.hp = statsFor(state.loadout, CARDS).maxHp;
+      state.hp = statsFor(state.loadout, CARDS, state.weaponId).maxHp;
       state.downed = false;
       state.bleedoutMs = 0;
       return {
@@ -1334,7 +1346,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       const state = ensurePlayer(context.world, target.player.id);
       state.downed = false;
       state.hp = Math.floor(
-        statsFor(state.loadout, CARDS).maxHp * context.world.run.reviveHpPercent,
+        statsFor(state.loadout, CARDS, state.weaponId).maxHp * context.world.run.reviveHpPercent,
       );
       state.bleedoutMs = 0;
       return {
@@ -1459,9 +1471,9 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       if (stacks >= card.maxStacks) {
         return invalidPhase(`${card.id} is already at ${card.maxStacks} stack(s).`);
       }
-
-      state.loadout = { ...state.loadout, [card.id]: stacks + 1 };
-      state.tag = card.tag;
+      if (!applyPickedCard(state, card.id)) {
+        return invalidPhase(`${card.id} could not be applied.`);
+      }
       return {
         ok: true,
         output: `${target.player.displayName} gained ${card.id} (${stacks + 1}/${card.maxStacks}).`,
@@ -1470,6 +1482,34 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
           cardId: card.id,
           stacks: stacks + 1,
           tag: card.tag,
+        },
+      };
+    }
+
+    case 'weapon': {
+      if (tokens.length !== 2) {
+        return invalidArgs('Usage: weapon <id>.');
+      }
+      const weaponId = tokens[1] ?? '';
+      const weapon = weaponById(weaponId);
+      if (weapon === undefined) {
+        const ids = WEAPONS.map((candidate) => candidate.id).join(', ');
+        return invalidArgs(`Unknown weapon "${weaponId}". Valid weapon IDs: ${ids}.`);
+      }
+      const player = context.room.players.get(context.playerId);
+      if (player === undefined) {
+        return invalidArgs('The calling player is not in the room.');
+      }
+      const state = ensurePlayer(context.world, player.id);
+      state.weaponId = weapon.id;
+      return {
+        ok: true,
+        output: `${player.displayName} equipped ${weapon.id}.`,
+        data: {
+          playerId: player.id,
+          weaponId: weapon.id,
+          wireId: weapon.wireId,
+          name: weapon.name,
         },
       };
     }
@@ -1484,6 +1524,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       }
       const state = ensurePlayer(context.world, target.player.id);
       state.loadout = {};
+      state.weaponId = DEFAULT_WEAPON_ID;
       state.tag = 0;
       state.offer = [];
       state.picksRemaining = 0;

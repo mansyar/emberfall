@@ -264,6 +264,11 @@
   text-shadow: 1px 1px 0 var(--color-night);
 }
 
+.hud-weapon {
+  color: var(--color-fire-mid);
+  text-shadow: 1px 1px 0 var(--color-night);
+}
+
 .hud-dash,
 .hud-ammo,
 .hud-embers {

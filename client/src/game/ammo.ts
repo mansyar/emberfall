@@ -1,12 +1,11 @@
 /**
- * The local pistol magazine: a pure state machine the game steps every frame.
+ * The local magazine: a pure state machine the game steps every frame.
  *
  * The magazine is client-owned like the rest of the avatar (GDD §16); the server
  * only checks shot cadence, so a reload can never be cancelled by the network.
- * `magazineSize` and `reloadStartedAtMs` ride along in the state so callers can
- * refill and report progress without a second source of truth.
+ * `magazineSize`, `reloadMs`, and `weaponId` ride along in the state so callers
+ * can refill, report progress, and swap weapons without a second source of truth.
  */
-import { PISTOL } from '@emberfall/content';
 
 export interface AmmoState {
   readonly rounds: number;
@@ -15,12 +14,14 @@ export interface AmmoState {
   /** Needed to turn `reloadEndsAtMs` into a 0..1 progress ratio. */
   readonly reloadStartedAtMs: number;
   readonly magazineSize: number;
+  /** The weapon this magazine belongs to; a change means a clean refill. */
+  readonly weaponId: string;
 }
 
 /** Reloads inside the light finish 20% faster (FR-8). */
 export const IN_LIGHT_RELOAD_MULTIPLIER = 0.8;
 
-export function createAmmo(magazineSize: number): AmmoState {
+export function createAmmo(magazineSize: number, weaponId = 'ember_pistol'): AmmoState {
   const size = Math.max(1, Math.floor(magazineSize));
   return {
     rounds: size,
@@ -28,6 +29,7 @@ export function createAmmo(magazineSize: number): AmmoState {
     reloadEndsAtMs: 0,
     reloadStartedAtMs: 0,
     magazineSize: size,
+    weaponId,
   };
 }
 
@@ -99,9 +101,26 @@ export function cancelReload(ammo: AmmoState): AmmoState {
 
 /** Back to a full magazine without a wait; used on revive and room start. */
 export function resetAmmo(ammo: AmmoState): AmmoState {
-  return createAmmo(ammo.magazineSize);
+  return createAmmo(ammo.magazineSize, ammo.weaponId);
 }
 
-export function reloadDurationMs(inLight: boolean): number {
-  return inLight ? PISTOL.reloadMs * IN_LIGHT_RELOAD_MULTIPLIER : PISTOL.reloadMs;
+/**
+ * Equips a weapon's magazine. A real swap refills instantly and drops any
+ * reload in progress; re-applying the same weapon is a no-op so a redundant
+ * snapshot cannot erase a half-spent magazine.
+ */
+export function equipWeapon(
+  ammo: AmmoState,
+  weapon: { readonly id: string; readonly magazineSize: number },
+): AmmoState {
+  if (ammo.weaponId === weapon.id && ammo.magazineSize === weapon.magazineSize) {
+    return ammo;
+  }
+  return createAmmo(weapon.magazineSize, weapon.id);
+}
+
+/** The equipped weapon's reload time, discounted inside the light. */
+export function reloadDurationMs(inLight: boolean, reloadMs: number): number {
+  const baseMs = Math.max(0, reloadMs);
+  return inLight ? baseMs * IN_LIGHT_RELOAD_MULTIPLIER : baseMs;
 }

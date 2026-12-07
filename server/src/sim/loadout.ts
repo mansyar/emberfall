@@ -5,7 +5,7 @@
  * so a client can never fabricate a card or exceed its maximum stacks. All
  * randomness comes from the caller, keeping a seeded run reproducible.
  */
-import { PISTOL } from '@emberfall/content';
+import { DEFAULT_WEAPON_ID, PISTOL, weaponById } from '@emberfall/content';
 import {
   computeStats,
   type CardDefinition,
@@ -43,7 +43,8 @@ function stacksOf(loadout: Loadout, cardId: string): number {
 function ownedTags(cards: readonly CardDefinition[], loadout: Loadout): number[] {
   const tags: number[] = [];
   for (const card of cards) {
-    if (stacksOf(loadout, card.id) > 0 && !tags.includes(card.tag)) {
+    // Tag 0 means "no badge"; owning a neutral card must not bias future offers.
+    if (card.tag !== 0 && stacksOf(loadout, card.id) > 0 && !tags.includes(card.tag)) {
       tags.push(card.tag);
     }
   }
@@ -60,6 +61,9 @@ export function buildOffer(
   loadout: Loadout,
   random: () => number,
 ): readonly string[] {
+  // A picked weapon card stays in `loadout` at `maxStacks: 1` as permanent
+  // per-run exclusion history: `stacksOf < maxStacks` keeps that card out of
+  // later offers while other, unpicked weapon cards remain eligible.
   const valid = cards.filter((card) => stacksOf(loadout, card.id) < card.maxStacks);
   if (valid.length === 0) {
     return [];
@@ -142,7 +146,7 @@ export function autoPickCard(
 
   const cardsById = new Map(cards.map((card) => [card.id, card]));
   const tagStacks = (tag: number | undefined): number => {
-    if (tag === undefined) {
+    if (tag === undefined || tag === 0) {
       return 0;
     }
     let total = 0;
@@ -159,7 +163,8 @@ export function autoPickCard(
   let bestStacks = 0;
   for (const cardId of offer) {
     const card = cardsById.get(cardId);
-    const tag = tagStacks(card?.tag);
+    // Tag 0 is "no badge", not a synergy: never let it win a tie by stack count.
+    const tag = card?.tag === 0 || card?.tag === undefined ? -1 : tagStacks(card.tag);
     const stacks = stacksOf(loadout, cardId);
     if (best === null || tag > bestTag || (tag === bestTag && stacks > bestStacks)) {
       best = cardId;
@@ -170,13 +175,21 @@ export function autoPickCard(
   return best;
 }
 
-/** Resolves a loadout into the server's damage, HP, and speed ceilings. */
-export function statsFor(loadout: Loadout, cards: readonly CardDefinition[]): PlayerStats {
+/**
+ * Resolves a loadout into the server's damage, HP, and speed ceilings. The
+ * active weapon is a separate piece of run state from the owned card stacks, so
+ * swaps keep every passive card while changing the weapon profile.
+ */
+export function statsFor(
+  loadout: Loadout,
+  cards: readonly CardDefinition[],
+  weaponId: string = DEFAULT_WEAPON_ID,
+): PlayerStats {
   return computeStats(
     {
       maxHp: BASE_PLAYER_MAX_HP,
       moveSpeed: BASE_PLAYER_MOVE_SPEED,
-      weapon: PISTOL,
+      weapon: weaponById(weaponId) ?? PISTOL,
     },
     loadout,
     cards,

@@ -12,10 +12,17 @@
  * adds the end-of-run `restart` and `leave` intents and the `runRestarted`
  * broadcast. v6 adds the stoke intent, the dawn-flare broadcast, and the
  * snapshot's flare charge. v7 adds a server timestamp and boss block to the
- * snapshot and the immediate boss-attack event. An older peer is rejected with
- * `version_mismatch`; a v6 server keeps serving other rooms.
+ * snapshot and the immediate boss-attack event. v8 carries the active weapon's
+ * one-byte wire id on shots, shot events, snapshot players, and loadouts. An
+ * older peer is rejected with `version_mismatch`.
  */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
+
+/** Weapon wire ids start at one; zero would mean "no weapon". */
+export const MIN_WEAPON_WIRE_ID = 1;
+
+/** Content caps weapon wire ids at one byte. */
+export const MAX_WEAPON_WIRE_ID = 0xff;
 
 /** Longest string a frame may carry, in UTF-8 bytes. */
 export const MAX_STRING_BYTES = 64;
@@ -183,6 +190,8 @@ export interface SnapshotPlayer {
   readonly bleedoutMs: number;
   /** Revives this player has performed during the run. */
   readonly revives: number;
+  /** Active weapon's one-byte content wire id (1 pistol, 2 scatter, 3 needle). */
+  readonly weaponId: number;
 }
 
 /**
@@ -260,7 +269,7 @@ export interface SnapshotMessage {
   readonly boss: SnapshotBoss | null;
 }
 
-/** Client → server: the pistol fired; the server fans it out to the room. */
+/** Client → server: the active weapon fired; the server fans it out to the room. */
 export interface ShotMessage {
   readonly type: 'shot';
   readonly playerId: string;
@@ -268,6 +277,8 @@ export interface ShotMessage {
   readonly x: number;
   readonly y: number;
   readonly aim: number;
+  /** One-byte content wire id of the weapon that fired. */
+  readonly weaponId: number;
 }
 
 /** Client → server: a locally detected projectile hit, for server validation. */
@@ -287,6 +298,8 @@ export interface ShotEventMessage {
   readonly x: number;
   readonly y: number;
   readonly aim: number;
+  /** One-byte content wire id of the weapon that fired. */
+  readonly weaponId: number;
 }
 
 /** Server → client: a Shade's contact hitbox, for the client to resolve locally. */
@@ -334,6 +347,8 @@ export interface LoadoutCard {
 export interface LoadoutMessage {
   readonly type: 'loadout';
   readonly playerId: string;
+  /** One-byte content wire id of the player's active weapon. */
+  readonly weaponId: number;
   readonly cards: readonly LoadoutCard[];
 }
 
