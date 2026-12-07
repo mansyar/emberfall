@@ -84,10 +84,14 @@
 - **Covers:** FR-3, FR-4, NFR-2, NFR-3, AC-3, AC-4
 - **Touches:** `.github/workflows/ci.yml`, `tests/integration/revive.test.ts`
 - **Verification:** `bun run verify && bun run smoke`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Upgrade CI workflow actions off Node 20 majors** — covers: FR-3, AC-3
-  - [ ] **P4.T1.1: Verify latest Node 24-compatible major versions of `actions/checkout` and `actions/cache` and update `.github/workflows/ci.yml`**
-- [ ] **P4.T2: Eliminate `hp 50 vs 100` ordering flake in `tests/integration/revive.test.ts`** — covers: FR-4, AC-4
-  - [ ] **P4.T2.1: Diagnose and fix the message-ordering race in `tests/integration/revive.test.ts` without weakening revive HP assertions**
-  - [ ] **P4.T2.2: Verify `tests/integration/revive.test.ts` passes 10 consecutive runs cleanly**
+- [x] **P4.T1: Upgrade CI workflow actions off Node 20 majors** — covers: FR-3, AC-3
+  - [x] **P4.T1.1: Verify latest Node 24-compatible major versions of `actions/checkout` and `actions/cache` and update `.github/workflows/ci.yml`**
+- [x] **P4.T2: Eliminate `hp 50 vs 100` ordering flake in `tests/integration/revive.test.ts`** — covers: FR-4, AC-4
+  - [x] **P4.T2.1: Diagnose and fix the message-ordering race in `tests/integration/revive.test.ts` without weakening revive HP assertions**
+  - [x] **P4.T2.2: Verify `tests/integration/revive.test.ts` passes 10 consecutive runs cleanly**
+
+**Result:** verified
+**Checkpoint:** f48d8ad
+**Evidence:** conductor/tracks/20261207-sim-client-cleanup/verification/phase-4.md
