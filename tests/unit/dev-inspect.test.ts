@@ -29,6 +29,7 @@ interface PlayerSummary {
   kills: number;
   embers: number;
   loadout: Record<string, number>;
+  weaponId: string;
   tag: number;
   picksRemaining: number;
   ready: boolean;
@@ -84,6 +85,7 @@ interface LoadoutData {
   players: Array<{
     id: string;
     loadout: Record<string, number>;
+    weaponId: string;
     tag: number;
     picksRemaining: number;
     ready: boolean;
@@ -183,6 +185,7 @@ describe('executeDevCommand', () => {
       kills: 4,
       embers: 2,
       loadout: { quick_hands: 2 },
+      weaponId: combat.weaponId,
       tag: 1,
       picksRemaining: 1,
       ready: true,
@@ -230,6 +233,7 @@ describe('executeDevCommand', () => {
     expect(data.players[0]).toEqual({
       id: 'p1',
       loadout: combat.loadout,
+      weaponId: combat.weaponId,
       tag: combat.tag,
       picksRemaining: combat.picksRemaining,
       ready: combat.ready,
@@ -277,6 +281,7 @@ describe('executeDevCommand', () => {
       'teleport',
       'invuln',
       'card',
+      'weapon',
       'clearCards',
       'embers',
       'collision',

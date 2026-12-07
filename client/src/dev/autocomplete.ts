@@ -3,7 +3,7 @@
  * stable `help` table; card and enemy ids come from the real content package,
  * so no suggestion can name something the game does not have.
  */
-import { CARDS, ENEMIES } from '@emberfall/content';
+import { CARDS, ENEMIES, WEAPONS } from '@emberfall/content';
 
 /** The verbs `help` documents. Keep this in step with server/src/dev.ts. */
 export const DEV_VERBS: readonly string[] = [
@@ -32,6 +32,7 @@ export const DEV_VERBS: readonly string[] = [
   'teleport',
   'invuln',
   'card',
+  'weapon',
   'clearCards',
   'embers',
   'collision',
@@ -40,6 +41,7 @@ export const DEV_VERBS: readonly string[] = [
 ];
 
 const CARD_IDS = CARDS.map((card) => card.id);
+const WEAPON_IDS = WEAPONS.map((weapon) => weapon.id);
 const ENEMY_IDS = ENEMIES.map((enemy) => enemy.id);
 
 /** The boss arguments the server accepts; `gaunt` is deliberately absent. */
@@ -57,6 +59,7 @@ function firstMatch(candidates: readonly string[], prefix: string): string | nul
  *
  * - the first token against the verb table,
  * - the argument of `card` against card ids,
+ * - the argument of `weapon` against weapon ids,
  * - the `spawn`/`spawnAt` kind against enemy ids,
  * - `boss` arguments against the server's allowlisted verbs and values.
  *
@@ -103,6 +106,11 @@ export function completeDevCommand(input: string): string | null {
   if (verb === 'card') {
     const cardId = firstMatch(CARD_IDS, argument);
     return cardId === null ? null : `card ${cardId}`;
+  }
+
+  if (verb === 'weapon') {
+    const weaponId = firstMatch(WEAPON_IDS, argument);
+    return weaponId === null ? null : `weapon ${weaponId}`;
   }
 
   if (verb === 'spawn' || verb === 'spawnAt') {

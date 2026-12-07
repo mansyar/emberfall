@@ -44,6 +44,9 @@ interface DevResponse {
     invulnerable?: boolean;
     on?: boolean;
     playerId?: string;
+    weaponId?: string;
+    wireId?: number;
+    name?: string;
     enemyId?: number;
     x?: number;
     y?: number;
@@ -529,6 +532,93 @@ describe('dev console loadout edits (AC-6)', () => {
   });
 });
 
+describe('dev console weapon edits (AC-8, AC-9)', () => {
+  it('equips a weapon and pushes loadout and snapshot frames immediately', async () => {
+    const joined = await join('Ada');
+    await snapshotMatching(joined.client, (snapshot) => snapshot.phase === NIGHT_PHASE.night);
+
+    const granted = await dev(joined.client, 'card sharpened_embers', 'card');
+    expect(granted.ok).toBe(true);
+    await joined.client.waitFor(
+      (message) =>
+        message.type === 'loadout' &&
+        message.cards.some((card) => card.cardId === 'sharpened_embers'),
+    );
+
+    const response = await dev(joined.client, 'weapon scatter', 'weapon');
+    expect(response.type).toBe('devResult');
+    expect(response.ok).toBe(true);
+    expect(response.data).toMatchObject({
+      playerId: joined.playerId,
+      weaponId: 'scatter',
+      wireId: 2,
+    });
+    expect(typeof response.data?.name).toBe('string');
+
+    const loadout = (await joined.client.waitFor(
+      (message) => message.type === 'loadout' && message.weaponId === 2,
+    )) as LoadoutMessage;
+    expect(loadout.playerId).toBe(joined.playerId);
+
+    const snapshot = await snapshotMatching(joined.client, (candidate) => {
+      const player = playerIn(candidate, joined.playerId);
+      return player !== undefined && player.weaponId === 2;
+    });
+    expect(playerIn(snapshot, joined.playerId)?.weaponId).toBe(2);
+
+    const state = await dev(joined.client, 'state', 'state');
+    const summaries = state.data?.players as
+      Array<{ id: string; weaponId: string; loadout: Record<string, number> }> | undefined;
+    expect(summaries?.find((player) => player.id === joined.playerId)).toMatchObject({
+      weaponId: 'scatter',
+      loadout: { sharpened_embers: 1 },
+    });
+  });
+
+  it('pushes the new weapon to every player in the room', async () => {
+    const first = await join('Ada');
+    const second = await join('Bo', first.roomCode);
+    await snapshotMatching(second.client, (snapshot) => snapshot.phase === NIGHT_PHASE.night);
+
+    const response = await dev(first.client, 'weapon needle', 'weapon');
+    expect(response.ok).toBe(true);
+
+    // Loadouts stay private: the other player gets their own unchanged loadout,
+    // while the shared snapshot must show the equipped weapon immediately.
+    const ownLoadout = (await second.client.waitFor(
+      (message) => message.type === 'loadout' && message.playerId === second.playerId,
+    )) as LoadoutMessage;
+    expect(ownLoadout.weaponId).toBe(1);
+
+    const snapshot = await snapshotMatching(second.client, (candidate) => {
+      const player = playerIn(candidate, first.playerId);
+      return player !== undefined && player.weaponId === 3;
+    });
+    expect(playerIn(snapshot, first.playerId)?.weaponId).toBe(3);
+    expect(playerIn(snapshot, second.playerId)?.weaponId).toBe(1);
+  });
+
+  it('rejects unknown and missing weapon ids without changing the loadout', async () => {
+    const joined = await join('Ada');
+
+    const unknown = await dev(joined.client, 'weapon plasma_cannon', 'unknown');
+    expect(unknown.ok).toBe(false);
+    expect(unknown.error).toBe('invalid_args');
+    for (const id of ['ember_pistol', 'scatter', 'needle']) {
+      expect(unknown.message ?? '', id).toContain(id);
+    }
+    const missing = await dev(joined.client, 'weapon', 'missing');
+    expect(missing.ok).toBe(false);
+    expect(missing.error).toBe('invalid_args');
+
+    const state = await dev(joined.client, 'state', 'state');
+    const summaries = state.data?.players as Array<{ id: string; weaponId: string }> | undefined;
+    expect(summaries?.find((player) => player.id === joined.playerId)?.weaponId).toBe(
+      'ember_pistol',
+    );
+  });
+});
+
 describe('dev console player edits (AC-5, AC-6)', () => {
   it('moves, downs, and revives a player in snapshots', async () => {
     const joined = await join('Ada');
@@ -974,6 +1064,24 @@ describe('dev console production gate (AC-1)', () => {
       expect(snapshot.night).toBe(1);
       expect(snapshot.phase).toBe(NIGHT_PHASE.night);
       expect(playerIn(snapshot, welcome.playerId)?.downed).toBe(false);
+    } finally {
+      await production.close();
+    }
+  });
+
+  it('rejects a weapon command when DEV_TOOLS is unset', async () => {
+    const production = await startServer('server/src/index.ts', { DEV_TOOLS: '' });
+    try {
+      const client = await connect(production);
+      client.send({ type: 'join', roomCode: '', displayName: 'Ada' });
+      await client.waitForType('welcome');
+
+      client.sendText(JSON.stringify({ type: 'dev', command: 'weapon scatter', requestId: 'off' }));
+
+      const error = asError(await client.waitForType('error'));
+      expect(error.code).toBe('protocol_error');
+      expect(error.message).toBe('Frames must be binary.');
+      await expect(client.waitForText(() => true, 300)).rejects.toThrow('Timed out');
     } finally {
       await production.close();
     }

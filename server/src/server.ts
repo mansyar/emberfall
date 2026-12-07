@@ -1164,17 +1164,22 @@ export function createServer(options: ServerOptions = {}): GameServer {
     sendDevResult(socket, { ...result, requestId });
     recordDevAttempt(room.code, playerId, verb, result);
 
-    // A dev transition out of dawn auto-picks any outstanding card, and a card
-    // edit changes the private loadout; push both just as the dawn path does.
+    // A dev transition out of dawn auto-picks any outstanding card, and card
+    // and weapon edits change the private loadout; push it as the dawn path does.
     if (
       result.ok &&
-      (verb === 'skip' || verb === 'phase' || verb === 'card' || verb === 'clearCards')
+      (verb === 'skip' ||
+        verb === 'phase' ||
+        verb === 'card' ||
+        verb === 'clearCards' ||
+        verb === 'restart' ||
+        verb === 'weapon')
     ) {
       sendRoomLoadouts(room, world);
     }
 
-    if (result.ok && verb === 'restart') {
-      sendRoomLoadouts(room, world);
+    // A weapon edit also changes a public combat field, so push a fresh snapshot.
+    if (result.ok && (verb === 'restart' || verb === 'weapon')) {
       broadcastSnapshot(room, Date.now());
     }
 

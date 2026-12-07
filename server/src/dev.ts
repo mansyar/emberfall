@@ -17,7 +17,9 @@ import {
   EMBER,
   ENEMIES,
   WARDEN,
+  WEAPONS,
   enemyByKind,
+  weaponById,
   type Enemy,
 } from '@emberfall/content';
 import {
@@ -227,6 +229,11 @@ const DEV_COMMANDS: readonly DevCommandInfo[] = [
   },
   { verb: 'card', usage: 'card <id> [target]', summary: 'Grant one stack of a known card.' },
   {
+    verb: 'weapon',
+    usage: 'weapon <id>',
+    summary: 'Equip a known weapon immediately for the calling player.',
+  },
+  {
     verb: 'clearCards',
     usage: 'clearCards [target]',
     summary: 'Clear a loadout, tag, offer, and picks.',
@@ -255,6 +262,7 @@ interface PlayerSummary {
   kills: number;
   embers: number;
   loadout: Record<string, number>;
+  weaponId: string;
   tag: number;
   picksRemaining: number;
   ready: boolean;
@@ -367,6 +375,7 @@ function playerSummaries(context: DevContext): PlayerSummary[] {
       kills: combat?.kills ?? 0,
       embers: combat?.embers ?? 0,
       loadout: { ...combat?.loadout },
+      weaponId: combat?.weaponId ?? DEFAULT_WEAPON_ID,
       tag: combat?.tag ?? 0,
       picksRemaining: combat?.picksRemaining ?? 0,
       ready: combat?.ready ?? false,
@@ -929,6 +938,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
       const players = playerSummaries(context).map((player) => ({
         id: player.id,
         loadout: player.loadout,
+        weaponId: player.weaponId,
         tag: player.tag,
         picksRemaining: player.picksRemaining,
         ready: player.ready,
@@ -1472,6 +1482,34 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
           cardId: card.id,
           stacks: stacks + 1,
           tag: card.tag,
+        },
+      };
+    }
+
+    case 'weapon': {
+      if (tokens.length !== 2) {
+        return invalidArgs('Usage: weapon <id>.');
+      }
+      const weaponId = tokens[1] ?? '';
+      const weapon = weaponById(weaponId);
+      if (weapon === undefined) {
+        const ids = WEAPONS.map((candidate) => candidate.id).join(', ');
+        return invalidArgs(`Unknown weapon "${weaponId}". Valid weapon IDs: ${ids}.`);
+      }
+      const player = context.room.players.get(context.playerId);
+      if (player === undefined) {
+        return invalidArgs('The calling player is not in the room.');
+      }
+      const state = ensurePlayer(context.world, player.id);
+      state.weaponId = weapon.id;
+      return {
+        ok: true,
+        output: `${player.displayName} equipped ${weapon.id}.`,
+        data: {
+          playerId: player.id,
+          weaponId: weapon.id,
+          wireId: weapon.wireId,
+          name: weapon.name,
         },
       };
     }

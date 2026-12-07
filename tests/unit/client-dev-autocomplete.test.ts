@@ -53,6 +53,15 @@ describe('completeDevCommand', () => {
   it('suggests only verbs the server documents', () => {
     expect(DEV_VERBS).toContain('invuln');
     expect(DEV_VERBS).toContain('spawnAt');
+    expect(DEV_VERBS).toContain('weapon');
     expect(new Set(DEV_VERBS).size).toBe(DEV_VERBS.length);
+  });
+
+  it('completes weapon ids after `weapon`', () => {
+    expect(completeDevCommand('wea')).toBe('weapon');
+    expect(completeDevCommand('weapon ')).toBe('weapon ember_pistol');
+    expect(completeDevCommand('weapon n')).toBe('weapon needle');
+    expect(completeDevCommand('weapon sc')).toBe('weapon scatter');
+    expect(completeDevCommand('weapon zzz')).toBeNull();
   });
 });
