@@ -13,9 +13,9 @@ export const MIN_ARENA_OBSTACLES = 5;
 export const MAX_ARENA_OBSTACLES = 7;
 export const ARENA_SPAWN_POINTS = 8;
 
-/** A run is ten nights, and a bundle carries exactly eight upgrade cards. */
+/** A run is ten nights, and a bundle carries exactly ten upgrade cards. */
 export const NIGHTS_PER_RUN = 10;
-export const CARDS_PER_BUNDLE = 8;
+export const CARDS_PER_BUNDLE = 10;
 
 /** A run carries at most three embers at once, matching the wire field. */
 export const MAX_CARRIED_EMBERS = 3;
@@ -42,8 +42,14 @@ const idSchema = z.string().refine((value) => /^[a-z][a-z0-9_]*$/.test(value), {
 
 const textSchema = z.string().min(1);
 
-export const weaponSchema = z.strictObject({
+/** Wire ids travel in a single byte, with zero reserved for "no weapon". */
+const wireIdSchema = z.number().int().min(1).max(255);
+
+export const projectileWeaponSchema = z.strictObject({
+  kind: z.literal('projectile'),
   id: idSchema,
+  wireId: wireIdSchema,
+  name: textSchema,
   damage: positiveNumber,
   fireRatePerSecond: positiveNumber,
   projectileSpeed: positiveNumber,
@@ -51,7 +57,16 @@ export const weaponSchema = z.strictObject({
   projectileRadius: positiveNumber,
   magazineSize: z.number().int().min(1),
   reloadMs: positiveNumber,
+  pellets: z.number().int().min(1),
+  spreadDeg: nonNegativeNumber,
+  basePierce: z.number().int().min(0),
 });
+
+/**
+ * Weapons are discriminated by `kind` so beam, chain, and pulse kinds can be
+ * added later without loosening the projectile contract.
+ */
+export const weaponSchema = z.discriminatedUnion('kind', [projectileWeaponSchema]);
 
 export const enemyBehaviorSchema = z.enum(['chase', 'ranged', 'charger']);
 
@@ -225,8 +240,11 @@ export const cardSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
   description: textSchema,
-  tag: z.number().int().min(1).max(4),
+  /** Zero is neutral: equipping the card does not change the player's tag. */
+  tag: z.number().int().min(0).max(4),
   maxStacks: z.number().int().min(1).max(255),
+  /** Weapon replacement cards swap the player's weapon when picked. */
+  replacesWeaponId: idSchema.optional(),
   modifiers: cardModifiersSchema,
 });
 
@@ -405,6 +423,26 @@ export const contentSchema = z
     },
   )
   .refine(
+    (content) =>
+      new Set(content.weapons.map((weapon) => weapon.wireId)).size === content.weapons.length,
+    {
+      message: 'weapon wire ids must be unique',
+      path: ['weapons'],
+    },
+  )
+  .refine(
+    (content) => {
+      const weaponIds = new Set(content.weapons.map((weapon) => weapon.id));
+      return content.cards.every(
+        (card) => card.replacesWeaponId === undefined || weaponIds.has(card.replacesWeaponId),
+      );
+    },
+    {
+      message: 'card replacesWeaponId must resolve to a weapon',
+      path: ['cards'],
+    },
+  )
+  .refine(
     (content) => new Set(content.enemies.map((enemy) => enemy.id)).size === content.enemies.length,
     {
       message: 'enemy ids must be unique',
@@ -490,6 +528,7 @@ export const contentSchema = z
     },
   );
 
+export type ProjectileWeapon = z.infer<typeof projectileWeaponSchema>;
 export type Weapon = z.infer<typeof weaponSchema>;
 export type Enemy = z.infer<typeof enemySchema>;
 export type EnemyBehavior = z.infer<typeof enemyBehaviorSchema>;

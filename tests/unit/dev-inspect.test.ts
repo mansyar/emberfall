@@ -212,7 +212,7 @@ describe('executeDevCommand', () => {
     const { context } = makeContext();
     const data = dataOf<CardsData>(executeDevCommand('cards', context));
 
-    expect(data.cards).toHaveLength(8);
+    expect(data.cards).toHaveLength(CARDS.length);
     expect(data.cards[0]).toEqual({
       id: CARDS[0]?.id,
       name: CARDS[0]?.name,

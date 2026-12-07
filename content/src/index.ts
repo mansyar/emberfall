@@ -14,7 +14,7 @@ import {
   type Weapon,
 } from './schemas.ts';
 import { EMBER, LIGHT, REVIVE, RUN, STOKE } from './tuning.ts';
-import { PISTOL as PISTOL_CONTENT } from './weapons.ts';
+import { WEAPONS as WEAPONS_DATA } from './weapons.ts';
 
 export * from './schemas.ts';
 export { EMBER, LIGHT, REVIVE, RUN, SIM, STOKE } from './tuning.ts';
@@ -56,15 +56,33 @@ export const CONTENT: Content = loadContent({
   stoke: STOKE,
   revive: REVIVE,
   nights: NIGHTS_DATA,
-  weapons: [PISTOL_CONTENT],
+  weapons: WEAPONS_DATA,
   enemies: ENEMIES_DATA,
   bosses: [WARDEN],
   cards: CARDS_DATA,
   arena: CAMPSITE_DATA,
 });
 
+/** Every weapon, validated and typed. */
+export const WEAPONS: readonly Weapon[] = CONTENT.weapons;
+
 /** The starting weapon, validated and typed. */
-export const PISTOL: Weapon = firstById(CONTENT.weapons, 'pistol');
+export const EMBER_PISTOL: Weapon = firstById(CONTENT.weapons, 'ember_pistol');
+
+/** The close-range pellet weapon, validated and typed. */
+export const SCATTER: Weapon = firstById(CONTENT.weapons, 'scatter');
+
+/** The piercing bolt weapon, validated and typed. */
+export const NEEDLE: Weapon = firstById(CONTENT.weapons, 'needle');
+
+/** The weapon every player starts with. */
+export const DEFAULT_WEAPON_ID = 'ember_pistol';
+
+/**
+ * Legacy alias kept while shared/, server/, and client/ migrate to explicit
+ * weapon ids. It points at the Ember Pistol, not the old `pistol` definition.
+ */
+export const PISTOL: Weapon = EMBER_PISTOL;
 
 /** The night-one chaser, validated and typed. */
 export const SHADE: Enemy = firstById(CONTENT.enemies, 'shade');
@@ -87,6 +105,16 @@ export const NIGHTS: readonly Night[] = CONTENT.nights;
 
 /** The first arena, validated and typed. */
 export const CAMPSITE: Arena = CONTENT.arena;
+
+/** Looks up a weapon by its content id. */
+export function weaponById(id: string): Weapon | undefined {
+  return WEAPONS.find((weapon) => weapon.id === id);
+}
+
+/** Looks up a weapon by its one-byte wire id. */
+export function weaponByWireId(wireId: number): Weapon | undefined {
+  return WEAPONS.find((weapon) => weapon.wireId === wireId);
+}
 
 /** Looks up an enemy by its wire kind. */
 export function enemyByKind(kind: number): Enemy | undefined {
