@@ -90,16 +90,19 @@
 - **Covers:** FR-8, NFR-3, NFR-4, AC-8
 - **Touches:** `client/src/game/combat-controller.ts`, `client/src/game/ammo.ts`, `client/src/game/entity-sync.ts`, `client/src/game/game.ts`, `client/src/game/game-types.ts`, `client/src/game/presentation.ts`, `client/src/render/combat.ts`, `client/src/render/vfx.ts`, `client/src/render/particles.ts`, `client/src/render/actors.ts`, `client/src/render/boss.ts`, `client/src/ui/hud.ts`, `client/src/audio/cues.ts`, `client/src/audio/events.ts`, `client/src/audio/synth.ts`, `client/src/audio/types.ts`, `tests/unit/*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** c1520a5
+- **Evidence:** conductor/tracks/20261208-flame-wand-chain-spark/verification/phase-5.md
 
-- [ ] **P5.T1: Update client firing, ammo, and HUD for Flame Wand and Chain Spark** — covers: FR-8, NFR-3, AC-8
-  - [ ] **P5.T1.1: Update `combat-controller.ts` so `kind === 'cone'` sends `ShotMessage` at `fireRatePerSecond` without spawning local projectiles, cancels cleanly on weapon swap, and `kind === 'chain'` fires the cyan-white spark bolt**
-  - [ ] **P5.T1.2: Verify HUD displays `Flame Wand` / `Chain Spark` and updates magazine capacity (40 / 10) on swap**
-- [ ] **P5.T2: Render flame cones, lightning arcs, and burning enemy/boss particles** — covers: FR-8, NFR-4, AC-8
-  - [ ] **P5.T2.1: Add local and remote Flame Wand cone VFX in `render/combat.ts` / `render/vfx.ts`**
-  - [ ] **P5.T2.2: Render jagged lightning segments on `chainArc` events and rising ember/flame particles on burning enemies and bosses (respecting particle caps and <= 3 Hz flash rules)**
-- [ ] **P5.T3: Add `weapon.fire.flamewand` and `weapon.fire.spark` audio cues** — covers: FR-8, NFR-4, AC-8
-  - [ ] **P5.T3.1: Add procedural/sample cues for `weapon.fire.flamewand` and `weapon.fire.spark` wired to both local fire and remote `ShotEventMessage` with distance attenuation, plus unit tests**
+- [x] **P5.T1: Update client firing, ammo, and HUD for Flame Wand and Chain Spark** — covers: FR-8, NFR-3, AC-8
+  - [x] **P5.T1.1: Update `combat-controller.ts` so `kind === 'cone'` sends `ShotMessage` at `fireRatePerSecond` without spawning local projectiles, cancels cleanly on weapon swap, and `kind === 'chain'` fires the cyan-white spark bolt**
+  - [x] **P5.T1.2: Verify HUD displays `Flame Wand` / `Chain Spark` and updates magazine capacity (40 / 10) on swap**
+- [x] **P5.T2: Render flame cones, lightning arcs, and burning enemy/boss particles** — covers: FR-8, NFR-4, AC-8
+  - [x] **P5.T2.1: Add local and remote Flame Wand cone VFX in `render/combat.ts` / `render/vfx.ts`**
+  - [x] **P5.T2.2: Render jagged lightning segments on `chainArc` events and rising ember/flame particles on burning enemies and bosses (respecting particle caps and <= 3 Hz flash rules)**
+- [x] **P5.T3: Add `weapon.fire.flamewand` and `weapon.fire.spark` audio cues** — covers: FR-8, NFR-4, AC-8
+  - [x] **P5.T3.1: Add procedural/sample cues for `weapon.fire.flamewand` and `weapon.fire.spark` wired to both local fire and remote `ShotEventMessage` with distance attenuation, plus unit tests**
 
 ## Phase 6: Dev Console Support & Protocol v9 E2E Verification
 
