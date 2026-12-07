@@ -8,6 +8,7 @@ import {
   decodeMessage,
   encodeMessage,
   type BossAttackMessage,
+  type ChainArcMessage,
   type ClientMessage,
   type EnemyContactMessage,
   type ErrorMessage,
@@ -55,6 +56,8 @@ export interface ConnectionHandlers {
   readonly onHitResult: (message: HitResultMessage) => void;
   readonly onEnemyContact: (message: EnemyContactMessage) => void;
   readonly onBossAttack: (message: BossAttackMessage) => void;
+  /** Optional: chain arcs are rendered in a later phase. */
+  readonly onChainArc?: (message: ChainArcMessage) => void;
   readonly onOffer: (message: OfferMessage) => void;
   readonly onLoadout: (message: LoadoutMessage) => void;
   readonly onError: (message: ErrorMessage) => void;
@@ -327,6 +330,9 @@ export class GameConnection {
         return;
       case 'bossAttack':
         this.handlers.onBossAttack(message);
+        return;
+      case 'chainArc':
+        this.handlers.onChainArc?.(message);
         return;
       default: {
         const unhandled: never = message;

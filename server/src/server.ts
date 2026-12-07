@@ -265,6 +265,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
         phase: entity.phase,
         state: entity.state,
         shieldUp: entity.shieldUp,
+        // Status effects are resolved server-side in a later phase.
+        burning: false,
         weakPointMs: remaining(entity.weakPointUntilMs),
         enrageMs: remaining(entity.enragedAtMs),
         warningMs: remaining(entity.warningUntilMs),
@@ -306,6 +308,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
         y: enemy.y,
         hp: enemy.hp,
         maxHp: enemy.maxHp,
+        // Status effects are resolved server-side in a later phase.
+        burning: false,
       })),
       projectiles: world.projectiles.map((projectile) => ({
         id: projectile.id,

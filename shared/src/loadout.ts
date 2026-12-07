@@ -22,6 +22,9 @@ export interface CardModifiers {
   readonly dashCooldownPct?: number;
   readonly outsideLightDamagePct?: number;
   readonly outsideLightSpeedPct?: number;
+  readonly burnDamagePerSecond?: number;
+  readonly burnDurationMs?: number;
+  readonly burnSpreadCount?: number;
 }
 
 /** The structural card shape `computeStats` needs; content provides the values. */
@@ -45,6 +48,18 @@ export interface WeaponProfile {
   readonly range: number;
   readonly magazineSize: number;
   readonly reloadMs: number;
+  /** How the weapon reaches its targets. Defaults to `'projectile'`. */
+  readonly kind?: 'projectile' | 'cone' | 'chain';
+  /** Cone half-angle in degrees, used only by cone weapons. */
+  readonly coneAngleDeg?: number;
+  /** Chains before card pierce is added, used only by chain weapons. */
+  readonly baseChainCount?: number;
+  /** Search radius in pixels for each chain hop. */
+  readonly chainRangePx?: number;
+  /** Damage per second applied by this weapon's burn. */
+  readonly burnDamagePerSecond?: number;
+  /** Base burn duration in milliseconds. */
+  readonly burnDurationMs?: number;
   /** Projectile-only fields; cone weapons omit them and resolve to zero. */
   readonly projectileSpeed?: number;
   readonly projectileRadius?: number;
@@ -77,6 +92,20 @@ export interface PlayerStats {
   readonly range: number;
   readonly projectileSpeed: number;
   readonly projectileRadius: number;
+  /** Active weapon delivery: projectile, cone, or chain. */
+  readonly weaponKind: 'projectile' | 'cone' | 'chain';
+  /** Cone half-angle in degrees; zero for non-cone weapons. */
+  readonly coneAngleDeg: number;
+  /** Chain hops including pierce; zero for non-chain weapons. */
+  readonly chainJumps: number;
+  /** Chain search radius in pixels; zero for non-chain weapons. */
+  readonly chainRangePx: number;
+  /** Burn damage per second after card and damage bonuses. */
+  readonly burnDamagePerSecond: number;
+  /** Burn duration in milliseconds; zero when no burn source exists. */
+  readonly burnDurationMs: number;
+  /** Extra targets a burn spreads to. */
+  readonly burnSpreadCount: number;
   readonly regenInsidePerSecond: number;
   readonly lightRadiusFlat: number;
   readonly dashCooldownMs: number;
@@ -133,6 +162,9 @@ export function computeStats(
   let dashCooldownPct = 0;
   let outsideLightDamagePct = 0;
   let outsideLightSpeedPct = 0;
+  let cardBurnDps = 0;
+  let cardBurnDurationMs = 0;
+  let burnSpreadCount = 0;
 
   for (const [cardId, stacks] of Object.entries(loadout)) {
     const card = cardsById.get(cardId);
@@ -152,7 +184,16 @@ export function computeStats(
     dashCooldownPct += (modifiers.dashCooldownPct ?? 0) * applied;
     outsideLightDamagePct += (modifiers.outsideLightDamagePct ?? 0) * applied;
     outsideLightSpeedPct += (modifiers.outsideLightSpeedPct ?? 0) * applied;
+    cardBurnDps += (modifiers.burnDamagePerSecond ?? 0) * applied;
+    burnSpreadCount += (modifiers.burnSpreadCount ?? 0) * applied;
+    // Duration is a property of the effect, not its stacks: two Kindling
+    // stacks raise DPS but must not double the three-second burn window.
+    cardBurnDurationMs = Math.max(cardBurnDurationMs, modifiers.burnDurationMs ?? 0);
   }
+
+  const weaponKind = weapon.kind ?? 'projectile';
+  const weaponBurnDps = weapon.burnDamagePerSecond ?? 0;
+  const hasBurn = weaponBurnDps > 0 || cardBurnDps > 0;
 
   return {
     maxHp: base.maxHp + maxHpFlat,
@@ -169,6 +210,13 @@ export function computeStats(
     range: weapon.range,
     projectileSpeed: weapon.projectileSpeed ?? 0,
     projectileRadius: weapon.projectileRadius ?? 0,
+    weaponKind,
+    coneAngleDeg: weaponKind === 'cone' ? (weapon.coneAngleDeg ?? 0) : 0,
+    chainJumps: weaponKind === 'chain' ? (weapon.baseChainCount ?? 0) + pierce : 0,
+    chainRangePx: weaponKind === 'chain' ? (weapon.chainRangePx ?? 0) : 0,
+    burnDamagePerSecond: (weaponBurnDps + cardBurnDps) * (1 + damagePct),
+    burnDurationMs: hasBurn ? Math.max(weapon.burnDurationMs ?? 0, cardBurnDurationMs) || 3000 : 0,
+    burnSpreadCount,
     regenInsidePerSecond,
     lightRadiusFlat,
     dashCooldownMs: clampDashCooldown(BASE_DASH_COOLDOWN_MS * (1 + dashCooldownPct)),

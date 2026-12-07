@@ -170,7 +170,10 @@ export class EntitySync {
    * Readability tell from simulation-visible state only. Priority is
    * fuse > contact > aim > none; it never predicts or changes an attack.
    */
-  private tellFor(enemy: SnapshotEnemy, radiusPx: number): { kind: EnemyTell; angleRad: number } {
+  private tellFor(
+    enemy: Omit<SnapshotEnemy, 'burning'>,
+    radiusPx: number,
+  ): { kind: EnemyTell; angleRad: number } {
     const self = this.self;
     let contact = false;
     let nearestDistance = Number.POSITIVE_INFINITY;

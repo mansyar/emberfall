@@ -4,7 +4,9 @@ import {
   BOSS_ATTACK_KIND,
   BOSS_PHASE,
   BOSS_STATE,
+  ENEMY_STATUS_FLAG,
   MAX_BOSS_HP,
+  MAX_CHAIN_ARC_POINTS,
   MAX_EMBERS,
   MAX_ENEMIES,
   MAX_FRAME_BYTES,
@@ -17,6 +19,7 @@ import {
   decodeMessage,
   encodeMessage,
   type BossAttackMessage,
+  type ChainArcMessage,
   type ErrorMessage,
   type EnemyContactMessage,
   type FlareFiredMessage,
@@ -96,7 +99,7 @@ const snapshot: SnapshotMessage = {
     },
   ],
   embers: [{ id: 4, x: 700, y: 300 }],
-  enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24, maxHp: 24 }],
+  enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24, maxHp: 24, burning: false }],
   projectiles: [{ id: 11, x: 500, y: 400, radius: 4 }],
   boss: null,
 };
@@ -182,6 +185,16 @@ const flareFired: FlareFiredMessage = {
   cleared: 9,
   emberHeal: 45,
 };
+const chainArc: ChainArcMessage = {
+  type: 'chainArc',
+  playerId: 'p1',
+  seq: 31,
+  points: [
+    { x: 100, y: 200 },
+    { x: 260, y: 180 },
+    { x: 420, y: 160 },
+  ],
+};
 
 const messages: readonly ProtocolMessage[] = [
   join,
@@ -208,6 +221,7 @@ const messages: readonly ProtocolMessage[] = [
   stokeStart,
   stokeStop,
   flareFired,
+  chainArc,
 ];
 
 /** Builds a frame by hand so malformed cases do not depend on the encoder. */
@@ -273,6 +287,7 @@ interface RawSnapshotOptions {
   readonly enemyCount?: number;
   readonly enemyHp?: number;
   readonly enemyMaxHp?: number;
+  readonly enemyStatusFlags?: number;
   readonly projectileCount?: number;
   readonly serverTimeMs?: number;
   readonly withBoss?: boolean;
@@ -284,6 +299,7 @@ interface RawSnapshotOptions {
   readonly bossPhase?: number;
   readonly bossState?: number;
   readonly bossShieldUp?: number;
+  readonly bossStatusFlags?: number;
   readonly bossAttackKind?: number;
 }
 
@@ -335,6 +351,7 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
     writer.f32(0);
     writer.f32(options.enemyHp ?? 24);
     writer.f32(options.enemyMaxHp ?? 24);
+    writer.u8(options.enemyStatusFlags ?? 0);
   }
 
   const projectileCount = options.projectileCount ?? 0;
@@ -363,6 +380,7 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
     writer.u8(options.bossPhase ?? 1);
     writer.u8(options.bossState ?? 0);
     writer.u8(options.bossShieldUp ?? 1);
+    writer.u8(options.bossStatusFlags ?? 0);
     writer.u32(0);
     writer.u32(0);
     writer.u32(0);
@@ -560,6 +578,7 @@ describe('protocol codec', () => {
           y: index * 10,
           hp: 24,
           maxHp: 24,
+          burning: false,
         })),
         projectiles: Array.from({ length: MAX_PROJECTILES }, (_, index) => ({
           id: index,
@@ -602,6 +621,7 @@ describe('protocol codec', () => {
           y: index * 10,
           hp: 24,
           maxHp: 24,
+          burning: false,
         })),
         projectiles: [],
       };
@@ -622,7 +642,12 @@ describe('protocol codec', () => {
 
     it('keeps all tags 1 through 24 encoding under the current protocol version', () => {
       const legacy: readonly ProtocolMessage[] = [
-        ...messages.filter((message) => message.type !== 'stoke' && message.type !== 'flareFired'),
+        ...messages.filter(
+          (message) =>
+            message.type !== 'stoke' &&
+            message.type !== 'flareFired' &&
+            message.type !== 'chainArc',
+        ),
         { type: 'restart' },
         { type: 'leave' },
         { type: 'runRestarted' },
@@ -809,6 +834,20 @@ describe('protocol codec', () => {
       }
       expect(result.error.code).toBe('version_mismatch');
       expect(result.error.receivedVersion).toBe(7);
+    });
+
+    it('rejects a v8 frame with version_mismatch', () => {
+      // Protocol v9 added burning status flags and the chainArc message.
+      const encoded = encodeMessage(shot);
+      encoded[4] = 8;
+      const result = decodeMessage(encoded);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) {
+        return;
+      }
+      expect(result.error.code).toBe('version_mismatch');
+      expect(result.error.receivedVersion).toBe(8);
     });
 
     it('rejects a version mismatch and reports the received version', () => {
@@ -1083,7 +1122,7 @@ describe('protocol codec', () => {
     });
 
     it('rejects an enemy id or kind the wire cannot carry', () => {
-      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24 };
+      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24, burning: false };
 
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, id: 70000 }] })).toThrow(
         /uint16/,
@@ -1094,7 +1133,7 @@ describe('protocol codec', () => {
     });
 
     it('rejects a scaled enemy maxHp outside the wire range', () => {
-      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24 };
+      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24, burning: false };
 
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, maxHp: 0 }] })).toThrow(
         /positive/,
@@ -1105,7 +1144,7 @@ describe('protocol codec', () => {
     });
 
     it('carries enemy hp above the player cap', () => {
-      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600 };
+      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600, burning: false };
       const scaled = { ...snapshot, enemies: [enemy] };
       const decoded = decodeMessage(encodeMessage(scaled));
       expect(decoded).toEqual({ ok: true, message: scaled });
@@ -1122,7 +1161,7 @@ describe('protocol codec', () => {
     });
 
     it('rejects enemy hp beyond the enemy cap', () => {
-      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600 };
+      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600, burning: false };
 
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, hp: 10_001 }] })).toThrow(
         /10000/,
@@ -1150,6 +1189,7 @@ describe('protocol codec', () => {
             y: 0,
             hp: 24,
             maxHp: 24,
+            burning: false,
           })),
         }),
       ).toThrow();
@@ -1380,8 +1420,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('keeps the v4 tags under protocol version 8', () => {
-    expect(PROTOCOL_VERSION).toBe(8);
+  it('keeps the v4 tags under protocol version 9', () => {
+    expect(PROTOCOL_VERSION).toBe(9);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -1472,8 +1512,8 @@ describe('v4 revive and help ping messages', () => {
     }
   });
 
-  it('rejects an unknown tag after the v7 range', () => {
-    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 28]));
+  it('rejects an unknown tag after the v9 range', () => {
+    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 29]));
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -1630,6 +1670,7 @@ describe('v7 boss snapshot and attack messages', () => {
     warningMs: 1000,
     attackKind: BOSS_ATTACK_KIND.slam,
     attackImpactMs: 150,
+    burning: false,
   };
   const bossSnapshot: SnapshotMessage = {
     ...snapshot,
@@ -1688,8 +1729,8 @@ describe('v7 boss snapshot and attack messages', () => {
     return writer.frame();
   }
 
-  it('uses tag 27 under protocol version 8', () => {
-    expect(PROTOCOL_VERSION).toBe(8);
+  it('uses tag 27 under protocol version 9', () => {
+    expect(PROTOCOL_VERSION).toBe(9);
     expect(MESSAGE_TAG.bossAttack).toBe(27);
     expect(encodeMessage(bossAttack).at(4)).toBe(PROTOCOL_VERSION);
     expect(encodeMessage(bossAttack).at(5)).toBe(27);
@@ -1698,7 +1739,7 @@ describe('v7 boss snapshot and attack messages', () => {
   it('writes the documented payload sizes', () => {
     expect(declared(encodeMessage(bossAttack))).toBe(45);
     expect(declared(encodeMessage(bossSnapshot))).toBe(
-      declared(encodeMessage({ ...bossSnapshot, boss: null })) + 39,
+      declared(encodeMessage({ ...bossSnapshot, boss: null })) + 40,
     );
   });
 
@@ -1834,6 +1875,136 @@ describe('v7 boss snapshot and attack messages', () => {
       rawBossAttackFrame({ fireDamage: Number.NaN }),
       rawBossAttackFrame({ knockback: Number.NaN }),
     ]) {
+      const result = decodeMessage(frame);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    }
+  });
+});
+
+describe('v9 burning and chain arcs', () => {
+  it('uses tag 28 for chainArc under protocol version 9', () => {
+    expect(PROTOCOL_VERSION).toBe(9);
+    expect(MESSAGE_TAG.chainArc).toBe(28);
+    expect(ENEMY_STATUS_FLAG.burning).toBe(1);
+    expect(MAX_CHAIN_ARC_POINTS).toBe(8);
+    expect(encodeMessage(chainArc).at(4)).toBe(PROTOCOL_VERSION);
+    expect(encodeMessage(chainArc).at(5)).toBe(28);
+  });
+
+  it('round-trips burning status on enemies and the boss', () => {
+    const burningBoss: SnapshotBoss = {
+      id: 1,
+      kind: 6,
+      x: 640,
+      y: 360,
+      hp: 1600,
+      maxHp: 2400,
+      phase: BOSS_PHASE.two,
+      state: BOSS_STATE.active,
+      shieldUp: false,
+      burning: true,
+      weakPointMs: 4000,
+      enrageMs: 120000,
+      warningMs: 1000,
+      attackKind: BOSS_ATTACK_KIND.slam,
+      attackImpactMs: 150,
+    };
+    const message: SnapshotMessage = {
+      ...snapshot,
+      enemies: [
+        { ...snapshot.enemies[0]!, burning: true },
+        { id: 8, kind: 2, x: 10, y: 20, hp: 12, maxHp: 12, burning: false },
+      ],
+      boss: burningBoss,
+    };
+
+    expect(decodeMessage(encodeMessage(message))).toEqual({ ok: true, message });
+  });
+
+  it('masks reserved status flag bits on decode', () => {
+    const enemyFrame = decodeMessage(rawSnapshotFrame({ enemyCount: 1, enemyStatusFlags: 0xff }));
+    expect(enemyFrame.ok).toBe(true);
+    if (enemyFrame.ok && enemyFrame.message.type === 'snapshot') {
+      expect(enemyFrame.message.enemies[0]?.burning).toBe(true);
+    }
+
+    const bossFrame = decodeMessage(rawSnapshotFrame({ withBoss: true, bossStatusFlags: 0xfe }));
+    expect(bossFrame.ok).toBe(true);
+    if (bossFrame.ok && bossFrame.message.type === 'snapshot') {
+      expect(bossFrame.message.boss?.burning).toBe(false);
+    }
+  });
+
+  /** Builds a chainArc frame whose fields bypass the encoder's validation. */
+  function rawChainArcFrame(
+    overrides: { readonly seq?: number; readonly pointCount?: number; readonly x?: number } = {},
+  ): Uint8Array {
+    const writer = new RawWriter();
+    writer.u8(PROTOCOL_VERSION);
+    writer.u8(MESSAGE_TAG.chainArc);
+    writer.string('p1');
+    writer.u32(overrides.seq ?? 1);
+    const count = overrides.pointCount ?? 2;
+    writer.u8(count);
+    for (let index = 0; index < count; index += 1) {
+      writer.f32(overrides.x ?? index * 10);
+      writer.f32(0);
+    }
+    return writer.frame();
+  }
+
+  it('round-trips chain arcs from two to eight points', () => {
+    for (const pointCount of [2, 4, MAX_CHAIN_ARC_POINTS]) {
+      const message: ChainArcMessage = {
+        type: 'chainArc',
+        playerId: 'p1',
+        seq: 7,
+        points: Array.from({ length: pointCount }, (_, index) => ({ x: index * 10, y: index * 5 })),
+      };
+
+      expect(decodeMessage(encodeMessage(message))).toEqual({ ok: true, message });
+      expect(decodeMessage(rawChainArcFrame({ pointCount })).ok).toBe(true);
+    }
+  });
+
+  it('rejects chain arcs with too few or too many points', () => {
+    const tooFew: ChainArcMessage = { ...chainArc, points: [{ x: 0, y: 0 }] };
+    const tooMany: ChainArcMessage = {
+      ...chainArc,
+      points: Array.from({ length: MAX_CHAIN_ARC_POINTS + 1 }, () => ({ x: 0, y: 0 })),
+    };
+
+    expect(() => encodeMessage(tooFew)).toThrow();
+    expect(() => encodeMessage(tooMany)).toThrow();
+    for (const frame of [
+      rawChainArcFrame({ pointCount: 1 }),
+      rawChainArcFrame({ pointCount: MAX_CHAIN_ARC_POINTS + 1 }),
+    ]) {
+      const result = decodeMessage(frame);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    }
+  });
+
+  it('rejects a chain arc with a non-positive seq or non-finite point', () => {
+    expect(() => encodeMessage({ ...chainArc, seq: 0 })).toThrow();
+    expect(() => encodeMessage({ ...chainArc, seq: -1 })).toThrow();
+    expect(() =>
+      encodeMessage({
+        ...chainArc,
+        points: [
+          { x: Number.NaN, y: 0 },
+          { x: 1, y: 2 },
+        ],
+      }),
+    ).toThrow();
+
+    for (const frame of [rawChainArcFrame({ seq: 0 }), rawChainArcFrame({ x: Number.NaN })]) {
       const result = decodeMessage(frame);
       expect(result.ok).toBe(false);
       if (!result.ok) {

@@ -27,7 +27,7 @@ function player(id: string, x: number, y = 0, aim = 0): SnapshotPlayer {
 }
 
 function enemy(id: number, x: number, y = 0, hp = 24, kind = 1, maxHp = 24): SnapshotEnemy {
-  return { id, kind, x, y, hp, maxHp };
+  return { id, kind, x, y, hp, maxHp, burning: false };
 }
 
 function frame(

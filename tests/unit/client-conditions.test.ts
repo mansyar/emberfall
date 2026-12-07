@@ -26,6 +26,13 @@ const stats: PlayerStats = {
   range: 520,
   projectileSpeed: 600,
   projectileRadius: 3,
+  weaponKind: 'projectile',
+  coneAngleDeg: 0,
+  chainJumps: 0,
+  chainRangePx: 0,
+  burnDamagePerSecond: 0,
+  burnDurationMs: 0,
+  burnSpreadCount: 0,
 };
 
 describe('light conditions', () => {
