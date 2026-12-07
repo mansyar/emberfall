@@ -11,7 +11,7 @@ import {
   type SnapshotMessage,
 } from '@emberfall/shared';
 
-import { PLAYER_RADIUS_PX } from '../../server/src/sim/world.ts';
+import { PLAYER_RADIUS_PX, SHOT_ORIGIN_TOLERANCE_PX } from '../../server/src/sim/world.ts';
 import {
   TestClient,
   asSnapshot,
@@ -286,6 +286,14 @@ describe('shot fanout', () => {
     const first = await join('Ada');
     const second = await join('Bo', first.welcome.roomCode);
 
+    // The server relays the origin it clamps to the tracked avatar, so the
+    // reported muzzle has to be inside tolerance for this expected frame.
+    reportState(first.client, first.welcome.playerId, 320, 240);
+    await snapshotWhere(first.client, (candidate) => {
+      const player = candidate.players.find((entry) => entry.id === first.welcome.playerId);
+      return player !== undefined && Math.hypot(player.x - 320, player.y - 240) < 1;
+    });
+
     first.client.send({
       type: 'shot',
       playerId: first.welcome.playerId,
@@ -310,6 +318,42 @@ describe('shot fanout', () => {
     await expect(
       first.client.waitFor((message) => message.type === 'shotEvent', 300),
     ).rejects.toThrow();
+  });
+
+  it('relays the clamped origin for a forged shot muzzle (P3.T1)', async () => {
+    const first = await join('Ada');
+    const second = await join('Bo', first.welcome.roomCode);
+    const avatar = { x: 480, y: 300 };
+
+    reportState(first.client, first.welcome.playerId, avatar.x, avatar.y);
+    const placed = await snapshotWhere(first.client, (candidate) => {
+      const player = candidate.players.find((entry) => entry.id === first.welcome.playerId);
+      return player !== undefined && Math.hypot(player.x - avatar.x, player.y - avatar.y) < 1;
+    });
+    const shooter = placed.players.find((entry) => entry.id === first.welcome.playerId);
+    if (shooter === undefined) {
+      throw new Error('The shooter vanished before the shot report.');
+    }
+
+    // A muzzle far outside tolerance must never reach the other players.
+    first.client.send({
+      type: 'shot',
+      playerId: first.welcome.playerId,
+      seq: 11,
+      x: 5000,
+      y: -500,
+      aim: 0.5,
+    });
+
+    const event = asShotEvent(
+      await second.client.waitFor((message) => message.type === 'shotEvent' && message.seq === 11),
+    );
+    expect(event.x).toBeCloseTo(shooter.x, 1);
+    expect(event.y).toBeCloseTo(shooter.y, 1);
+    expect(Math.hypot(event.x - shooter.x, event.y - shooter.y)).toBeLessThanOrEqual(
+      SHOT_ORIGIN_TOLERANCE_PX,
+    );
+    expect(event.aim).toBe(0.5);
   });
 });
 

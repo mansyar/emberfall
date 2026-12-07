@@ -20,6 +20,7 @@ import {
   type RunningServer,
 } from './helpers.ts';
 import { DEV_FRAME_MAX_BYTES } from '../../server/src/dev.ts';
+import { EMPTY_ROOM_TTL_MS } from '../../server/src/rooms.ts';
 
 interface DevResponse {
   type: string;
@@ -78,6 +79,11 @@ interface DevResponse {
   };
   error?: string;
   message?: string;
+}
+
+interface SweepResponse {
+  readonly swept: string[];
+  readonly hasDevLog: boolean;
 }
 
 function parseDevText(text: string): DevResponse | null {
@@ -149,6 +155,32 @@ function snapshotMatching(
 
 function playerIn(snapshot: SnapshotMessage, playerId: string) {
   return snapshot.players.find((player) => player.id === playerId);
+}
+
+/** The dev sweep endpoint is test-owned, so its response shape is fixed. */
+async function sweepRooms(nowMs: number, roomCode: string): Promise<SweepResponse> {
+  const response = await fetch(`${harness.origin}/__dev/sweep`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ nowMs, roomCode }),
+  });
+  expect(response.status).toBe(200);
+  return (await response.json()) as SweepResponse;
+}
+
+/** Polls because a socket close reaches the server a moment after the client. */
+async function waitForNoPlayers(): Promise<void> {
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const response = await fetch(`${harness.origin}/health`);
+    expect(response.status).toBe(200);
+    const health: unknown = await response.json();
+    if (typeof health === 'object' && health !== null && Reflect.get(health, 'players') === 0) {
+      return;
+    }
+    await delay(25);
+  }
+  throw new Error('The server never processed the socket closes.');
 }
 
 beforeEach(async () => {
@@ -945,5 +977,57 @@ describe('dev console production gate (AC-1)', () => {
     } finally {
       await production.close();
     }
+  });
+
+  it('refuses POST /__dev/sweep when DEV_TOOLS is unset', async () => {
+    const production = await startServer('server/src/index.ts', { DEV_TOOLS: '' });
+    try {
+      const response = await fetch(`${production.origin}/__dev/sweep`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nowMs: Date.now() + 10 * 60 * 1000, roomCode: 'ABCD' }),
+      });
+      expect(response.status).toBe(405);
+    } finally {
+      await production.close();
+    }
+  });
+});
+
+describe('dev log cleanup (FR-5, AC-5)', () => {
+  it('drops the dev log of a swept empty room and ignores rooms without one', async () => {
+    const joined = await join('Ada');
+    await dev(joined.client, 'state', 'seed');
+    const before = await dev(joined.client, 'log', 'before');
+    expect(before.ok).toBe(true);
+    expect(before.data?.entries?.some((entry) => entry.playerId === joined.playerId)).toBe(true);
+
+    const plain = await join('Bo');
+    expect(plain.roomCode).not.toBe(joined.roomCode);
+
+    joined.client.close();
+    plain.client.close();
+    await Promise.all([joined.client.closed(), plain.client.closed()]);
+    await waitForNoPlayers();
+
+    const nowMs = Date.now();
+    const live = await sweepRooms(nowMs, joined.roomCode);
+    expect(live.swept).toEqual([]);
+    expect(live.hasDevLog).toBe(true);
+
+    const plainLive = await sweepRooms(nowMs, plain.roomCode);
+    expect(plainLive.swept).toEqual([]);
+    expect(plainLive.hasDevLog).toBe(false);
+
+    const expiredMs = nowMs + EMPTY_ROOM_TTL_MS + 1000;
+    const swept = await sweepRooms(expiredMs, joined.roomCode);
+    expect(swept.swept).toContain(joined.roomCode);
+    expect(swept.hasDevLog).toBe(false);
+
+    // The same sweep is safe for a room that never had a dev log, and a second
+    // sweep has no rooms left to remove.
+    const again = await sweepRooms(expiredMs, plain.roomCode);
+    expect(again.swept).toEqual([]);
+    expect(again.hasDevLog).toBe(false);
   });
 });

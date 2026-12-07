@@ -1,0 +1,210 @@
+/**
+ * Boss telegraph, impact, and burst presentation. The pure attack/tell maths
+ * lives in `boss.ts`; this controller owns the Pixi visuals and the once-only
+ * scheduling state that the frame loop mutates.
+ */
+import { BOSS_ATTACK_KIND, type BossAttackMessage, type SnapshotMessage } from '@emberfall/shared';
+import { BossBurstVisual, BOSS_BURST_MS, BossVisual } from '../render/boss';
+
+import {
+  bossFxEvents,
+  bossImpactDue,
+  resolveBossImpact,
+  shouldCancelBossAttack,
+  synthesizeBossAttack,
+} from './boss';
+import { applyLocalContact } from './combat-controller';
+import { PLAYER_RADIUS_PX } from './constants';
+import type { GameInternals } from './game-types';
+
+type BurstKind = 'shatter' | 'death';
+
+export class BossController {
+  constructor(private readonly self: GameInternals) {}
+
+  /** Applies the boss portion of a snapshot: FX, cancellation, and synthesis. */
+  noteSnapshot(message: SnapshotMessage): void {
+    const self = this.self;
+    const bossFx = bossFxEvents(self.latestBoss, message.boss);
+    self.previousBoss = self.latestBoss;
+    self.latestBoss = message.boss;
+    if (bossFx.shatter && message.boss !== null) {
+      this.showBurst('shatter', message.boss.x, message.boss.y);
+      self.vfx?.emit('impact', message.boss.x, message.boss.y);
+    }
+    if (bossFx.death !== null) {
+      this.showBurst('death', bossFx.death.x, bossFx.death.y);
+      self.vfx?.emit('death', bossFx.death.x, bossFx.death.y);
+      self.latestBossAttack = null;
+    }
+    // A snapshot showing the boss gone, no attack, or a different active kind
+    // cancels the local windup; a same-kind snapshot does not (F1).
+    if (shouldCancelBossAttack(message.boss, self.latestBossAttack?.message ?? null)) {
+      self.latestBossAttack = null;
+    }
+    // A mid-join client never receives the start event; rebuild the tell from
+    // the snapshot itself. Synthesis happens only after the cancel check, so a
+    // none snapshot can never resurrect a canceled attack (F2).
+    if (
+      self.latestBossAttack === null &&
+      message.boss !== null &&
+      message.boss.attackKind !== BOSS_ATTACK_KIND.none
+    ) {
+      const synthesized = synthesizeBossAttack(
+        message.boss,
+        message.serverTimeMs,
+        self.nextLocalBossAttackId,
+      );
+      if (synthesized !== null) {
+        self.nextLocalBossAttackId -= 1;
+        self.latestBossAttack = { message: synthesized, localReceivedAtMs: performance.now() };
+      }
+    }
+  }
+
+  /** Server attack broadcast: scheduled on the local clock, resolved at impact. */
+  pushAttack(message: BossAttackMessage, localReceivedAtMs: number): void {
+    const self = this.self;
+    if (!self.serverTimeOffsetKnown) {
+      self.serverTimeOffsetMs = message.startedAtMs - localReceivedAtMs;
+    }
+    if (self.latestBossAttack?.message.attackId === message.attackId) {
+      return;
+    }
+    // A synthesized tell is provisional: the real server event supersedes it.
+    // Preserve the applied marker so one attack can never damage twice.
+    const prior = self.latestBossAttack;
+    if (
+      prior !== null &&
+      prior.message.attackId < 0 &&
+      self.appliedBossAttacks.has(prior.message.attackId)
+    ) {
+      self.appliedBossAttacks.add(message.attackId);
+    }
+    self.latestBossAttack = { message, localReceivedAtMs };
+  }
+
+  applyImpact(nowMs: number): void {
+    const self = this.self;
+    const pending = self.latestBossAttack;
+    if (pending === null) {
+      return;
+    }
+    const attack = pending.message;
+    // resolveBossImpact marks the id applied before it checks geometry, so this
+    // pre-check fires the impact cue once even when the player dodged the AoE.
+    const resolvedImpact =
+      (attack.attackKind === BOSS_ATTACK_KIND.bash ||
+        attack.attackKind === BOSS_ATTACK_KIND.slam) &&
+      bossImpactDue(attack, nowMs, self.serverTimeOffsetMs, self.appliedBossAttacks);
+    const effect = resolveBossImpact(
+      attack,
+      nowMs,
+      self.serverTimeOffsetMs,
+      self.appliedBossAttacks,
+      { x: self.localState.x, y: self.localState.y, radiusPx: PLAYER_RADIUS_PX },
+    );
+    if (resolvedImpact) {
+      self.audio?.playCue('boss.impact');
+    }
+    if (effect === null) {
+      return;
+    }
+    applyLocalContact(
+      self,
+      { x: attack.x, y: attack.y, radius: attack.radius, damage: effect.damage },
+      effect.knockback,
+    );
+  }
+
+  /** A shield shatter or boss death: one short expanding ring at its position. */
+  showBurst(kind: BurstKind, x: number, y: number): void {
+    const visual = new BossBurstVisual(kind);
+    visual.container.position.set(x, y);
+    visual.setProgress(0, this.self.reducedMotion);
+    this.self.bossLayer.addChild(visual.container);
+    this.self.bossBursts.push({ visual, untilMs: performance.now() + BOSS_BURST_MS });
+  }
+
+  updateBursts(nowMs: number): void {
+    const self = this.self;
+    for (let index = self.bossBursts.length - 1; index >= 0; index -= 1) {
+      const burst = self.bossBursts[index];
+      if (burst === undefined) {
+        continue;
+      }
+      const ratio = (burst.untilMs - nowMs) / BOSS_BURST_MS;
+      if (ratio <= 0) {
+        burst.visual.container.removeFromParent();
+        burst.visual.destroy();
+        self.bossBursts.splice(index, 1);
+        continue;
+      }
+      burst.visual.setProgress(1 - ratio, self.reducedMotion);
+    }
+  }
+
+  /** The boss visual is created lazily and removed as soon as the boss leaves. */
+  sync(nowMs: number): void {
+    const self = this.self;
+    const boss = self.latestBoss;
+    if (boss === null) {
+      this.clear();
+      return;
+    }
+    let visual = self.bossVisual;
+    if (visual !== null && visual.kind !== boss.kind) {
+      this.clear();
+      visual = null;
+    }
+    if (visual === null) {
+      visual = new BossVisual(boss.kind, self.artLoader, self.reducedMotion);
+      self.bossVisual = visual;
+      self.bossLayer.addChild(visual.telegraph, visual.container);
+    }
+    visual.setState(nowMs, boss);
+    visual.setAttack(nowMs, self.serverTimeOffsetMs, self.latestBossAttack?.message ?? null);
+    const pending = self.latestBossAttack;
+    if (pending !== null && nowMs + self.serverTimeOffsetMs >= pending.message.impactAtMs + 100) {
+      self.latestBossAttack = null;
+    }
+  }
+
+  clear(): void {
+    const visual = this.self.bossVisual;
+    if (visual === null) {
+      return;
+    }
+    visual.telegraph.removeFromParent();
+    visual.container.removeFromParent();
+    visual.destroy();
+    this.self.bossVisual = null;
+  }
+
+  /** Back-to-start-of-night state: no boss, no pending attack, no clock offset. */
+  reset(): void {
+    const self = this.self;
+    this.clear();
+    for (const burst of self.bossBursts) {
+      burst.visual.container.removeFromParent();
+      burst.visual.destroy();
+    }
+    self.bossBursts.length = 0;
+    self.latestBoss = null;
+    self.previousBoss = null;
+    self.latestBossAttack = null;
+    self.appliedBossAttacks.clear();
+    self.serverTimeOffsetMs = 0;
+    self.serverTimeOffsetKnown = false;
+  }
+
+  destroy(): void {
+    this.clear();
+    for (const burst of this.self.bossBursts) {
+      burst.visual.destroy();
+    }
+    this.self.bossBursts.length = 0;
+    this.self.latestBoss = null;
+    this.self.latestBossAttack = null;
+  }
+}

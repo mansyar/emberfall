@@ -38,7 +38,6 @@
 | RM-7   | Balance and onboarding pass                                       | chore   | medium   | RM-22, RM-5, RM-21, RM-17   | —     | user   |
 | RM-18  | Ping wheel: Help / Here / Danger / Nice                           | feature | low      | —                           | —     | user   |
 | RM-20  | PWA install: manifest, icons, and offline shell                   | chore   | low      | —                           | —     | user   |
-| RM-8   | Tech debt: Node 20 actions, revive flake, dev-console sweep, shot-trail clamp, flare z-order | chore   | low      | —                           | —     | user   |
 | RM-9   | Post-v1: endless, meta-progression, Tauri exe, and more content   | feature | low      | RM-7                        | —     | user   |
 
 ## Dropped

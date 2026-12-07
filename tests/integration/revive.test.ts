@@ -58,6 +58,29 @@ function playerIn(snapshot: SnapshotMessage, playerId: string) {
   return snapshot.players.find((player) => player.id === playerId);
 }
 
+/**
+ * Waits for a snapshot strictly after `sinceTick` showing the target revived at
+ * half HP. `waitFor` removes only the first matching queued frame, so stale
+ * pre-down snapshots (hp 100, downed false) can still sit in the harness queue
+ * and satisfy a downed === false wait. The tick gate discards them: only a frame
+ * produced after the downed state was observed can resolve this wait.
+ */
+function revivedSnapshot(
+  client: TestClient,
+  playerId: string,
+  sinceTick: number,
+): Promise<SnapshotMessage> {
+  return snapshotWhere(client, (snapshot) => {
+    if (snapshot.tick <= sinceTick) {
+      return false;
+    }
+    const player = playerIn(snapshot, playerId);
+    return (
+      player !== undefined && player.downed === false && player.hp === Math.floor(BASE_MAX_HP * 0.5)
+    );
+  });
+}
+
 function asRevived(message: ProtocolMessage): RevivedMessage {
   if (message.type !== 'revived') {
     throw new Error(`Expected a revived frame, received ${message.type}`);
@@ -131,10 +154,7 @@ describe('server-authorized revive (FR-4, AC-4)', () => {
       expect(burst).toMatchObject({ byId: ada.welcome.playerId, targetId: boId });
     }
 
-    const standing = await snapshotWhere(ada.client, (snapshot) => {
-      const player = playerIn(snapshot, boId);
-      return player?.downed === false && player.hp === Math.floor(BASE_MAX_HP * 0.5);
-    });
+    const standing = await revivedSnapshot(ada.client, boId, downed.tick);
     expect(playerIn(standing, boId)?.bleedoutMs).toBe(0);
     expect(playerIn(standing, ada.welcome.playerId)?.revives).toBe(1);
   });
@@ -146,7 +166,10 @@ describe('server-authorized revive (FR-4, AC-4)', () => {
     await twoPlayerRoom(ada.client);
 
     reportState(bo.client, boId, { x: 650, y: 300, hp: 0, downed: true });
-    await snapshotWhere(ada.client, (snapshot) => playerIn(snapshot, boId)?.downed === true);
+    const downed = await snapshotWhere(
+      ada.client,
+      (snapshot) => playerIn(snapshot, boId)?.downed === true,
+    );
     reportState(ada.client, ada.welcome.playerId, { x: 640, y: 300 });
     ada.client.send({ type: 'revive', targetId: boId });
     await bo.client.waitForType('revived');
@@ -154,10 +177,7 @@ describe('server-authorized revive (FR-4, AC-4)', () => {
     reportState(bo.client, boId, { x: 650, y: 300, hp: 0, downed: true });
     await dev(bo.client, 'help');
 
-    const stillUp = await snapshotWhere(
-      ada.client,
-      (snapshot) => playerIn(snapshot, boId)?.downed === false,
-    );
+    const stillUp = await revivedSnapshot(ada.client, boId, downed.tick);
     expect(playerIn(stillUp, boId)).toMatchObject({
       hp: Math.floor(BASE_MAX_HP * 0.5),
       bleedoutMs: 0,
@@ -169,7 +189,7 @@ describe('server-authorized revive (FR-4, AC-4)', () => {
     reportState(bo.client, boId, { x: 650, y: 300, hp: 0, downed: true });
     const downAgain = await snapshotWhere(
       ada.client,
-      (snapshot) => playerIn(snapshot, boId)?.downed === true,
+      (snapshot) => snapshot.tick > stillUp.tick && playerIn(snapshot, boId)?.downed === true,
     );
     expect(playerIn(downAgain, boId)?.bleedoutMs).toBeGreaterThan(0);
   });
