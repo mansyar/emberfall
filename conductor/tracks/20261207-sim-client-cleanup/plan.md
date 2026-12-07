@@ -14,19 +14,23 @@
 - **Covers:** FR-1, NFR-1, NFR-2, NFR-3, NFR-4, AC-1
 - **Touches:** `server/src/sim/**`
 - **Verification:** `bun run verify && bun run test:coverage`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Extract sim types, stoke, and revive modules** — covers: FR-1
-  - [ ] **P1.T1.1: Extract shared types and state interfaces into `server/src/sim/world-types.ts`**
-  - [ ] **P1.T1.2: Extract stoke and dawn-flare logic into `server/src/sim/stoke.ts`**
-  - [ ] **P1.T1.3: Extract bleedout, revive, and defeat evaluation into `server/src/sim/revive.ts`**
-- [ ] **P1.T2: Extract combat and boss simulation modules** — covers: FR-1
-  - [ ] **P1.T2.1: Extract shot registration, origin clamping, and hit validation into `server/src/sim/combat.ts`**
-  - [ ] **P1.T2.2: Extract boss spawning, phase transitions, attacks, and boss stepping into `server/src/sim/boss.ts`**
-- [ ] **P1.T3: Extract enemy and night-progression modules and trim `world.ts` ≤ 600 LOC** — covers: FR-1, NFR-4, AC-1
-  - [ ] **P1.T3.1: Extract enemy spawning, flow movement, fire gnaw, and globs into `server/src/sim/enemies.ts`**
-  - [ ] **P1.T3.2: Extract night/dawn transitions, pressure pulses, and card offer/pick helpers into `server/src/sim/nights.ts`**
-  - [ ] **P1.T3.3: Keep `server/src/sim/world.ts` ≤ 600 LOC as core lifecycle + barrel re-exports with zero circular runtime imports**
+- [x] **P1.T1: Extract sim types, stoke, and revive modules** — covers: FR-1
+  - [x] **P1.T1.1: Extract shared types and state interfaces into `server/src/sim/world-types.ts`**
+  - [x] **P1.T1.2: Extract stoke and dawn-flare logic into `server/src/sim/stoke.ts`**
+  - [x] **P1.T1.3: Extract bleedout, revive, and defeat evaluation into `server/src/sim/revive.ts`**
+- [x] **P1.T2: Extract combat and boss simulation modules** — covers: FR-1
+  - [x] **P1.T2.1: Extract shot registration, origin clamping, and hit validation into `server/src/sim/combat.ts`**
+  - [x] **P1.T2.2: Extract boss spawning, phase transitions, attacks, and boss stepping into `server/src/sim/boss.ts`**
+- [x] **P1.T3: Extract enemy and night-progression modules and trim `world.ts` ≤ 600 LOC** — covers: FR-1, NFR-4, AC-1
+  - [x] **P1.T3.1: Extract enemy spawning, flow movement, fire gnaw, and globs into `server/src/sim/enemies.ts`**
+  - [x] **P1.T3.2: Extract night/dawn transitions, pressure pulses, and card offer/pick helpers into `server/src/sim/nights.ts`**
+  - [x] **P1.T3.3: Keep `server/src/sim/world.ts` ≤ 600 LOC as core lifecycle + barrel re-exports with zero circular runtime imports**
+
+**Result:** verified
+**Checkpoint:** fcac196
+**Evidence:** conductor/tracks/20261207-sim-client-cleanup/verification/phase-1.md
 
 ## Phase 2: Modularize `client/src/game/game.ts` & Fix Flare Z-Order
 
