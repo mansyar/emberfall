@@ -14,6 +14,15 @@ const stats: PlayerStats = {
   dashCooldownMs: 980,
   outsideLightDamageMultiplier: 1.25,
   outsideLightSpeedMultiplier: 0.9,
+  weaponId: 'ember_pistol',
+  weaponWireId: 1,
+  magazineSize: 12,
+  reloadMs: 1200,
+  pellets: 1,
+  spreadDeg: 0,
+  range: 520,
+  projectileSpeed: 600,
+  projectileRadius: 3,
 };
 
 describe('light conditions', () => {

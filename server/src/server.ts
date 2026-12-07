@@ -41,6 +41,7 @@ import {
 } from '@emberfall/shared';
 import {
   cardById,
+  PISTOL,
   type LightSettings,
   type Night,
   type ReviveSettings,
@@ -239,6 +240,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         tag: combat.tag,
         bleedoutMs: Math.max(0, Math.round(combat.bleedoutMs)),
         revives: combat.revives,
+        weaponId: PISTOL.wireId,
       });
     }
 
@@ -453,6 +455,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'loadout',
       playerId,
       cards: loadoutCards(state.loadout),
+      weaponId: PISTOL.wireId,
     });
   }
 
@@ -691,6 +694,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       x: origin.x,
       y: origin.y,
       aim: message.aim,
+      weaponId: message.weaponId,
     };
     let frame: Uint8Array;
     try {

@@ -24,7 +24,9 @@ import {
   MAX_PLAYERS,
   MAX_PROJECTILES,
   MAX_STRING_BYTES,
+  MAX_WEAPON_WIRE_ID,
   MESSAGE_TAG,
+  MIN_WEAPON_WIRE_ID,
   PROTOCOL_VERSION,
   type BossPhase,
   type BossState,
@@ -158,6 +160,10 @@ function assertUint8(value: number, field: string): void {
   }
 }
 
+function assertWeaponId(value: number, field: string): void {
+  assertIntInRange(value, MIN_WEAPON_WIRE_ID, MAX_WEAPON_WIRE_ID, field);
+}
+
 function assertUint16(value: number, field: string): void {
   if (!Number.isInteger(value) || value < 0 || value > MAX_UINT16) {
     throw new Error(`${field} must be a uint16, received ${String(value)}`);
@@ -265,6 +271,7 @@ function payloadByteLength(message: ProtocolMessage): number {
         size += 4 * 4;
         size += 1 + 2 + 1 + 1 + 2 + 1;
         size += stringByteLength(player.name, 'player name') + 2;
+        size += 1; // weapon id
       }
       size += 1;
       size += message.embers.length * (2 + 4 * 2);
@@ -278,11 +285,11 @@ function payloadByteLength(message: ProtocolMessage): number {
     case 'bossAttack':
       return 2 + 1 + 4 * 3 + 4 * 2 + 4 * 5;
     case 'shot':
-      return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3;
+      return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3 + 1;
     case 'hit':
       return stringByteLength(message.playerId, 'playerId') + 2 + 2 + 4 + 4;
     case 'shotEvent':
-      return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3;
+      return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3 + 1;
     case 'hitResult':
       return 4 + 2 + 1 + 4 + 1;
     case 'enemyContact':
@@ -313,6 +320,7 @@ function payloadByteLength(message: ProtocolMessage): number {
         size += assertCardId(card.cardId, 'loadout cardId') + 2;
         size += 1;
       }
+      size += 1; // weapon id
       return size;
     }
     case 'ping':
@@ -469,6 +477,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.u16(player.bleedoutMs);
         writer.u8(player.revives);
         writer.string(player.name);
+        writer.u8(player.weaponId);
       }
       writer.u8(message.embers.length);
       for (const ember of message.embers) {
@@ -517,6 +526,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.x);
       writer.f32(message.y);
       writer.f32(message.aim);
+      writer.u8(message.weaponId);
       return;
     case 'hit':
       writer.string(message.playerId);
@@ -530,6 +540,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.x);
       writer.f32(message.y);
       writer.f32(message.aim);
+      writer.u8(message.weaponId);
       return;
     case 'hitResult':
       writer.u32(message.seq);
@@ -570,6 +581,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.string(card.cardId);
         writer.u8(card.stacks);
       }
+      writer.u8(message.weaponId);
       return;
     case 'ping':
     case 'pong':
@@ -629,6 +641,7 @@ export function encodeMessage(message: ProtocolMessage): Uint8Array {
   assertBossFields(message);
   assertStokeAndFlareFields(message);
   assertOfferAndLoadoutFields(message);
+  assertWeaponIdFields(message);
 
   const payloadBytes = payloadByteLength(message);
   const frame = new ArrayBuffer(HEADER_BYTES + payloadBytes);
@@ -646,6 +659,23 @@ export function encodeMessage(message: ProtocolMessage): Uint8Array {
   }
 
   return new Uint8Array(frame);
+}
+
+function assertWeaponIdFields(message: ProtocolMessage): void {
+  switch (message.type) {
+    case 'shot':
+    case 'shotEvent':
+    case 'loadout':
+      assertWeaponId(message.weaponId, 'weaponId');
+      return;
+    case 'snapshot':
+      for (const player of message.players) {
+        assertWeaponId(player.weaponId, 'player weaponId');
+      }
+      return;
+    default:
+      return;
+  }
 }
 
 function assertUint32Fields(message: ProtocolMessage): void {
@@ -903,6 +933,17 @@ class Reader {
     this.ensure(1);
     const value = this.view.getUint8(this.offset);
     this.offset += 1;
+    return value;
+  }
+
+  weaponId(): number {
+    const value = this.u8();
+    if (value < MIN_WEAPON_WIRE_ID) {
+      throw new DecodeError(
+        'invalid_payload',
+        `weaponId must be at least ${MIN_WEAPON_WIRE_ID}, received ${value}`,
+      );
+    }
     return value;
   }
 
@@ -1286,6 +1327,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           bleedoutMs: reader.u16(),
           revives: reader.u8(),
           name: reader.string(),
+          weaponId: reader.weaponId(),
         });
       }
       const emberCount = reader.emberCount();
@@ -1367,6 +1409,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         x: reader.f32(),
         y: reader.f32(),
         aim: reader.f32(),
+        weaponId: reader.weaponId(),
       };
     case MESSAGE_TAG.hit:
       return {
@@ -1384,6 +1427,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         x: reader.f32(),
         y: reader.f32(),
         aim: reader.f32(),
+        weaponId: reader.weaponId(),
       };
     case MESSAGE_TAG.hitResult:
       return {
@@ -1441,7 +1485,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       for (let index = 0; index < cardCount; index += 1) {
         cards.push({ cardId: reader.cardId('loadout cardId'), stacks: reader.u8() });
       }
-      return { type: 'loadout', playerId, cards };
+      return { type: 'loadout', playerId, cards, weaponId: reader.weaponId() };
     }
     case MESSAGE_TAG.ping:
       return { type: 'ping', nonce: reader.u32() };

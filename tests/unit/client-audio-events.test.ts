@@ -31,6 +31,7 @@ function player(id: string, overrides: Partial<SnapshotPlayer> = {}): SnapshotPl
     tag: 0,
     bleedoutMs: 0,
     revives: 0,
+    weaponId: 1,
     ...overrides,
   };
 }

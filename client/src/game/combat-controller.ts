@@ -3,7 +3,15 @@
  * The server still validates sequence and damage; this controller only drives
  * local visuals and reports.
  */
-import { CAMPSITE, enemyByKind, PISTOL, REVIVE, SHADE, WARDEN } from '@emberfall/content';
+import {
+  CAMPSITE,
+  enemyByKind,
+  PISTOL,
+  REVIVE,
+  SHADE,
+  WARDEN,
+  weaponByWireId,
+} from '@emberfall/content';
 import { BOSS_STATE, type HitResultMessage, type ShotEventMessage } from '@emberfall/shared';
 import { ProjectileVisual, ShotTrailVisual } from '../render/combat';
 
@@ -67,7 +75,9 @@ export class CombatController {
     if (message.playerId === this.self.localPlayerId) {
       return;
     }
-    this.self.audio?.playWeaponFire('ember_pistol', { remote: true });
+    this.self.audio?.playWeaponFire(weaponByWireId(message.weaponId)?.id ?? 'ember_pistol', {
+      remote: true,
+    });
     const visual = new ShotTrailVisual(message.x, message.y, message.aim, performance.now());
     this.self.effectLayer.addChild(visual.container);
     this.self.trails.push({ visual });
@@ -124,8 +134,14 @@ export class CombatController {
     self.vfx?.emit('muzzle', muzzleX, muzzleY, self.aimRad);
     const seq = self.nextSeq();
 
-    self.callbacks.sendShot({ seq, x: muzzleX, y: muzzleY, aim: self.aimRad });
-    self.audio?.playWeaponFire('ember_pistol');
+    self.callbacks.sendShot({
+      seq,
+      x: muzzleX,
+      y: muzzleY,
+      aim: self.aimRad,
+      weaponId: self.stats.weaponWireId,
+    });
+    self.audio?.playWeaponFire(self.stats.weaponId);
 
     const projectile = {
       uid: self.nextProjectileUid,

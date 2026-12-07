@@ -114,7 +114,13 @@ export function debugAttackEnemy(self: GameInternals, enemyId: number): boolean 
   }
 
   const seq = self.nextSeq();
-  self.callbacks.sendShot({ seq, x: origin.x, y: origin.y, aim });
+  self.callbacks.sendShot({
+    seq,
+    x: origin.x,
+    y: origin.y,
+    aim,
+    weaponId: self.stats.weaponWireId,
+  });
   const downedCount = countDowned(self.latestPlayers, self.localPlayerId, self.health.downed);
   const damage = self.conditions.damage * lastEmberDamageMultiplier(downedCount >= 2);
   self.callbacks.sendHit({ enemyId, seq, damage });

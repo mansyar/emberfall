@@ -92,6 +92,7 @@ const snapshot: SnapshotMessage = {
       tag: 1,
       bleedoutMs: 12000,
       revives: 1,
+      weaponId: 3,
     },
   ],
   embers: [{ id: 4, x: 700, y: 300 }],
@@ -99,7 +100,15 @@ const snapshot: SnapshotMessage = {
   projectiles: [{ id: 11, x: 500, y: 400, radius: 4 }],
   boss: null,
 };
-const shot: ShotMessage = { type: 'shot', playerId: 'p1', seq: 9, x: 1.5, y: 2.5, aim: 0.5 };
+const shot: ShotMessage = {
+  type: 'shot',
+  playerId: 'p1',
+  seq: 9,
+  x: 1.5,
+  y: 2.5,
+  aim: 0.5,
+  weaponId: 2,
+};
 const hit: HitMessage = { type: 'hit', playerId: 'p1', enemyId: 7, seq: 10, damage: 8 };
 const shotEvent: ShotEventMessage = {
   type: 'shotEvent',
@@ -108,6 +117,7 @@ const shotEvent: ShotEventMessage = {
   x: 1.5,
   y: 2.5,
   aim: 0.5,
+  weaponId: 3,
 };
 const hitResult: HitResultMessage = {
   type: 'hitResult',
@@ -156,6 +166,7 @@ const offer: OfferMessage = {
 const loadout: LoadoutMessage = {
   type: 'loadout',
   playerId: 'p1',
+  weaponId: 2,
   cards: [
     { cardId: 'sharpened_embers', stacks: 2 },
     { cardId: 'wider_hearth', stacks: 1 },
@@ -257,6 +268,7 @@ interface RawSnapshotOptions {
   readonly tag?: number;
   readonly bleedoutMs?: number;
   readonly revives?: number;
+  readonly weaponId?: number;
   readonly emberCount?: number;
   readonly enemyCount?: number;
   readonly enemyHp?: number;
@@ -304,6 +316,7 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
   writer.u16(options.bleedoutMs ?? 12000);
   writer.u8(options.revives ?? 0);
   writer.string('Ada');
+  writer.u8(options.weaponId ?? 1);
 
   const emberCount = options.emberCount ?? 0;
   writer.u8(emberCount);
@@ -533,6 +546,7 @@ describe('protocol codec', () => {
           tag: 4,
           bleedoutMs: 0,
           revives: index,
+          weaponId: 1,
         })),
         embers: Array.from({ length: MAX_EMBERS }, (_, index) => ({
           id: index,
@@ -578,6 +592,7 @@ describe('protocol codec', () => {
           tag: 4,
           bleedoutMs: 20000,
           revives: 255,
+          weaponId: 1,
         })),
         embers: [],
         enemies: Array.from({ length: MAX_ENEMIES }, (_, index) => ({
@@ -780,6 +795,20 @@ describe('protocol codec', () => {
       }
       expect(result.error.code).toBe('version_mismatch');
       expect(result.error.receivedVersion).toBe(2);
+    });
+
+    it('rejects a v7 frame with version_mismatch', () => {
+      // Protocol v8 added the one-byte weapon id; old peers must be refused.
+      const encoded = encodeMessage(shot);
+      encoded[4] = 7;
+      const result = decodeMessage(encoded);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) {
+        return;
+      }
+      expect(result.error.code).toBe('version_mismatch');
+      expect(result.error.receivedVersion).toBe(7);
     });
 
     it('rejects a version mismatch and reports the received version', () => {
@@ -1009,6 +1038,21 @@ describe('protocol codec', () => {
       expect(() => encodeMessage({ type: 'ping', nonce: 0xffffffff + 1 })).toThrow();
     });
 
+    it('bounds every weapon id to one nonzero byte', () => {
+      for (const weaponId of [-1, 0, 1.5, 256]) {
+        expect(() => encodeMessage({ ...shot, weaponId })).toThrow();
+        expect(() => encodeMessage({ ...shotEvent, weaponId })).toThrow();
+        expect(() => encodeMessage({ ...loadout, weaponId })).toThrow();
+        expect(() =>
+          encodeMessage({
+            ...snapshot,
+            players: snapshot.players.map((player) => ({ ...player, weaponId })),
+          }),
+        ).toThrow();
+      }
+      expect(() => encodeMessage({ ...shot, weaponId: 255 })).not.toThrow();
+    });
+
     it('accepts HP up to 200 and rejects beyond it', () => {
       expect(() => encodeMessage({ ...state, hp: 200 })).not.toThrow();
       expect(() => encodeMessage({ ...state, hp: 201 })).toThrow();
@@ -1159,12 +1203,18 @@ describe('protocol codec', () => {
         encodeMessage({
           type: 'loadout',
           playerId: 'p1',
+          weaponId: 1,
           cards: [{ cardId: 'sharpened_embers', stacks: 256 }],
         }),
       ).toThrow();
       expect(() => encodeMessage({ ...pick, cardId: '' })).toThrow();
       expect(() =>
-        encodeMessage({ type: 'loadout', playerId: 'p1', cards: [{ cardId: '', stacks: 1 }] }),
+        encodeMessage({
+          type: 'loadout',
+          playerId: 'p1',
+          weaponId: 1,
+          cards: [{ cardId: '', stacks: 1 }],
+        }),
       ).toThrow();
     });
 
@@ -1308,8 +1358,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('keeps the v4 tags under protocol version 7', () => {
-    expect(PROTOCOL_VERSION).toBe(7);
+  it('keeps the v4 tags under protocol version 8', () => {
+    expect(PROTOCOL_VERSION).toBe(8);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -1346,6 +1396,7 @@ describe('v4 revive and help ping messages', () => {
       tag: 0,
       bleedoutMs: 20000,
       revives: 255,
+      weaponId: 255,
     };
     const message: SnapshotMessage = { ...snapshot, players: [player] };
 
@@ -1615,10 +1666,10 @@ describe('v7 boss snapshot and attack messages', () => {
     return writer.frame();
   }
 
-  it('uses tag 27 under protocol version 7', () => {
-    expect(PROTOCOL_VERSION).toBe(7);
+  it('uses tag 27 under protocol version 8', () => {
+    expect(PROTOCOL_VERSION).toBe(8);
     expect(MESSAGE_TAG.bossAttack).toBe(27);
-    expect(encodeMessage(bossAttack).at(4)).toBe(7);
+    expect(encodeMessage(bossAttack).at(4)).toBe(PROTOCOL_VERSION);
     expect(encodeMessage(bossAttack).at(5)).toBe(27);
   });
 

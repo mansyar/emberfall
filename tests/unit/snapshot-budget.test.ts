@@ -48,6 +48,7 @@ function budgetSnapshot(): SnapshotMessage {
       tag: 4,
       bleedoutMs: 20000,
       revives: 255,
+      weaponId: (index % 3) + 1,
     })),
     embers: [],
     enemies: Array.from({ length: MAX_ENEMIES }, (_, index) => ({
@@ -79,14 +80,15 @@ function budgetSnapshot(): SnapshotMessage {
 }
 
 describe('snapshot budget (NFR-1)', () => {
-  it('encodes the four-player, forty-enemy boss snapshot in 1221 bytes and under the 2 KB cap', () => {
+  it('encodes the four-player, forty-enemy boss snapshot in 1225 bytes and under the 2 KB cap', () => {
     const snapshot = budgetSnapshot();
     const encoded = encodeMessage(snapshot);
 
-    // 6-byte header + 1215-byte payload: 4 tick, 4 serverTimeMs, 6 room code,
-    // 7 night clock, 13 fire/light/flare, 2 counts, 4x94 player (3 revive
-    // bytes each), 1 ember count, 641 enemies, 1 projectile count, 40 boss.
-    expect(encoded.byteLength).toBe(1221);
+    // 6-byte header + 1219-byte payload: 4 tick, 4 serverTimeMs, 6 room code,
+    // 7 night clock, 13 fire/light/flare, 2 counts, 4x95 player (3 revive
+    // bytes and 1 weapon byte each), 1 ember count, 641 enemies, 1 projectile
+    // count, 40 boss. Protocol v8 adds exactly one byte per player.
+    expect(encoded.byteLength).toBe(1225);
     expect(MAX_FRAME_BYTES).toBe(8192);
     expect(encoded.byteLength).toBeLessThan(MAX_FRAME_BYTES);
     expect(decodeMessage(encoded)).toEqual({ ok: true, message: snapshot });
