@@ -1,0 +1,31 @@
+{
+  "id": "20261207-sim-client-cleanup",
+  "title": "Modularize world.ts and game.ts + Resolve RM-8 Tech Debt",
+  "type": "chore",
+  "status": "new",
+  "priority": "high",
+  "depends_on": [],
+  "created_at": "2026-12-07T17:45:00+11:00",
+  "updated_at": "2026-12-07T17:45:00+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261207-sim-client-cleanup",
+  "base_branch": "main",
+  "base_sha": "a1f5ac7f3ddf74cb0320238170199313e9e5d586",
+  "progress": {
+    "phases_total": 4,
+    "phases_verified": 0,
+    "tasks_total": 33,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}
