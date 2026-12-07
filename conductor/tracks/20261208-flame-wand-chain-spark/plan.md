@@ -33,14 +33,17 @@
 - **Covers:** FR-3, FR-4, NFR-1, NFR-2, AC-3, AC-4
 - **Touches:** `shared/src/loadout.ts`, `shared/src/protocol.ts`, `shared/src/codec.ts`, `shared/src/index.ts`, `shared/src/*.test.ts`, `server/src/rooms.ts`, `server/src/sim/world.ts`, `server/src/sim/enemies.ts`, `server/src/sim/boss.ts`, `client/src/net/connection.ts`, `client/src/game/entity-sync.ts`, `client/src/game/game.ts`, `tests/unit/*.test.ts`
 - **Verification:** `bun run verify && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 2180e33
+- **Evidence:** conductor/tracks/20261208-flame-wand-chain-spark/verification/phase-2.md
 
-- [ ] **P2.T1: Resolve cone, chain, and burn stats in `computeStats`** — covers: FR-3, AC-3
-  - [ ] **P2.T1.1: Write failing unit tests for `flamewand` + `kindling` + `sharpened_embers` burn DPS scaling and `spark` + `through_and_through` `chainJumps` calculation**
-  - [ ] **P2.T1.2: Extend `WeaponProfile`, `CardModifiers`, `PlayerStats`, and `computeStats` in `shared/src/loadout.ts`**
-- [ ] **P2.T2: Bump protocol to v9 with `burning` status flags and `ChainArcMessage`** — covers: FR-4, NFR-2, AC-4
-  - [ ] **P2.T2.1: Write failing codec round-trip tests for `burning` on `SnapshotEnemy`/`SnapshotBoss`, `ChainArcMessage` (2–8 points), and v8 `version_mismatch` rejection**
-  - [ ] **P2.T2.2: Update `shared/src/protocol.ts`, `shared/src/codec.ts`, and wire-boundary callers in `server/` and `client/`**
+- [x] **P2.T1: Resolve cone, chain, and burn stats in `computeStats`** — covers: FR-3, AC-3
+  - [x] **P2.T1.1: Write failing unit tests for `flamewand` + `kindling` + `sharpened_embers` burn DPS scaling and `spark` + `through_and_through` `chainJumps` calculation**
+  - [x] **P2.T1.2: Extend `WeaponProfile`, `CardModifiers`, `PlayerStats`, and `computeStats` in `shared/src/loadout.ts`**
+- [x] **P2.T2: Bump protocol to v9 with `burning` status flags and `ChainArcMessage`** — covers: FR-4, NFR-2, AC-4
+  - [x] **P2.T2.1: Write failing codec round-trip tests for `burning` on `SnapshotEnemy`/`SnapshotBoss`, `ChainArcMessage` (2–8 points), and v8 `version_mismatch` rejection**
+  - [x] **P2.T2.2: Update `shared/src/protocol.ts`, `shared/src/codec.ts`, and wire-boundary callers in `server/` and `client/`**
 
 ## Phase 3: Server Burn DoT and Wildfire Spread
 
