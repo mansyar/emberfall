@@ -20,6 +20,7 @@ import {
   SHOT_TRAIL_FADE_MS,
   SHOT_TRAIL_LENGTH_PX,
 } from '../game/constants';
+import { pelletAngles } from '../game/projectiles';
 import { enemySpriteIdForKind, spriteScaleForRadius, type EnemyTell } from './actors';
 import type { AssetLoader } from './assets';
 import { createFireVisual, type FireVisual } from './fire';
@@ -29,6 +30,15 @@ import { createPropsLayer } from './world';
 
 const ENEMY_BAR_WIDTH_PX = 20;
 const ENEMY_BAR_HEIGHT_PX = 3;
+
+// Weapon-distinct bolt shapes (FR-6). Kept here because game/constants.ts is
+// outside this phase's touch set.
+const SCATTER_PELLET_COLOR = 0xff8a2b;
+const SCATTER_TRAIL_COLOR = 0xffb347;
+const NEEDLE_CORE_COLOR = 0xfff6df;
+const NEEDLE_TRAIL_COLOR = 0xbfefff;
+const SCATTER_TRAIL_LENGTH_PX = 22;
+const NEEDLE_TRAIL_LENGTH_PX = 110;
 
 /**
  * Fill fraction for an enemy HP bar, or `null` when the bar is hidden. Hidden at
@@ -542,9 +552,11 @@ function polygonPoints(sides: number, radius: number, rotation: number): number[
 }
 
 /**
- * A 5 px amber bullet with a short trail behind it, oriented along `aim`. With
- * art, a small amber-tinted Particle Pack spark sits at the bullet nose; the
- * trail and the collision point do not move.
+ * A locally simulated bolt oriented along `aim`. Its silhouette comes from the
+ * weapon that fired it, captured at construction: a warm 5 px Ember Pistol
+ * bolt, a compact orange Scattergun pellet, or a long ivory Needle Bow needle.
+ * With art, a tinted Particle Pack spark sits at the nose of each shape; the
+ * collision point never moves.
  */
 export class ProjectileVisual {
   readonly container = new Container();
@@ -552,23 +564,48 @@ export class ProjectileVisual {
   private readonly core = new Graphics();
   private readonly trail = new Graphics();
 
-  constructor(aim: number, loader: AssetLoader | null = null) {
-    this.trail.rect(-24, -1, 24, 2).fill({ color: COLOR_AMBER, alpha: 0.35 });
+  constructor(aim: number, loader: AssetLoader | null = null, weaponId = 'ember_pistol') {
     const texture =
       loader !== null ? (loader.get('fx.trace_01') ?? loader.get('fx.spark_01')) : null;
-    if (texture === null) {
-      this.core.circle(0, 0, 5).fill(COLOR_AMBER);
-      this.container.addChild(this.trail, this.core);
+
+    if (weaponId === 'scatter') {
+      this.trail.rect(-10, -1, 10, 2).fill({ color: SCATTER_TRAIL_COLOR, alpha: 0.4 });
+      if (texture === null) {
+        this.core.circle(0, 0, 2.5).fill(SCATTER_PELLET_COLOR);
+        this.container.addChild(this.trail, this.core);
+      } else {
+        this.addSprite(texture as Texture, SCATTER_PELLET_COLOR, 7);
+      }
+    } else if (weaponId === 'needle') {
+      this.trail.rect(-34, -1.5, 34, 3).fill({ color: NEEDLE_TRAIL_COLOR, alpha: 0.45 });
+      if (texture === null) {
+        this.core
+          .poly([-5, 0, 1, -2.5, 8, 0, 1, 2.5])
+          .fill(NEEDLE_CORE_COLOR)
+          .stroke({ width: 1, color: NEEDLE_TRAIL_COLOR });
+        this.container.addChild(this.trail, this.core);
+      } else {
+        this.addSprite(texture as Texture, NEEDLE_CORE_COLOR, 16);
+      }
     } else {
-      const spark = texture as Texture;
-      const sprite = new Sprite(spark);
-      sprite.anchor.set(0.5);
-      sprite.tint = COLOR_AMBER;
-      sprite.roundPixels = true;
-      sprite.scale.set(12 / Math.max(spark.width, spark.height));
-      this.container.addChild(this.trail, sprite);
+      this.trail.rect(-24, -1, 24, 2).fill({ color: COLOR_AMBER, alpha: 0.35 });
+      if (texture === null) {
+        this.core.circle(0, 0, 5).fill(COLOR_AMBER);
+        this.container.addChild(this.trail, this.core);
+      } else {
+        this.addSprite(texture as Texture, COLOR_AMBER, 12);
+      }
     }
     this.container.rotation = aim;
+  }
+
+  private addSprite(texture: Texture, tint: number | string, sizePx: number): void {
+    const sprite = new Sprite(texture);
+    sprite.anchor.set(0.5);
+    sprite.tint = tint;
+    sprite.roundPixels = true;
+    sprite.scale.set(sizePx / Math.max(texture.width, texture.height));
+    this.container.addChild(this.trail, sprite);
   }
 
   setPosition(x: number, y: number): void {
@@ -580,18 +617,48 @@ export class ProjectileVisual {
   }
 }
 
-/** Another player's muzzle flash: a 64 px amber line fading over 120 ms. */
+/**
+ * Another player's muzzle flash, drawn in the firing weapon's identity: one
+ * amber line for the Pistol, six short fanned orange lines for the Scattergun,
+ * or one long crisp ivory/cyan piercing line for the Needle Bow.
+ */
 export class ShotTrailVisual {
   readonly container = new Container();
   readonly expiresAtMs: number;
 
-  constructor(x: number, y: number, aim: number, nowMs: number) {
-    const line = new Graphics();
-    line
-      .moveTo(0, 0)
-      .lineTo(SHOT_TRAIL_LENGTH_PX, 0)
-      .stroke({ width: 2, color: COLOR_AMBER, alpha: 0.8 });
-    this.container.addChild(line);
+  constructor(
+    x: number,
+    y: number,
+    aim: number,
+    nowMs: number,
+    weaponId = 'ember_pistol',
+    pellets = 1,
+    spreadDeg = 0,
+  ) {
+    if (weaponId === 'scatter') {
+      const angles = pelletAngles(0, pellets, spreadDeg);
+      for (const angle of angles) {
+        const line = new Graphics();
+        line
+          .moveTo(0, 0)
+          .lineTo(SCATTER_TRAIL_LENGTH_PX, 0)
+          .stroke({ width: 1.5, color: SCATTER_TRAIL_COLOR, alpha: 0.85 });
+        line.rotation = angle;
+        this.container.addChild(line);
+      }
+    } else {
+      const needle = weaponId === 'needle';
+      const line = new Graphics();
+      line
+        .moveTo(0, 0)
+        .lineTo(needle ? NEEDLE_TRAIL_LENGTH_PX : SHOT_TRAIL_LENGTH_PX, 0)
+        .stroke({
+          width: needle ? 1.5 : 2,
+          color: needle ? NEEDLE_TRAIL_COLOR : COLOR_AMBER,
+          alpha: needle ? 0.95 : 0.8,
+        });
+      this.container.addChild(line);
+    }
     this.container.position.set(x, y);
     this.container.rotation = aim;
     this.expiresAtMs = nowMs + SHOT_TRAIL_FADE_MS;

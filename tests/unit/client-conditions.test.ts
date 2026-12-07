@@ -1,7 +1,10 @@
+import { CARDS, NEEDLE, SCATTER } from '@emberfall/content';
+import { computeStats, type PlayerStats } from '@emberfall/shared';
 import { describe, expect, it } from 'vitest';
 
-import type { PlayerStats } from '@emberfall/shared';
 import { resolveConditions } from '../../client/src/game/conditions.ts';
+
+const base = { maxHp: 120, moveSpeed: 150 };
 
 const stats: PlayerStats = {
   maxHp: 120,
@@ -47,5 +50,31 @@ describe('light conditions', () => {
 
   it('uses the loadout dash cooldown unchanged', () => {
     expect(resolveConditions(stats, true, 160).dashCooldownMs).toBe(980);
+  });
+
+  it('keeps the Scattergun cone and small magazine in the resolved stats', () => {
+    const scatter = computeStats({ ...base, weapon: SCATTER }, {}, CARDS);
+    const conditions = resolveConditions(scatter, true, 160);
+
+    expect(scatter.weaponId).toBe('scatter');
+    expect(scatter.weaponWireId).toBe(2);
+    expect(scatter.pellets).toBe(6);
+    expect(scatter.spreadDeg).toBe(30);
+    expect(scatter.magazineSize).toBe(6);
+    expect(scatter.range).toBe(260);
+    expect(conditions.fireRatePerSecond).toBeCloseTo(1.32);
+  });
+
+  it('keeps the Needle Bow pierce and long reach in the resolved stats', () => {
+    const needle = computeStats({ ...base, weapon: NEEDLE }, {}, CARDS);
+    const conditions = resolveConditions(needle, false, 160);
+
+    expect(needle.weaponId).toBe('needle');
+    expect(needle.pierce).toBe(2);
+    expect(needle.projectileSpeed).toBe(820);
+    expect(needle.range).toBe(680);
+    expect(needle.pellets).toBe(1);
+    expect(needle.outsideLightDamageMultiplier).toBe(1);
+    expect(conditions.damage).toBe(needle.damage);
   });
 });

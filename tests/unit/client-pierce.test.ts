@@ -1,14 +1,36 @@
+import { NEEDLE } from '@emberfall/content';
 import { describe, expect, it } from 'vitest';
 
 import {
   advanceProjectile,
+  projectileEnvironment,
   type Projectile,
   type ProjectileEnvironment,
   type ProjectileTarget,
+  type ProjectileWeaponParams,
 } from '../../client/src/game/projectiles.ts';
 
+const pistol: ProjectileWeaponParams = {
+  weaponId: 'ember_pistol',
+  speedPxPerSec: 600,
+  rangePx: 520,
+  radiusPx: 3,
+  damage: 8,
+  pierce: 0,
+};
+
 function shot(overrides: Partial<Projectile> = {}): Projectile {
-  return { uid: 1, seq: 1, x: 0, y: 0, aim: 0, travelledPx: 0, hits: [], ...overrides };
+  return {
+    uid: 1,
+    seq: 1,
+    x: 0,
+    y: 0,
+    aim: 0,
+    travelledPx: 0,
+    hits: [],
+    weapon: pistol,
+    ...overrides,
+  };
 }
 
 function target(id: number, x: number, y = 0, radiusPx = 10): ProjectileTarget {
@@ -92,5 +114,31 @@ describe('piercing shots', () => {
     );
     expect(clipped.hitEnemyIds).toEqual([2]);
     expect(clipped.projectile).not.toBeNull();
+  });
+
+  it('the Needle Bow carries its own pierce and range into a long step', () => {
+    const needle: ProjectileWeaponParams = {
+      weaponId: NEEDLE.id,
+      speedPxPerSec: NEEDLE.projectileSpeed,
+      rangePx: NEEDLE.range,
+      radiusPx: NEEDLE.projectileRadius,
+      damage: NEEDLE.damage,
+      pierce: NEEDLE.basePierce,
+    };
+    const step = advanceProjectile(
+      shot({ weapon: needle }),
+      1000,
+      projectileEnvironment(needle, [], [target(2, 40), target(3, 160), target(4, 300)]),
+    );
+
+    expect(step.hitEnemyIds).toEqual([2, 3, 4]);
+    expect(step.projectile).toBeNull();
+
+    const unobstructed = advanceProjectile(
+      shot({ weapon: needle }),
+      1000,
+      projectileEnvironment(needle, [], []),
+    );
+    expect(unobstructed.projectile).toBeNull();
   });
 });

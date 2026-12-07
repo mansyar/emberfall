@@ -14,7 +14,7 @@ import type {
   SnapshotPlayer,
   SnapshotProjectile,
 } from '@emberfall/shared';
-import type { Loadout, PlayerStats } from '@emberfall/shared';
+import type { Loadout, PlayerStats, WeaponProfile } from '@emberfall/shared';
 import type { CueId } from '../audio/cues';
 import type { PlayCueOptions } from '../audio/types';
 import type { AssetLoader } from '../render/assets';
@@ -128,10 +128,8 @@ export interface LocalMotionTracker {
 }
 
 export interface LocalShot {
+  /** Carries its own damage and pierce, fixed at fire time and never re-read. */
   readonly projectile: Projectile;
-  /** Damage fixed at fire time, so running out of the light cannot buff a bullet. */
-  readonly damage: number;
-  readonly pierce: number;
 }
 
 export interface DebugState {
@@ -246,6 +244,8 @@ export interface GameInternals {
   phase: number;
   remainingMs: number;
   loadout: Loadout;
+  /** The equipped weapon, resolved from snapshot/loadout wire ids for Phase 5's HUD and audio. */
+  activeWeapon: WeaponProfile;
   stats: PlayerStats;
   conditions: ResolvedConditions;
   lastDamageAtMs: number;

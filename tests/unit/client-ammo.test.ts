@@ -4,6 +4,7 @@ import {
   canFire,
   consumeRound,
   createAmmo,
+  equipWeapon,
   reloadDurationMs,
   reloadProgress,
   resetAmmo,
@@ -52,9 +53,12 @@ describe('ammo', () => {
     expect(canFire(ammo, RELOAD_MS)).toBe(true);
   });
 
-  it('reloads in 1.2 s normally and 960 ms inside the light', () => {
-    expect(reloadDurationMs(false)).toBe(1200);
-    expect(reloadDurationMs(true)).toBe(960);
+  it('scales any weapon reload: 1.2 s normally and 960 ms inside the light', () => {
+    expect(reloadDurationMs(false, 1200)).toBe(1200);
+    expect(reloadDurationMs(true, 1200)).toBe(960);
+    expect(reloadDurationMs(false, 1800)).toBe(1800);
+    expect(reloadDurationMs(true, 1800)).toBe(1440);
+    expect(reloadDurationMs(false, 0)).toBe(0);
   });
 
   it('reports reload progress from 0 to 1 and 0 when ready', () => {
@@ -77,5 +81,27 @@ describe('ammo', () => {
     expect(reset.rounds).toBe(12);
     expect(reset.reloading).toBe(false);
     expect(canFire(reset, 0)).toBe(true);
+  });
+
+  it('resets to a full magazine and cancels a reload on weapon swap', () => {
+    const reloading = consumeRound(createAmmo(1, 'ember_pistol'), 0, RELOAD_MS);
+    expect(reloading.reloading).toBe(true);
+
+    const swapped = equipWeapon(reloading, { id: 'scatter', magazineSize: 6 });
+    expect(swapped.weaponId).toBe('scatter');
+    expect(swapped.magazineSize).toBe(6);
+    expect(swapped.rounds).toBe(6);
+    expect(swapped.reloading).toBe(false);
+    expect(swapped.reloadEndsAtMs).toBe(0);
+    expect(canFire(swapped, 0)).toBe(true);
+
+    const back = equipWeapon(swapped, { id: 'ember_pistol', magazineSize: 12 });
+    expect(back.weaponId).toBe('ember_pistol');
+    expect(back.rounds).toBe(12);
+  });
+
+  it('keeps a half-spent magazine when the same weapon is re-applied', () => {
+    const ammo = consumeRound(createAmmo(12, 'needle'), 0, RELOAD_MS);
+    expect(equipWeapon(ammo, { id: 'needle', magazineSize: 12 })).toBe(ammo);
   });
 });

@@ -2,8 +2,10 @@
  * What the light does to this frame's numbers (FR-9). Pure: the game passes the
  * snapshot radius and the local loadout stats in, and applies the result.
  *
- * Inside the fire's circle the pistol fires 10% faster; outside it, Night Eyes
- * trades damage and speed. Regeneration only ticks inside, after a quiet pause.
+ * `stats` carries the active weapon's damage and cadence, so the same light
+ * modifiers apply to every weapon: inside the fire's circle it fires 10%
+ * faster; outside it, Night Eyes trades damage and speed. Regeneration only
+ * ticks inside, after a quiet pause.
  */
 import { LIGHT } from '@emberfall/content';
 import type { PlayerStats } from '@emberfall/shared';

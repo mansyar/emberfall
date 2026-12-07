@@ -3,15 +3,7 @@
  * The server still validates sequence and damage; this controller only drives
  * local visuals and reports.
  */
-import {
-  CAMPSITE,
-  enemyByKind,
-  PISTOL,
-  REVIVE,
-  SHADE,
-  WARDEN,
-  weaponByWireId,
-} from '@emberfall/content';
+import { CAMPSITE, enemyByKind, REVIVE, SHADE, WARDEN, weaponByWireId } from '@emberfall/content';
 import { BOSS_STATE, type HitResultMessage, type ShotEventMessage } from '@emberfall/shared';
 import { ProjectileVisual, ShotTrailVisual } from '../render/combat';
 
@@ -22,7 +14,14 @@ import type { ResolvedConditions } from './conditions';
 import type { ContactPoint } from './health';
 import { applyContact } from './health';
 import type { GameInternals, LocalShot, Trail } from './game-types';
-import { advanceProjectile, type ProjectileTarget } from './projectiles';
+import {
+  advanceProjectile,
+  pelletAngles,
+  projectileEnvironment,
+  type Projectile,
+  type ProjectileTarget,
+  type ProjectileWeaponParams,
+} from './projectiles';
 import { bleedoutOnDown } from './revive';
 
 /** The single local-damage path shared by enemy contacts and boss impacts. */
@@ -70,15 +69,22 @@ export function applyLocalContact(
 export class CombatController {
   constructor(private readonly self: GameInternals) {}
 
-  /** Another player fired: draw a short amber line unless it is our own shot. */
+  /** Another player fired: draw the firing weapon's trail unless it is our own. */
   handleShotEvent(message: ShotEventMessage): void {
     if (message.playerId === this.self.localPlayerId) {
       return;
     }
-    this.self.audio?.playWeaponFire(weaponByWireId(message.weaponId)?.id ?? 'ember_pistol', {
-      remote: true,
-    });
-    const visual = new ShotTrailVisual(message.x, message.y, message.aim, performance.now());
+    const weapon = weaponByWireId(message.weaponId);
+    this.self.audio?.playWeaponFire(weapon?.id ?? 'ember_pistol', { remote: true });
+    const visual = new ShotTrailVisual(
+      message.x,
+      message.y,
+      message.aim,
+      performance.now(),
+      weapon?.id ?? 'ember_pistol',
+      weapon?.pellets ?? 1,
+      weapon?.spreadDeg ?? 0,
+    );
     this.self.effectLayer.addChild(visual.container);
     this.self.trails.push({ visual });
   }
@@ -126,7 +132,7 @@ export class CombatController {
       return;
     }
     self.nextFireAtMs = nowMs + 1000 / conditions.fireRatePerSecond;
-    const reloadMs = reloadDurationMs(self.isInsideLight());
+    const reloadMs = reloadDurationMs(self.isInsideLight(), self.stats.reloadMs);
     self.ammo = consumeRound(self.ammo, nowMs, reloadMs);
 
     const muzzleX = self.localState.x + Math.cos(self.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
@@ -143,26 +149,35 @@ export class CombatController {
     });
     self.audio?.playWeaponFire(self.stats.weaponId);
 
-    const projectile = {
-      uid: self.nextProjectileUid,
-      seq,
-      x: muzzleX,
-      y: muzzleY,
-      aim: self.aimRad,
-      travelledPx: 0,
-      hits: [],
-    };
-    self.nextProjectileUid += 1;
-    self.projectiles.push({
-      projectile,
+    // One shot on the wire, one projectile per pellet. Each pellet captures the
+    // active weapon's parameters now, so a mid-flight swap cannot change it.
+    const weapon: ProjectileWeaponParams = {
+      weaponId: self.stats.weaponId,
+      speedPxPerSec: self.stats.projectileSpeed,
+      rangePx: self.stats.range,
+      radiusPx: self.stats.projectileRadius,
       damage: conditions.damage * damageMultiplier,
       pierce: self.stats.pierce,
-    });
+    };
+    for (const aim of pelletAngles(self.aimRad, self.stats.pellets, self.stats.spreadDeg)) {
+      const projectile: Projectile = {
+        uid: self.nextProjectileUid,
+        seq,
+        x: muzzleX,
+        y: muzzleY,
+        aim,
+        travelledPx: 0,
+        hits: [],
+        weapon,
+      };
+      self.nextProjectileUid += 1;
+      self.projectiles.push({ projectile });
 
-    const visual = new ProjectileVisual(projectile.aim, self.artLoader);
-    visual.setPosition(projectile.x, projectile.y);
-    self.projectileVisuals.set(projectile.uid, visual);
-    self.projectileLayer.addChild(visual.container);
+      const visual = new ProjectileVisual(projectile.aim, self.artLoader, weapon.weaponId);
+      visual.setPosition(projectile.x, projectile.y);
+      self.projectileVisuals.set(projectile.uid, visual);
+      self.projectileLayer.addChild(visual.container);
+    }
   }
 
   /** Advances local projectiles against the latest snapshot targets. */
@@ -187,20 +202,17 @@ export class CombatController {
 
     const survivors: LocalShot[] = [];
     for (const shot of self.projectiles) {
-      const environment = {
-        obstacles: CAMPSITE.obstacles,
+      const environment = projectileEnvironment(
+        shot.projectile.weapon,
+        CAMPSITE.obstacles,
         targets,
-        radiusPx: PISTOL.projectileRadius,
-        speedPxPerSec: PISTOL.projectileSpeed,
-        rangePx: PISTOL.range,
-        pierce: shot.pierce,
-      };
+      );
       const step = advanceProjectile(shot.projectile, deltaMS, environment);
       for (const enemyId of step.hitEnemyIds) {
         self.callbacks.sendHit({
           enemyId,
           seq: shot.projectile.seq,
-          damage: shot.damage,
+          damage: shot.projectile.weapon.damage,
         });
       }
       if (step.projectile !== null) {

@@ -26,6 +26,7 @@ import {
   type Loadout,
   type LoadoutCard,
   type PlayerStats,
+  type WeaponProfile,
 } from '@emberfall/shared';
 import { Application, Container } from 'pixi.js';
 
@@ -162,7 +163,7 @@ export class Game implements GameInternals {
   firing = false;
   seq = 0;
   nextFireAtMs = 0;
-  ammo = createAmmo(PISTOL.magazineSize);
+  ammo = createAmmo(PISTOL.magazineSize, PISTOL.id);
   wasReloading = false;
   dash = IDLE_DASH;
   projectiles: LocalShot[] = [];
@@ -181,6 +182,7 @@ export class Game implements GameInternals {
   phase: number = NIGHT_PHASE.night;
   remainingMs = 0;
   loadout: Loadout = {};
+  activeWeapon: WeaponProfile = PISTOL;
   stats: PlayerStats = initialStats();
   conditions = resolveConditions(this.stats, false, 0);
   lastDamageAtMs = Number.NEGATIVE_INFINITY;
@@ -506,8 +508,9 @@ export class Game implements GameInternals {
     this.arena?.light.setRadius(lightRadiusPx);
   }
 
-  applyLoadout(cards: readonly LoadoutCard[]): void {
-    applyLoadoutTo(this, cards);
+  /** The optional wire id lets Phase 5 forward `LoadoutMessage.weaponId` here. */
+  applyLoadout(cards: readonly LoadoutCard[], weaponId?: number): void {
+    applyLoadoutTo(this, cards, weaponId);
   }
 
   private readonly handleTick = (): void => {

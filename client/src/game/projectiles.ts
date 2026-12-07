@@ -1,14 +1,26 @@
 /**
- * Local pistol projectiles (FR-5, FR-6).
+ * Local weapon projectiles (FR-5, FR-6).
  *
  * The client owns projectile motion; the server owns enemy HP, so a hit is a
  * report. Steps are capped at 8 px so a fast bullet cannot tunnel through a
  * wall or a body between frames. `pierce` is the number of extra bodies a shot
- * may pass through before it stops; each body is reported at most once.
+ * may pass through before it stops; each body is reported at most once. Every
+ * projectile carries its own weapon parameters so a mid-flight swap cannot
+ * change a bolt already in the air.
  */
 import { circleIntersectsRect, type Rect } from '@emberfall/shared';
 
 export const PROJECTILE_MAX_SUBSTEP_PX = 8;
+
+/** Weapon values captured at fire time and carried by every pellet. */
+export interface ProjectileWeaponParams {
+  readonly weaponId: string;
+  readonly speedPxPerSec: number;
+  readonly rangePx: number;
+  readonly radiusPx: number;
+  readonly damage: number;
+  readonly pierce: number;
+}
 
 export interface Projectile {
   /** Client-local id used to key the visual. */
@@ -21,6 +33,8 @@ export interface Projectile {
   readonly travelledPx: number;
   /** Enemy ids already struck; a piercing shot never reports a body twice. */
   readonly hits: readonly number[];
+  /** Never re-read from the live loadout: a mid-flight swap cannot change it. */
+  readonly weapon: ProjectileWeaponParams;
 }
 
 export interface ProjectileTarget {
@@ -38,6 +52,42 @@ export interface ProjectileEnvironment {
   readonly rangePx: number;
   /** Extra bodies the shot may pass through; 0 stops at the first hit. */
   readonly pierce: number;
+}
+
+/** Stepping sees only the projectile's own weapon, never the live loadout. */
+export function projectileEnvironment(
+  weapon: ProjectileWeaponParams,
+  obstacles: readonly Rect[],
+  targets: readonly ProjectileTarget[],
+): ProjectileEnvironment {
+  return {
+    obstacles,
+    targets,
+    radiusPx: weapon.radiusPx,
+    speedPxPerSec: weapon.speedPxPerSec,
+    rangePx: weapon.rangePx,
+    pierce: weapon.pierce,
+  };
+}
+
+/**
+ * Evenly fans `pellets` shots across `spreadDeg`, centred on `aimRad`. One
+ * pellet always flies straight at the aim point; the fan is inclusive at both
+ * ends so the Scattergun's six pellets land on -15..+15 degrees.
+ */
+export function pelletAngles(
+  aimRad: number,
+  pellets: number,
+  spreadDeg: number,
+): readonly number[] {
+  const count = Math.max(1, Math.floor(pellets));
+  if (count === 1) {
+    return [aimRad];
+  }
+  const spreadRad = (Math.max(0, spreadDeg) * Math.PI) / 180;
+  const startRad = aimRad - spreadRad / 2;
+  const stepRad = spreadRad / (count - 1);
+  return Array.from({ length: count }, (_, index) => startRad + stepRad * index);
 }
 
 export interface ProjectileStep {
