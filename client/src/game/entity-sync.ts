@@ -11,6 +11,7 @@ import { bleedoutRingRatio, PlayerVisual, type PlayerReviveState } from '../rend
 
 import { PLAYER_RADIUS_PX } from './constants';
 import type { GameInternals } from './game-types';
+import type { InterpolatedEnemy } from './interpolation';
 import { helpPingRemainingMs } from './revive';
 import {
   createVisualMotion,
@@ -18,6 +19,40 @@ import {
   stepLocalMotion,
   stepVisualMotion,
 } from './visual-motion';
+
+/** Ignited actors emit at most 3 times per second (NFR-4 flash rule). */
+export const BURN_EMIT_INTERVAL_MS = 1000 / 3;
+
+export function burnGateKey(kind: 'enemy' | 'boss', id: number | string): string {
+  return `${kind}:${id}`;
+}
+
+/**
+ * Pure selector for burning actors whose ember emission is due. The caller
+ * records the emission time in the gate map so flashes never exceed 3 Hz.
+ */
+export function dueBurnIds(
+  enemies: readonly InterpolatedEnemy[],
+  bossBurning: boolean,
+  nowMs: number,
+  gateAtMs: ReadonlyMap<string, number>,
+): { readonly enemyIds: readonly number[]; readonly bossDue: boolean } {
+  const enemyIds: number[] = [];
+  for (const enemy of enemies) {
+    if (!enemy.burning) {
+      continue;
+    }
+    const key = burnGateKey('enemy', enemy.id);
+    const lastMs = gateAtMs.get(key);
+    if (lastMs === undefined || nowMs - lastMs >= BURN_EMIT_INTERVAL_MS) {
+      enemyIds.push(enemy.id);
+    }
+  }
+  const bossLastMs = gateAtMs.get(burnGateKey('boss', 'boss'));
+  const bossDue =
+    bossBurning && (bossLastMs === undefined || nowMs - bossLastMs >= BURN_EMIT_INTERVAL_MS);
+  return { enemyIds, bossDue };
+}
 
 export class EntitySync {
   constructor(private readonly self: GameInternals) {}
@@ -120,7 +155,8 @@ export class EntitySync {
   syncEnemies(nowMs: number): void {
     const self = this.self;
     const present = new Set<number>();
-    for (const enemy of self.timeline.sampleEnemies(nowMs)) {
+    const enemies = self.timeline.sampleEnemies(nowMs);
+    for (const enemy of enemies) {
       present.add(enemy.id);
       const definition = enemyByKind(enemy.kind) ?? SHADE;
       let visual = self.enemyVisuals.get(enemy.id);
@@ -150,6 +186,21 @@ export class EntitySync {
       const tell = this.tellFor(enemy, definition.radius);
       visual.setTell(tell.kind, tell.angleRad);
       visual.update(nowMs);
+    }
+
+    // Burning enemies and the boss shed rising embers. The shared gate keeps
+    // the flash cadence below the 3 Hz accessibility limit (NFR-4).
+    const due = dueBurnIds(enemies, self.latestBoss?.burning ?? false, nowMs, self.burnGateAtMs);
+    for (const id of due.enemyIds) {
+      const visual = self.enemyVisuals.get(id);
+      if (visual !== undefined) {
+        self.vfx?.emit('burn', visual.container.x, visual.container.y);
+      }
+      self.burnGateAtMs.set(burnGateKey('enemy', id), nowMs);
+    }
+    if (due.bossDue && self.bossVisual !== null) {
+      self.vfx?.emit('burn', self.bossVisual.container.x, self.bossVisual.container.y);
+      self.burnGateAtMs.set(burnGateKey('boss', 'boss'), nowMs);
     }
 
     for (const [id, visual] of self.enemyVisuals) {
@@ -377,6 +428,7 @@ export class EntitySync {
     self.latestEnemies = [];
     self.latestEmbers = [];
     self.latestGlobs = [];
+    self.burnGateAtMs.clear();
   }
 
   destroy(): void {

@@ -9,6 +9,7 @@
 import { CAMPSITE, PISTOL } from '@emberfall/content';
 import type {
   BossAttackMessage,
+  ChainArcMessage,
   EnemyContactMessage,
   HitResultMessage,
   RosterEntry,
@@ -70,6 +71,8 @@ import {
 import { EntitySync } from './entity-sync';
 import type {
   BossBurst,
+  ChainArc,
+  ConeBurst,
   DebugEnemy,
   DebugPlayer,
   DebugState,
@@ -187,6 +190,10 @@ export class Game implements GameInternals {
   conditions = resolveConditions(this.stats, false, 0);
   lastDamageAtMs = Number.NEGATIVE_INFINITY;
   trails: Trail[] = [];
+  coneBursts: ConeBurst[] = [];
+  chainArcs: ChainArc[] = [];
+  combatWeaponId = PISTOL.id;
+  readonly burnGateAtMs = new Map<string, number>();
   nextProjectileUid = 1;
   health: HealthState = FULL_HEALTH;
   bleedoutMs = 0;
@@ -481,6 +488,10 @@ export class Game implements GameInternals {
 
   handleShotEvent(message: ShotEventMessage): void {
     this.combat.handleShotEvent(message);
+  }
+
+  handleChainArc(message: ChainArcMessage): void {
+    this.combat.handleChainArc(message);
   }
 
   handleHitResult(result: HitResultMessage): void {

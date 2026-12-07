@@ -21,6 +21,8 @@ import type { AssetLoader } from '../render/assets';
 import type { FollowCamera, CameraMode } from '../render/camera';
 import type {
   ArenaVisual,
+  ChainArcVisual,
+  ConeBurstVisual,
   EmberVisual,
   EnemyVisual,
   GlobVisual,
@@ -91,6 +93,14 @@ export interface GameOptions {
 
 export interface Trail {
   readonly visual: ShotTrailVisual;
+}
+
+export interface ConeBurst {
+  readonly visual: ConeBurstVisual;
+}
+
+export interface ChainArc {
+  readonly visual: ChainArcVisual;
 }
 
 export interface FlareBurst {
@@ -250,6 +260,13 @@ export interface GameInternals {
   conditions: ResolvedConditions;
   lastDamageAtMs: number;
   trails: Trail[];
+  /** Cone bursts and chain lightning owned by the firing controller. */
+  coneBursts: ConeBurst[];
+  chainArcs: ChainArc[];
+  /** Weapon id of the last shot; a change cancels the old weapon's stream. */
+  combatWeaponId: string;
+  /** Last ember emission per burning actor, capped to the 3 Hz flash rule. */
+  readonly burnGateAtMs: Map<string, number>;
   nextProjectileUid: number;
   health: HealthState;
   bleedoutMs: number;

@@ -11,7 +11,8 @@ import type { ParticleBurst, ParticleGroup, ParticleSystem } from './particles';
 
 export type { ParticleBurst, ParticleGroup } from './particles';
 
-export type VfxKind = 'muzzle' | 'impact' | 'death' | 'dash' | 'spawn' | 'hit' | 'ember';
+export type VfxKind =
+  'muzzle' | 'impact' | 'death' | 'dash' | 'spawn' | 'hit' | 'ember' | 'cone' | 'burn';
 
 /** Every `fx.*` texture in the manifest is authored at 512x512. */
 export const FX_TEXTURE_PX = 512;
@@ -197,6 +198,59 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           style: 'flame',
           blend: 'add',
           tint: '#e8622c',
+        }),
+      ];
+    case 'cone':
+      // Embers blown forward inside the 50-degree flame cone.
+      return [
+        particleGroup({
+          textureId: 'fx.flame_01',
+          count: 6,
+          speedMinPxPerSec: 90,
+          speedMaxPxPerSec: 220,
+          ttlMinMs: 120,
+          ttlMaxMs: 160,
+          scaleMin: bodyScale(0.16),
+          scaleMax: bodyScale(0.28),
+          spreadRad: (50 * Math.PI) / 360,
+          directionRad: angle,
+          style: 'flame',
+          blend: 'add',
+          tint: '#ffb347',
+        }),
+        particleGroup({
+          textureId: 'fx.flame_02',
+          count: 3,
+          speedMinPxPerSec: 40,
+          speedMaxPxPerSec: 120,
+          ttlMinMs: 90,
+          ttlMaxMs: 160,
+          scaleMin: bodyScale(0.1),
+          scaleMax: bodyScale(0.18),
+          spreadRad: (50 * Math.PI) / 360,
+          directionRad: angle,
+          style: 'flame',
+          blend: 'add',
+          tint: '#ffe9b0',
+        }),
+      ];
+    case 'burn':
+      // Slow rising embers for an ignited enemy or boss.
+      return [
+        particleGroup({
+          textureId: 'fx.flame_01',
+          count: 2,
+          speedMinPxPerSec: 12,
+          speedMaxPxPerSec: 45,
+          ttlMinMs: 320,
+          ttlMaxMs: 480,
+          scaleMin: bodyScale(0.14),
+          scaleMax: bodyScale(0.24),
+          spreadRad: 0.5,
+          directionRad: -Math.PI / 2,
+          style: 'flame',
+          blend: 'add',
+          tint: '#ffb347',
         }),
       ];
     default:

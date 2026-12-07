@@ -243,6 +243,7 @@ const connection = new GameConnection({
     applyPhase(clock, message, localPlayer?.kills ?? 0, localPlayer?.revives ?? 0);
   },
   onShotEvent: (message) => game?.handleShotEvent(message),
+  onChainArc: (message) => game?.handleChainArc(message),
   onHitResult: (message) => game?.handleHitResult(message),
   onEnemyContact: (message) => {
     if (game === null) {

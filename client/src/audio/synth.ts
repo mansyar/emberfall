@@ -267,6 +267,17 @@ const RECIPES: Record<CueId, VoiceRecipe> = {
     burst(c, v, d, l, 0.06, 3200, 0.26, 'highpass');
     blip(c, v, d, l, 980, 1600, 0.1, 'triangle', 0.2, 0.01);
   },
+  'weapon.fire.flamewand': (c, v, d, l) => {
+    // Warm low whoosh under a soft crackle: a sustained breath of flame.
+    burst(c, v, d, l, 0.18, 620, 0.24, 'lowpass');
+    burst(c, v, d, l, 0.12, 1500, 0.14, 'bandpass', 0.02);
+    blip(c, v, d, l, 260, 120, 0.16, 'sawtooth', 0.1);
+  },
+  'weapon.fire.spark': (c, v, d, l) => {
+    // Crisp electric snap with a short high tail — not the pistol's low pop.
+    burst(c, v, d, l, 0.05, 4200, 0.3, 'highpass');
+    blip(c, v, d, l, 1450, 2400, 0.09, 'square', 0.16, 0.008);
+  },
   'combat.hit': (c, v, d, l) => {
     blip(c, v, d, l, 320, 110, 0.11, 'triangle', 0.34);
     burst(c, v, d, l, 0.05, 900, 0.16);
