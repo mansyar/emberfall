@@ -15,4 +15,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Audio foundation: mixer, SFX, ambience, music, and volume** — [20261206-audio-foundation](./archive/20261206-audio-foundation/index.md) — feature — high
 - [x] **Track: Modularize world.ts and game.ts + Resolve RM-8 Tech Debt** — [20261207-sim-client-cleanup](./archive/20261207-sim-client-cleanup/index.md) — chore — high
 - [x] **Track: Arsenal foundation: weapon schema, Scattergun, and Needle Bow** — [20261207-arsenal-foundation](./archive/20261207-arsenal-foundation/index.md) — feature — high
-- [ ] **Track: Flame Wand and Chain Spark: burn and chain mechanics** — [20261208-flame-wand-chain-spark](./tracks/20261208-flame-wand-chain-spark/index.md) — feature — medium
+- [~] **Track: Flame Wand and Chain Spark: burn and chain mechanics** — [20261208-flame-wand-chain-spark](./tracks/20261208-flame-wand-chain-spark/index.md) — feature — medium
