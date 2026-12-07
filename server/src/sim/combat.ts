@@ -120,8 +120,9 @@ function rememberHitBody(world: WorldState, playerId: string, seq: number, enemy
  *
  * 1. `downed` — the shooter must exist and be targetable.
  * 2. `duplicate` — a shot sequence may hit one body at most once per pellet.
- * 3. `pierce` — a shot sequence may touch at most `stats.pierce + 1` distinct
- *    bodies, so a piercing shot is not mistaken for a rate-limit abuse.
+ * 3. `pierce` — a shot sequence may register at most `pellets * (pierce + 1)`
+ *    hits in total across all bodies, so a burst cannot fan out past its
+ *    budget and a piercing shot is not mistaken for a rate-limit abuse.
  * 4. `rate` — the per-player bucket admits at most {@link HIT_RATE_LIMIT}
  *    accepted hits per {@link HIT_RATE_WINDOW_MS}; only accepted hits count.
  * 5. `no_enemy` — the id must still name a live enemy.
@@ -178,7 +179,11 @@ export function acceptHit(
     if ((bodies?.get(enemyId) ?? 0) >= pellets) {
       return { accepted: false, reason: 'duplicate', enemyHp };
     }
-    if (bodies !== undefined && !bodies.has(enemyId) && bodies.size >= pierce + 1) {
+    let totalHits = 0;
+    for (const hits of bodies?.values() ?? []) {
+      totalHits += hits;
+    }
+    if (totalHits >= hitsPerShot) {
       return { accepted: false, reason: 'pierce', enemyHp };
     }
   }

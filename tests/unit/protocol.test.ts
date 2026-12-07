@@ -1264,6 +1264,28 @@ describe('night loop message tags', () => {
     expect(result).toEqual({ ok: true, message: loadout });
   });
 
+  it('round-trips a ten-card loadout with its weapon id', () => {
+    const tenCards: LoadoutMessage = {
+      type: 'loadout',
+      playerId: 'p1',
+      weaponId: 2,
+      cards: Array.from({ length: 10 }, (_, index) => ({ cardId: `card_${index}`, stacks: 1 })),
+    };
+
+    expect(decodeMessage(encodeMessage(tenCards))).toEqual({ ok: true, message: tenCards });
+  });
+
+  it('rejects a loadout with more than 32 cards', () => {
+    const tooMany: LoadoutMessage = {
+      type: 'loadout',
+      playerId: 'p1',
+      weaponId: 1,
+      cards: Array.from({ length: 33 }, (_, index) => ({ cardId: `card_${index}`, stacks: 1 })),
+    };
+
+    expect(() => encodeMessage(tooMany)).toThrow(/at most 32 cards/);
+  });
+
   it('round-trips a ready toggle', () => {
     expect(decodeMessage(encodeMessage({ ...ready, ready: false }))).toEqual({
       ok: true,

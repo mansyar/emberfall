@@ -93,6 +93,28 @@ describe('buildOffer', () => {
     }
   });
 
+  it('keeps an unpicked weapon card eligible after one weapon is picked', () => {
+    const loadout = { w_scatter: 1 };
+    let needleOffered = false;
+
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const offer = buildOffer(CARDS, loadout, createRng(seed));
+      expect(offer).not.toContain('w_scatter');
+      if (offer.includes('w_needle')) {
+        needleOffered = true;
+      }
+    }
+    expect(needleOffered).toBe(true);
+  });
+
+  it('allows picking an unpicked weapon card after another weapon was picked', () => {
+    expect(pickFromOffer(CARDS, { w_scatter: 1 }, ['w_needle'], 'w_needle')).toEqual({
+      ok: true,
+      loadout: { w_scatter: 1, w_needle: 1 },
+      tag: 2,
+    });
+  });
+
   it('does not treat a neutral tag as an owned synergy', () => {
     const small: readonly CardDefinition[] = [
       { id: 'neutral', tag: 0, maxStacks: 2, modifiers: {} },

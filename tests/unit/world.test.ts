@@ -1368,7 +1368,7 @@ describe('weapon loadouts (FR-3, FR-5, AC-2, AC-3)', () => {
     expect(state.tag).toBe(2);
   });
 
-  it('records picked weapons permanently for offer exclusion', () => {
+  it('excludes only the picked weapon card from later offers', () => {
     const world = dawnWorld();
     const state = world.players.get('p1');
     if (state === undefined) {
@@ -1380,12 +1380,16 @@ describe('weapon loadouts (FR-3, FR-5, AC-2, AC-3)', () => {
     expect(state.weaponId).toBe(NEEDLE.id);
 
     state.picksRemaining = 1;
+    let scatterOffered = false;
     for (let seed = 0; seed < 15; seed += 1) {
       world.random = () => seed / 15;
       beginDawnOffer(world, 'p1');
       expect(state.offer).not.toContain('w_needle');
-      expect(state.offer).not.toContain('w_scatter');
+      if (state.offer.includes('w_scatter')) {
+        scatterOffered = true;
+      }
     }
+    expect(scatterOffered).toBe(true);
   });
 
   it('restores the pistol and clears picked history on restart', () => {

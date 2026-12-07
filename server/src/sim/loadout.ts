@@ -61,16 +61,10 @@ export function buildOffer(
   loadout: Loadout,
   random: () => number,
 ): readonly string[] {
-  // A weapon is a permanent run choice: once one weapon card is recorded, no
-  // weapon-replacing card may ever appear in a later offer.
-  const weaponPicked = cards.some(
-    (card) => card.replacesWeaponId !== undefined && stacksOf(loadout, card.id) > 0,
-  );
-  const valid = cards.filter(
-    (card) =>
-      stacksOf(loadout, card.id) < card.maxStacks &&
-      !(weaponPicked && card.replacesWeaponId !== undefined),
-  );
+  // A picked weapon card stays in `loadout` at `maxStacks: 1` as permanent
+  // per-run exclusion history: `stacksOf < maxStacks` keeps that card out of
+  // later offers while other, unpicked weapon cards remain eligible.
+  const valid = cards.filter((card) => stacksOf(loadout, card.id) < card.maxStacks);
   if (valid.length === 0) {
     return [];
   }

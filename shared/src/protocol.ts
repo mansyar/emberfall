@@ -14,8 +14,7 @@
  * snapshot's flare charge. v7 adds a server timestamp and boss block to the
  * snapshot and the immediate boss-attack event. v8 carries the active weapon's
  * one-byte wire id on shots, shot events, snapshot players, and loadouts. An
- * older peer is rejected with `version_mismatch`; a v6 server keeps serving
- * other rooms.
+ * older peer is rejected with `version_mismatch`.
  */
 export const PROTOCOL_VERSION = 8;
 

@@ -31,8 +31,7 @@ import { createPropsLayer } from './world';
 const ENEMY_BAR_WIDTH_PX = 20;
 const ENEMY_BAR_HEIGHT_PX = 3;
 
-// Weapon-distinct bolt shapes (FR-6). Kept here because game/constants.ts is
-// outside this phase's touch set.
+// Distinct pellet and bolt colors keep each weapon's fire readable.
 const SCATTER_PELLET_COLOR = 0xff8a2b;
 const SCATTER_TRAIL_COLOR = 0xffb347;
 const NEEDLE_CORE_COLOR = 0xfff6df;

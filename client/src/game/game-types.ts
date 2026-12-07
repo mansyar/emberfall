@@ -244,7 +244,7 @@ export interface GameInternals {
   phase: number;
   remainingMs: number;
   loadout: Loadout;
-  /** The equipped weapon, resolved from snapshot/loadout wire ids for Phase 5's HUD and audio. */
+  /** The equipped weapon, resolved from snapshot/loadout wire ids for the HUD and audio. */
   activeWeapon: WeaponProfile;
   stats: PlayerStats;
   conditions: ResolvedConditions;

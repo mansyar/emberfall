@@ -508,7 +508,7 @@ export class Game implements GameInternals {
     this.arena?.light.setRadius(lightRadiusPx);
   }
 
-  /** The optional wire id lets Phase 5 forward `LoadoutMessage.weaponId` here. */
+  /** Applies the private loadout, including the active weapon from its wire id. */
   applyLoadout(cards: readonly LoadoutCard[], weaponId?: number): void {
     applyLoadoutTo(this, cards, weaponId);
   }

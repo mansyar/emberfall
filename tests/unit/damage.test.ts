@@ -572,4 +572,64 @@ describe('per-weapon hit validation (AC-5)', () => {
     expect(shooter.weaponId).toBe(DEFAULT_WEAPON_ID);
     expect(hitAt(world, enemy, 0).accepted).toBe(true);
   });
+
+  it('hits six distinct enemies with one Scattergun sequence and rejects a seventh', () => {
+    const world = shooterWithWeapon(SCATTER.id);
+    const enemies = Array.from({ length: SCATTER.pellets + 1 }, (_, index) =>
+      shade(index + 1, { hp: 1000, maxHp: 1000 }),
+    );
+    world.enemies = enemies;
+    const origin = { x: 100, y: 300 };
+
+    expect(registerShot(world, SHOOTER, 1, origin)).toBe(true);
+    for (const [index, enemy] of enemies.slice(0, SCATTER.pellets).entries()) {
+      expect(hitAt(world, enemy, index, SCATTER.damage, origin, 1)).toEqual({
+        accepted: true,
+        enemyHp: 1000 - SCATTER.damage,
+        killed: false,
+      });
+    }
+
+    const seventh = enemies[SCATTER.pellets];
+    if (seventh === undefined) {
+      throw new Error('The fixture must provide a seventh enemy.');
+    }
+    expect(hitAt(world, seventh, SCATTER.pellets, SCATTER.damage, origin, 1)).toEqual({
+      accepted: false,
+      reason: 'pierce',
+      enemyHp: 1000,
+    });
+  });
+
+  it('splits one Scattergun sequence across two enemies up to six total hits', () => {
+    const world = shooterWithWeapon(SCATTER.id);
+    const enemies = [
+      shade(1, { hp: 1000, maxHp: 1000 }),
+      shade(2, { hp: 1000, maxHp: 1000 }),
+      shade(3, { hp: 1000, maxHp: 1000 }),
+    ];
+    world.enemies = enemies;
+    const origin = { x: 100, y: 300 };
+
+    expect(registerShot(world, SHOOTER, 1, origin)).toBe(true);
+    for (let hit = 0; hit < SCATTER.pellets; hit += 1) {
+      const enemy = hit < 3 ? enemies[0] : enemies[1];
+      if (enemy === undefined) {
+        throw new Error('The fixture must provide two targets.');
+      }
+      expect(hitAt(world, enemy, hit, SCATTER.damage, origin, 1).accepted).toBe(true);
+    }
+    expect(enemies[0]?.hp).toBe(1000 - 3 * SCATTER.damage);
+    expect(enemies[1]?.hp).toBe(1000 - 3 * SCATTER.damage);
+
+    const third = enemies[2];
+    if (third === undefined) {
+      throw new Error('The fixture must provide a third enemy.');
+    }
+    expect(hitAt(world, third, SCATTER.pellets, SCATTER.damage, origin, 1)).toEqual({
+      accepted: false,
+      reason: 'pierce',
+      enemyHp: 1000,
+    });
+  });
 });
