@@ -111,10 +111,13 @@
 - **Covers:** FR-9, NFR-1, AC-9, AC-10
 - **Touches:** `server/src/dev.ts`, `client/src/dev/autocomplete.ts`, `tests/unit/*.test.ts`, `tests/e2e/*.spec.ts`
 - **Verification:** `bun run verify && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** f27238c
+- **Evidence:** conductor/tracks/20261208-flame-wand-chain-spark/verification/phase-6.md
 
-- [ ] **P6.T1: Verify dev console weapon/card commands and autocomplete** — covers: FR-9, AC-9
-  - [ ] **P6.T1.1: Add unit tests confirming `weapon flamewand`, `weapon spark`, `card kindling`, `card wildfire`, `card w_flame`, and `card w_spark` work under `DEV_TOOLS=1` and appear in client autocomplete**
-  - [ ] **P6.T1.2: Update `server/src/dev.ts` or `client/src/dev/autocomplete.ts` if any static lists need the new IDs**
-- [ ] **P6.T2: Verify 2-client Playwright E2E smoke on protocol v9** — covers: AC-10
-  - [ ] **P6.T2.1: Run `bun run test:e2e:smoke` and fix any protocol v9 fixture expectations**
+- [x] **P6.T1: Verify dev console weapon/card commands and autocomplete** — covers: FR-9, AC-9
+  - [x] **P6.T1.1: Add unit tests confirming `weapon flamewand`, `weapon spark`, `card kindling`, `card wildfire`, `card w_flame`, and `card w_spark` work under `DEV_TOOLS=1` and appear in client autocomplete**
+  - [x] **P6.T1.2: Update `server/src/dev.ts` or `client/src/dev/autocomplete.ts` if any static lists need the new IDs**
+- [x] **P6.T2: Verify 2-client Playwright E2E smoke on protocol v9** — covers: AC-10
+  - [x] **P6.T2.1: Run `bun run test:e2e:smoke` and fix any protocol v9 fixture expectations**
