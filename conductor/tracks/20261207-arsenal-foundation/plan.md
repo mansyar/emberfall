@@ -114,3 +114,18 @@
 - [x] **P6.T1: Add server `weapon <id>` dev command and client tab-completion** — covers: FR-8
   - [x] **P6.T1.1: Write failing unit/integration tests for `weapon <id>` (valid IDs, invalid ID error, immediate loadout/snapshot update, and tab-completion)**
   - [x] **P6.T1.2: Implement `weapon` verb in `server/src/dev.ts` and autocomplete in `client/src/dev/autocomplete.ts`**
+
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1, F2, F3, and F4 from Round 1 review.
+- **Depends on:** Phase 6
+- **Covers:** F1, F2, F3, F4
+- **Touches:** `server/src/sim/combat.ts`, `shared/src/codec.ts`, `server/src/sim/loadout.ts`, `client/src/game/game.ts`, `client/src/game/game-types.ts`, `client/src/render/combat.ts`, `shared/src/protocol.ts`, `tests/unit/damage.test.ts`, `tests/unit/protocol.test.ts`, `tests/unit/loadout-offers.test.ts`, `tests/unit/world.test.ts`
+- **Verification:** `bun run verify && bun run test:coverage`
+- **Status:** pending
+
+- [ ] **R1.T1: Resolve F1 (multi-target Scattergun cone hit budget in `acceptHit`)** — covers: F1
+- [ ] **R1.T2: Resolve F2 (raise `MAX_LOADOUT_CARDS` from 8 to 32 in `codec.ts`)** — covers: F2
+- [ ] **R1.T3: Resolve F3 (allow unpicked weapon cards in `buildOffer` while excluding picked ones)** — covers: F3
+- [ ] **R1.T4: Resolve F4 (clean up stale phase-scaffolding and protocol-version comments)** — covers: F4
