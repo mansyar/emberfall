@@ -266,7 +266,7 @@ export interface ChainArcMessage {
   readonly type: 'chainArc';
   readonly playerId: string;
   readonly seq: number;
-  /** Polyline points in world space; the first one is the shot origin. */
+  /** Polyline points in world space; the first one is the primary target's position. */
   readonly points: readonly Vec2[];
 }
 

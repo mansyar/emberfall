@@ -187,7 +187,15 @@ export interface EnemyContactEvent {
 
 /** Why a hit report was refused; the client only learns accepted or not. */
 export type HitRejection =
-  'rate' | 'duplicate' | 'pierce' | 'no_enemy' | 'shield' | 'damage' | 'range' | 'downed';
+  | 'rate'
+  | 'duplicate'
+  | 'pierce'
+  | 'no_enemy'
+  | 'shield'
+  | 'damage'
+  | 'range'
+  | 'downed'
+  | 'weapon';
 
 /** The verdict on one hit report. A rejection never changes enemy HP. */
 export type HitOutcome =

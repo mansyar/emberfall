@@ -157,4 +157,35 @@ describe('Phase 4 shot and hit wiring', () => {
     expect(jumped.accepted).toBe(true);
     expect(asChainArc(await observerArc).points.length).toBe(arc.points.length);
   });
+
+  it('does not broadcast a shotEvent for a rate-limited Flame Wand shot', async () => {
+    const ada = await join('Ada');
+    const bob = await join('Bob', ada.roomCode);
+    await placeShooter(ada);
+    await dev(ada.client, 'weapon flamewand');
+
+    const firstEvent = bob.client.waitFor((message) => message.type === 'shotEvent');
+    ada.client.send({
+      type: 'shot',
+      playerId: ada.playerId,
+      seq: 1,
+      x: 640,
+      y: 300,
+      aim: 0,
+      weaponId: FLAME_WAND.wireId,
+    });
+    await firstEvent;
+
+    const throttledEvent = bob.client.waitFor((message) => message.type === 'shotEvent', 400);
+    ada.client.send({
+      type: 'shot',
+      playerId: ada.playerId,
+      seq: 2,
+      x: 640,
+      y: 300,
+      aim: 0,
+      weaponId: FLAME_WAND.wireId,
+    });
+    await expect(throttledEvent).rejects.toThrow('Timed out');
+  });
 });

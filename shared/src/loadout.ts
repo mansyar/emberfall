@@ -50,7 +50,7 @@ export interface WeaponProfile {
   readonly reloadMs: number;
   /** How the weapon reaches its targets. Defaults to `'projectile'`. */
   readonly kind?: 'projectile' | 'cone' | 'chain';
-  /** Cone half-angle in degrees, used only by cone weapons. */
+  /** Full cone angle in degrees, used only by cone weapons. */
   readonly coneAngleDeg?: number;
   /** Chains before card pierce is added, used only by chain weapons. */
   readonly baseChainCount?: number;
@@ -94,7 +94,7 @@ export interface PlayerStats {
   readonly projectileRadius: number;
   /** Active weapon delivery: projectile, cone, or chain. */
   readonly weaponKind: 'projectile' | 'cone' | 'chain';
-  /** Cone half-angle in degrees; zero for non-cone weapons. */
+  /** Full cone angle in degrees; zero for non-cone weapons. */
   readonly coneAngleDeg: number;
   /** Chain hops including pierce; zero for non-chain weapons. */
   readonly chainJumps: number;

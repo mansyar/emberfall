@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CINDER, EMBER, SHADE, WARDEN, bossByKind } from '@emberfall/content';
+import { CINDER, EMBER, EMBER_PISTOL, SHADE, WARDEN, bossByKind } from '@emberfall/content';
 import { BOSS_ATTACK_KIND, BOSS_STATE, NIGHT_PHASE, createRng } from '@emberfall/shared';
 
 import {
@@ -328,7 +328,7 @@ describe('Wildfire spread', () => {
     const world = worldWith(source, near);
     const shooter = ensurePlayer(world, SHOOTER);
     shooter.loadout = { wildfire: 1 };
-    shooter.weaponId = 'flamewand';
+    shooter.weaponId = EMBER_PISTOL.id;
     applyBurnToEnemy(world, source, 3, 3000, SHOOTER, 1);
 
     const outcome = acceptHit(world, SHOOTER, source.id, 2, { x: 100, y: 300 }, 0);

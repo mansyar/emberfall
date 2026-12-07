@@ -730,6 +730,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
       });
     }
 
+    // A refused cone tick must not fan out VFX and audio to other players.
+    // Non-cone weapons report reason 'weapon' and still broadcast normally.
+    if (cone.reason !== undefined && cone.reason !== 'weapon') {
+      return;
+    }
+
     const sockets = socketsByRoom.get(room.code);
     if (sockets === undefined || sockets.size <= 1) {
       return;

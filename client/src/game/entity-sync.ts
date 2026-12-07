@@ -214,6 +214,7 @@ export class EntitySync {
       visual.destroy();
       self.enemyVisuals.delete(id);
       self.enemyMotion.delete(id);
+      self.burnGateAtMs.delete(burnGateKey('enemy', id));
     }
   }
 

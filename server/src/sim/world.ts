@@ -373,6 +373,7 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
   world.shotOrigins.clear();
   world.hitBodies.clear();
   world.hitTimes.clear();
+  world.coneLastTickAtMs.clear();
   for (const state of world.players.values()) {
     state.stokeStartMs = null;
   }

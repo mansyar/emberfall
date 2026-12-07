@@ -109,7 +109,7 @@ export const CARDS_DATA: readonly Card[] = [
   {
     id: 'kindling',
     name: 'Kindling',
-    description: 'Burns deal three more damage per second and last three seconds longer.',
+    description: 'Hits ignite for 3 s. +3 burn damage per second per stack.',
     tag: 1,
     maxStacks: 2,
     modifiers: { burnDamagePerSecond: 3, burnDurationMs: 3000 },

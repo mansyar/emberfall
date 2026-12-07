@@ -273,10 +273,16 @@ export function acceptHit(
   }
 
   const stats = statsFor(shooter.loadout, CARDS, shooter.weaponId);
+  // Cone hits are resolved server-side; a client-reported hit while holding a
+  // Flame Wand would otherwise add unauthorised direct damage and Burn.
+  if (stats.weaponKind === 'cone') {
+    return { accepted: false, reason: 'weapon', enemyHp };
+  }
   // One shot may spend `pellets * (pierce + 1)` hits: each pellet may strike a
   // body once, and a piercing projectile may cross that many distinct bodies.
+  // Chain jumps account for extra targets, so they never spend pierce slots.
   const pellets = Math.max(1, stats.pellets);
-  const pierce = Math.max(0, stats.pierce);
+  const pierce = stats.weaponKind === 'chain' ? 0 : Math.max(0, stats.pierce);
   const hitsPerShot = pellets * (pierce + 1);
   // Last Ember is roster state: only the server's down count may lift the
   // ceiling, by the same bonus the client applies to its damage report.
@@ -434,7 +440,7 @@ function resolveChainHops(
   const arc: ChainArcMessage = {
     type: 'chainArc',
     playerId,
-    seq: seq ?? 0,
+    seq: seq !== undefined && seq > 0 ? seq : 1,
     points,
   };
   return { chainHits, chainArc: arc };
@@ -481,7 +487,10 @@ export function resolveConeShot(
   const damage = stats.damage * (insideLight ? 1 : stats.outsideLightDamageMultiplier) * lastEmber;
 
   const hits: ResolvedHit[] = [];
-  for (const enemy of world.enemies) {
+  // Lethal hits remove enemies from world.enemies, so iterate a snapshot or the
+  // body shifted into the spliced index would be skipped.
+  const targets = world.enemies.slice();
+  for (const enemy of targets) {
     if (
       enemy.hp <= 0 ||
       !coneContains(from, aimRad, enemy, bodyRadius(enemy), stats.range, stats.coneAngleDeg)

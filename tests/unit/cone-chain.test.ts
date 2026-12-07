@@ -5,14 +5,22 @@
  * and HitResult payloads. These tests are the contract for the implementation.
  */
 import { describe, expect, it } from 'vitest';
-import { CHAIN_SPARK, FLAME_WAND, SHADE, WARDEN } from '@emberfall/content';
-import { BOSS_ATTACK_KIND, BOSS_STATE, NIGHT_PHASE, createRng, type Vec2 } from '@emberfall/shared';
+import { CHAIN_SPARK, EMBER_PISTOL, FLAME_WAND, SHADE, WARDEN } from '@emberfall/content';
+import {
+  BOSS_ATTACK_KIND,
+  BOSS_STATE,
+  NIGHT_PHASE,
+  createRng,
+  encodeMessage,
+  type Vec2,
+} from '@emberfall/shared';
 import {
   acceptHit,
   createWorld,
   ensurePlayer,
   registerShot,
   resolveConeShot,
+  restartRun,
 } from '../../server/src/sim/world.ts';
 import { spawnBoss } from '../../server/src/sim/boss.ts';
 import type { EnemyState, WorldState } from '../../server/src/sim/world-types.ts';
@@ -70,6 +78,21 @@ describe('resolveConeShot (FR-5 / AC-5)', () => {
     expect(behind.hp).toBe(1000);
     expect(aside.hp).toBe(1000);
     expect(far.hp).toBe(1000);
+  });
+
+  it('hits the next enemy after a lethal hit removes the first one from the cone', () => {
+    const { world } = worldWithShooter();
+    const first = enemy(1, 700, 300, { hp: 3, maxHp: 3 });
+    const second = enemy(2, 740, 300, { hp: 3, maxHp: 3 });
+    world.enemies.push(first, second);
+
+    const result = coneHits(world, 0, 0);
+    expect(result.hits.map((hit) => hit.enemyId)).toEqual([1, 2]);
+    expect(result.hits.map((hit) => (hit.outcome.accepted ? hit.outcome.killed : false))).toEqual([
+      true,
+      true,
+    ]);
+    expect(world.enemies).toEqual([]);
   });
 
   it('accounts for target radius when grazing the cone edge and the range boundary', () => {
@@ -151,6 +174,19 @@ describe('resolveConeShot (FR-5 / AC-5)', () => {
     expect(coneHits(world, 0, 122).accepted).toBe(true);
   });
 
+  it('clears the cone rate guard when the run restarts', () => {
+    const { world } = worldWithShooter();
+    expect(coneHits(world, 0, 0).accepted).toBe(true);
+    expect(coneHits(world, 0, 50).reason).toBe('rate');
+
+    restartRun(world, [{ id: SHOOTER, x: 640, y: 300 }]);
+    expect(world.coneLastTickAtMs.size).toBe(0);
+    const shooter = ensurePlayer(world, SHOOTER);
+    shooter.weaponId = FLAME_WAND.id;
+    shooter.lastPosition = { x: 640, y: 300 };
+    expect(coneHits(world, 0, 50).accepted).toBe(true);
+  });
+
   it('rejects cone ticks from downed shooters and outside night', () => {
     const { world, shooter } = worldWithShooter();
     shooter.downed = true;
@@ -176,6 +212,49 @@ describe('chain spark jumps (FR-7 / AC-7)', () => {
   ) {
     return acceptHit(world, SHOOTER, target.id, 10, { x: 640, y: 300 }, nowMs, seq);
   }
+
+  it('rejects a client-reported hit while holding a Flame Wand', () => {
+    const { world } = worldWithShooter(FLAME_WAND.id);
+    const target = enemy(1, 740, 300);
+    world.enemies.push(target);
+
+    const result = acceptHit(world, SHOOTER, target.id, 3, { x: 640, y: 300 }, 0, 1);
+    expect(result).toEqual({ accepted: false, reason: 'weapon', enemyHp: 1000 });
+    expect(target.hp).toBe(1000);
+    expect(target.burn).toBeNull();
+  });
+
+  it('rejects a second primary Chain Spark hit on the same sequence', () => {
+    const { world } = chainWorld({ through_and_through: 1 });
+    const primary = enemy(1, 740, 300);
+    const other = enemy(2, 1100, 300);
+    world.enemies.push(primary, other);
+    expect(primaryHit(world, primary, 0)).toMatchObject({ accepted: true });
+
+    const forged = acceptHit(world, SHOOTER, other.id, 10, { x: 640, y: 300 }, 0, 1);
+    expect(forged).toEqual({ accepted: false, reason: 'pierce', enemyHp: 1000 });
+    expect(other.hp).toBe(1000);
+  });
+
+  it('encodes the chain arc when the hit sequence is zero or omitted', () => {
+    const encodedSeq = (seq?: number): number => {
+      const { world } = chainWorld();
+      const primary = enemy(1, 740, 300);
+      const neighbour = enemy(2, 830, 300);
+      world.enemies.push(primary, neighbour);
+      const outcome = acceptHit(world, SHOOTER, primary.id, 10, { x: 640, y: 300 }, 0, seq);
+      const arc = outcome.chainArc;
+      expect(arc).toBeDefined();
+      if (arc === undefined) {
+        throw new Error('Expected a chain arc');
+      }
+      expect(() => encodeMessage(arc)).not.toThrow();
+      return arc.seq;
+    };
+
+    expect(encodedSeq(0)).toBe(1);
+    expect(encodedSeq()).toBe(1);
+  });
 
   it('jumps to the nearest unvisited enemies and emits an ordered two-point-or-more arc', () => {
     const { world } = chainWorld();
@@ -274,7 +353,7 @@ describe('chain spark jumps (FR-7 / AC-7)', () => {
   });
 
   it('leaves non-chain hit outcomes unchanged', () => {
-    const { world } = worldWithShooter(FLAME_WAND.id);
+    const { world } = worldWithShooter(EMBER_PISTOL.id);
     const target = enemy(1, 740, 300);
     world.enemies.push(target);
     const result = acceptHit(world, SHOOTER, 1, 3, { x: 640, y: 300 }, 0, 1);
