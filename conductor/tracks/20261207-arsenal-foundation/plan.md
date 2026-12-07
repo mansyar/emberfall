@@ -52,14 +52,17 @@
 - **Covers:** FR-3, FR-5, AC-2, AC-3, AC-5, NFR-1
 - **Touches:** `server/src/sim/loadout.ts`, `server/src/sim/combat.ts`, `server/src/sim/world.ts`, `server/src/sim/world-types.ts`, `server/src/sim/world-helpers.ts`, `server/src/sim/nights.ts`, `server/src/rooms.ts`, `tests/unit/loadout-offers.test.ts`, `tests/unit/damage.test.ts`, `tests/unit/world.test.ts`, `tests/integration/combat-loop.test.ts`, `tests/integration/dawn-cards.test.ts`, `tests/integration/restart-leave.test.ts`
 - **Verification:** `bun run verify && bun run test:coverage`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 1650310
+- **Evidence:** conductor/tracks/20261207-arsenal-foundation/verification/phase-3.md
 
-- [ ] **P3.T1: Implement weapon replacement, offer exclusion, neutral tag handling, and run-restart reset** — covers: FR-3
-  - [ ] **P3.T1.1: Write failing unit/integration tests for weapon swap keeping passive stacks, permanent weapon card exclusion per run, neutral `tag: 0` handling in `buildOffer`/`autoPickCard`/snapshot, and reset to `ember_pistol` on restart**
-  - [ ] **P3.T1.2: Update `server/src/sim/loadout.ts`, `world.ts`, `nights.ts`, and `rooms.ts` to track `weaponId` and handle weapon card picks**
-- [ ] **P3.T2: Implement weapon-aware multi-pellet and pierce validation in `acceptHit`** — covers: FR-5
-  - [ ] **P3.T2.1: Write failing unit/integration tests for 6-pellet Scattergun same-target bursts, 7th-pellet rejection, base-2 Needle Bow pierce + `Through and Through`, per-weapon range/damage ceilings, and Warden shield interaction**
-  - [ ] **P3.T2.2: Update `server/src/sim/combat.ts` and `world-helpers.ts` to validate per-sequence pellet/pierce hit budgets, weapon range/damage ceilings, and hit rate-limit headroom**
+- [x] **P3.T1: Implement weapon replacement, offer exclusion, neutral tag handling, and run-restart reset** — covers: FR-3
+  - [x] **P3.T1.1: Write failing unit/integration tests for weapon swap keeping passive stacks, permanent weapon card exclusion per run, neutral `tag: 0` handling in `buildOffer`/`autoPickCard`/snapshot, and reset to `ember_pistol` on restart**
+  - [x] **P3.T1.2: Update `server/src/sim/loadout.ts`, `world.ts`, `nights.ts`, and `rooms.ts` to track `weaponId` and handle weapon card picks**
+- [x] **P3.T2: Implement weapon-aware multi-pellet and pierce validation in `acceptHit`** — covers: FR-5
+  - [x] **P3.T2.1: Write failing unit/integration tests for 6-pellet Scattergun same-target bursts, 7th-pellet rejection, base-2 Needle Bow pierce + `Through and Through`, per-weapon range/damage ceilings, and Warden shield interaction**
+  - [x] **P3.T2.2: Update `server/src/sim/combat.ts` and `world-helpers.ts` to validate per-sequence pellet/pierce hit budgets, weapon range/damage ceilings, and hit rate-limit headroom**
 
 ## Phase 4: Client Multi-Pellet Firing, Dynamic Ammo, and Weapon Visuals
 
