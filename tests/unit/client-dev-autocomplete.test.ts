@@ -1,3 +1,4 @@
+import { CARDS, WEAPONS } from '@emberfall/content';
 import { describe, expect, it } from 'vitest';
 
 import { completeDevCommand, DEV_VERBS } from '../../client/src/dev/autocomplete';
@@ -63,5 +64,25 @@ describe('completeDevCommand', () => {
     expect(completeDevCommand('weapon n')).toBe('weapon needle');
     expect(completeDevCommand('weapon sc')).toBe('weapon scatter');
     expect(completeDevCommand('weapon zzz')).toBeNull();
+  });
+
+  // NFR-1 / AC-10: the completion list is read from content, not hardcoded.
+  it('completes the flame wand and chain spark weapon ids after `weapon`', () => {
+    expect(completeDevCommand('weapon f')).toBe('weapon flamewand');
+    expect(completeDevCommand('weapon flame')).toBe('weapon flamewand');
+    expect(completeDevCommand('weapon sp')).toBe('weapon spark');
+    for (const id of ['flamewand', 'spark']) {
+      expect(WEAPONS.map((weapon) => weapon.id)).toContain(id);
+    }
+  });
+
+  it('completes the new burn and weapon card ids after `card`', () => {
+    expect(completeDevCommand('card kind')).toBe('card kindling');
+    expect(completeDevCommand('card wild')).toBe('card wildfire');
+    expect(completeDevCommand('card w_fl')).toBe('card w_flame');
+    expect(completeDevCommand('card w_sp')).toBe('card w_spark');
+    for (const id of ['kindling', 'wildfire', 'w_flame', 'w_spark']) {
+      expect(CARDS.map((card) => card.id)).toContain(id);
+    }
   });
 });
