@@ -64,14 +64,18 @@
 - **Covers:** FR-5, FR-6, NFR-1, NFR-2, NFR-3, AC-5, AC-6
 - **Touches:** `server/src/server.ts`, `tests/integration/combat-state.test.ts`, `tests/integration/dev-console.test.ts`
 - **Verification:** `bun run verify && bun run test:coverage`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Relay server-clamped shot origin in `SHOT_EVENT`** — covers: FR-6, AC-6
-  - [ ] **P3.T1.1: Write regression test sending an out-of-range shot origin and asserting the relayed `SHOT_EVENT` origin is clamped**
-  - [ ] **P3.T1.2: Update `server/src/server.ts` shot handler to relay the clamped origin returned by `registerShot` / `clampShotOrigin`**
-- [ ] **P3.T2: Add dev-log room-sweep test seam and integration test** — covers: FR-5, AC-5
-  - [ ] **P3.T2.1: Expose a minimal sweep trigger/seam on the server instance in `server/src/server.ts` for room cleanup**
-  - [ ] **P3.T2.2: Add integration test in `tests/integration/dev-console.test.ts` proving expired room sweep deletes its `devLogs` entry and handles empty rooms safely**
+- [x] **P3.T1: Relay server-clamped shot origin in `SHOT_EVENT`** — covers: FR-6, AC-6
+  - [x] **P3.T1.1: Write regression test sending an out-of-range shot origin and asserting the relayed `SHOT_EVENT` origin is clamped**
+  - [x] **P3.T1.2: Update `server/src/server.ts` shot handler to relay the clamped origin returned by `registerShot` / `clampShotOrigin`**
+- [x] **P3.T2: Add dev-log room-sweep test seam and integration test** — covers: FR-5, AC-5
+  - [x] **P3.T2.1: Expose a minimal sweep trigger/seam on the server instance in `server/src/server.ts` for room cleanup**
+  - [x] **P3.T2.2: Add integration test in `tests/integration/dev-console.test.ts` proving expired room sweep deletes its `devLogs` entry and handles empty rooms safely**
+
+**Result:** verified
+**Checkpoint:** 49d6081
+**Evidence:** conductor/tracks/20261207-sim-client-cleanup/verification/phase-3.md
 
 ## Phase 4: CI Actions Upgrade & Revive Flake Hardening
 
