@@ -95,7 +95,13 @@ interface SocketData {
 
 type Socket = ServerWebSocket<SocketData>;
 
-export type GameServer = Server<SocketData>;
+/** The server handle plus the deterministic cleanup seams used by integration tests. */
+export type GameServer = Server<SocketData> & {
+  /** Sweeps expired rooms now; `nowMs` injects a clock past the idle TTL. */
+  readonly sweepRooms: (nowMs?: number) => string[];
+  /** Read-only probe for whether a room still owns a dev log. */
+  readonly hasDevLog: (roomCode: string) => boolean;
+};
 
 export interface ServerOptions {
   /** 0 lets the OS pick a port, which tests and the smoke script rely on. */
@@ -112,6 +118,22 @@ export interface ServerOptions {
   readonly revive?: ReviveSettings;
   /** Dev console gate; defaults to `DEV_TOOLS === '1'` and must never be set in production. */
   readonly devTools?: boolean;
+}
+
+/** Narrows the dev sweep JSON body; external input must be checked before use. */
+function parseSweepBody(value: unknown): { nowMs: number; roomCode: string } | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const candidate = value as { nowMs?: unknown; roomCode?: unknown };
+  if (
+    typeof candidate.nowMs !== 'number' ||
+    !Number.isFinite(candidate.nowMs) ||
+    typeof candidate.roomCode !== 'string'
+  ) {
+    return null;
+  }
+  return { nowMs: candidate.nowMs, roomCode: candidate.roomCode };
 }
 
 /** True when `path` is an existing regular file; a bad segment is just absent. */
@@ -627,6 +649,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
   /**
    * Validates a shot sequence, then relays the trail to the rest of the room.
+   * Observers receive the server-clamped origin, never the forged client muzzle.
    * The sender already drew its own trail, so it gets no echo.
    */
   function handleShot(socket: Socket, message: ShotMessage): void {
@@ -665,8 +688,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'shotEvent',
       playerId,
       seq: message.seq,
-      x: message.x,
-      y: message.y,
+      x: origin.x,
+      y: origin.y,
       aim: message.aim,
     };
     let frame: Uint8Array;
@@ -1211,9 +1234,22 @@ export function createServer(options: ServerOptions = {}): GameServer {
     }
   }
 
+  /** Removes rooms idle past the TTL, including their dev logs and combat state. */
+  function sweepRooms(nowMs: number = Date.now()): string[] {
+    const swept: string[] = [];
+    for (const code of registry.sweep(nowMs)) {
+      socketsByRoom.delete(code);
+      worlds.delete(code);
+      devLogs.delete(code);
+      restartedRooms.delete(code);
+      swept.push(code);
+    }
+    return swept;
+  }
+
   const server = Bun.serve<SocketData>({
     port: options.port ?? 3000,
-    fetch(request, self) {
+    async fetch(request, self) {
       const { pathname } = new URL(request.url);
 
       if (pathname === '/health') {
@@ -1222,6 +1258,25 @@ export function createServer(options: ServerOptions = {}): GameServer {
           rooms: registry.roomCount,
           players: registry.playerCount,
           uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
+        });
+      }
+
+      // Dev-only test seam: lets integration tests inject the sweep clock and
+      // inspect a room's dev log without reaching into server internals.
+      if (devTools && pathname === '/__dev/sweep') {
+        if (request.method !== 'POST') {
+          return new Response('Method not allowed\n', {
+            status: 405,
+            headers: { allow: 'POST' },
+          });
+        }
+        const body = parseSweepBody(await request.json().catch(() => null));
+        if (body === null) {
+          return new Response('Invalid sweep request\n', { status: 400 });
+        }
+        return Response.json({
+          swept: sweepRooms(body.nowMs),
+          hasDevLog: devLogs.has(body.roomCode),
         });
       }
 
@@ -1328,13 +1383,13 @@ export function createServer(options: ServerOptions = {}): GameServer {
   }, TICK_MS);
 
   const sweepTimer = setInterval(() => {
-    for (const code of registry.sweep(Date.now())) {
-      socketsByRoom.delete(code);
-      worlds.delete(code);
-      devLogs.delete(code);
-      restartedRooms.delete(code);
-    }
+    sweepRooms(Date.now());
   }, SWEEP_INTERVAL_MS);
+
+  const gameServer: GameServer = Object.assign(server, {
+    sweepRooms,
+    hasDevLog: (roomCode: string): boolean => devLogs.has(roomCode),
+  });
 
   const stop = server.stop.bind(server);
   server.stop = (closeActiveConnections?: boolean): Promise<void> => {
@@ -1343,5 +1398,5 @@ export function createServer(options: ServerOptions = {}): GameServer {
     return stop(closeActiveConnections);
   };
 
-  return server;
+  return gameServer;
 }
