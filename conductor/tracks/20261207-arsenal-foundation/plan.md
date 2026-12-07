@@ -14,14 +14,17 @@
 - **Covers:** FR-1, FR-2, AC-1, AC-2, NFR-3
 - **Touches:** `content/src/schemas.ts`, `content/src/weapons.ts`, `content/src/cards.ts`, `content/src/index.ts`, `tests/unit/content.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** a00a847
+- **Evidence:** conductor/tracks/20261207-arsenal-foundation/verification/phase-1.md
 
-- [ ] **P1.T1: Add discriminated `weaponSchema` and weapon catalog (`ember_pistol`, `scatter`, `needle`)** — covers: FR-1
-  - [ ] **P1.T1.1: Write failing content schema tests for weapon fields, unique `wireId`, and lookup helpers**
-  - [ ] **P1.T1.2: Implement `weaponSchema` (`kind: 'projectile'`), `WEAPONS`, `PISTOL` alias, `DEFAULT_WEAPON_ID`, `weaponById`, and `weaponByWireId`**
-- [ ] **P1.T2: Extend `cardSchema` for weapon replacement and neutral tag (`tag: 0`) and add `w_scatter` and `w_needle`** — covers: FR-2
-  - [ ] **P1.T2.1: Write failing content tests for `replacesWeaponId` referential validation and neutral-tag weapon cards**
-  - [ ] **P1.T2.2: Update `cardSchema`, `contentSchema`, and `CARDS_DATA` with `w_scatter` and `w_needle`**
+- [x] **P1.T1: Add discriminated `weaponSchema` and weapon catalog (`ember_pistol`, `scatter`, `needle`)** — covers: FR-1
+  - [x] **P1.T1.1: Write failing content schema tests for weapon fields, unique `wireId`, and lookup helpers**
+  - [x] **P1.T1.2: Implement `weaponSchema` (`kind: 'projectile'`), `WEAPONS`, `PISTOL` alias, `DEFAULT_WEAPON_ID`, `weaponById`, and `weaponByWireId`**
+- [x] **P1.T2: Extend `cardSchema` for weapon replacement and neutral tag (`tag: 0`) and add `w_scatter` and `w_needle`** — covers: FR-2
+  - [x] **P1.T2.1: Write failing content tests for `replacesWeaponId` referential validation and neutral-tag weapon cards**
+  - [x] **P1.T2.2: Update `cardSchema`, `contentSchema`, and `CARDS_DATA` with `w_scatter` and `w_needle`**
 
 ## Phase 2: Shared Loadout Resolution and Protocol v8
 
