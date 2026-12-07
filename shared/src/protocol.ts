@@ -2,6 +2,7 @@
  * The Emberfall wire protocol. Every network message lives here so the client and
  * server cannot drift apart. Frame layouts are in `codec.ts`.
  */
+import type { Vec2 } from './geometry';
 
 /**
  * Bump when a frame layout changes; peers on another version are rejected.
@@ -13,10 +14,11 @@
  * broadcast. v6 adds the stoke intent, the dawn-flare broadcast, and the
  * snapshot's flare charge. v7 adds a server timestamp and boss block to the
  * snapshot and the immediate boss-attack event. v8 carries the active weapon's
- * one-byte wire id on shots, shot events, snapshot players, and loadouts. An
- * older peer is rejected with `version_mismatch`.
+ * one-byte wire id on shots, shot events, snapshot players, and loadouts. v9
+ * carries enemy/boss burning status flags and the `chainArc` event. An older
+ * peer is rejected with `version_mismatch`.
  */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -41,6 +43,14 @@ export const MAX_PROJECTILES = 24;
 
 /** Largest frame the decoder will accept, in bytes (snapshots target < 2 KB). */
 export const MAX_FRAME_BYTES = 8 * 1024;
+
+/** Bit positions in the one-byte enemy/boss status field. Bits 1–7 are reserved. */
+export const ENEMY_STATUS_FLAG = {
+  burning: 1 << 0,
+} as const;
+
+/** Chain arcs carry at most this many points, including the origin. */
+export const MAX_CHAIN_ARC_POINTS = 8;
 
 /**
  * Wire HP ceiling. The base player has 100, and Thicker Cloak can add three
@@ -134,6 +144,7 @@ export const MESSAGE_TAG = {
   stoke: 25,
   flareFired: 26,
   bossAttack: 27,
+  chainArc: 28,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -206,6 +217,8 @@ export interface SnapshotEnemy {
   readonly y: number;
   readonly hp: number;
   readonly maxHp: number;
+  /** Whether this enemy is currently taking burn damage. */
+  readonly burning: boolean;
 }
 
 /** One ember lying on the ground, waiting to be picked up. */
@@ -244,6 +257,17 @@ export interface SnapshotBoss {
   readonly warningMs: number;
   readonly attackKind: BossAttackKind;
   readonly attackImpactMs: number;
+  /** Whether the boss is currently taking burn damage. */
+  readonly burning: boolean;
+}
+
+/** Server → client: the arc drawn when a chain weapon jumps between targets. */
+export interface ChainArcMessage {
+  readonly type: 'chainArc';
+  readonly playerId: string;
+  readonly seq: number;
+  /** Polyline points in world space; the first one is the primary target's position. */
+  readonly points: readonly Vec2[];
 }
 
 /** Server → client: the room state at a tick. */
@@ -500,6 +524,7 @@ export type ServerMessage =
   | HelpPingEventMessage
   | FlareFiredMessage
   | BossAttackMessage
+  | ChainArcMessage
   | RunRestartedMessage
   | PingMessage
   | PongMessage

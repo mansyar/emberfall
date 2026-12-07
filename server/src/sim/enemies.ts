@@ -66,6 +66,7 @@ function createEnemy(
     nextContactAtMs: 0,
     nextAttackAtMs: 0,
     fuseAtMs: 0,
+    burn: null,
   };
   world.nextEnemyId += 1;
   world.enemies.push(enemy);

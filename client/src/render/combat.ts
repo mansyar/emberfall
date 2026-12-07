@@ -39,6 +39,61 @@ const NEEDLE_TRAIL_COLOR = 0xbfefff;
 const SCATTER_TRAIL_LENGTH_PX = 22;
 const NEEDLE_TRAIL_LENGTH_PX = 110;
 
+// Weapon identity colors: warm ember cone and cold cyan-white chain spark.
+const FLAME_CONE_DEEP = 0xe8622c;
+const FLAME_CONE_MID = 0xffb347;
+const FLAME_CONE_CORE = 0xffe9b0;
+const FLAME_CONE_FADE_MS = 160;
+const FLAME_CONE_PIXEL_PX = 4;
+const SPARK_CORE_COLOR = 0xffffff;
+const SPARK_TRAIL_COLOR = 0x8cf4ff;
+const SPARK_TRAIL_LENGTH_PX = 26;
+const CHAIN_ARC_FADE_MS = 200;
+const CHAIN_ARC_PIXEL_PX = 4;
+const CHAIN_ARC_JAG_PX = 6;
+
+/** Pixel-snapped cone outline, grown from the muzzle along its aim. */
+export function coneBurstPolygon(rangePx: number, halfAngleRad: number): number[] {
+  const points: number[] = [0, 0];
+  const steps = 6;
+  for (let step = 0; step <= steps; step += 1) {
+    const angle = -halfAngleRad + (2 * halfAngleRad * step) / steps;
+    points.push(
+      Math.round((Math.cos(angle) * rangePx) / FLAME_CONE_PIXEL_PX) * FLAME_CONE_PIXEL_PX,
+      Math.round((Math.sin(angle) * rangePx) / FLAME_CONE_PIXEL_PX) * FLAME_CONE_PIXEL_PX,
+    );
+  }
+  return points;
+}
+
+/**
+ * Pixel-snapped jagged midpoint between two arc points. Fully deterministic,
+ * so the same arc always redraws the same lightning shape in tests and renders.
+ */
+export function chainArcSegments(
+  points: readonly { readonly x: number; readonly y: number }[],
+): readonly { readonly x: number; readonly y: number }[][] {
+  const segments: Array<Array<{ x: number; y: number }>> = [];
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const from = points[index] as { readonly x: number; readonly y: number };
+    const to = points[index + 1] as { readonly x: number; readonly y: number };
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    const zig = length > 0 ? 1 : 0;
+    const midX = (from.x + to.x) / 2 + (zig ? (-dy / length) * CHAIN_ARC_JAG_PX : 0);
+    const midY = (from.y + to.y) / 2 + (zig ? (dx / length) * CHAIN_ARC_JAG_PX : 0);
+    const snap = (value: number): number =>
+      Math.round(value / CHAIN_ARC_PIXEL_PX) * CHAIN_ARC_PIXEL_PX;
+    segments.push([
+      { x: snap(from.x), y: snap(from.y) },
+      { x: snap(midX), y: snap(midY) },
+      { x: snap(to.x), y: snap(to.y) },
+    ]);
+  }
+  return segments;
+}
+
 /**
  * Fill fraction for an enemy HP bar, or `null` when the bar is hidden. Hidden at
  * full HP (and for a dead or malformed enemy), so a scaled spawn shows no bar
@@ -586,6 +641,19 @@ export class ProjectileVisual {
       } else {
         this.addSprite(texture as Texture, NEEDLE_CORE_COLOR, 16);
       }
+    } else if (weaponId === 'spark') {
+      this.trail
+        .rect(-SPARK_TRAIL_LENGTH_PX, -1, SPARK_TRAIL_LENGTH_PX, 2)
+        .fill({ color: SPARK_TRAIL_COLOR, alpha: 0.5 });
+      if (texture === null) {
+        this.core
+          .poly([-4, 0, 0, -3, 7, 0, 0, 3])
+          .fill(SPARK_CORE_COLOR)
+          .stroke({ width: 1, color: SPARK_TRAIL_COLOR });
+        this.container.addChild(this.trail, this.core);
+      } else {
+        this.addSprite(texture as Texture, SPARK_CORE_COLOR, 14);
+      }
     } else {
       this.trail.rect(-24, -1, 24, 2).fill({ color: COLOR_AMBER, alpha: 0.35 });
       if (texture === null) {
@@ -645,6 +713,17 @@ export class ShotTrailVisual {
         line.rotation = angle;
         this.container.addChild(line);
       }
+    } else if (weaponId === 'spark') {
+      const line = new Graphics();
+      line
+        .moveTo(0, 0)
+        .lineTo(SPARK_TRAIL_LENGTH_PX, 0)
+        .stroke({ width: 2, color: SPARK_TRAIL_COLOR, alpha: 0.95 });
+      line
+        .moveTo(0, 0)
+        .lineTo(SPARK_TRAIL_LENGTH_PX / 2, 0)
+        .stroke({ width: 1, color: SPARK_CORE_COLOR, alpha: 1 });
+      this.container.addChild(line);
     } else {
       const needle = weaponId === 'needle';
       const line = new Graphics();
@@ -666,6 +745,82 @@ export class ShotTrailVisual {
   update(nowMs: number): void {
     const remainingMs = Math.max(0, this.expiresAtMs - nowMs);
     this.container.alpha = remainingMs / SHOT_TRAIL_FADE_MS;
+  }
+
+  get expired(): boolean {
+    return this.container.alpha <= 0;
+  }
+
+  destroy(): void {
+    this.container.destroy({ children: true });
+  }
+}
+
+/**
+ * Short amber flame cone drawn from a muzzle. Three nested pixel-snapped bands
+ * read as a hot core inside a cooler burst and fade in ~160 ms.
+ */
+export class ConeBurstVisual {
+  readonly container = new Container();
+  readonly expiresAtMs: number;
+
+  constructor(x: number, y: number, aim: number, nowMs: number, rangePx = 180, coneAngleDeg = 50) {
+    const halfAngleRad = (coneAngleDeg * Math.PI) / 360;
+    const bands: ReadonlyArray<readonly [number, number, number]> = [
+      [rangePx, FLAME_CONE_DEEP, 0.28],
+      [rangePx * 0.78, FLAME_CONE_MID, 0.5],
+      [rangePx * 0.5, FLAME_CONE_CORE, 0.65],
+    ];
+    for (const [radius, color, alpha] of bands) {
+      const cone = new Graphics();
+      cone.poly(coneBurstPolygon(radius, halfAngleRad)).fill({ color, alpha });
+      this.container.addChild(cone);
+    }
+    this.container.position.set(x, y);
+    this.container.rotation = Math.round(aim * 64) / 64;
+    this.expiresAtMs = nowMs + FLAME_CONE_FADE_MS;
+  }
+
+  update(nowMs: number): void {
+    this.container.alpha = Math.max(0, (this.expiresAtMs - nowMs) / FLAME_CONE_FADE_MS);
+  }
+
+  get expired(): boolean {
+    return this.container.alpha <= 0;
+  }
+
+  destroy(): void {
+    this.container.destroy({ children: true });
+  }
+}
+
+/** Jagged cyan-white lightning drawn between consecutive arc points. */
+export class ChainArcVisual {
+  readonly container = new Container();
+  readonly expiresAtMs: number;
+
+  constructor(points: readonly { readonly x: number; readonly y: number }[], nowMs: number) {
+    for (const segment of chainArcSegments(points)) {
+      for (const [index, point] of segment.entries()) {
+        if (index === 0) continue;
+        const previous = segment[index - 1] as { readonly x: number; readonly y: number };
+        const line = new Graphics();
+        line
+          .moveTo(previous.x, previous.y)
+          .lineTo(point.x, point.y)
+          .stroke({ width: 2, color: SPARK_TRAIL_COLOR, alpha: 0.85 });
+        line
+          .moveTo(previous.x, previous.y)
+          .lineTo(point.x, point.y)
+          .stroke({ width: 1, color: SPARK_CORE_COLOR, alpha: 1 });
+        this.container.addChild(line);
+      }
+    }
+    this.expiresAtMs = nowMs + CHAIN_ARC_FADE_MS;
+  }
+
+  update(nowMs: number): void {
+    this.container.alpha = Math.max(0, (this.expiresAtMs - nowMs) / CHAIN_ARC_FADE_MS);
   }
 
   get expired(): boolean {

@@ -63,6 +63,7 @@ function boss(overrides: Partial<SnapshotBoss> = {}): SnapshotBoss {
     phase: BOSS_PHASE.one,
     state: BOSS_STATE.active,
     shieldUp: true,
+    burning: false,
     weakPointMs: 0,
     enrageMs: 90_000,
     warningMs: 0,
@@ -111,7 +112,7 @@ describe('snapshot music and mix mapping', () => {
       snapshot({
         night: 4,
         fireHp: 25,
-        enemies: [{ id: 1, kind: 1, x: 0, y: 0, hp: 1, maxHp: 1 }],
+        enemies: [{ id: 1, kind: 1, x: 0, y: 0, hp: 1, maxHp: 1, burning: false }],
       }),
       out,
     );

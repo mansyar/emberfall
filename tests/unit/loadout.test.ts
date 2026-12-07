@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EMBER_PISTOL, NEEDLE, SCATTER } from '@emberfall/content';
+import { CHAIN_SPARK, EMBER_PISTOL, FLAME_WAND, NEEDLE, SCATTER } from '@emberfall/content';
 import {
   BASE_DASH_COOLDOWN_MS,
   MIN_DASH_COOLDOWN_MS,
@@ -34,6 +34,13 @@ const cards: readonly CardDefinition[] = [
     maxStacks: 2,
     modifiers: { outsideLightDamagePct: 0.1, outsideLightSpeedPct: 0.05 },
   },
+  {
+    id: 'kindling',
+    tag: 1,
+    maxStacks: 2,
+    modifiers: { burnDamagePerSecond: 3, burnDurationMs: 3000 },
+  },
+  { id: 'wildfire', tag: 1, maxStacks: 1, modifiers: { burnSpreadCount: 1 } },
 ];
 
 describe('computeStats', () => {
@@ -53,6 +60,13 @@ describe('computeStats', () => {
       range: 520,
       projectileSpeed: 600,
       projectileRadius: 3,
+      weaponKind: 'projectile',
+      coneAngleDeg: 0,
+      chainJumps: 0,
+      chainRangePx: 0,
+      burnDamagePerSecond: 0,
+      burnDurationMs: 0,
+      burnSpreadCount: 0,
       regenInsidePerSecond: 0,
       lightRadiusFlat: 0,
       dashCooldownMs: BASE_DASH_COOLDOWN_MS,
@@ -181,5 +195,46 @@ describe('computeStats', () => {
     expect(scatter.pierce).toBe(1);
     expect(needle.maxHp).toBe(scatter.maxHp);
     expect(needle.lightRadiusFlat).toBe(scatter.lightRadiusFlat);
+  });
+
+  it('scales Flame Wand burn DPS with Kindling stacks and Sharpened Embers', () => {
+    // AC-3: 3 innate + 2 x 3 Kindling, all scaled by +20% damage.
+    const stats = computeStats(
+      { ...base, weapon: FLAME_WAND },
+      { kindling: 2, sharpened_embers: 1 },
+      cards,
+    );
+
+    expect(stats.weaponKind).toBe('cone');
+    expect(stats.coneAngleDeg).toBe(50);
+    expect(stats.burnDamagePerSecond).toBeCloseTo(10.8);
+    expect(stats.burnDurationMs).toBe(3000);
+  });
+
+  it('adds a Wildfire stack to burn spread without changing burn DPS', () => {
+    const stats = computeStats({ ...base, weapon: FLAME_WAND }, { wildfire: 1 }, cards);
+
+    expect(stats.burnSpreadCount).toBe(1);
+    expect(stats.burnDamagePerSecond).toBe(3);
+  });
+
+  it('adds pierce to Chain Spark jumps but not to projectile weapons', () => {
+    // AC-3: 2 innate chains + 2 Through and Through stacks reach five bodies.
+    const chain = computeStats({ ...base, weapon: CHAIN_SPARK }, { through_and_through: 2 }, cards);
+    const projectile = computeStats({ ...base, weapon: NEEDLE }, { through_and_through: 2 }, cards);
+
+    expect(chain.weaponKind).toBe('chain');
+    expect(chain.chainJumps).toBe(4);
+    expect(chain.chainRangePx).toBe(160);
+    expect(projectile.chainJumps).toBe(0);
+    expect(projectile.chainRangePx).toBe(0);
+  });
+
+  it('uses the default burn duration when only cards provide burn', () => {
+    const stats = computeStats(base, { kindling: 2 }, cards);
+
+    expect(stats.burnDamagePerSecond).toBeCloseTo(6);
+    expect(stats.burnDurationMs).toBe(3000);
+    expect(computeStats(base, {}, cards).burnDurationMs).toBe(0);
   });
 });

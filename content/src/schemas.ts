@@ -13,9 +13,9 @@ export const MIN_ARENA_OBSTACLES = 5;
 export const MAX_ARENA_OBSTACLES = 7;
 export const ARENA_SPAWN_POINTS = 8;
 
-/** A run is ten nights, and a bundle carries exactly ten upgrade cards. */
+/** A run is ten nights, and a bundle carries exactly fourteen upgrade cards. */
 export const NIGHTS_PER_RUN = 10;
-export const CARDS_PER_BUNDLE = 10;
+export const CARDS_PER_BUNDLE = 14;
 
 /** A run carries at most three embers at once, matching the wire field. */
 export const MAX_CARRIED_EMBERS = 3;
@@ -62,11 +62,56 @@ export const projectileWeaponSchema = z.strictObject({
   basePierce: z.number().int().min(0),
 });
 
+/** A cone spans a positive angle of at most a full circle. */
+const coneAngleDegSchema = finiteNumber.refine((value) => value > 0 && value <= 360, {
+  message: 'must be greater than 0 and at most 360',
+});
+
+/** Continuous short-range fire with no projectile and an innate Burn. */
+export const coneWeaponSchema = z.strictObject({
+  kind: z.literal('cone'),
+  id: idSchema,
+  wireId: wireIdSchema,
+  name: textSchema,
+  damage: positiveNumber,
+  fireRatePerSecond: positiveNumber,
+  range: positiveNumber,
+  coneAngleDeg: coneAngleDegSchema,
+  magazineSize: z.number().int().min(1),
+  reloadMs: positiveNumber,
+  burnDamagePerSecond: positiveNumber,
+  burnDurationMs: positiveNumber,
+});
+
+/** A projectile bolt that jumps to nearby targets after its primary hit. */
+export const chainWeaponSchema = z.strictObject({
+  kind: z.literal('chain'),
+  id: idSchema,
+  wireId: wireIdSchema,
+  name: textSchema,
+  damage: positiveNumber,
+  fireRatePerSecond: positiveNumber,
+  projectileSpeed: positiveNumber,
+  range: positiveNumber,
+  projectileRadius: positiveNumber,
+  magazineSize: z.number().int().min(1),
+  reloadMs: positiveNumber,
+  pellets: z.number().int().min(1),
+  spreadDeg: nonNegativeNumber,
+  basePierce: z.number().int().min(0),
+  baseChainCount: z.number().int().min(1),
+  chainRangePx: positiveNumber,
+});
+
 /**
- * Weapons are discriminated by `kind` so beam, chain, and pulse kinds can be
- * added later without loosening the projectile contract.
+ * Weapons are discriminated by `kind` so new archetypes can be added later
+ * without loosening the projectile contract.
  */
-export const weaponSchema = z.discriminatedUnion('kind', [projectileWeaponSchema]);
+export const weaponSchema = z.discriminatedUnion('kind', [
+  projectileWeaponSchema,
+  coneWeaponSchema,
+  chainWeaponSchema,
+]);
 
 export const enemyBehaviorSchema = z.enum(['chase', 'ranged', 'charger']);
 
@@ -234,6 +279,10 @@ export const cardModifiersSchema = z.strictObject({
   dashCooldownPct: finiteNumber.optional(),
   outsideLightDamagePct: finiteNumber.optional(),
   outsideLightSpeedPct: finiteNumber.optional(),
+  /** Burn modifiers are stacks: zero is a no-op, negatives are invalid. */
+  burnDamagePerSecond: nonNegativeNumber.optional(),
+  burnDurationMs: nonNegativeNumber.optional(),
+  burnSpreadCount: nonNegativeNumber.optional(),
 });
 
 export const cardSchema = z.strictObject({
@@ -529,6 +578,8 @@ export const contentSchema = z
   );
 
 export type ProjectileWeapon = z.infer<typeof projectileWeaponSchema>;
+export type ConeWeapon = z.infer<typeof coneWeaponSchema>;
+export type ChainWeapon = z.infer<typeof chainWeaponSchema>;
 export type Weapon = z.infer<typeof weaponSchema>;
 export type Enemy = z.infer<typeof enemySchema>;
 export type EnemyBehavior = z.infer<typeof enemyBehaviorSchema>;

@@ -11,7 +11,13 @@ import type {
   ReviveSettings,
   RunSettings,
 } from '@emberfall/content';
-import type { BossAttackKind, BossPhase, BossState, Vec2 } from '@emberfall/shared';
+import type {
+  BossAttackKind,
+  BossPhase,
+  BossState,
+  ChainArcMessage,
+  Vec2,
+} from '@emberfall/shared';
 
 import type { GroundEmber } from './embers.ts';
 
@@ -64,6 +70,18 @@ export interface PlayerCombatState {
   invulnerable?: boolean;
 }
 
+/**
+ * Server-owned burn damage over time on one target. The applier keeps kill
+ * credit even after going down; `spreadCount` travels with the effect so a
+ * burning death can ignite nearby targets exactly once.
+ */
+export interface BurnState {
+  readonly dps: number;
+  readonly remainingMs: number;
+  readonly applierId: string;
+  readonly spreadCount: number;
+}
+
 /** One server-owned enemy. Max HP is content-owned and never leaves the server. */
 export interface EnemyState {
   id: number;
@@ -79,6 +97,8 @@ export interface EnemyState {
   fuseAtMs: number;
   /** True for adds summoned by a boss; optional so older test literals stay valid. */
   bossAdd?: boolean;
+  /** Active burn; null when the enemy is not burning. */
+  burn: BurnState | null;
 }
 
 /**
@@ -96,6 +116,8 @@ export interface BossEntity {
   phase: BossPhase;
   state: BossState;
   shieldUp: boolean;
+  /** Active burn; null when the boss is not burning. Burn bypasses Shield Wall. */
+  burn: BurnState | null;
   weakPointUntilMs: number;
   staggerUntilMs: number;
   warningUntilMs: number;
@@ -165,12 +187,48 @@ export interface EnemyContactEvent {
 
 /** Why a hit report was refused; the client only learns accepted or not. */
 export type HitRejection =
-  'rate' | 'duplicate' | 'pierce' | 'no_enemy' | 'shield' | 'damage' | 'range' | 'downed';
+  | 'rate'
+  | 'duplicate'
+  | 'pierce'
+  | 'no_enemy'
+  | 'shield'
+  | 'damage'
+  | 'range'
+  | 'downed'
+  | 'weapon';
 
 /** The verdict on one hit report. A rejection never changes enemy HP. */
 export type HitOutcome =
   | { readonly accepted: false; readonly reason: HitRejection; readonly enemyHp: number }
   | { readonly accepted: true; readonly enemyHp: number; readonly killed: boolean };
+
+/** One target resolved by a cone tick or a chain jump. */
+export interface ResolvedHit {
+  readonly enemyId: number;
+  readonly outcome: HitOutcome;
+}
+
+/** Secondary results of an accepted chain weapon hit. */
+export interface ChainResult {
+  readonly chainHits: readonly ResolvedHit[];
+  readonly chainArc?: ChainArcMessage;
+}
+
+/**
+ * An accepted hit may carry chain results; refusals keep the exact legacy shape
+ * so existing hit-report callers are unaffected.
+ */
+export type HitOutcomeWithChain = HitOutcome & Partial<ChainResult>;
+
+/** Why a server-resolved cone tick was refused. */
+export type ConeRejection = 'rate' | 'phase' | 'downed' | 'weapon';
+
+/** The full result of one server-resolved cone tick. */
+export interface ConeTickResult {
+  readonly accepted: boolean;
+  readonly reason?: ConeRejection;
+  readonly hits: readonly ResolvedHit[];
+}
 
 /** A player position the simulation may chase, as the room stores it. */
 export interface ChaseablePlayer {
@@ -234,6 +292,8 @@ export interface WorldState {
   hitBodies: Map<string, Map<number, Map<number, number>>>;
   /** Accepted hit timestamps per player for the rolling rate bucket. */
   hitTimes: Map<string, number[]>;
+  /** Accepted cone tick time per player, for the per-player fire-rate guard. */
+  coneLastTickAtMs: Map<string, number>;
   random: () => number;
   /** Seed code the random source was built from; reported by the dev console. */
   seed: string;

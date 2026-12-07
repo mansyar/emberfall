@@ -19,6 +19,7 @@ import { awardKillEmbers, emberWeightForKill } from './embers.ts';
 import { BASE_PLAYER_MAX_HP } from './loadout.ts';
 import type {
   BossAttackEvent,
+  BurnState,
   ChaseablePlayer,
   EnemyState,
   PlayerCombatState,
@@ -83,6 +84,14 @@ export const HIT_RANGE_TOLERANCE_PX = PISTOL.projectileRadius + SHADE.radius;
  */
 export const REVIVE_STALE_REPORT_GRACE_MS = 1000;
 
+/** Maximum distance a burning death or Wildfire apply may jump, in pixels. */
+export const BURN_SPREAD_RANGE_PX = 120;
+
+/** True only while a burn is active; an expired or missing burn is not burning. */
+export function isBurning(burn: BurnState | null | undefined): burn is BurnState {
+  return burn !== null && burn !== undefined && burn.remainingMs > 0;
+}
+
 export function clamp(value: number, min: number, max: number): number {
   if (value < min) {
     return min;
@@ -133,8 +142,19 @@ export function isTargetable(state: { readonly hp: number; readonly downed: bool
   return !state.downed && state.hp > 0;
 }
 
+/** Clears every active burn when the night ends, a run restarts, or a wipe ends it. */
+export function clearBurn(world: WorldState): void {
+  for (const enemy of world.enemies) {
+    enemy.burn = null;
+  }
+  if (world.boss !== null) {
+    world.boss.burn = null;
+  }
+}
+
 /** Clears the run's live entities and records a defeat exactly once. */
 export function endRun(world: WorldState): void {
+  clearBurn(world);
   world.ended = true;
   world.phase = NIGHT_PHASE.defeat;
   world.enemies = [];

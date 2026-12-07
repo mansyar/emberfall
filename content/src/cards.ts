@@ -1,7 +1,7 @@
 import type { Card } from './schemas.ts';
 
 /**
- * The ten dawn cards. Tag 0 is neutral, then 1 fire, 2 pierce, 3 support,
+ * The fourteen dawn cards. Tag 0 is neutral, then 1 fire, 2 pierce, 3 support,
  * 4 greed; the server only ever tells other players the tag of a pick, never
  * the card.
  */
@@ -87,5 +87,39 @@ export const CARDS_DATA: readonly Card[] = [
     maxStacks: 1,
     replacesWeaponId: 'needle',
     modifiers: {},
+  },
+  {
+    id: 'w_flame',
+    name: 'Flame Wand',
+    description: 'A short cone of fire that burns. Equips the Flame Wand.',
+    tag: 1,
+    maxStacks: 1,
+    replacesWeaponId: 'flamewand',
+    modifiers: {},
+  },
+  {
+    id: 'w_spark',
+    name: 'Chain Spark',
+    description: 'A bolt that leaps between targets. Equips the Chain Spark.',
+    tag: 2,
+    maxStacks: 1,
+    replacesWeaponId: 'spark',
+    modifiers: {},
+  },
+  {
+    id: 'kindling',
+    name: 'Kindling',
+    description: 'Hits ignite for 3 s. +3 burn damage per second per stack.',
+    tag: 1,
+    maxStacks: 2,
+    modifiers: { burnDamagePerSecond: 3, burnDurationMs: 3000 },
+  },
+  {
+    id: 'wildfire',
+    name: 'Wildfire',
+    description: 'Burning targets ignite one more nearby enemy.',
+    tag: 1,
+    maxStacks: 1,
+    modifiers: { burnSpreadCount: 1 },
   },
 ];

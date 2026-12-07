@@ -4,8 +4,18 @@
  * local visuals and reports.
  */
 import { CAMPSITE, enemyByKind, REVIVE, SHADE, WARDEN, weaponByWireId } from '@emberfall/content';
-import { BOSS_STATE, type HitResultMessage, type ShotEventMessage } from '@emberfall/shared';
-import { ProjectileVisual, ShotTrailVisual } from '../render/combat';
+import {
+  BOSS_STATE,
+  type ChainArcMessage,
+  type HitResultMessage,
+  type ShotEventMessage,
+} from '@emberfall/shared';
+import {
+  ChainArcVisual,
+  ConeBurstVisual,
+  ProjectileVisual,
+  ShotTrailVisual,
+} from '../render/combat';
 
 import { canFire, consumeRound, reloadDurationMs } from './ammo';
 import { moveWithCollision } from './collision';
@@ -13,7 +23,7 @@ import { KILL_HIT_STOP_MS, PISTOL_MUZZLE_OFFSET_PX, PLAYER_RADIUS_PX } from './c
 import type { ResolvedConditions } from './conditions';
 import type { ContactPoint } from './health';
 import { applyContact } from './health';
-import type { GameInternals, LocalShot, Trail } from './game-types';
+import type { ChainArc, ConeBurst, GameInternals, LocalShot, Trail } from './game-types';
 import {
   advanceProjectile,
   pelletAngles,
@@ -76,17 +86,43 @@ export class CombatController {
     }
     const weapon = weaponByWireId(message.weaponId);
     this.self.audio?.playWeaponFire(weapon?.id ?? 'ember_pistol', { remote: true });
+    if (weapon?.kind === 'cone') {
+      // Remote flame cones get the same muzzle burst and embers as local ones.
+      const visual = new ConeBurstVisual(
+        message.x,
+        message.y,
+        message.aim,
+        performance.now(),
+        weapon.range,
+        weapon.coneAngleDeg ?? 50,
+      );
+      this.self.effectLayer.addChild(visual.container);
+      this.self.coneBursts.push({ visual });
+      this.self.vfx?.emit('cone', message.x, message.y, message.aim);
+      return;
+    }
+    const projectile = weapon;
     const visual = new ShotTrailVisual(
       message.x,
       message.y,
       message.aim,
       performance.now(),
       weapon?.id ?? 'ember_pistol',
-      weapon?.pellets ?? 1,
-      weapon?.spreadDeg ?? 0,
+      projectile?.pellets ?? 1,
+      projectile?.spreadDeg ?? 0,
     );
     this.self.effectLayer.addChild(visual.container);
     this.self.trails.push({ visual });
+  }
+
+  /** Server-confirmed chain lightning: one jagged arc per consecutive pair. */
+  handleChainArc(message: ChainArcMessage): void {
+    if (message.points.length < 2) {
+      return;
+    }
+    const visual = new ChainArcVisual(message.points, performance.now());
+    this.self.effectLayer.addChild(visual.container);
+    this.self.chainArcs.push({ visual });
   }
 
   /** Accepted hits flash the enemy; a kill adds a short hit-stop and trauma. */
@@ -128,6 +164,14 @@ export class CombatController {
   /** Consumes one round and launches a locally simulated projectile. */
   tryFire(nowMs: number, conditions: ResolvedConditions, damageMultiplier: number = 1): void {
     const self = this.self;
+    // A weapon change cancels the previous weapon's stream: drop its pending
+    // cone visuals and let the new weapon fire immediately. Reloads are already
+    // cancelled by the magazine swap in `equipWeapon`.
+    if (self.combatWeaponId !== self.stats.weaponId) {
+      self.combatWeaponId = self.stats.weaponId;
+      self.nextFireAtMs = 0;
+      this.clearConeBursts();
+    }
     if (nowMs < self.nextFireAtMs || !canFire(self.ammo, nowMs)) {
       return;
     }
@@ -149,6 +193,23 @@ export class CombatController {
     });
     self.audio?.playWeaponFire(self.stats.weaponId);
 
+    if (self.stats.weaponKind === 'cone') {
+      // The server resolves the cone; the client only draws it. No projectile
+      // is spawned locally, so the snapshot stays the single source of hits.
+      const visual = new ConeBurstVisual(
+        muzzleX,
+        muzzleY,
+        self.aimRad,
+        nowMs,
+        self.stats.range,
+        self.stats.coneAngleDeg,
+      );
+      self.effectLayer.addChild(visual.container);
+      self.coneBursts.push({ visual });
+      self.vfx?.emit('cone', muzzleX, muzzleY, self.aimRad);
+      return;
+    }
+
     // One shot on the wire, one projectile per pellet. Each pellet captures the
     // active weapon's parameters now, so a mid-flight swap cannot change it.
     const weapon: ProjectileWeaponParams = {
@@ -157,7 +218,9 @@ export class CombatController {
       rangePx: self.stats.range,
       radiusPx: self.stats.projectileRadius,
       damage: conditions.damage * damageMultiplier,
-      pierce: self.stats.pierce,
+      // Chain Spark's `basePierce` is converted to server-side chain hops; the
+      // primary bolt must stop at its first hit or hops would double-trigger.
+      pierce: self.stats.weaponKind === 'chain' ? 0 : self.stats.pierce,
     };
     for (const aim of pelletAngles(self.aimRad, self.stats.pellets, self.stats.spreadDeg)) {
       const projectile: Projectile = {
@@ -248,6 +311,46 @@ export class CombatController {
       liveTrails.push(trail);
     }
     self.trails = liveTrails;
+
+    const liveCones: ConeBurst[] = [];
+    for (const cone of self.coneBursts) {
+      cone.visual.update(nowMs);
+      if (cone.visual.expired) {
+        cone.visual.container.removeFromParent();
+        cone.visual.destroy();
+        continue;
+      }
+      liveCones.push(cone);
+    }
+    self.coneBursts = liveCones;
+
+    const liveArcs: ChainArc[] = [];
+    for (const arc of self.chainArcs) {
+      arc.visual.update(nowMs);
+      if (arc.visual.expired) {
+        arc.visual.container.removeFromParent();
+        arc.visual.destroy();
+        continue;
+      }
+      liveArcs.push(arc);
+    }
+    self.chainArcs = liveArcs;
+  }
+
+  private clearConeBursts(): void {
+    for (const cone of this.self.coneBursts) {
+      cone.visual.container.removeFromParent();
+      cone.visual.destroy();
+    }
+    this.self.coneBursts = [];
+  }
+
+  private clearChainArcs(): void {
+    for (const arc of this.self.chainArcs) {
+      arc.visual.container.removeFromParent();
+      arc.visual.destroy();
+    }
+    this.self.chainArcs = [];
   }
 
   /** Drops locally simulated shots and their visuals without touching the app. */
@@ -264,6 +367,8 @@ export class CombatController {
       trail.visual.destroy();
     }
     self.trails = [];
+    this.clearConeBursts();
+    this.clearChainArcs();
   }
 
   destroy(): void {
@@ -276,5 +381,7 @@ export class CombatController {
       trail.visual.destroy();
     }
     self.trails = [];
+    this.clearConeBursts();
+    this.clearChainArcs();
   }
 }

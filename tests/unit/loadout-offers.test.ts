@@ -93,6 +93,16 @@ describe('buildOffer', () => {
     }
   });
 
+  it('never re-offers a picked flame wand or chain spark card', () => {
+    const loadout = { w_flame: 1, w_spark: 1 };
+
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const offer = buildOffer(CARDS, loadout, createRng(seed));
+      expect(offer).not.toContain('w_flame');
+      expect(offer).not.toContain('w_spark');
+    }
+  });
+
   it('keeps an unpicked weapon card eligible after one weapon is picked', () => {
     const loadout = { w_scatter: 1 };
     let needleOffered = false;
@@ -259,6 +269,7 @@ describe('statsFor', () => {
       nextContactAtMs: 0,
       nextAttackAtMs: 0,
       fuseAtMs: 0,
+      burn: null,
     };
     world.enemies = [enemy];
 

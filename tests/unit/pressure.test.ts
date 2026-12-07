@@ -74,6 +74,7 @@ function shadeAt(id: number, x: number, y: number): EnemyState {
     nextContactAtMs: 0,
     nextAttackAtMs: 0,
     fuseAtMs: 0,
+    burn: null,
   };
 }
 

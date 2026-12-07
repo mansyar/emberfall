@@ -946,6 +946,96 @@ describe('dev edits: weapon', () => {
   });
 });
 
+/**
+ * FR-9 / AC-9: the DEV_TOOLS=1 dispatcher resolves ids from content, so these
+ * commands must work for the new weapons and burn cards without a static list.
+ */
+describe('dev edits: flame wand, chain spark, and burn cards (FR-9 / AC-9)', () => {
+  const newWeapons = [
+    { id: 'flamewand', wireId: 4, name: 'Flame Wand' },
+    { id: 'spark', wireId: 5, name: 'Chain Spark' },
+  ] as const;
+
+  const newCards = [
+    { id: 'kindling', tag: 1 },
+    { id: 'wildfire', tag: 1 },
+    { id: 'w_flame', tag: 1, replacesWeaponId: 'flamewand' },
+    { id: 'w_spark', tag: 2, replacesWeaponId: 'spark' },
+  ] as const;
+
+  it('equips flamewand and spark immediately and reports them through loadout', () => {
+    for (const weapon of newWeapons) {
+      const context = makeContext();
+      const state = combatOf(context, 'p1');
+      state.loadout = { sharpened_embers: 2 };
+      state.tag = 1;
+
+      const data = dataOf<{
+        playerId: string;
+        weaponId: string;
+        wireId: number;
+        name: string;
+      }>(executeDevCommand(`weapon ${weapon.id}`, context));
+
+      expect(data).toMatchObject({
+        playerId: 'p1',
+        weaponId: weapon.id,
+        wireId: weapon.wireId,
+        name: weapon.name,
+      });
+      expect(state.weaponId, weapon.id).toBe(weapon.id);
+      expect(state.loadout, weapon.id).toEqual({ sharpened_embers: 2 });
+      expect(state.tag, weapon.id).toBe(1);
+
+      const loadouts = dataOf<{ players: Array<{ id: string; weaponId: string }> }>(
+        executeDevCommand('loadout', context),
+      );
+      expect(loadouts.players.find((player) => player.id === 'p1')?.weaponId).toBe(weapon.id);
+    }
+  });
+
+  it('applies kindling, wildfire, w_flame and w_spark cleanly', () => {
+    for (const card of newCards) {
+      const context = makeContext();
+      const state = combatOf(context, 'p1');
+
+      const data = dataOf<{ cardId: string; stacks: number; tag: number }>(
+        executeDevCommand(`card ${card.id}`, context),
+      );
+
+      expect(data).toMatchObject({ cardId: card.id, stacks: 1, tag: card.tag });
+      expect(state.loadout[card.id], card.id).toBe(1);
+      expect(state.tag, card.id).toBe(card.tag);
+      if ('replacesWeaponId' in card) {
+        expect(state.weaponId, card.id).toBe(card.replacesWeaponId);
+      }
+
+      const cards = dataOf<{ cards: Array<{ id: string }> }>(executeDevCommand('cards', context));
+      expect(cards.cards.map((candidate) => candidate.id)).toContain(card.id);
+    }
+  });
+
+  it('stacks kindling twice and stops at the card maximum', () => {
+    const context = makeContext();
+    const state = combatOf(context, 'p1');
+
+    expect(dataOf<{ stacks: number }>(executeDevCommand('card kindling', context)).stacks).toBe(1);
+    expect(dataOf<{ stacks: number }>(executeDevCommand('card kindling', context)).stacks).toBe(2);
+    expect(state.loadout.kindling).toBe(2);
+    expectRejected(executeDevCommand('card kindling', context), 'invalid_phase');
+    expect(state.loadout.kindling).toBe(2);
+  });
+
+  it('lists the new weapon ids in the unknown-weapon error', () => {
+    const context = makeContext();
+    const unknown = executeDevCommand('weapon plasma_cannon', context);
+    expectRejected(unknown, 'invalid_args');
+    for (const weapon of newWeapons) {
+      expect(unknown.message ?? '', weapon.id).toContain(weapon.id);
+    }
+  });
+});
+
 describe('dev edits: state and help', () => {
   it('reports seed, collision, and per-player invulnerability in state', () => {
     const context = makeContext();

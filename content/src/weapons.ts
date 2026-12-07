@@ -54,5 +54,41 @@ export const NEEDLE = {
   basePierce: 2,
 } satisfies Weapon;
 
+/** A short flame cone that ignites everything it touches. */
+export const FLAME_WAND = {
+  kind: 'cone',
+  id: 'flamewand',
+  wireId: 4,
+  name: 'Flame Wand',
+  damage: 3,
+  fireRatePerSecond: 6,
+  range: 180,
+  coneAngleDeg: 50,
+  magazineSize: 40,
+  reloadMs: 1200,
+  burnDamagePerSecond: 3,
+  burnDurationMs: 3000,
+} satisfies Weapon;
+
+/** A fast bolt that leaps between nearby bodies. */
+export const CHAIN_SPARK = {
+  kind: 'chain',
+  id: 'spark',
+  wireId: 5,
+  name: 'Chain Spark',
+  damage: 10,
+  fireRatePerSecond: 2,
+  projectileSpeed: 680,
+  range: 520,
+  projectileRadius: 3,
+  magazineSize: 10,
+  reloadMs: 1200,
+  pellets: 1,
+  spreadDeg: 0,
+  basePierce: 0,
+  baseChainCount: 2,
+  chainRangePx: 160,
+} satisfies Weapon;
+
 /** The shipped weapon catalog, in wire-id order. */
-export const WEAPONS: readonly Weapon[] = [EMBER_PISTOL, SCATTER, NEEDLE];
+export const WEAPONS: readonly Weapon[] = [EMBER_PISTOL, SCATTER, NEEDLE, FLAME_WAND, CHAIN_SPARK];

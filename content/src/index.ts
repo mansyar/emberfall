@@ -11,6 +11,7 @@ import {
   type Content,
   type Enemy,
   type Night,
+  type ProjectileWeapon,
   type Weapon,
 } from './schemas.ts';
 import { EMBER, LIGHT, REVIVE, RUN, STOKE } from './tuning.ts';
@@ -25,6 +26,15 @@ function firstById<T extends { readonly id: string }>(items: readonly T[], id: s
     throw new Error(`Emberfall content is missing the "${id}" definition.`);
   }
   return match;
+}
+
+/** Keeps legacy projectile callers typed after adding non-projectile kinds. */
+function firstProjectileById(id: string): ProjectileWeapon {
+  const weapon = firstById(CONTENT.weapons, id);
+  if (weapon.kind !== 'projectile') {
+    throw new Error(`Emberfall content weapon "${id}" is not a projectile.`);
+  }
+  return weapon;
 }
 
 /**
@@ -67,13 +77,19 @@ export const CONTENT: Content = loadContent({
 export const WEAPONS: readonly Weapon[] = CONTENT.weapons;
 
 /** The starting weapon, validated and typed. */
-export const EMBER_PISTOL: Weapon = firstById(CONTENT.weapons, 'ember_pistol');
+export const EMBER_PISTOL: ProjectileWeapon = firstProjectileById('ember_pistol');
 
 /** The close-range pellet weapon, validated and typed. */
-export const SCATTER: Weapon = firstById(CONTENT.weapons, 'scatter');
+export const SCATTER: ProjectileWeapon = firstProjectileById('scatter');
 
 /** The piercing bolt weapon, validated and typed. */
-export const NEEDLE: Weapon = firstById(CONTENT.weapons, 'needle');
+export const NEEDLE: ProjectileWeapon = firstProjectileById('needle');
+
+/** The burning flame cone weapon, validated and typed. */
+export const FLAME_WAND: Weapon = firstById(CONTENT.weapons, 'flamewand');
+
+/** The chaining bolt weapon, validated and typed. */
+export const CHAIN_SPARK: Weapon = firstById(CONTENT.weapons, 'spark');
 
 /** The weapon every player starts with. */
 export const DEFAULT_WEAPON_ID = 'ember_pistol';
@@ -82,7 +98,7 @@ export const DEFAULT_WEAPON_ID = 'ember_pistol';
  * Legacy alias kept while shared/, server/, and client/ migrate to explicit
  * weapon ids. It points at the Ember Pistol, not the old `pistol` definition.
  */
-export const PISTOL: Weapon = EMBER_PISTOL;
+export const PISTOL: ProjectileWeapon = EMBER_PISTOL;
 
 /** The night-one chaser, validated and typed. */
 export const SHADE: Enemy = firstById(CONTENT.enemies, 'shade');

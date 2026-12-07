@@ -57,6 +57,7 @@ export function spawnBoss(world: WorldState, config: Boss, simNowMs: number): Bo
     phase: BOSS_PHASE.one,
     state: BOSS_STATE.warning,
     shieldUp: true,
+    burn: null,
     weakPointUntilMs: 0,
     staggerUntilMs: 0,
     warningUntilMs: simNowMs + config.warningMs,

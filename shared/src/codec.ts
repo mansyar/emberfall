@@ -16,7 +16,9 @@ import {
   BOSS_ATTACK_KIND,
   BOSS_PHASE,
   BOSS_STATE,
+  ENEMY_STATUS_FLAG,
   MAX_BOSS_HP,
+  MAX_CHAIN_ARC_POINTS,
   MAX_EMBERS,
   MAX_ENEMIES,
   MAX_FRAME_BYTES,
@@ -32,6 +34,7 @@ import {
   type BossState,
   type BossAttackKind,
   type CardOffer,
+  type ChainArcMessage,
   type DecodeResult,
   type LoadoutCard,
   type ProtocolErrorCode,
@@ -43,6 +46,7 @@ import {
   type SnapshotPlayer,
   type SnapshotProjectile,
 } from './protocol';
+import type { Vec2 } from './geometry';
 
 const LENGTH_PREFIX_BYTES = 4;
 const VERSION_BYTES = 1;
@@ -68,9 +72,10 @@ const MAX_BOSS_ATTACK_KIND = 4;
 const MAX_ATTACK_ARC_DEG = 360;
 /**
  * Snapshot boss block after the presence byte: id, kind, x, y, hp, maxHp,
- * phase, state, shield, three u32 timers, attack kind and impact timer.
+ * phase, state, shield, status flags, three u32 timers, attack kind and impact
+ * timer.
  */
-const BOSS_BLOCK_BYTES = 2 + 1 + 4 * 4 + 1 + 1 + 1 + 4 * 3 + 1 + 4;
+const BOSS_BLOCK_BYTES = 2 + 1 + 4 * 4 + 1 + 1 + 1 + 1 + 4 * 3 + 1 + 4;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8', { fatal: true });
@@ -234,6 +239,19 @@ function assertLoadoutCardCount(count: number): void {
   }
 }
 
+/** A chain arc is a polyline: an origin plus at least one hop. */
+function assertChainArcPoints(points: readonly Vec2[]): void {
+  if (points.length < 2 || points.length > MAX_CHAIN_ARC_POINTS) {
+    throw new Error(
+      `A chain arc carries 2 to ${MAX_CHAIN_ARC_POINTS} points, received ${points.length}`,
+    );
+  }
+  for (const point of points) {
+    assertFinite(point.x, 'chain arc point x');
+    assertFinite(point.y, 'chain arc point y');
+  }
+}
+
 function payloadByteLength(message: ProtocolMessage): number {
   switch (message.type) {
     case 'join':
@@ -276,7 +294,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       size += 1;
       size += message.embers.length * (2 + 4 * 2);
       size += 1;
-      size += message.enemies.length * (2 + 1 + 4 * 4);
+      size += message.enemies.length * (2 + 1 + 4 * 4 + 1);
       size += 1;
       size += message.projectiles.length * (2 + 4 * 3);
       size += 1 + (message.boss === null ? 0 : BOSS_BLOCK_BYTES);
@@ -284,6 +302,12 @@ function payloadByteLength(message: ProtocolMessage): number {
     }
     case 'bossAttack':
       return 2 + 1 + 4 * 3 + 4 * 2 + 4 * 5;
+    case 'chainArc': {
+      assertChainArcPoints(message.points);
+      return (
+        stringByteLength(message.playerId, 'playerId') + 2 + 4 + 1 + message.points.length * 4 * 2
+      );
+    }
     case 'shot':
       return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3 + 1;
     case 'hit':
@@ -419,6 +443,7 @@ function writeBoss(writer: Writer, boss: SnapshotBoss): void {
   writer.u8(boss.phase);
   writer.u8(boss.state);
   writer.u8(boss.shieldUp ? 1 : 0);
+  writer.u8(boss.burning ? ENEMY_STATUS_FLAG.burning : 0);
   writer.u32(boss.weakPointMs);
   writer.u32(boss.enrageMs);
   writer.u32(boss.warningMs);
@@ -493,6 +518,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(enemy.y);
         writer.f32(enemy.hp);
         writer.f32(enemy.maxHp);
+        writer.u8(enemy.burning ? ENEMY_STATUS_FLAG.burning : 0);
       }
       writer.u8(message.projectiles.length);
       for (const projectile of message.projectiles) {
@@ -519,6 +545,15 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.damage);
       writer.f32(message.fireDamage);
       writer.f32(message.knockback);
+      return;
+    case 'chainArc':
+      writer.string(message.playerId);
+      writer.u32(message.seq);
+      writer.u8(message.points.length);
+      for (const point of message.points) {
+        writer.f32(point.x);
+        writer.f32(point.y);
+      }
       return;
     case 'shot':
       writer.string(message.playerId);
@@ -694,9 +729,13 @@ function assertUint32Fields(message: ProtocolMessage): void {
     message.type === 'shot' ||
     message.type === 'hit' ||
     message.type === 'shotEvent' ||
-    message.type === 'hitResult'
+    message.type === 'hitResult' ||
+    message.type === 'chainArc'
   ) {
     assertUint32(message.seq, 'seq');
+  }
+  if (message.type === 'chainArc') {
+    assertPositive(message.seq, 'seq');
   }
 }
 
@@ -772,6 +811,12 @@ function assertBooleanFields(message: ProtocolMessage): void {
     for (const player of message.players) {
       assertBooleanByte(player.downed, 'player downed');
     }
+    for (const enemy of message.enemies) {
+      assertBooleanByte(enemy.burning, 'enemy burning');
+    }
+    if (message.boss !== null) {
+      assertBooleanByte(message.boss.burning, 'boss burning');
+    }
   }
   if (message.type === 'hitResult') {
     assertBooleanByte(message.accepted, 'accepted');
@@ -806,6 +851,9 @@ function assertFiniteFields(message: ProtocolMessage): void {
       assertFinite(projectile.x, 'projectile x');
       assertFinite(projectile.y, 'projectile y');
     }
+  }
+  if (message.type === 'chainArc') {
+    assertChainArcPoints(message.points);
   }
   if (message.type === 'shot' || message.type === 'shotEvent') {
     assertFinite(message.x, 'x');
@@ -1006,6 +1054,11 @@ class Reader {
       throw new DecodeError('invalid_payload', `${field} must be 0 or 1, received ${value}`);
     }
     return value === 1;
+  }
+
+  /** Reads a status bitmask; bits outside ENEMY_STATUS_FLAG are reserved. */
+  statusFlags(): number {
+    return this.u8() & ENEMY_STATUS_FLAG.burning;
   }
 
   night(): number {
@@ -1265,12 +1318,33 @@ function readBoss(reader: Reader): SnapshotBoss {
     phase: readBossPhase(reader),
     state: readBossState(reader),
     shieldUp: reader.booleanByte('boss shield'),
+    burning: reader.statusFlags() !== 0,
     weakPointMs: reader.u32(),
     enrageMs: reader.u32(),
     warningMs: reader.u32(),
     attackKind: readBossAttackKind(reader),
     attackImpactMs: reader.u32(),
   };
+}
+
+function readChainArc(reader: Reader): ChainArcMessage {
+  const playerId = reader.string();
+  const seq = reader.u32();
+  if (seq === 0) {
+    throw new DecodeError('invalid_payload', 'chainArc seq must be positive');
+  }
+  const pointCount = reader.u8();
+  if (pointCount < 2 || pointCount > MAX_CHAIN_ARC_POINTS) {
+    throw new DecodeError(
+      'invalid_payload',
+      `A chain arc carries 2 to ${MAX_CHAIN_ARC_POINTS} points, received ${pointCount}`,
+    );
+  }
+  const points: Vec2[] = [];
+  for (let index = 0; index < pointCount; index += 1) {
+    points.push({ x: reader.f32(), y: reader.f32() });
+  }
+  return { type: 'chainArc', playerId, seq, points };
 }
 
 function readPayload(reader: Reader, tag: number): ProtocolMessage {
@@ -1345,6 +1419,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           y: reader.f32(),
           hp: readEnemyHp(reader, 'enemy hp'),
           maxHp: readEnemyMaxHp(reader, 'enemy maxHp'),
+          burning: reader.statusFlags() !== 0,
         });
       }
       const projectileCount = reader.projectileCount();
@@ -1385,6 +1460,8 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         boss,
       };
     }
+    case MESSAGE_TAG.chainArc:
+      return readChainArc(reader);
     case MESSAGE_TAG.bossAttack:
       return {
         type: 'bossAttack',

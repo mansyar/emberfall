@@ -37,6 +37,8 @@ export interface InterpolatedEnemy {
   readonly hp: number;
   /** The server's scaled max, used for the HP bar ratio. */
   readonly maxHp: number;
+  /** Set while the Shade is ignited; drives rising ember VFX. */
+  readonly burning: boolean;
 }
 
 /** A few seconds of frames; snapshots arrive at 20 Hz. */
@@ -80,6 +82,7 @@ function projectEnemies(enemies: readonly SnapshotEnemy[] | undefined): Interpol
       y: enemy.y,
       hp: enemy.hp,
       maxHp: enemy.maxHp,
+      burning: enemy.burning,
     });
   }
   return result;
@@ -186,6 +189,7 @@ function interpolateEnemies(
         y: current.y,
         hp: current.hp,
         maxHp: current.maxHp,
+        burning: current.burning,
       });
       continue;
     }
@@ -196,6 +200,7 @@ function interpolateEnemies(
       y: lerp(prior.y, current.y, alpha),
       hp: current.hp,
       maxHp: current.maxHp,
+      burning: current.burning,
     });
   }
 
@@ -222,6 +227,7 @@ function extrapolateEnemies(
         y: current.y,
         hp: current.hp,
         maxHp: current.maxHp,
+        burning: current.burning,
       });
       continue;
     }
@@ -232,6 +238,7 @@ function extrapolateEnemies(
       y: current.y + (current.y - prior.y) * ratio,
       hp: current.hp,
       maxHp: current.maxHp,
+      burning: current.burning,
     });
   }
 
