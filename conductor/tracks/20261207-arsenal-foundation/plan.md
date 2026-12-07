@@ -71,13 +71,16 @@
 - **Covers:** FR-6, AC-6
 - **Touches:** `client/src/game/ammo.ts`, `client/src/game/conditions.ts`, `client/src/game/combat-controller.ts`, `client/src/game/projectiles.ts`, `client/src/game/game.ts`, `client/src/game/game-types.ts`, `client/src/game/run-controller.ts`, `client/src/render/combat.ts`, `tests/unit/client-ammo.test.ts`, `tests/unit/client-projectiles.test.ts`, `tests/unit/client-pierce.test.ts`, `tests/unit/client-conditions.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 884f7a7
+- **Evidence:** conductor/tracks/20261207-arsenal-foundation/verification/phase-4.md
 
-- [ ] **P4.T1: Drive `ammo.ts`, `conditions.ts`, and `CombatController.tryFire` from the active weapon** — covers: FR-6
-  - [ ] **P4.T1.1: Add unit tests for dynamic `reloadDurationMs(inLight, reloadMs)`, weapon swap magazine reset/reload cancel, and deterministic cone pellet angles**
-  - [ ] **P4.T1.2: Update `ammo.ts`, `conditions.ts`, `combat-controller.ts`, `game.ts`, and `run-controller.ts` to spawn multi-pellet cones and track per-projectile weapon parameters**
-- [ ] **P4.T2: Render distinct local projectiles and remote `ShotEventMessage` trails per weapon** — covers: FR-6
-  - [ ] **P4.T2.1: Update `render/combat.ts` and `combat-controller.ts` for Ember Pistol bolt, Scattergun 6-pellet cone trails, and Needle Bow long piercing bolt**
+- [x] **P4.T1: Drive `ammo.ts`, `conditions.ts`, and `CombatController.tryFire` from the active weapon** — covers: FR-6
+  - [x] **P4.T1.1: Add unit tests for dynamic `reloadDurationMs(inLight, reloadMs)`, weapon swap magazine reset/reload cancel, and deterministic cone pellet angles**
+  - [x] **P4.T1.2: Update `ammo.ts`, `conditions.ts`, `combat-controller.ts`, `game.ts`, and `run-controller.ts` to spawn multi-pellet cones and track per-projectile weapon parameters**
+- [x] **P4.T2: Render distinct local projectiles and remote `ShotEventMessage` trails per weapon** — covers: FR-6
+  - [x] **P4.T2.1: Update `render/combat.ts` and `combat-controller.ts` for Ember Pistol bolt, Scattergun 6-pellet cone trails, and Needle Bow long piercing bolt**
 
 ## Phase 5: HUD Weapon Readout, Dawn Card Tag Support, and Weapon Fire Audio
 
