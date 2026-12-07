@@ -4,8 +4,17 @@
  * Hit reports are checked in a fixed order so a refusal is deterministic and
  * never mutates HP. Accepted kills are idempotent.
  */
-import { CARDS, SHADE, bossByKind } from '@emberfall/content';
-import { BOSS_ATTACK_KIND, BOSS_PHASE, BOSS_STATE, type Vec2 } from '@emberfall/shared';
+import { CAMPSITE, CARDS, SHADE, bossByKind, enemyByKind } from '@emberfall/content';
+import {
+  BOSS_ATTACK_KIND,
+  BOSS_PHASE,
+  BOSS_STATE,
+  MAX_CHAIN_ARC_POINTS,
+  NIGHT_PHASE,
+  isInsideLight,
+  type ChainArcMessage,
+  type Vec2,
+} from '@emberfall/shared';
 
 import { statsFor } from './loadout.ts';
 import { enterPhaseTwo } from './boss.ts';
@@ -24,7 +33,17 @@ import {
   recordKill,
   withinArc,
 } from './world-helpers.ts';
-import type { BossEntity, EnemyState, HitOutcome, WorldState } from './world-types.ts';
+import type {
+  BossEntity,
+  ChainResult,
+  ConeTickResult,
+  EnemyState,
+  HitOutcome,
+  HitOutcomeWithChain,
+  PlayerCombatState,
+  ResolvedHit,
+  WorldState,
+} from './world-types.ts';
 
 /**
  * Anchors a client-reported shot origin to the server-tracked avatar. A muzzle
@@ -115,6 +134,96 @@ function rememberHitBody(world: WorldState, playerId: string, seq: number, enemy
   }
 }
 
+/** Collision radius of a body, from the content definition for its kind. */
+function bodyRadius(target: EnemyState | BossEntity): number {
+  const config = 'weakPointUntilMs' in target ? bossByKind(target.kind) : enemyByKind(target.kind);
+  return config?.radius ?? SHADE.radius;
+}
+
+/** True while an active boss Shield Wall covers the attack from `origin`. */
+function shieldBlocks(world: WorldState, boss: BossEntity, origin: Vec2): boolean {
+  if (!boss.shieldUp || boss.attackKind !== BOSS_ATTACK_KIND.wall) {
+    return false;
+  }
+  const config = bossByKind(boss.kind);
+  const wall = config === undefined ? undefined : bossAttack(config, 'wall');
+  if (wall === undefined) {
+    return false;
+  }
+  if (
+    world.simTimeMs < boss.attackStartedAtMs + wall.windupMs ||
+    world.simTimeMs >= boss.attackImpactMs
+  ) {
+    return false;
+  }
+  const dx = origin.x - boss.x;
+  const dy = origin.y - boss.y;
+  return Math.hypot(dx, dy) > 0 && withinArc(Math.atan2(dy, dx), boss.facingRad, wall.blockArcDeg);
+}
+
+/** Applies validated damage, Burn, and lethal handling to one body. */
+function applyResolvedDamage(
+  world: WorldState,
+  playerId: string,
+  shooter: PlayerCombatState,
+  stats: ReturnType<typeof statsFor>,
+  enemy: EnemyState | undefined,
+  boss: BossEntity | null,
+  damage: number,
+): HitOutcome {
+  const target: EnemyState | BossEntity | undefined = boss ?? enemy ?? undefined;
+  if (target === undefined) {
+    return { accepted: false, reason: 'no_enemy', enemyHp: 0 };
+  }
+
+  const weakPoint = boss !== null && boss.weakPointUntilMs > world.simTimeMs ? 2 : 1;
+  target.hp -= Math.min(damage * weakPoint, target.hp);
+  const killed = target.hp <= 0;
+  if (killed) {
+    const lastPosition = { x: target.x, y: target.y };
+    const burn = target.burn;
+    target.hp = 0;
+    if (boss !== null) {
+      killBoss(world, boss, lastPosition);
+    } else {
+      killEnemy(world, target.id);
+      recordKill(world, playerId);
+      awardEmberDrop(world, shooter, target.kind, lastPosition);
+      spreadBurnOnDeath(world, lastPosition, target.id, burn);
+    }
+  } else {
+    if (stats.burnDamagePerSecond > 0) {
+      if (enemy !== undefined) {
+        applyBurnToEnemy(
+          world,
+          enemy,
+          stats.burnDamagePerSecond,
+          stats.burnDurationMs,
+          playerId,
+          stats.burnSpreadCount,
+        );
+      } else if (boss !== null) {
+        applyBurnToBoss(
+          world,
+          boss,
+          stats.burnDamagePerSecond,
+          stats.burnDurationMs,
+          playerId,
+          stats.burnSpreadCount,
+        );
+      }
+    }
+    if (boss !== null && boss.phase === BOSS_PHASE.one) {
+      const config = bossByKind(boss.kind);
+      const threshold = config === undefined ? 0 : boss.maxHp * config.phase2AtPct;
+      if (boss.hp <= threshold) {
+        enterPhaseTwo(world, boss, world.simTimeMs);
+      }
+    }
+  }
+  return { accepted: true, enemyHp: target.hp, killed };
+}
+
 /**
  * Validates one hit report and applies it when accepted. Checks run in a fixed
  * order so a refusal is deterministic and never mutates HP:
@@ -153,7 +262,7 @@ export function acceptHit(
   from: Vec2,
   nowMs: number,
   seq?: number,
-): HitOutcome {
+): HitOutcomeWithChain {
   const enemy = findEnemy(world, enemyId);
   const boss = world.boss !== null && world.boss.id === enemyId ? world.boss : null;
   const target: EnemyState | BossEntity | undefined = boss ?? enemy ?? undefined;
@@ -208,24 +317,10 @@ export function acceptHit(
     return { accepted: false, reason: 'no_enemy', enemyHp: 0 };
   }
 
-  if (boss !== null && boss.shieldUp && boss.attackKind === BOSS_ATTACK_KIND.wall) {
-    const config = bossByKind(boss.kind);
-    const wall = config === undefined ? undefined : bossAttack(config, 'wall');
-    if (
-      wall !== undefined &&
-      world.simTimeMs >= boss.attackStartedAtMs + wall.windupMs &&
-      world.simTimeMs < boss.attackImpactMs
-    ) {
-      const shotOrigin = seq === undefined ? undefined : world.shotOrigins.get(playerId)?.get(seq);
-      const origin = shotOrigin ?? from;
-      const dx = origin.x - boss.x;
-      const dy = origin.y - boss.y;
-      if (
-        Math.hypot(dx, dy) > 0 &&
-        withinArc(Math.atan2(dy, dx), boss.facingRad, wall.blockArcDeg)
-      ) {
-        return { accepted: false, reason: 'shield', enemyHp: boss.hp };
-      }
+  if (boss !== null) {
+    const shotOrigin = seq === undefined ? undefined : world.shotOrigins.get(playerId)?.get(seq);
+    if (shieldBlocks(world, boss, shotOrigin ?? from)) {
+      return { accepted: false, reason: 'shield', enemyHp: boss.hp };
     }
   }
 
@@ -242,57 +337,198 @@ export function acceptHit(
     return { accepted: false, reason: 'range', enemyHp: target.hp };
   }
 
-  const weakPoint = boss !== null && boss.weakPointUntilMs > world.simTimeMs ? 2 : 1;
-  target.hp -= Math.min(damage * weakPoint, target.hp);
-  const killed = target.hp <= 0;
-  if (killed) {
-    const lastPosition = { x: target.x, y: target.y };
-    const burn = target.burn;
-    target.hp = 0;
-    if (boss !== null) {
-      killBoss(world, boss, lastPosition);
-    } else {
-      killEnemy(world, enemyId);
-      recordKill(world, playerId);
-      awardEmberDrop(world, shooter, target.kind, lastPosition);
-      spreadBurnOnDeath(world, lastPosition, enemyId, burn);
-    }
-  } else {
-    // A direct hit can ignite a target. A lethal hit does not apply a fresh
-    // burn; it spreads whatever burn was already on the corpse instead.
-    if (stats.burnDamagePerSecond > 0) {
-      if (enemy !== undefined) {
-        applyBurnToEnemy(
-          world,
-          enemy,
-          stats.burnDamagePerSecond,
-          stats.burnDurationMs,
-          playerId,
-          stats.burnSpreadCount,
-        );
-      } else if (boss !== null) {
-        applyBurnToBoss(
-          world,
-          boss,
-          stats.burnDamagePerSecond,
-          stats.burnDurationMs,
-          playerId,
-          stats.burnSpreadCount,
-        );
-      }
-    }
-    if (boss !== null && boss.phase === BOSS_PHASE.one) {
-      const config = bossByKind(boss.kind);
-      const threshold = config === undefined ? 0 : boss.maxHp * config.phase2AtPct;
-      if (boss.hp <= threshold) {
-        enterPhaseTwo(world, boss, world.simTimeMs);
-      }
-    }
-  }
+  // Chain jumps start from where the primary body stood, even when that body
+  // dies and is removed from the world by the damage application below.
+  const primaryPosition = { x: target.x, y: target.y };
+  const primary = applyResolvedDamage(world, playerId, shooter, stats, enemy, boss, damage);
 
   if (seq !== undefined) {
     rememberHitBody(world, playerId, seq, enemyId);
   }
   recent.push(nowMs);
-  return { accepted: true, enemyHp: target.hp, killed };
+
+  if (primary.accepted && stats.weaponKind === 'chain' && stats.chainJumps > 0) {
+    const chain = resolveChainHops(world, playerId, stats, damage, enemyId, primaryPosition, seq);
+    return { ...primary, ...chain };
+  }
+  return primary;
+}
+
+/**
+ * Resolves Chain Spark secondary jumps from a primary hit. Neighbours are
+ * chosen by distance with a lowest-id tie break, never revisited, and each
+ * jump applies the full primary damage plus the shooter's Burn.
+ */
+function resolveChainHops(
+  world: WorldState,
+  playerId: string,
+  stats: ReturnType<typeof statsFor>,
+  damage: number,
+  primaryId: number,
+  origin: Vec2,
+  seq?: number,
+): ChainResult {
+  const shooter = world.players.get(playerId);
+  if (shooter === undefined) {
+    return { chainHits: [] };
+  }
+  const visited = new Set<number>([primaryId]);
+  const points: Vec2[] = [origin];
+  const chainHits: ResolvedHit[] = [];
+  const maxHops = Math.min(stats.chainJumps, MAX_CHAIN_ARC_POINTS - 1);
+  let current = origin;
+
+  for (let hop = 0; hop < maxHops; hop += 1) {
+    let best:
+      | { readonly id: number; readonly target: EnemyState | BossEntity; readonly distance: number }
+      | undefined;
+    const consider = (id: number, target: EnemyState | BossEntity): void => {
+      const distance = (target.x - current.x) ** 2 + (target.y - current.y) ** 2;
+      if (distance > stats.chainRangePx ** 2) {
+        return;
+      }
+      if (
+        best === undefined ||
+        distance < best.distance ||
+        (distance === best.distance && id < best.id)
+      ) {
+        best = { id, target, distance };
+      }
+    };
+    for (const enemy of world.enemies) {
+      if (visited.has(enemy.id) || enemy.hp <= 0) {
+        continue;
+      }
+      consider(enemy.id, enemy);
+    }
+    const boss = world.boss;
+    if (
+      boss !== null &&
+      boss.hp > 0 &&
+      boss.state !== BOSS_STATE.warning &&
+      !visited.has(boss.id)
+    ) {
+      consider(boss.id, boss);
+    }
+    if (best === undefined) {
+      break;
+    }
+
+    const chosen = best;
+    visited.add(chosen.id);
+    const next = { x: chosen.target.x, y: chosen.target.y };
+    points.push(next);
+    const bossTarget = 'weakPointUntilMs' in chosen.target ? chosen.target : null;
+    const enemyTarget = 'weakPointUntilMs' in chosen.target ? undefined : chosen.target;
+    const outcome: HitOutcome =
+      bossTarget !== null && shieldBlocks(world, bossTarget, current)
+        ? { accepted: false, reason: 'shield', enemyHp: chosen.target.hp }
+        : applyResolvedDamage(world, playerId, shooter, stats, enemyTarget, bossTarget, damage);
+    chainHits.push({ enemyId: chosen.id, outcome });
+    current = next;
+  }
+
+  if (points.length < 2) {
+    return { chainHits };
+  }
+  const arc: ChainArcMessage = {
+    type: 'chainArc',
+    playerId,
+    seq: seq ?? 0,
+    points,
+  };
+  return { chainHits, chainArc: arc };
+}
+
+/**
+ * Resolves a Flame Wand cone attack entirely on the server. Every body whose
+ * radius intersects the cone, range, and active Shield Wall is hit exactly once
+ * with the same damage, Burn, and lethal handling as a direct hit.
+ */
+export function resolveConeShot(
+  world: WorldState,
+  playerId: string,
+  origin: Vec2,
+  aimRad: number,
+  nowMs: number,
+): ConeTickResult {
+  const shooter = world.players.get(playerId);
+  if (shooter === undefined || !isTargetable(shooter)) {
+    return { accepted: false, reason: 'downed', hits: [] };
+  }
+  if (world.ended || world.phase !== NIGHT_PHASE.night) {
+    return { accepted: false, reason: 'phase', hits: [] };
+  }
+  const stats = statsFor(shooter.loadout, CARDS, shooter.weaponId);
+  if (stats.weaponKind !== 'cone') {
+    return { accepted: false, reason: 'weapon', hits: [] };
+  }
+
+  // The per-player guard includes the in-light fire-rate bonus and Quick Hands
+  // headroom, so a legitimate 6/s wand inside the light never false-rejects.
+  const ceiling = stats.fireRatePerSecond * (1 + world.light.fireRateBonusPct) * 1.25;
+  const minIntervalMs = Math.floor(1000 / Math.max(ceiling, 0.001));
+  const lastTickAtMs = world.coneLastTickAtMs.get(playerId);
+  if (lastTickAtMs !== undefined && nowMs - lastTickAtMs < minIntervalMs) {
+    return { accepted: false, reason: 'rate', hits: [] };
+  }
+  world.coneLastTickAtMs.set(playerId, nowMs);
+
+  const from = clampShotOrigin(origin, shooter.lastPosition);
+  const downedCount = [...world.players.values()].filter((player) => player.downed).length;
+  const lastEmber = downedCount >= 2 ? 1 + world.revive.lastEmberDamagePct : 1;
+  const insideLight = isInsideLight(shooter.lastPosition, CAMPSITE.fire, world.lightRadius);
+  const damage = stats.damage * (insideLight ? 1 : stats.outsideLightDamageMultiplier) * lastEmber;
+
+  const hits: ResolvedHit[] = [];
+  for (const enemy of world.enemies) {
+    if (
+      enemy.hp <= 0 ||
+      !coneContains(from, aimRad, enemy, bodyRadius(enemy), stats.range, stats.coneAngleDeg)
+    ) {
+      continue;
+    }
+    hits.push({
+      enemyId: enemy.id,
+      outcome: applyResolvedDamage(world, playerId, shooter, stats, enemy, null, damage),
+    });
+  }
+
+  const boss = world.boss;
+  if (
+    boss !== null &&
+    boss.hp > 0 &&
+    boss.state !== BOSS_STATE.warning &&
+    coneContains(from, aimRad, boss, bodyRadius(boss), stats.range, stats.coneAngleDeg)
+  ) {
+    const outcome = shieldBlocks(world, boss, from)
+      ? ({ accepted: false, reason: 'shield', enemyHp: boss.hp } satisfies HitOutcome)
+      : applyResolvedDamage(world, playerId, shooter, stats, undefined, boss, damage);
+    hits.push({ enemyId: boss.id, outcome });
+  }
+  return { accepted: true, hits };
+}
+
+/** True when a body's radius intersects the cone's angle and reach. */
+function coneContains(
+  from: Vec2,
+  aimRad: number,
+  target: Vec2,
+  radius: number,
+  range: number,
+  coneAngleDeg: number,
+): boolean {
+  const dx = target.x - from.x;
+  const dy = target.y - from.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance > range + radius) {
+    return false;
+  }
+  if (distance === 0) {
+    return true;
+  }
+  // A wide target can graze the edge even when its centre is outside the arc.
+  const slackRad = distance > radius ? Math.asin(Math.min(1, radius / distance)) : Math.PI;
+  const arcDeg = coneAngleDeg + (2 * slackRad * 180) / Math.PI;
+  return withinArc(Math.atan2(dy, dx), aimRad, arcDeg);
 }

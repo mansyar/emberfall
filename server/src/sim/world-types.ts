@@ -11,7 +11,13 @@ import type {
   ReviveSettings,
   RunSettings,
 } from '@emberfall/content';
-import type { BossAttackKind, BossPhase, BossState, Vec2 } from '@emberfall/shared';
+import type {
+  BossAttackKind,
+  BossPhase,
+  BossState,
+  ChainArcMessage,
+  Vec2,
+} from '@emberfall/shared';
 
 import type { GroundEmber } from './embers.ts';
 
@@ -188,6 +194,34 @@ export type HitOutcome =
   | { readonly accepted: false; readonly reason: HitRejection; readonly enemyHp: number }
   | { readonly accepted: true; readonly enemyHp: number; readonly killed: boolean };
 
+/** One target resolved by a cone tick or a chain jump. */
+export interface ResolvedHit {
+  readonly enemyId: number;
+  readonly outcome: HitOutcome;
+}
+
+/** Secondary results of an accepted chain weapon hit. */
+export interface ChainResult {
+  readonly chainHits: readonly ResolvedHit[];
+  readonly chainArc?: ChainArcMessage;
+}
+
+/**
+ * An accepted hit may carry chain results; refusals keep the exact legacy shape
+ * so existing hit-report callers are unaffected.
+ */
+export type HitOutcomeWithChain = HitOutcome & Partial<ChainResult>;
+
+/** Why a server-resolved cone tick was refused. */
+export type ConeRejection = 'rate' | 'phase' | 'downed' | 'weapon';
+
+/** The full result of one server-resolved cone tick. */
+export interface ConeTickResult {
+  readonly accepted: boolean;
+  readonly reason?: ConeRejection;
+  readonly hits: readonly ResolvedHit[];
+}
+
 /** A player position the simulation may chase, as the room stores it. */
 export interface ChaseablePlayer {
   readonly id: string;
@@ -250,6 +284,8 @@ export interface WorldState {
   hitBodies: Map<string, Map<number, Map<number, number>>>;
   /** Accepted hit timestamps per player for the rolling rate bucket. */
   hitTimes: Map<string, number[]>;
+  /** Accepted cone tick time per player, for the per-player fire-rate guard. */
+  coneLastTickAtMs: Map<string, number>;
   random: () => number;
   /** Seed code the random source was built from; reported by the dev console. */
   seed: string;

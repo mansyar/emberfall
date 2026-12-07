@@ -118,7 +118,7 @@ export {
   spreadBurnOnDeath,
   stepBurn,
 } from './burn.ts';
-export { acceptHit, clampShotOrigin, registerShot } from './combat.ts';
+export { acceptHit, clampShotOrigin, registerShot, resolveConeShot } from './combat.ts';
 export { spawnBoss, startBossAttack } from './boss.ts';
 export { spawnEnemy, spawnEnemyAt, startCombat } from './enemies.ts';
 export {
@@ -139,7 +139,10 @@ export type {
   BossAttackEvent,
   BossEntity,
   BurnState,
+  ChainResult,
   ChaseablePlayer,
+  ConeRejection,
+  ConeTickResult,
   EnemyContactEvent,
   EnemyState,
   FlareResolution,
@@ -147,6 +150,7 @@ export type {
   HitRejection,
   PlayerCombatState,
   ProjectileState,
+  ResolvedHit,
   ReviveOutcome,
   ReviveRejection,
   StateReport,
@@ -189,6 +193,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     shotOrigins: new Map(),
     hitBodies: new Map(),
     hitTimes: new Map(),
+    coneLastTickAtMs: new Map(),
     random,
     seed: options.seed ?? '',
     night: 1,
@@ -229,6 +234,7 @@ export function removePlayer(world: WorldState, playerId: string): void {
   world.shotOrigins.delete(playerId);
   world.hitBodies.delete(playerId);
   world.hitTimes.delete(playerId);
+  world.coneLastTickAtMs.delete(playerId);
 }
 
 /**

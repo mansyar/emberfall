@@ -18,6 +18,7 @@ import {
   seedFromString,
   type BossAttackMessage,
   type CardOffer,
+  type ChainArcMessage,
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
@@ -69,6 +70,7 @@ import {
   pickCard,
   registerShot,
   removePlayer,
+  resolveConeShot,
   REVIVE_STALE_REPORT_GRACE_MS,
   restartRun,
   revivePlayer,
@@ -408,6 +410,28 @@ export function createServer(options: ServerOptions = {}): GameServer {
     }
   }
 
+  /** Sends the resolved chain path to every client in the room, encoded once. */
+  function broadcastChainArc(room: Room, arc: ChainArcMessage): void {
+    const sockets = socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage(arc);
+    } catch (error) {
+      console.error(`Could not encode a chain arc for room ${room.code}:`, error);
+      return;
+    }
+    for (const socket of sockets) {
+      try {
+        socket.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a chain arc for room ${room.code}:`, error);
+      }
+    }
+  }
+
   /** Sends each contact hitbox once per room, encoded once. */
   function broadcastContacts(room: Room, contacts: readonly EnemyContactEvent[]): void {
     const sockets = socketsByRoom.get(room.code);
@@ -692,6 +716,20 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
+    // Cone weapons resolve every struck body on the shot tick; the client never
+    // reports these hits itself, so the shooter gets one HitResult per target.
+    const cone = resolveConeShot(world, playerId, origin, message.aim, Date.now());
+    for (const hit of cone.hits) {
+      send(socket, {
+        type: 'hitResult',
+        seq: message.seq,
+        enemyId: hit.enemyId,
+        accepted: hit.outcome.accepted,
+        enemyHp: hit.outcome.enemyHp,
+        killed: hit.outcome.accepted ? hit.outcome.killed : false,
+      });
+    }
+
     const sockets = socketsByRoom.get(room.code);
     if (sockets === undefined || sockets.size <= 1) {
       return;
@@ -782,6 +820,22 @@ export function createServer(options: ServerOptions = {}): GameServer {
           killed: false,
         };
     send(socket, result);
+
+    // Chain Spark jumps are resolved with the primary hit; each secondary body
+    // gets its own verdict and the room receives the ordered arc when it hopped.
+    for (const chainHit of outcome.chainHits ?? []) {
+      send(socket, {
+        type: 'hitResult',
+        seq: message.seq,
+        enemyId: chainHit.enemyId,
+        accepted: chainHit.outcome.accepted,
+        enemyHp: chainHit.outcome.enemyHp,
+        killed: chainHit.outcome.accepted ? chainHit.outcome.killed : false,
+      });
+    }
+    if (outcome.chainArc !== undefined) {
+      broadcastChainArc(room, outcome.chainArc);
+    }
   }
 
   /** Applies one private dawn pick and answers with the new loadout. */
