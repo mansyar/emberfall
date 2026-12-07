@@ -64,6 +64,18 @@ export interface PlayerCombatState {
   invulnerable?: boolean;
 }
 
+/**
+ * Server-owned burn damage over time on one target. The applier keeps kill
+ * credit even after going down; `spreadCount` travels with the effect so a
+ * burning death can ignite nearby targets exactly once.
+ */
+export interface BurnState {
+  readonly dps: number;
+  readonly remainingMs: number;
+  readonly applierId: string;
+  readonly spreadCount: number;
+}
+
 /** One server-owned enemy. Max HP is content-owned and never leaves the server. */
 export interface EnemyState {
   id: number;
@@ -79,6 +91,8 @@ export interface EnemyState {
   fuseAtMs: number;
   /** True for adds summoned by a boss; optional so older test literals stay valid. */
   bossAdd?: boolean;
+  /** Active burn; null when the enemy is not burning. */
+  burn: BurnState | null;
 }
 
 /**
@@ -96,6 +110,8 @@ export interface BossEntity {
   phase: BossPhase;
   state: BossState;
   shieldUp: boolean;
+  /** Active burn; null when the boss is not burning. Burn bypasses Shield Wall. */
+  burn: BurnState | null;
   weakPointUntilMs: number;
   staggerUntilMs: number;
   warningUntilMs: number;

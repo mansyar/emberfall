@@ -9,6 +9,7 @@ import { BOSS_ATTACK_KIND, BOSS_PHASE, BOSS_STATE, type Vec2 } from '@emberfall/
 
 import { statsFor } from './loadout.ts';
 import { enterPhaseTwo } from './boss.ts';
+import { applyBurnToBoss, applyBurnToEnemy, spreadBurnOnDeath } from './burn.ts';
 import { killBoss } from './nights.ts';
 import {
   HIT_RATE_LIMIT,
@@ -246,6 +247,7 @@ export function acceptHit(
   const killed = target.hp <= 0;
   if (killed) {
     const lastPosition = { x: target.x, y: target.y };
+    const burn = target.burn;
     target.hp = 0;
     if (boss !== null) {
       killBoss(world, boss, lastPosition);
@@ -253,12 +255,38 @@ export function acceptHit(
       killEnemy(world, enemyId);
       recordKill(world, playerId);
       awardEmberDrop(world, shooter, target.kind, lastPosition);
+      spreadBurnOnDeath(world, lastPosition, enemyId, burn);
     }
-  } else if (boss !== null && boss.phase === BOSS_PHASE.one) {
-    const config = bossByKind(boss.kind);
-    const threshold = config === undefined ? 0 : boss.maxHp * config.phase2AtPct;
-    if (boss.hp <= threshold) {
-      enterPhaseTwo(world, boss, world.simTimeMs);
+  } else {
+    // A direct hit can ignite a target. A lethal hit does not apply a fresh
+    // burn; it spreads whatever burn was already on the corpse instead.
+    if (stats.burnDamagePerSecond > 0) {
+      if (enemy !== undefined) {
+        applyBurnToEnemy(
+          world,
+          enemy,
+          stats.burnDamagePerSecond,
+          stats.burnDurationMs,
+          playerId,
+          stats.burnSpreadCount,
+        );
+      } else if (boss !== null) {
+        applyBurnToBoss(
+          world,
+          boss,
+          stats.burnDamagePerSecond,
+          stats.burnDurationMs,
+          playerId,
+          stats.burnSpreadCount,
+        );
+      }
+    }
+    if (boss !== null && boss.phase === BOSS_PHASE.one) {
+      const config = bossByKind(boss.kind);
+      const threshold = config === undefined ? 0 : boss.maxHp * config.phase2AtPct;
+      if (boss.hp <= threshold) {
+        enterPhaseTwo(world, boss, world.simTimeMs);
+      }
     }
   }
 

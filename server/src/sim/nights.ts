@@ -20,6 +20,7 @@ import { autoPickCard, buildOffer, statsFor, CATCH_UP_PICKS_CAP } from './loadou
 import {
   CARRIED_POINTS_CAP,
   NIGHT_PULSE_MS,
+  clearBurn,
   PULSE_POINTS_PER_PLAYER,
   REVIVE_STALE_REPORT_GRACE_MS,
   ensurePlayer,
@@ -154,6 +155,7 @@ export function endNight(world: WorldState): void {
     emberHeal += heal;
   }
 
+  clearBurn(world);
   world.lastFlare = { charge, tier, cleared: clearedEnemies.length, emberHeal };
   world.flareCharge = 0;
   world.flareLastStokerId = null;
@@ -417,6 +419,7 @@ export function jumpToNight(world: WorldState, night: number): boolean {
     return false;
   }
 
+  clearBurn(world);
   world.enemies = [];
   world.boss = null;
   world.lastBossAttack = null;

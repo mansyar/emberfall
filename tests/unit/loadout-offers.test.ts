@@ -269,6 +269,7 @@ describe('statsFor', () => {
       nextContactAtMs: 0,
       nextAttackAtMs: 0,
       fuseAtMs: 0,
+      burn: null,
     };
     world.enemies = [enemy];
 

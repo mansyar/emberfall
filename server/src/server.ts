@@ -65,6 +65,7 @@ import {
   ensurePlayer,
   evaluateEnd,
   grantCatchUp,
+  isBurning,
   pickCard,
   registerShot,
   removePlayer,
@@ -265,8 +266,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         phase: entity.phase,
         state: entity.state,
         shieldUp: entity.shieldUp,
-        // Status effects are resolved server-side in a later phase.
-        burning: false,
+        burning: isBurning(entity.burn),
         weakPointMs: remaining(entity.weakPointUntilMs),
         enrageMs: remaining(entity.enragedAtMs),
         warningMs: remaining(entity.warningUntilMs),
@@ -308,8 +308,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         y: enemy.y,
         hp: enemy.hp,
         maxHp: enemy.maxHp,
-        // Status effects are resolved server-side in a later phase.
-        burning: false,
+        burning: isBurning(enemy.burn),
       })),
       projectiles: world.projectiles.map((projectile) => ({
         id: projectile.id,

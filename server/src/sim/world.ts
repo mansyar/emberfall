@@ -8,8 +8,8 @@
  * Position remains client-owned (GDD §16). A state report is normalized and run
  * through the shared collision math before the caller stores it.
  *
- * Tick order while the night phase runs: advance the clock, spend pulses and
- * drain the spawn queue, move enemies, apply fire damage, move projectiles,
+ * Tick order while the night phase runs: advance the clock, tick Burn, spend
+ * pulses and drain the spawn queue, move enemies, apply fire damage, move projectiles,
  * collect contacts, drain each downed player's bleedout, then check for defeat.
  * A tick that ends the night returns no contacts, matching the M1a rule that a
  * dead fire kills the hitbox list.
@@ -29,6 +29,7 @@ import {
 
 import { depositEmbers, pickupEmbers } from './embers.ts';
 import { advanceBoss } from './boss.ts';
+import { stepBurn } from './burn.ts';
 import {
   FIELD_INTERVAL_MS,
   MAX_CONTACT_EVENTS,
@@ -36,6 +37,7 @@ import {
   NIGHT_PULSE_MS,
   REVIVE_STALE_REPORT_GRACE_MS,
   clamp,
+  clearBurn,
   dropCarriedEmbers,
   endRun,
   ensurePlayer,
@@ -73,6 +75,7 @@ export {
   CINDER_FUSE_RANGE_PX,
   ENEMY_HP_PER_NIGHT,
   ENEMY_HP_PER_PLAYER,
+  BURN_SPREAD_RANGE_PX,
   FIELD_INTERVAL_MS,
   FIRE_DAMAGE_RANGE_PX,
   HIT_RANGE_TOLERANCE_PX,
@@ -90,8 +93,10 @@ export {
   SHOT_ORIGIN_TOLERANCE_PX,
   SPAWN_MIN_PLAYER_DISTANCE_PX,
   bossAttackContains,
+  clearBurn,
   clearEnemies,
   ensurePlayer,
+  isBurning,
   isTargetable,
   killEnemy,
   recordKill,
@@ -106,6 +111,13 @@ export {
   stopStoke,
 } from './stoke.ts';
 export { evaluateEnd, revivePlayer, tickBleedout } from './revive.ts';
+export {
+  applyBurnToBoss,
+  applyBurnToEnemy,
+  spreadBurnFrom,
+  spreadBurnOnDeath,
+  stepBurn,
+} from './burn.ts';
 export { acceptHit, clampShotOrigin, registerShot } from './combat.ts';
 export { spawnBoss, startBossAttack } from './boss.ts';
 export { spawnEnemy, spawnEnemyAt, startCombat } from './enemies.ts';
@@ -126,6 +138,7 @@ export {
 export type {
   BossAttackEvent,
   BossEntity,
+  BurnState,
   ChaseablePlayer,
   EnemyContactEvent,
   EnemyState,
@@ -343,6 +356,7 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
 export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>): void {
   const roster = [...players];
 
+  clearBurn(world);
   world.enemies = [];
   world.boss = null;
   world.spawnQueue = [];
@@ -466,6 +480,11 @@ export function stepWorld(
   // A boss night runs until the Warden dies; the table clock is only a display floor.
   if (world.nightRemainingMs <= 0 && world.boss === null) {
     endNight(world);
+    return [];
+  }
+
+  stepBurn(world, dtMs);
+  if (world.ended) {
     return [];
   }
 

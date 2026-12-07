@@ -46,6 +46,7 @@ function worldWithShade(overrides: Partial<EnemyState> = {}): {
     nextContactAtMs: 0,
     nextAttackAtMs: 0,
     fuseAtMs: 0,
+    burn: null,
     ...overrides,
   };
   world.enemies = [enemy];
@@ -75,6 +76,7 @@ function shade(id: number, overrides: Partial<EnemyState> = {}): EnemyState {
     nextContactAtMs: 0,
     nextAttackAtMs: 0,
     fuseAtMs: 0,
+    burn: null,
     ...overrides,
   };
 }
