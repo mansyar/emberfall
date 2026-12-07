@@ -52,14 +52,17 @@
 - **Covers:** FR-6, NFR-1, AC-6
 - **Touches:** `server/src/sim/world-types.ts`, `server/src/sim/world-helpers.ts`, `server/src/sim/burn.ts`, `server/src/sim/world.ts`, `server/src/sim/enemies.ts`, `server/src/sim/boss.ts`, `server/src/sim/combat.ts`, `server/src/sim/nights.ts`, `tests/unit/*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 08e105c
+- **Evidence:** conductor/tracks/20261208-flame-wand-chain-spark/verification/phase-3.md
 
-- [ ] **P3.T1: Add Burn state, ticking, and lethal kill credit for enemies and bosses** — covers: FR-6, AC-6
-  - [ ] **P3.T1.1: Write failing unit tests covering Burn duration refresh, `max(existingDps, newDps)`, boss Shield Wall bypass once burning, Cinder non-detonation on Burn kill, ember pity credit, downed-shooter persistence, and snapshot `burning` flag**
-  - [ ] **P3.T1.2: Implement `server/src/sim/burn.ts`, store burn state on `EnemyState` and `BossEntity`, tick Burn in world step, and clear burn on death/restart/night-clear**
-- [ ] **P3.T2: Implement non-recursive Wildfire spread** — covers: FR-6, AC-6
-  - [ ] **P3.T2.1: Write failing unit tests verifying `wildfire` spreads to 1 nearest unburned enemy within `120 px` on initial apply and on burning death, without recursive cascading**
-  - [ ] **P3.T2.2: Wire `applyBurn` and `spreadBurn` into hit application and burning-enemy death handling**
+- [x] **P3.T1: Add Burn state, ticking, and lethal kill credit for enemies and bosses** — covers: FR-6, AC-6
+  - [x] **P3.T1.1: Write failing unit tests covering Burn duration refresh, `max(existingDps, newDps)`, boss Shield Wall bypass once burning, Cinder non-detonation on Burn kill, ember pity credit, downed-shooter persistence, and snapshot `burning` flag**
+  - [x] **P3.T1.2: Implement `server/src/sim/burn.ts`, store burn state on `EnemyState` and `BossEntity`, tick Burn in world step, and clear burn on death/restart/night-clear**
+- [x] **P3.T2: Implement non-recursive Wildfire spread** — covers: FR-6, AC-6
+  - [x] **P3.T2.1: Write failing unit tests verifying `wildfire` spreads to 1 nearest unburned enemy within `120 px` on initial apply and on burning death, without recursive cascading**
+  - [x] **P3.T2.2: Wire `applyBurn` and `spreadBurn` into hit application and burning-enemy death handling**
 
 ## Phase 4: Server Flame Wand Cone & Chain Spark Jump Resolution
 
