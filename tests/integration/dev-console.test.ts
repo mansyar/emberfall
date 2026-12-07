@@ -978,6 +978,20 @@ describe('dev console production gate (AC-1)', () => {
       await production.close();
     }
   });
+
+  it('refuses POST /__dev/sweep when DEV_TOOLS is unset', async () => {
+    const production = await startServer('server/src/index.ts', { DEV_TOOLS: '' });
+    try {
+      const response = await fetch(`${production.origin}/__dev/sweep`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ nowMs: Date.now() + 10 * 60 * 1000, roomCode: 'ABCD' }),
+      });
+      expect(response.status).toBe(405);
+    } finally {
+      await production.close();
+    }
+  });
 });
 
 describe('dev log cleanup (FR-5, AC-5)', () => {

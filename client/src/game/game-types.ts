@@ -32,7 +32,7 @@ import type { HelpPingMarker } from '../render/markers';
 import type { MotionState } from '../render/motion';
 import type { FlareBurstVisual, PlayerVisual, StokeArcVisual } from '../render/playfield';
 import type { AfterimagePool, ScreenShake, VfxSystem } from '../render/vfx';
-import { Application, Container } from 'pixi.js';
+import type { Application, Container } from 'pixi.js';
 
 import type { AmmoState } from './ammo';
 import type { BossController } from './boss-controller';

@@ -90,12 +90,6 @@ export function createWorldLayers(arena?: Container): WorldLayers {
   };
 }
 
-/** Inserts the lazily built arena between the background and ground effects. */
-export function insertArenaLayer(world: Container, arena: Container): void {
-  arena.label = 'arena';
-  world.addChildAt(arena, 1);
-}
-
 /** The label order of a world container, used by tests and debugging. */
 export function worldLayerOrder(world: Container): string[] {
   return world.children.map((child) => child.label);
