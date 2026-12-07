@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-07T19:40:00+11:00",
-  "updated_at": "2026-12-08T05:40:00+11:00",
+  "updated_at": "2026-12-08T05:47:30+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261207-arsenal-foundation",
@@ -18,7 +18,7 @@
     "tasks_total": 30,
     "tasks_done": 30
   },
-  "last_checkpoint": "293f7fa",
+  "last_checkpoint": "3bf818b",
   "review_verdict": "BLOCK",
   "review_rounds": 1,
   "doc_sync": "pending",

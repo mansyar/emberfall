@@ -123,9 +123,12 @@
 - **Covers:** F1, F2, F3, F4
 - **Touches:** `server/src/sim/combat.ts`, `shared/src/codec.ts`, `server/src/sim/loadout.ts`, `client/src/game/game.ts`, `client/src/game/game-types.ts`, `client/src/render/combat.ts`, `shared/src/protocol.ts`, `tests/unit/damage.test.ts`, `tests/unit/protocol.test.ts`, `tests/unit/loadout-offers.test.ts`, `tests/unit/world.test.ts`
 - **Verification:** `bun run verify && bun run test:coverage`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 3bf818b
+- **Evidence:** conductor/tracks/20261207-arsenal-foundation/verification/phase-R1.md
 
-- [ ] **R1.T1: Resolve F1 (multi-target Scattergun cone hit budget in `acceptHit`)** — covers: F1
-- [ ] **R1.T2: Resolve F2 (raise `MAX_LOADOUT_CARDS` from 8 to 32 in `codec.ts`)** — covers: F2
-- [ ] **R1.T3: Resolve F3 (allow unpicked weapon cards in `buildOffer` while excluding picked ones)** — covers: F3
-- [ ] **R1.T4: Resolve F4 (clean up stale phase-scaffolding and protocol-version comments)** — covers: F4
+- [x] **R1.T1: Resolve F1 (multi-target Scattergun cone hit budget in `acceptHit`)** — covers: F1
+- [x] **R1.T2: Resolve F2 (raise `MAX_LOADOUT_CARDS` from 8 to 32 in `codec.ts`)** — covers: F2
+- [x] **R1.T3: Resolve F3 (allow unpicked weapon cards in `buildOffer` while excluding picked ones)** — covers: F3
+- [x] **R1.T4: Resolve F4 (clean up stale phase-scaffolding and protocol-version comments)** — covers: F4
