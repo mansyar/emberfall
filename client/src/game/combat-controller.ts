@@ -76,14 +76,15 @@ export class CombatController {
     }
     const weapon = weaponByWireId(message.weaponId);
     this.self.audio?.playWeaponFire(weapon?.id ?? 'ember_pistol', { remote: true });
+    const projectile = weapon?.kind === 'cone' ? undefined : weapon;
     const visual = new ShotTrailVisual(
       message.x,
       message.y,
       message.aim,
       performance.now(),
       weapon?.id ?? 'ember_pistol',
-      weapon?.pellets ?? 1,
-      weapon?.spreadDeg ?? 0,
+      projectile?.pellets ?? 1,
+      projectile?.spreadDeg ?? 0,
     );
     this.self.effectLayer.addChild(visual.container);
     this.self.trails.push({ visual });

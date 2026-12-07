@@ -6,10 +6,12 @@ import {
   CARDS,
   CARDS_PER_BUNDLE,
   CONTENT,
+  CHAIN_SPARK,
   DEFAULT_WEAPON_ID,
   EMBER,
   EMBER_PISTOL,
   ENEMIES,
+  FLAME_WAND,
   LIGHT,
   NEEDLE,
   NIGHTS,
@@ -36,6 +38,20 @@ const MIN_SPAWN_FIRE_DISTANCE_PX = 220;
 
 function weaponWith(overrides: Record<string, unknown>): unknown {
   return { ...CONTENT, weapons: [{ ...PISTOL, ...overrides }] };
+}
+
+function coneWeaponWith(overrides: Record<string, unknown>): unknown {
+  const weapons = WEAPONS.map((weapon) =>
+    weapon.id === FLAME_WAND.id ? { ...weapon, ...overrides } : weapon,
+  );
+  return { ...CONTENT, weapons };
+}
+
+function chainWeaponWith(overrides: Record<string, unknown>): unknown {
+  const weapons = WEAPONS.map((weapon) =>
+    weapon.id === CHAIN_SPARK.id ? { ...weapon, ...overrides } : weapon,
+  );
+  return { ...CONTENT, weapons };
 }
 
 function enemyWith(overrides: Record<string, unknown>): unknown {
@@ -124,10 +140,48 @@ describe('content definitions', () => {
     });
   });
 
-  it('ships three weapons with unique ids and wire ids', () => {
-    expect(WEAPONS).toEqual([EMBER_PISTOL, SCATTER, NEEDLE]);
-    expect(new Set(WEAPONS.map((weapon) => weapon.id)).size).toBe(3);
-    expect(WEAPONS.map((weapon) => weapon.wireId)).toEqual([1, 2, 3]);
+  it('defines the Flame Wand with the locked cone tuning values', () => {
+    expect(FLAME_WAND).toEqual({
+      kind: 'cone',
+      id: 'flamewand',
+      wireId: 4,
+      name: 'Flame Wand',
+      damage: 3,
+      fireRatePerSecond: 6,
+      range: 180,
+      coneAngleDeg: 50,
+      magazineSize: 40,
+      reloadMs: 1200,
+      burnDamagePerSecond: 3,
+      burnDurationMs: 3000,
+    });
+  });
+
+  it('defines the Chain Spark with the locked chain tuning values', () => {
+    expect(CHAIN_SPARK).toEqual({
+      kind: 'chain',
+      id: 'spark',
+      wireId: 5,
+      name: 'Chain Spark',
+      damage: 10,
+      fireRatePerSecond: 2,
+      projectileSpeed: 680,
+      range: 520,
+      projectileRadius: 3,
+      magazineSize: 10,
+      reloadMs: 1200,
+      pellets: 1,
+      spreadDeg: 0,
+      basePierce: 0,
+      baseChainCount: 2,
+      chainRangePx: 160,
+    });
+  });
+
+  it('ships five weapons with unique ids and wire ids', () => {
+    expect(WEAPONS).toEqual([EMBER_PISTOL, SCATTER, NEEDLE, FLAME_WAND, CHAIN_SPARK]);
+    expect(new Set(WEAPONS.map((weapon) => weapon.id)).size).toBe(5);
+    expect(WEAPONS.map((weapon) => weapon.wireId)).toEqual([1, 2, 3, 4, 5]);
   });
 
   it('looks weapons up by id and wire id, and defaults to the Ember Pistol', () => {
@@ -136,6 +190,10 @@ describe('content definitions', () => {
     expect(weaponById('scatter')?.name).toBe('Scattergun');
     expect(weaponByWireId(2)).toEqual(SCATTER);
     expect(weaponByWireId(3)?.id).toBe('needle');
+    expect(weaponById('flamewand')).toEqual(FLAME_WAND);
+    expect(weaponByWireId(4)).toEqual(FLAME_WAND);
+    expect(weaponById('spark')).toEqual(CHAIN_SPARK);
+    expect(weaponByWireId(5)).toEqual(CHAIN_SPARK);
     expect(weaponById('missing')).toBeUndefined();
     expect(weaponByWireId(99)).toBeUndefined();
   });
@@ -223,7 +281,7 @@ describe('content definitions', () => {
     expect(NIGHTS.map((night) => night.pulsePoints)).toEqual([0, 4, 5, 6, 8, 9, 11, 12, 14, 16]);
   });
 
-  it('carries ten cards covering every tag, including neutral', () => {
+  it('carries fourteen cards covering every tag, including neutral', () => {
     expect(CARDS).toHaveLength(CARDS_PER_BUNDLE);
     expect(new Set(CARDS.map((card) => card.id)).size).toBe(CARDS_PER_BUNDLE);
     expect(new Set(CARDS.map((card) => card.tag))).toEqual(new Set([0, 1, 2, 3, 4]));
@@ -263,6 +321,43 @@ describe('content definitions', () => {
       maxStacks: 1,
       replacesWeaponId: 'needle',
       modifiers: {},
+    });
+    expect(cardById('w_flame')).toEqual({
+      id: 'w_flame',
+      name: 'Flame Wand',
+      description: 'A short cone of fire that burns. Equips the Flame Wand.',
+      tag: 1,
+      maxStacks: 1,
+      replacesWeaponId: 'flamewand',
+      modifiers: {},
+    });
+    expect(cardById('w_spark')).toEqual({
+      id: 'w_spark',
+      name: 'Chain Spark',
+      description: 'A bolt that leaps between targets. Equips the Chain Spark.',
+      tag: 2,
+      maxStacks: 1,
+      replacesWeaponId: 'spark',
+      modifiers: {},
+    });
+  });
+
+  it('defines burn cards with non-negative modifiers', () => {
+    expect(cardById('kindling')).toEqual({
+      id: 'kindling',
+      name: 'Kindling',
+      description: 'Burns deal three more damage per second and last three seconds longer.',
+      tag: 1,
+      maxStacks: 2,
+      modifiers: { burnDamagePerSecond: 3, burnDurationMs: 3000 },
+    });
+    expect(cardById('wildfire')).toEqual({
+      id: 'wildfire',
+      name: 'Wildfire',
+      description: 'Burning targets ignite one more nearby enemy.',
+      tag: 1,
+      maxStacks: 1,
+      modifiers: { burnSpreadCount: 1 },
     });
   });
 
@@ -562,10 +657,56 @@ describe('content validation', () => {
     );
   });
 
-  it('rejects a weapon kind other than projectile', () => {
+  it('rejects a weapon kind other than projectile, cone, or chain', () => {
     expect(() => validateContent(weaponWith({ kind: 'beam' }))).toThrow(
       /Invalid Emberfall content/,
     );
+  });
+
+  it('accepts a cone angle from 1 through 360 and rejects anything else', () => {
+    expect(validateContent(coneWeaponWith({ coneAngleDeg: 360 }))).toBeDefined();
+    expect(() => validateContent(coneWeaponWith({ coneAngleDeg: 0 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(coneWeaponWith({ coneAngleDeg: -1 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(coneWeaponWith({ coneAngleDeg: 361 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+  });
+
+  it('rejects a cone weapon with non-positive burn values', () => {
+    expect(() => validateContent(coneWeaponWith({ burnDamagePerSecond: 0 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(coneWeaponWith({ burnDurationMs: -1 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+  });
+
+  it('rejects a chain weapon with a non-positive range or an invalid jump count', () => {
+    expect(() => validateContent(chainWeaponWith({ chainRangePx: 0 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(chainWeaponWith({ chainRangePx: -1 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(chainWeaponWith({ baseChainCount: 0 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(chainWeaponWith({ baseChainCount: 1.5 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+  });
+
+  it('rejects duplicate wire ids across projectile, cone, and chain weapons', () => {
+    expect(() =>
+      validateContent({ ...CONTENT, weapons: [EMBER_PISTOL, { ...FLAME_WAND, wireId: 1 }] }),
+    ).toThrow(/wire ids/);
+    expect(() =>
+      validateContent({ ...CONTENT, weapons: [EMBER_PISTOL, { ...CHAIN_SPARK, wireId: 1 }] }),
+    ).toThrow(/wire ids/);
   });
 
   it('rejects duplicate enemy ids', () => {
@@ -648,6 +789,19 @@ describe('content validation', () => {
     ];
 
     expect(() => validateContent(cardsWith(cards))).toThrow(/Invalid Emberfall content/);
+  });
+
+  it('rejects negative burn modifiers on a card', () => {
+    const first = cardAt(0);
+
+    for (const field of ['burnDamagePerSecond', 'burnDurationMs', 'burnSpreadCount']) {
+      const cards = [
+        { ...first, modifiers: { ...first.modifiers, [field]: -1 } },
+        ...CARDS.slice(1),
+      ];
+
+      expect(() => validateContent(cardsWith(cards))).toThrow(/Invalid Emberfall content/);
+    }
   });
 
   it('rejects a bundle without the revive section', () => {

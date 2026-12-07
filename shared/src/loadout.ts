@@ -42,14 +42,15 @@ export interface WeaponProfile {
   readonly wireId?: number;
   readonly damage: number;
   readonly fireRatePerSecond: number;
-  readonly projectileSpeed: number;
   readonly range: number;
-  readonly projectileRadius: number;
   readonly magazineSize: number;
   readonly reloadMs: number;
-  readonly pellets: number;
-  readonly spreadDeg: number;
-  readonly basePierce: number;
+  /** Projectile-only fields; cone weapons omit them and resolve to zero. */
+  readonly projectileSpeed?: number;
+  readonly projectileRadius?: number;
+  readonly pellets?: number;
+  readonly spreadDeg?: number;
+  readonly basePierce?: number;
 }
 
 /** The unmodified player baseline for one run. */
@@ -160,14 +161,14 @@ export function computeStats(
     weaponWireId: weapon.wireId ?? DEFAULT_WEAPON_PROFILE.wireId ?? 1,
     damage: weapon.damage * (1 + damagePct),
     fireRatePerSecond: weapon.fireRatePerSecond * (1 + fireRatePct),
-    pierce: weapon.basePierce + pierce,
+    pierce: (weapon.basePierce ?? 0) + pierce,
     magazineSize: weapon.magazineSize,
     reloadMs: weapon.reloadMs,
-    pellets: weapon.pellets,
-    spreadDeg: weapon.spreadDeg,
+    pellets: weapon.pellets ?? 0,
+    spreadDeg: weapon.spreadDeg ?? 0,
     range: weapon.range,
-    projectileSpeed: weapon.projectileSpeed,
-    projectileRadius: weapon.projectileRadius,
+    projectileSpeed: weapon.projectileSpeed ?? 0,
+    projectileRadius: weapon.projectileRadius ?? 0,
     regenInsidePerSecond,
     lightRadiusFlat,
     dashCooldownMs: clampDashCooldown(BASE_DASH_COOLDOWN_MS * (1 + dashCooldownPct)),
