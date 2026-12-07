@@ -16,7 +16,6 @@
 
 | id     | title                                                              | type    | priority | depends_on | track                     | origin |
 | ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ------------------------- | ------ |
-| RM-8   | Modularize world.ts and game.ts + Tech debt: Node 20 actions, revive flake, dev-console sweep, shot-trail clamp, flare z-order | chore   | high     | —          | 20261207-sim-client-cleanup | user   |
 
 ## Next
 

@@ -13,4 +13,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Stoke and the Dawn Flare** - [20261205-stoke-and-dawn-flare](./archive/20261205-stoke-and-dawn-flare/index.md) - feature - high
 - [x] **Track: Boss Framework and the Warden (Night 5)** - [20261205-warden-boss](./archive/20261205-warden-boss/index.md) - feature - high
 - [x] **Track: Audio foundation: mixer, SFX, ambience, music, and volume** — [20261206-audio-foundation](./archive/20261206-audio-foundation/index.md) — feature — high
-- [~] **Track: Modularize world.ts and game.ts + Resolve RM-8 Tech Debt** — [20261207-sim-client-cleanup](./tracks/20261207-sim-client-cleanup/index.md) — chore — high
+- [x] **Track: Modularize world.ts and game.ts + Resolve RM-8 Tech Debt** — [20261207-sim-client-cleanup](./archive/20261207-sim-client-cleanup/index.md) — chore — high
