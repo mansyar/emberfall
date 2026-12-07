@@ -89,12 +89,15 @@
 - **Covers:** FR-7, AC-7, NFR-3, NFR-4
 - **Touches:** `client/index.html`, `client/src/main.ts`, `client/src/ui/hud.ts`, `client/src/ui/dawn.ts`, `client/src/ui/tags.ts`, `client/src/styles/hud.css`, `client/src/styles/dawn.css`, `client/src/audio/cues.ts`, `client/src/audio/synth.ts`, `client/src/audio/index.ts`, `client/src/game/combat-controller.ts`, `tests/unit/client-audio-events.test.ts`, `tests/unit/client-ui-art.test.ts`, `tests/unit/audio-manifest.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** c2e2ba0
+- **Evidence:** conductor/tracks/20261207-arsenal-foundation/verification/phase-5.md
 
-- [ ] **P5.T1: Add active weapon readout to HUD and neutral-tag styling to Dawn overlay** — covers: FR-7
-  - [ ] **P5.T1.1: Update `client/index.html`, `hud.ts`, `dawn.ts`, `tags.ts`, `main.ts`, and HUD/Dawn CSS; add unit tests for HUD weapon formatting and tag 0 rendering**
-- [ ] **P5.T2: Add `weapon.fire.scatter` and `weapon.fire.needle` audio cues and wire local/remote playback** — covers: FR-7
-  - [ ] **P5.T2.1: Register `weapon.fire.scatter` and `weapon.fire.needle` in `cues.ts`, `synth.ts`, and `audio/index.ts`, wire `combat-controller.ts` for both local and remote weapon fire, and add unit tests**
+- [x] **P5.T1: Add active weapon readout to HUD and neutral-tag styling to Dawn overlay** — covers: FR-7
+  - [x] **P5.T1.1: Update `client/index.html`, `hud.ts`, `dawn.ts`, `tags.ts`, `main.ts`, and HUD/Dawn CSS; add unit tests for HUD weapon formatting and tag 0 rendering**
+- [x] **P5.T2: Add `weapon.fire.scatter` and `weapon.fire.needle` audio cues and wire local/remote playback** — covers: FR-7
+  - [x] **P5.T2.1: Register `weapon.fire.scatter` and `weapon.fire.needle` in `cues.ts`, `synth.ts`, and `audio/index.ts`, wire `combat-controller.ts` for both local and remote weapon fire, and add unit tests**
 
 ## Phase 6: Dev Console `weapon <id>` Command and End-to-End Verification
 
