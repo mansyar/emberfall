@@ -462,12 +462,12 @@ export function resolveConeShot(
   if (shooter === undefined || !isTargetable(shooter)) {
     return { accepted: false, reason: 'downed', hits: [] };
   }
-  if (world.ended || world.phase !== NIGHT_PHASE.night) {
-    return { accepted: false, reason: 'phase', hits: [] };
-  }
   const stats = statsFor(shooter.loadout, CARDS, shooter.weaponId);
   if (stats.weaponKind !== 'cone') {
     return { accepted: false, reason: 'weapon', hits: [] };
+  }
+  if (world.ended || world.phase !== NIGHT_PHASE.night) {
+    return { accepted: false, reason: 'phase', hits: [] };
   }
 
   // The per-player guard includes the in-light fire-rate bonus and Quick Hands
