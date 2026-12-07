@@ -1,0 +1,252 @@
+/**
+ * Client-owned firing, projectiles, and hit/contact feedback (GDD §16).
+ * The server still validates sequence and damage; this controller only drives
+ * local visuals and reports.
+ */
+import { CAMPSITE, enemyByKind, PISTOL, REVIVE, SHADE, WARDEN } from '@emberfall/content';
+import { BOSS_STATE, type HitResultMessage, type ShotEventMessage } from '@emberfall/shared';
+import { ProjectileVisual, ShotTrailVisual } from '../render/combat';
+
+import { canFire, consumeRound, reloadDurationMs } from './ammo';
+import { moveWithCollision } from './collision';
+import { KILL_HIT_STOP_MS, PISTOL_MUZZLE_OFFSET_PX, PLAYER_RADIUS_PX } from './constants';
+import type { ResolvedConditions } from './conditions';
+import type { ContactPoint } from './health';
+import { applyContact } from './health';
+import type { GameInternals, LocalShot, Trail } from './game-types';
+import { advanceProjectile, type ProjectileTarget } from './projectiles';
+import { bleedoutOnDown } from './revive';
+
+/** The single local-damage path shared by enemy contacts and boss impacts. */
+export function applyLocalContact(
+  self: GameInternals,
+  contact: ContactPoint,
+  knockbackPx: { x: number; y: number } = { x: 0, y: 0 },
+): void {
+  if (self.ended || self.debugInvulnerable) {
+    return;
+  }
+  const wasDowned = self.health.downed;
+  const next = applyContact(
+    self.health,
+    { x: self.localState.x, y: self.localState.y },
+    contact,
+    PLAYER_RADIUS_PX,
+  );
+  // Arm the optimistic bleedout on the alive-to-down edge; until the next
+  // snapshot a zeroed timer would read as spectating and freeze the wisp.
+  const armedMs = bleedoutOnDown(wasDowned, next.downed, REVIVE.bleedoutMs);
+  if (armedMs !== null) {
+    self.bleedoutMs = armedMs;
+  }
+  if (next !== self.health) {
+    self.lastDamageAtMs = performance.now();
+    self.vfx?.emit('hit', self.localState.x, self.localState.y);
+    if (next.hp < self.health.hp) {
+      self.audio?.playCue('player.hurt');
+      self.damagedThisFrame = true;
+      if (knockbackPx.x !== 0 || knockbackPx.y !== 0) {
+        const pushed = moveWithCollision(
+          { x: self.localState.x, y: self.localState.y },
+          { x: self.localState.x + knockbackPx.x, y: self.localState.y + knockbackPx.y },
+          PLAYER_RADIUS_PX,
+          CAMPSITE,
+        );
+        self.localState = { ...self.localState, x: pushed.x, y: pushed.y };
+      }
+    }
+  }
+  self.health = next;
+}
+
+export class CombatController {
+  constructor(private readonly self: GameInternals) {}
+
+  /** Another player fired: draw a short amber line unless it is our own shot. */
+  handleShotEvent(message: ShotEventMessage): void {
+    if (message.playerId === this.self.localPlayerId) {
+      return;
+    }
+    this.self.audio?.playWeaponFire('ember_pistol', { remote: true });
+    const visual = new ShotTrailVisual(message.x, message.y, message.aim, performance.now());
+    this.self.effectLayer.addChild(visual.container);
+    this.self.trails.push({ visual });
+  }
+
+  /** Accepted hits flash the enemy; a kill adds a short hit-stop and trauma. */
+  handleHitResult(result: HitResultMessage): void {
+    if (!result.accepted) {
+      return;
+    }
+    // A hitResult is sent only to the reporting client, so every hit is local.
+    this.self.audio?.playCue(result.killed ? 'combat.enemy_death' : 'combat.hit');
+    const nowMs = performance.now();
+    if (this.self.latestBoss?.id === result.enemyId) {
+      // Boss hits have no enemyVisuals entry; spark at the boss instead of
+      // falling through to the local avatar's position.
+      const boss = this.self.latestBoss;
+      this.self.bossVisual?.flash(nowMs);
+      const x = this.self.bossVisual?.container.x ?? boss.x;
+      const y = this.self.bossVisual?.container.y ?? boss.y;
+      this.self.vfx?.emit('hit', x, y);
+      if (result.killed) {
+        this.self.hitStopUntilMs = nowMs + KILL_HIT_STOP_MS;
+        this.self.shake.addTrauma(0.6);
+      }
+      return;
+    }
+    const visual = this.self.enemyVisuals.get(result.enemyId);
+    const snapshot = this.self.latestEnemies.find((enemy) => enemy.id === result.enemyId);
+    const x = visual?.container.x ?? snapshot?.x ?? this.self.localState.x;
+    const y = visual?.container.y ?? snapshot?.y ?? this.self.localState.y;
+    visual?.flash(nowMs);
+    this.self.vfx?.emit('impact', x, y);
+    this.self.vfx?.emit('hit', x, y);
+    if (result.killed) {
+      this.self.hitStopUntilMs = nowMs + KILL_HIT_STOP_MS;
+      this.self.shake.addTrauma(0.6);
+      this.self.vfx?.emit('death', x, y);
+    }
+  }
+
+  /** Consumes one round and launches a locally simulated projectile. */
+  tryFire(nowMs: number, conditions: ResolvedConditions, damageMultiplier: number = 1): void {
+    const self = this.self;
+    if (nowMs < self.nextFireAtMs || !canFire(self.ammo, nowMs)) {
+      return;
+    }
+    self.nextFireAtMs = nowMs + 1000 / conditions.fireRatePerSecond;
+    const reloadMs = reloadDurationMs(self.isInsideLight());
+    self.ammo = consumeRound(self.ammo, nowMs, reloadMs);
+
+    const muzzleX = self.localState.x + Math.cos(self.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
+    const muzzleY = self.localState.y + Math.sin(self.aimRad) * PISTOL_MUZZLE_OFFSET_PX;
+    self.vfx?.emit('muzzle', muzzleX, muzzleY, self.aimRad);
+    const seq = self.nextSeq();
+
+    self.callbacks.sendShot({ seq, x: muzzleX, y: muzzleY, aim: self.aimRad });
+    self.audio?.playWeaponFire('ember_pistol');
+
+    const projectile = {
+      uid: self.nextProjectileUid,
+      seq,
+      x: muzzleX,
+      y: muzzleY,
+      aim: self.aimRad,
+      travelledPx: 0,
+      hits: [],
+    };
+    self.nextProjectileUid += 1;
+    self.projectiles.push({
+      projectile,
+      damage: conditions.damage * damageMultiplier,
+      pierce: self.stats.pierce,
+    });
+
+    const visual = new ProjectileVisual(projectile.aim, self.artLoader);
+    visual.setPosition(projectile.x, projectile.y);
+    self.projectileVisuals.set(projectile.uid, visual);
+    self.projectileLayer.addChild(visual.container);
+  }
+
+  /** Advances local projectiles against the latest snapshot targets. */
+  advance(deltaMS: number): void {
+    const self = this.self;
+    const targets: ProjectileTarget[] = self.latestEnemies.map((enemy) => ({
+      id: enemy.id,
+      x: enemy.x,
+      y: enemy.y,
+      radiusPx: (enemyByKind(enemy.kind) ?? SHADE).radius,
+    }));
+    // The Warden shares the enemy id space but is not in `latestEnemies`; include
+    // it so ordinary player fire can damage it. The warning pose is untargetable.
+    if (self.latestBoss !== null && self.latestBoss.state !== BOSS_STATE.warning) {
+      targets.push({
+        id: self.latestBoss.id,
+        x: self.latestBoss.x,
+        y: self.latestBoss.y,
+        radiusPx: WARDEN.radius,
+      });
+    }
+
+    const survivors: LocalShot[] = [];
+    for (const shot of self.projectiles) {
+      const environment = {
+        obstacles: CAMPSITE.obstacles,
+        targets,
+        radiusPx: PISTOL.projectileRadius,
+        speedPxPerSec: PISTOL.projectileSpeed,
+        rangePx: PISTOL.range,
+        pierce: shot.pierce,
+      };
+      const step = advanceProjectile(shot.projectile, deltaMS, environment);
+      for (const enemyId of step.hitEnemyIds) {
+        self.callbacks.sendHit({
+          enemyId,
+          seq: shot.projectile.seq,
+          damage: shot.damage,
+        });
+      }
+      if (step.projectile !== null) {
+        survivors.push({ ...shot, projectile: step.projectile });
+        continue;
+      }
+      const visual = self.projectileVisuals.get(shot.projectile.uid);
+      if (visual !== undefined) {
+        visual.container.removeFromParent();
+        visual.destroy();
+        self.projectileVisuals.delete(shot.projectile.uid);
+      }
+    }
+    self.projectiles = survivors;
+  }
+
+  /** Per-frame visual updates for projectiles and remote shot trails. */
+  updateVisuals(nowMs: number): void {
+    const self = this.self;
+    for (const shot of self.projectiles) {
+      self.projectileVisuals
+        .get(shot.projectile.uid)
+        ?.setPosition(shot.projectile.x, shot.projectile.y);
+    }
+    const liveTrails: Trail[] = [];
+    for (const trail of self.trails) {
+      trail.visual.update(nowMs);
+      if (trail.visual.expired) {
+        trail.visual.container.removeFromParent();
+        trail.visual.destroy();
+        continue;
+      }
+      liveTrails.push(trail);
+    }
+    self.trails = liveTrails;
+  }
+
+  /** Drops locally simulated shots and their visuals without touching the app. */
+  reset(): void {
+    const self = this.self;
+    self.projectiles = [];
+    for (const visual of self.projectileVisuals.values()) {
+      visual.container.removeFromParent();
+      visual.destroy();
+    }
+    self.projectileVisuals.clear();
+    for (const trail of self.trails) {
+      trail.visual.container.removeFromParent();
+      trail.visual.destroy();
+    }
+    self.trails = [];
+  }
+
+  destroy(): void {
+    const self = this.self;
+    for (const visual of self.projectileVisuals.values()) {
+      visual.destroy();
+    }
+    self.projectileVisuals.clear();
+    for (const trail of self.trails) {
+      trail.visual.destroy();
+    }
+    self.trails = [];
+  }
+}
