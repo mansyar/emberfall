@@ -71,14 +71,17 @@
 - **Covers:** FR-5, FR-7, NFR-1, AC-5, AC-7
 - **Touches:** `server/src/sim/combat.ts`, `server/src/sim/world-types.ts`, `server/src/sim/world-helpers.ts`, `server/src/sim/world.ts`, `server/src/rooms.ts`, `tests/unit/*.test.ts`, `tests/integration/*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 00bb6a1
+- **Evidence:** conductor/tracks/20261208-flame-wand-chain-spark/verification/phase-4.md
 
-- [ ] **P4.T1: Resolve Flame Wand cone attacks on `ShotMessage`** — covers: FR-5, AC-5
-  - [ ] **P4.T1.1: Write failing unit/integration tests for cone angle/range inclusion, Warden Shield Wall blocking, outside-light/Last Ember multipliers, Burn application, `HitResult` emission, and per-player cone tick rate guard**
-  - [ ] **P4.T1.2: Implement server-side cone hit resolution in `server/src/sim/combat.ts` and wire it in `server/src/rooms.ts` when handling `ShotMessage`**
-- [ ] **P4.T2: Resolve Chain Spark secondary hops and broadcast `chainArc`** — covers: FR-7, AC-7
-  - [ ] **P4.T2.1: Write failing unit/integration tests for nearest-unvisited jumps within `160 px`, `2 + pierceFlat` hop cap, 100% damage, primary-kill origin preservation, zero-neighbor suppression, Kindling Burn on jumped targets, and `chainArc` broadcast**
-  - [ ] **P4.T2.2: Implement chain-hop resolution in `server/src/sim/combat.ts` and broadcast `ChainArcMessage` from `server/src/rooms.ts`**
+- [x] **P4.T1: Resolve Flame Wand cone attacks on `ShotMessage`** — covers: FR-5, AC-5
+  - [x] **P4.T1.1: Write failing unit/integration tests for cone angle/range inclusion, Warden Shield Wall blocking, outside-light/Last Ember multipliers, Burn application, `HitResult` emission, and per-player cone tick rate guard**
+  - [x] **P4.T1.2: Implement server-side cone hit resolution in `server/src/sim/combat.ts` and wire it in `server/src/rooms.ts` when handling `ShotMessage`**
+- [x] **P4.T2: Resolve Chain Spark secondary hops and broadcast `chainArc`** — covers: FR-7, AC-7
+  - [x] **P4.T2.1: Write failing unit/integration tests for nearest-unvisited jumps within `160 px`, `2 + pierceFlat` hop cap, 100% damage, primary-kill origin preservation, zero-neighbor suppression, Kindling Burn on jumped targets, and `chainArc` broadcast**
+  - [x] **P4.T2.2: Implement chain-hop resolution in `server/src/sim/combat.ts` and broadcast `ChainArcMessage` from `server/src/rooms.ts`**
 
 ## Phase 5: Client Firing, Cone/Arc/Burn Visuals, HUD, and Audio
 

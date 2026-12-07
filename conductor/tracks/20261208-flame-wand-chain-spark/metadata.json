@@ -8,7 +8,7 @@
     "20261207-arsenal-foundation"
   ],
   "created_at": "2026-12-08T07:45:00+11:00",
-  "updated_at": "2026-12-08T09:12:00+11:00",
+  "updated_at": "2026-12-08T09:29:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261208-flame-wand-chain-spark",
@@ -16,11 +16,11 @@
   "base_sha": "9f3a70658310c8282cb81357dd7a4c303b4ea07c",
   "progress": {
     "phases_total": 6,
-    "phases_verified": 3,
+    "phases_verified": 4,
     "tasks_total": 37,
-    "tasks_done": 18
+    "tasks_done": 24
   },
-  "last_checkpoint": "08e105c",
+  "last_checkpoint": "00bb6a1",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",
