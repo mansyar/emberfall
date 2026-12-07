@@ -39,19 +39,23 @@
 - **Covers:** FR-2, FR-7, NFR-1, NFR-2, NFR-3, NFR-4, AC-2, AC-7
 - **Touches:** `client/src/game/**`, `tests/unit/client-*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Extract client types, visual motion, and debug bridge** — covers: FR-2
-  - [ ] **P2.T1.1: Extract public/internal interfaces into `client/src/game/game-types.ts`**
-  - [ ] **P2.T1.2: Extract local/remote/enemy motion smoothing into `client/src/game/visual-motion.ts`**
-  - [ ] **P2.T1.3: Extract debug inspection helpers into `client/src/game/debug-bridge.ts`**
-- [ ] **P2.T2: Extract boss, combat, and entity-sync controllers and trim `game.ts` ≤ 600 LOC** — covers: FR-2, NFR-4, AC-2
-  - [ ] **P2.T2.1: Extract boss telegraph, impact, and burst handling into `client/src/game/boss-controller.ts`**
-  - [ ] **P2.T2.2: Extract firing, projectile advancement, and hit/contact feedback into `client/src/game/combat-controller.ts`**
-  - [ ] **P2.T2.3: Extract enemy/ember/glob sync and tell derivation into `client/src/game/entity-sync.ts` and keep `game.ts` ≤ 600 LOC with idempotent `destroy()`**
-- [ ] **P2.T3: Move dawn-flare bursts to ground-effects layer below actors** — covers: FR-7, AC-7
-  - [ ] **P2.T3.1: Add `groundEffectLayer` after `arena.container` and before `emberLayer`/`enemyLayer`/`bossLayer`/`playerLayer` and attach `FlareBurstVisual` to it**
-  - [ ] **P2.T3.2: Add unit test asserting dawn-flare layer z-order relative to arena and actor layers**
+- [x] **P2.T1: Extract client types, visual motion, and debug bridge** — covers: FR-2
+  - [x] **P2.T1.1: Extract public/internal interfaces into `client/src/game/game-types.ts`**
+  - [x] **P2.T1.2: Extract local/remote/enemy motion smoothing into `client/src/game/visual-motion.ts`**
+  - [x] **P2.T1.3: Extract debug inspection helpers into `client/src/game/debug-bridge.ts`**
+- [x] **P2.T2: Extract boss, combat, and entity-sync controllers and trim `game.ts` ≤ 600 LOC** — covers: FR-2, NFR-4, AC-2
+  - [x] **P2.T2.1: Extract boss telegraph, impact, and burst handling into `client/src/game/boss-controller.ts`**
+  - [x] **P2.T2.2: Extract firing, projectile advancement, and hit/contact feedback into `client/src/game/combat-controller.ts`**
+  - [x] **P2.T2.3: Extract enemy/ember/glob sync and tell derivation into `client/src/game/entity-sync.ts` and keep `game.ts` ≤ 600 LOC with idempotent `destroy()`**
+- [x] **P2.T3: Move dawn-flare bursts to ground-effects layer below actors** — covers: FR-7, AC-7
+  - [x] **P2.T3.1: Add `groundEffectLayer` after `arena.container` and before `emberLayer`/`enemyLayer`/`bossLayer`/`playerLayer` and attach `FlareBurstVisual` to it**
+  - [x] **P2.T3.2: Add unit test asserting dawn-flare layer z-order relative to arena and actor layers**
+
+**Result:** verified
+**Checkpoint:** f2dc69f
+**Evidence:** conductor/tracks/20261207-sim-client-cleanup/verification/phase-2.md
 
 ## Phase 3: Server Tech Debt — Shot-Trail Clamp & Dev-Log Sweep
 
