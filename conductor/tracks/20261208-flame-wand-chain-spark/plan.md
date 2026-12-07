@@ -14,14 +14,17 @@
 - **Covers:** FR-1, FR-2, NFR-1, NFR-3, AC-1, AC-2
 - **Touches:** `content/src/schemas.ts`, `content/src/weapons.ts`, `content/src/cards.ts`, `content/src/index.ts`, `content/src/*.test.ts`, `tests/unit/*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 81255e9
+- **Evidence:** conductor/tracks/20261208-flame-wand-chain-spark/verification/phase-1.md
 
-- [ ] **P1.T1: Extend weapon schema and catalog with Flame Wand and Chain Spark** — covers: FR-1, AC-1
-  - [ ] **P1.T1.1: Write failing schema and lookup tests for `cone` and `chain` weapons (including invalid cone angle, chain range, and duplicate `wireId` rejections)**
-  - [ ] **P1.T1.2: Add `coneWeaponSchema` and `chainWeaponSchema` to `weaponSchema` and export `FLAME_WAND` and `CHAIN_SPARK` in `content/src/weapons.ts`**
-- [ ] **P1.T2: Extend card modifiers and add weapon/burn cards** — covers: FR-2, NFR-3, AC-2
-  - [ ] **P1.T2.1: Write failing content tests for `w_flame`, `w_spark`, `kindling`, `wildfire`, and negative burn modifier validation**
-  - [ ] **P1.T2.2: Add optional `burnDamagePerSecond`, `burnDurationMs`, `burnSpreadCount` to `cardModifiersSchema`, update `CARDS_PER_BUNDLE` to `14`, and append the four cards to `CARDS_DATA`**
+- [x] **P1.T1: Extend weapon schema and catalog with Flame Wand and Chain Spark** — covers: FR-1, AC-1
+  - [x] **P1.T1.1: Write failing schema and lookup tests for `cone` and `chain` weapons (including invalid cone angle, chain range, and duplicate `wireId` rejections)**
+  - [x] **P1.T1.2: Add `coneWeaponSchema` and `chainWeaponSchema` to `weaponSchema` and export `FLAME_WAND` and `CHAIN_SPARK` in `content/src/weapons.ts`**
+- [x] **P1.T2: Extend card modifiers and add weapon/burn cards** — covers: FR-2, NFR-3, AC-2
+  - [x] **P1.T2.1: Write failing content tests for `w_flame`, `w_spark`, `kindling`, `wildfire`, and negative burn modifier validation**
+  - [x] **P1.T2.2: Add optional `burnDamagePerSecond`, `burnDurationMs`, `burnSpreadCount` to `cardModifiersSchema`, update `CARDS_PER_BUNDLE` to `14`, and append the four cards to `CARDS_DATA`**
 
 ## Phase 2: Shared Loadout Resolution & Wire Protocol v9
 
