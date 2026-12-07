@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-07T19:40:00+11:00",
-  "updated_at": "2026-12-08T05:06:00+11:00",
+  "updated_at": "2026-12-08T05:31:30+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261207-arsenal-foundation",
@@ -14,11 +14,11 @@
   "base_sha": "864f36cd016d3539f2653541681c87763b96a47d",
   "progress": {
     "phases_total": 6,
-    "phases_verified": 5,
+    "phases_verified": 6,
     "tasks_total": 30,
-    "tasks_done": 27
+    "tasks_done": 30
   },
-  "last_checkpoint": "c2e2ba0",
+  "last_checkpoint": "293f7fa",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

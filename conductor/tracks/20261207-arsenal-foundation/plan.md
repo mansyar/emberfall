@@ -106,8 +106,11 @@
 - **Covers:** FR-8, AC-8, AC-9, NFR-1
 - **Touches:** `server/src/dev.ts`, `client/src/dev/autocomplete.ts`, `client/src/dev/console.ts`, `tests/unit/dev-parser.test.ts`, `tests/unit/dev-edits.test.ts`, `tests/unit/client-dev-autocomplete.test.ts`, `tests/integration/dev-console.test.ts`
 - **Verification:** `bun run verify && bun run test:coverage && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 293f7fa
+- **Evidence:** conductor/tracks/20261207-arsenal-foundation/verification/phase-6.md
 
-- [ ] **P6.T1: Add server `weapon <id>` dev command and client tab-completion** — covers: FR-8
-  - [ ] **P6.T1.1: Write failing unit/integration tests for `weapon <id>` (valid IDs, invalid ID error, immediate loadout/snapshot update, and tab-completion)**
-  - [ ] **P6.T1.2: Implement `weapon` verb in `server/src/dev.ts` and autocomplete in `client/src/dev/autocomplete.ts`**
+- [x] **P6.T1: Add server `weapon <id>` dev command and client tab-completion** — covers: FR-8
+  - [x] **P6.T1.1: Write failing unit/integration tests for `weapon <id>` (valid IDs, invalid ID error, immediate loadout/snapshot update, and tab-completion)**
+  - [x] **P6.T1.2: Implement `weapon` verb in `server/src/dev.ts` and autocomplete in `client/src/dev/autocomplete.ts`**
