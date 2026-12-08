@@ -49,13 +49,17 @@
 - **Covers:** FR-5, FR-6, FR-7, FR-8, FR-9, FR-10, FR-12, NFR-3, AC-4, AC-5, AC-6, AC-7, AC-8
 - **Touches:** `server/src/sim/combat.ts`, `server/src/sim/enemies.ts`, `server/src/sim/boss.ts`, `server/src/sim/revive.ts`, `server/src/sim/loadout.ts`, `server/src/sim/nights.ts`, `server/src/sim/world.ts`, `server/src/sim/world-types.ts`, `server/src/sim/world-helpers.ts`, `server/src/rooms.ts`, `server/src/dev.ts`, `tests/unit/*.test.ts`, `tests/integration/*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Add enemy/boss slow state (40% enemy / 20% boss for 3 s, refreshing on reapply) and Dawn Bell pulse resolution + `bellPulse` broadcast** — covers: FR-5
-- [ ] **P3.T2: Update server hit validation ceiling to accept valid `Ember Sight` crits while keeping Burn DoT non-critting** — covers: FR-6
-- [ ] **P3.T3: Implement `Kind Hands` revive speed bonus (additive with Last Ember) and 5 s 25% max-HP overshield grant on revive completion (reviver + revived)** — covers: FR-7
-- [ ] **P3.T4: Implement `Ember Pact` HP clamp on pick, `Second Dawn` 4-card offer generation (with pool exhaustion fallback), and Dev Console `card` / `loadout` support for all 22 cards** — covers: FR-9, FR-10, FR-12
-- [ ] **P3.T5: Add unit and integration tests covering Dawn Bell pulse/slow, crit validation, Kind Hands revive/shield, Ember Pact clamp, and Second Dawn 4-card offers** — covers: AC-4, AC-5, AC-6, AC-8, NFR-3
+- [x] **P3.T1: Add enemy/boss slow state (40% enemy / 20% boss for 3 s, refreshing on reapply) and Dawn Bell pulse resolution + `bellPulse` broadcast** — covers: FR-5
+- [x] **P3.T2: Update server hit validation ceiling to accept valid `Ember Sight` crits while keeping Burn DoT non-critting** — covers: FR-6
+- [x] **P3.T3: Implement `Kind Hands` revive speed bonus (additive with Last Ember) and 5 s 25% max-HP overshield grant on revive completion (reviver + revived)** — covers: FR-7
+- [x] **P3.T4: Implement `Ember Pact` HP clamp on pick, `Second Dawn` 4-card offer generation (with pool exhaustion fallback), and Dev Console `card` / `loadout` support for all 22 cards** — covers: FR-9, FR-10, FR-12
+- [x] **P3.T5: Add unit and integration tests covering Dawn Bell pulse/slow, crit validation, Kind Hands revive/shield, Ember Pact clamp, and Second Dawn 4-card offers** — covers: AC-4, AC-5, AC-6, AC-8, NFR-3
+
+**Result:** verified
+**Checkpoint:** cefa594
+**Evidence:** conductor/tracks/20261208-dawn-bell-card-pool/verification/phase-3.md
 
 ## Phase 4: Client Combat, Overshield & Shared Warmth Aura
 
