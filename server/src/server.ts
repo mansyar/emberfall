@@ -55,6 +55,7 @@ import {
 import type { Server, ServerWebSocket } from 'bun';
 import { statSync } from 'node:fs';
 
+import { broadcast } from './broadcast.ts';
 import { DevLog, executeDevCommand, parseDevFrame, devVerb, type DevResult } from './dev.ts';
 import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
 import { loadoutCards, statsFor } from './sim/loadout.ts';
@@ -336,67 +337,32 @@ export function createServer(options: ServerOptions = {}): GameServer {
       })),
     };
 
-    let frame: Uint8Array;
-    try {
-      frame = encodeMessage(message);
-    } catch (error) {
-      console.error(`Could not encode the snapshot for room ${room.code}:`, error);
-      return;
-    }
-
-    for (const socket of sockets) {
-      try {
-        socket.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a snapshot for room ${room.code}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode: room.code,
+      label: 'the snapshot',
+      encode: () => encodeMessage(message),
+    });
   }
 
   /** Sends one resolved dawn flare to the whole room, encoded once. */
   /** The pulse ring belongs to everyone, including the wielder (FR-5). */
   function broadcastBellPulse(roomCode: string, message: BellPulseMessage): void {
-    const sockets = socketsByRoom.get(roomCode);
-    if (sockets === undefined || sockets.size === 0) {
-      return;
-    }
-    let frame: Uint8Array;
-    try {
-      frame = encodeMessage(message);
-    } catch (error) {
-      console.error(`Could not encode a bell pulse for room ${roomCode}:`, error);
-      return;
-    }
-    for (const socket of sockets) {
-      try {
-        socket.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a bell pulse for room ${roomCode}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode,
+      label: 'a bell pulse',
+      encode: () => encodeMessage(message),
+    });
   }
 
   function broadcastFlare(room: Room, flare: FlareResolution): void {
-    const sockets = socketsByRoom.get(room.code);
-    if (sockets === undefined || sockets.size === 0) {
-      return;
-    }
-
-    let frame: Uint8Array;
-    try {
-      frame = encodeMessage({ type: 'flareFired', ...flare });
-    } catch (error) {
-      console.error(`Could not encode the flare for room ${room.code}:`, error);
-      return;
-    }
-
-    for (const socket of sockets) {
-      try {
-        socket.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a flare for room ${room.code}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode: room.code,
+      label: 'the flare',
+      encode: () => encodeMessage({ type: 'flareFired', ...flare }),
+    });
   }
 
   /**
@@ -409,11 +375,6 @@ export function createServer(options: ServerOptions = {}): GameServer {
     nowMs: number,
     simNowMs: number,
   ): void {
-    const sockets = socketsByRoom.get(room.code);
-    if (sockets === undefined || sockets.size === 0) {
-      return;
-    }
-
     const serverNowMs = Math.max(0, nowMs - startedAtMs);
     const message: BossAttackMessage = {
       type: 'bossAttack',
@@ -431,68 +392,33 @@ export function createServer(options: ServerOptions = {}): GameServer {
       knockback: event.knockback,
     };
 
-    let frame: Uint8Array;
-    try {
-      frame = encodeMessage(message);
-    } catch (error) {
-      console.error(`Could not encode a boss attack for room ${room.code}:`, error);
-      return;
-    }
-
-    for (const socket of sockets) {
-      try {
-        socket.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a boss attack for room ${room.code}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode: room.code,
+      label: 'a boss attack',
+      encode: () => encodeMessage(message),
+    });
   }
 
   /** Sends the resolved chain path to every client in the room, encoded once. */
   function broadcastChainArc(room: Room, arc: ChainArcMessage): void {
-    const sockets = socketsByRoom.get(room.code);
-    if (sockets === undefined || sockets.size === 0) {
-      return;
-    }
-    let frame: Uint8Array;
-    try {
-      frame = encodeMessage(arc);
-    } catch (error) {
-      console.error(`Could not encode a chain arc for room ${room.code}:`, error);
-      return;
-    }
-    for (const socket of sockets) {
-      try {
-        socket.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a chain arc for room ${room.code}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode: room.code,
+      label: 'a chain arc',
+      encode: () => encodeMessage(arc),
+    });
   }
 
   /** Sends each contact hitbox once per room, encoded once. */
   function broadcastContacts(room: Room, contacts: readonly EnemyContactEvent[]): void {
-    const sockets = socketsByRoom.get(room.code);
-    if (sockets === undefined || sockets.size === 0) {
-      return;
-    }
-
     for (const contact of contacts) {
-      let frame: Uint8Array;
-      try {
-        frame = encodeMessage({ type: 'enemyContact', ...contact });
-      } catch (error) {
-        console.error(`Could not encode a contact for room ${room.code}:`, error);
-        continue;
-      }
-
-      for (const socket of sockets) {
-        try {
-          socket.send(frame);
-        } catch (error) {
-          console.warn(`Dropped a contact for room ${room.code}:`, error);
-        }
-      }
+      broadcast({
+        socketsByRoom,
+        roomCode: room.code,
+        label: 'a contact',
+        encode: () => encodeMessage({ type: 'enemyContact', ...contact }),
+      });
     }
   }
 
@@ -567,26 +493,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
 
   /** Sends one dev-only JSON event to every socket in the room. */
   function broadcastDevEvent(room: Room, payload: Record<string, unknown>): void {
-    const sockets = socketsByRoom.get(room.code);
-    if (sockets === undefined || sockets.size === 0) {
-      return;
-    }
-
-    let frame: string;
-    try {
-      frame = JSON.stringify({ type: 'devEvent', ...payload });
-    } catch (error) {
-      console.error(`Could not encode a dev event for room ${room.code}:`, error);
-      return;
-    }
-
-    for (const socket of sockets) {
-      try {
-        socket.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a dev event for room ${room.code}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode: room.code,
+      label: 'a dev event',
+      encode: () => JSON.stringify({ type: 'devEvent', ...payload }),
+    });
   }
 
   function handleJoin(socket: Socket, message: JoinMessage): void {
@@ -817,24 +729,13 @@ export function createServer(options: ServerOptions = {}): GameServer {
       aim: message.aim,
       weaponId: wireIdFor(shooter),
     };
-    let frame: Uint8Array;
-    try {
-      frame = encodeMessage(event);
-    } catch (error) {
-      console.error(`Could not encode a shot for room ${room.code}:`, error);
-      return;
-    }
-
-    for (const other of sockets) {
-      if (other === socket) {
-        continue;
-      }
-      try {
-        other.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a shot for room ${room.code}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode: room.code,
+      label: 'a shot',
+      encode: () => encodeMessage(event),
+      exclude: socket,
+    });
   }
 
   /**
@@ -1021,20 +922,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
       targetId: message.targetId,
       shield: clampShield(outcome.reviverShield),
     };
-    let frame: Uint8Array;
-    try {
-      frame = encodeMessage(burst);
-    } catch (error) {
-      console.error(`Could not encode a revive burst for room ${room.code}:`, error);
-      return;
-    }
-    for (const recipient of sockets) {
-      try {
-        recipient.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a revive burst for room ${room.code}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode: room.code,
+      label: 'a revive burst',
+      encode: () => encodeMessage(burst),
+    });
   }
 
   /**
@@ -1065,30 +958,18 @@ export function createServer(options: ServerOptions = {}): GameServer {
     }
     state.lastHelpPingAtMs = world.simTimeMs;
 
-    const sockets = socketsByRoom.get(room.code);
-    if (sockets === undefined || sockets.size === 0) {
-      return;
-    }
-
-    let frame: Uint8Array;
-    try {
-      frame = encodeMessage({
-        type: 'helpPingEvent',
-        playerId,
-        x: player.x,
-        y: player.y,
-      });
-    } catch (error) {
-      console.error(`Could not encode a help ping for room ${room.code}:`, error);
-      return;
-    }
-    for (const recipient of sockets) {
-      try {
-        recipient.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a help ping for room ${room.code}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode: room.code,
+      label: 'a help ping',
+      encode: () =>
+        encodeMessage({
+          type: 'helpPingEvent',
+          playerId,
+          x: player.x,
+          y: player.y,
+        }),
+    });
   }
 
   /**
@@ -1123,24 +1004,12 @@ export function createServer(options: ServerOptions = {}): GameServer {
     restartedRooms.add(room.code);
     broadcastSnapshot(room, Date.now());
 
-    const sockets = socketsByRoom.get(room.code);
-    if (sockets === undefined || sockets.size === 0) {
-      return;
-    }
-    let frame: Uint8Array;
-    try {
-      frame = encodeMessage({ type: 'runRestarted' });
-    } catch (error) {
-      console.error(`Could not encode a run restart for room ${room.code}:`, error);
-      return;
-    }
-    for (const recipient of sockets) {
-      try {
-        recipient.send(frame);
-      } catch (error) {
-        console.warn(`Dropped a run restart for room ${room.code}:`, error);
-      }
-    }
+    broadcast({
+      socketsByRoom,
+      roomCode: room.code,
+      label: 'a run restart',
+      encode: () => encodeMessage({ type: 'runRestarted' }),
+    });
   }
 
   /** Leaves the room through the disconnect path, then closes the socket. */
