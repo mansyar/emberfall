@@ -16,11 +16,6 @@
 
 | id     | title                                                              | type     | priority | depends_on | track                     | origin |
 | ------ | ------------------------------------------------------------------ | -------- | -------- | ---------- | ------------------------- | ------ |
-| RM-28  | Split oversized test files by subject                               | refactor | medium   | —          | 20261209-refactor-debt-batch | user   |
-| RM-29  | Remove dead exports: constants and content schemas                  | refactor | medium   | —          | 20261209-refactor-debt-batch | user   |
-| RM-26  | Split game-types.ts type hub into core and visuals                  | refactor | medium   | —          | 20261209-refactor-debt-batch | user   |
-| RM-25  | Split render/combat.ts: arena construction from combat FX geometry | refactor | medium   | —          | 20261209-refactor-debt-batch | user   |
-| RM-27  | Replace dev.ts verb switches with a command table                   | refactor | medium   | —          | 20261209-refactor-debt-batch | user   |
 
 ## Next
 
