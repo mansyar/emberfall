@@ -33,12 +33,12 @@
 - **Covers:** FR-2, AC-2
 - **Touches:** `shared/src/constants.ts`, `shared/src/index.ts`, `content/src/schemas.ts`, `content/src/index.ts`
 - **Verification:** `bun run verify` + zero-reference grep per removed symbol
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Inventory exports and usages across src, tests, scripts — including barrel re-exports** — covers: FR-2
-- [ ] **P2.T2: Remove proven-unused constants exports** — covers: FR-2
-- [ ] **P2.T3: Remove proven-unused content-schema exports** — covers: FR-2
-- [ ] **P2.T4: Confirm typecheck + full suite clean with removals; ambiguous exports retained and listed** — covers: AC-2
+- [x] **P2.T1: Inventory exports and usages across src, tests, scripts — including barrel re-exports** — covers: FR-2
+- [x] **P2.T2: Remove proven-unused constants exports** — covers: FR-2
+- [x] **P2.T3: Remove proven-unused content-schema exports** — covers: FR-2
+- [x] **P2.T4: Confirm typecheck + full suite clean with removals; ambiguous exports retained and listed** — covers: AC-2
 
 ## Phase 3: Split game-types.ts into core and visuals (RM-26)
 
