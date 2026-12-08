@@ -54,3 +54,12 @@
 - RNG usage in `rolledCritMultiplier` is conditional on `critChance > 0`, so existing deterministic RNG-driven tests keep their behavior; Burn remains non-critting because `applyResolvedDamage` multiplies only direct damage by the rolled multiplier.
 - The pulse fix uses rate headroom rather than a fixed millisecond grace, matching the review's "~5% rate headroom" option; the pre-existing cone guard already had its own 1.25 headroom.
 - Targeted tests initially could not import `pixi.js` from `tests/unit`; the F7 test uses a minimal fake display layer instead. Two verify retries were needed for test-file type/lint/format issues; all checks pass on the final head commit.
+
+
+## Primary verification
+
+- **Command:** `bun run verify`
+- **Exit code:** `0`
+- **Summary:** Independently verified typecheck (215 files), oxlint (0 warnings, 0 errors), format check (241 files), Vitest (91 test files, 1,459 tests passed), client Vite build, and server Bun build.
+- **Deviations reviewed:** None — all changes stayed strictly inside `Touches`.
+- **Result:** verified (checkpoint `59c0e46`)
