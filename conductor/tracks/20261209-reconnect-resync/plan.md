@@ -58,10 +58,10 @@
 - **Covers:** AC-12, FR-10
 - **Touches:** none
 - **Verification:** `bun run test:integration && bun run test:e2e:smoke && bun run smoke`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Run integration, e2e smoke, and smoke suites and record results** — covers: AC-12
-- [ ] **P4.T2: Fix only in-scope failures (separate fix commits if needed)** — covers: AC-12, FR-10
+- [x] **P4.T1: Run integration, e2e smoke, and smoke suites and record results** — covers: AC-12
+- [x] **P4.T2: Fix only in-scope failures (separate fix commits if needed)** — covers: AC-12, FR-10
 
 ## Notes
 
