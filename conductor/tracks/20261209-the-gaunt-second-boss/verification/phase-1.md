@@ -60,3 +60,9 @@
 - Sprite choice: the already-pinned `enemy.brute` silhouette (`tiny-creatures/Tiles/tile_0126.png`) is a distinct heavy figure from the Warden's `actor.warden` (`Tiles/tile_0097.png`) and is available in the current asset pipeline. Phase 1 is data-only, so no `client/` or manifest edit was made; `client/src/game/boss.ts`'s kind→sprite map and a dedicated manifest entry are Phase 3 work.
 - The three Gaunt attack ids are content strings only. `shared/src/protocol.ts` (`BOSS_ATTACK_KIND`, codec max 4) was deliberately left untouched — protocol/simulation carriage belongs to Phase 3. The server guard ensures the new ids cannot start an attack through the old wire-kind path.
 - No new runtime dependencies, no lockfile modifications, no product/design decisions beyond the spec's binding assumptions; all tuning numbers are data mirroring Warden magnitude.
+
+## Primary verification
+
+- `bun run test` — exit 0 (109 files, 1513 tests).
+- `bun run verify` (typecheck, lint, format check, tests, build) — exit 0.
+- Guard: working tree clean; no state/secret violations; 3 outside-Touches files all reported deviations (smallest necessary, accepted); squash executed to checkpoint `92b593b`.

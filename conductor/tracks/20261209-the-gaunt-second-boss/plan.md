@@ -15,14 +15,17 @@
 - **Covers:** FR-1, FR-9, FR-2 (night marking)
 - **Touches:** `content/src/bosses.ts`, `content/src/nights.ts`, `content/src/schemas.ts`, `tests/unit/boss.test.ts`
 - **Verification:** `bun run test`
-- **Status:** pending
+- **Status:** verified
+**Result:** verified
+**Checkpoint:** 92b593b
+**Evidence:** conductor/tracks/20261209-the-gaunt-second-boss/verification/phase-1.md
 
-- [ ] **P1.T1: Gaunt boss definition** — covers: FR-1, FR-9
-  - [ ] **P1.T1.1: Pick sprite/manifest entry and assign unique boss id/kind**
-  - [ ] **P1.T1.2: Encode 1P base HP (+50%/extra player), phase threshold, speeds, attack patterns/cooldowns as tuning constants**
-- [ ] **P1.T2: Night-7 reference and schema validation** — covers: FR-1, FR-2
-  - [ ] **P1.T2.1: Mark night 7 with the Gaunt in `content/src/nights.ts`**
-  - [ ] **P1.T2.2: Validation rejects duplicate boss ids/kinds and invalid night references (unit tests)**
+- [x] **P1.T1: Gaunt boss definition** — covers: FR-1, FR-9
+  - [x] **P1.T1.1: Pick sprite/manifest entry and assign unique boss id/kind**
+  - [x] **P1.T1.2: Encode 1P base HP (+50%/extra player), phase threshold, speeds, attack patterns/cooldowns as tuning constants**
+- [x] **P1.T2: Night-7 reference and schema validation** — covers: FR-1, FR-2
+  - [x] **P1.T2.1: Mark night 7 with the Gaunt in `content/src/nights.ts`**
+  - [x] **P1.T2.2: Validation rejects duplicate boss ids/kinds and invalid night references (unit tests)**
 
 ## Phase 2: Server Sim — Spawn, Attacks, Phases, Victory
 
