@@ -47,12 +47,12 @@
 - **Covers:** FR-3, AC-3
 - **Touches:** `client/src/game/game-types.ts`, `client/src/game/*-types.ts`, `client/src/game/boss-controller.ts`, `client/src/game/combat-controller.ts`, `client/src/game/debug-bridge.ts`, `client/src/game/entity-sync.ts`, `client/src/game/presentation.ts`, `client/src/game/game.ts`, `client/src/game/run-controller.ts`, `client/src/game/simulation-controller.ts`, `client/src/game/visual-motion.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Classify every exported type as core or visuals; map the 9 importers** — covers: FR-3
-- [ ] **P3.T2: Create core/visuals modules; move types with no semantics change** — covers: FR-3
-- [ ] **P3.T3: Update importers; break the game-types → render/combat import direction** — covers: FR-3
-- [ ] **P3.T4: Delete game-types.ts; typecheck + suite green** — covers: AC-3
+- [x] **P3.T1: Classify every exported type as core or visuals; map the 9 importers** — covers: FR-3
+- [x] **P3.T2: Create core/visuals modules; move types with no semantics change** — covers: FR-3
+- [x] **P3.T3: Update importers; break the game-types → render/combat import direction** — covers: FR-3
+- [x] **P3.T4: Delete game-types.ts; typecheck + suite green** — covers: AC-3
 
 ## Phase 4: Split render/combat.ts arena vs FX (RM-25)
 
