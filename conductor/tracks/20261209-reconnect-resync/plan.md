@@ -44,12 +44,12 @@
 - **Covers:** FR-6, FR-7, NFR-4, AC-8, AC-9
 - **Touches:** `client/src/net/*`, `client/src/game/*`, `client/src/ui/*`, `client/src/render/*`, `tests/e2e/*`
 - **Verification:** `bun check -b && bun lint && bun fmt --check && bun run build`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: sessionStorage token lifecycle: store on issue, clear on run end/forfeit/new run** — covers: FR-6, AC-8
-- [ ] **P3.T2: Auto-retry with text countdown plus manual fallback; expiry or rejection returns to lobby/new-run path** — covers: FR-6, AC-8
-- [ ] **P3.T3: Subtle away marker for room-mates (text/shape, not colour alone)** — covers: FR-7, NFR-4, AC-9
-- [ ] **P3.T4: Client-side tests where the harness supports them; build/lint clean** — covers: AC-8, AC-9
+- [x] **P3.T1: sessionStorage token lifecycle: store on issue, clear on run end/forfeit/new run** — covers: FR-6, AC-8
+- [x] **P3.T2: Auto-retry with text countdown plus manual fallback; expiry or rejection returns to lobby/new-run path** — covers: FR-6, AC-8
+- [x] **P3.T3: Subtle away marker for room-mates (text/shape, not colour alone)** — covers: FR-7, NFR-4, AC-9
+- [x] **P3.T4: Client-side tests where the harness supports them; build/lint clean** — covers: AC-8, AC-9
 
 ## Phase 4: Integrated verification
 

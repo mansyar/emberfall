@@ -28,8 +28,14 @@ import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
 import { createPlayerColors } from './game/player-color';
 import { GameConnection, type ConnectionHandlers } from './net/connection';
+import {
+  clearReconnectToken,
+  readReconnectToken,
+  storeReconnectToken,
+} from './net/reconnect-token';
 import { readCameraMode } from './render/camera';
 import { AudioControls, bindAudioMuteShortcut } from './ui/audio-controls';
+import { formatReconnectCountdown, RECONNECT_WINDOW_MS } from './ui/reconnect';
 import type { DawnCallbacks, DawnElements } from './ui/dawn';
 import { DawnOverlay } from './ui/dawn';
 import { formatFlareToast, formatStokePrompt, Hud, type HudElements } from './ui/hud';
@@ -186,6 +192,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
   const gameSection = requireElement<HTMLElement>('#game');
   const playfieldHost = requireElement<HTMLElement>('#playfield');
   const disconnectOverlay = requireElement<HTMLElement>('#disconnect');
+  const disconnectText = requireElement<HTMLElement>('.disconnect-text');
   const reloadButton = requireElement<HTMLButtonElement>('#reload-button');
 
   const lobby = lobbyFactory(
@@ -251,10 +258,15 @@ export function createApp(options: AppOptions = {}): AppHandle {
   let playerId: string | null = null;
   const playerColors = createPlayerColors();
   let pendingJoin: JoinRequest | null = null;
+  /** Kept across welcomes so a drop can rejoin with the same name and code. */
+  let lastJoin: JoinRequest | null = null;
   let joined = false;
   let leaving = false;
   let restartInFlight = false;
   let endShown = false;
+  let reconnecting = false;
+  let reconnectStartedAt = 0;
+  let reconnectTimer: number | null = null;
   let devConsole: DevConsole | null = null;
   let stateTimer: number | null = null;
   let pingTimer: number | null = null;
@@ -263,6 +275,16 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
   const connection = connectionFactory({
     onOpen: () => {
+      if (reconnecting) {
+        const token = readReconnectToken();
+        if (token === null || lastJoin === null) {
+          // No token: the server cannot reattach this seat, so start fresh.
+          finishReconnectToLobby('Your reconnect window has closed. Join a room to play again.');
+          return;
+        }
+        connection.sendJoin(lastJoin.displayName, lastJoin.roomCode, token);
+        return;
+      }
       if (pendingJoin !== null) {
         connection.sendJoin(pendingJoin.displayName, pendingJoin.roomCode);
       }
@@ -413,6 +435,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
   });
 
   reloadButton.addEventListener('click', () => {
+    if (reconnecting) {
+      retryNow();
+      return;
+    }
     host.reload();
   });
 
@@ -485,9 +511,11 @@ export function createApp(options: AppOptions = {}): AppHandle {
     const summary = { night: clock.night, kills, revives };
     const ended = clock.phase === NIGHT_PHASE.victory || clock.phase === NIGHT_PHASE.defeat;
     if (ended && !endShown) {
-      // A fresh end state is a new chance to press Restart.
+      // A fresh end state is a new chance to press Restart; the run's token
+      // dies with the run (FR-1, FR-6).
       restartInFlight = false;
       setEndActionsBusy(false);
+      clearReconnectToken();
     }
     endShown = ended;
 
@@ -519,16 +547,26 @@ export function createApp(options: AppOptions = {}): AppHandle {
   }
 
   function requestJoin(request: JoinRequest): void {
-    if (joined) {
+    if (joined || reconnecting) {
       return;
     }
 
+    // A new-run join never inherits a previous run's token (FR-6).
+    clearReconnectToken();
+    lastJoin = request;
     pendingJoin = request;
     lobby.setBusy(true);
     connection.connect();
   }
 
   function handleWelcome(message: WelcomeMessage): void {
+    if (reconnecting) {
+      stopReconnect();
+    }
+    // Every welcome carries this run's token; a rejoin replaces the used one.
+    if (message.token !== undefined && message.token !== '') {
+      storeReconnectToken(message.token);
+    }
     joined = true;
     leaving = false;
     restartInFlight = false;
@@ -580,6 +618,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
         embers: 0,
         color: playerColors.colorFor(entry.id, slot),
       })),
+      true,
     );
 
     const session = gameFactory({
@@ -648,6 +687,11 @@ export function createApp(options: AppOptions = {}): AppHandle {
   }
 
   function handleError(message: ErrorMessage): void {
+    // Only the server decides the window is over; a rejection ends retrying.
+    if (reconnecting && (message.code === 'invalid_token' || message.code === 'expired_token')) {
+      finishReconnectToLobby(message.message);
+      return;
+    }
     if (joined) {
       // A joined client only sends text for dev commands; this exact refusal
       // means the server was started without DEV_TOOLS, so settle the console
@@ -712,6 +756,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
     }
 
     session.resetRun();
+    // Restart begins a new run, so the old seat token cannot carry over.
+    clearReconnectToken();
     snapshotTracker.reset();
     audio.resetForRun();
     audio.playCue('progression.night_start');
@@ -741,6 +787,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
   /** Returns the DOM to a clean lobby without reloading the page. */
   function showLobbyScreen(): void {
+    stopReconnect();
     snapshotTracker.reset();
     audio.resetToLobby();
     restartInFlight = false;
@@ -767,6 +814,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
   }
 
   function handleClose(): void {
+    // A failed retry socket closing is not a new drop; the loop keeps asking
+    // until the server accepts the token or rejects the window.
+    if (reconnecting) {
+      return;
+    }
+
     const wasLeaving = leaving;
     leaving = false;
     stopTimers();
@@ -786,8 +839,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
         showLobbyScreen();
         return;
       }
-      disconnectOverlay.hidden = false;
-      reloadButton.focus();
+      if (readReconnectToken() === null || lastJoin === null) {
+        showLobbyScreen();
+        lobby.showError('Connection lost. Join a room to play again.');
+        return;
+      }
+      startReconnect();
       return;
     }
 
@@ -796,6 +853,62 @@ export function createApp(options: AppOptions = {}): AppHandle {
       lobby.setBusy(false);
       lobby.showError('Could not reach the server.');
     }
+  }
+
+  /** Shows the countdown overlay; the server still owns the expiry decision. */
+  function startReconnect(): void {
+    reconnecting = true;
+    reconnectStartedAt = performance.now();
+    disconnectOverlay.hidden = false;
+    reloadButton.textContent = 'Rejoin now';
+    updateReconnectText();
+    reloadButton.focus();
+    reconnectTimer = host.setInterval(reconnectTick, 1000);
+  }
+
+  function reconnectTick(): void {
+    if (!reconnecting) {
+      return;
+    }
+    updateReconnectText();
+    // connect() no-ops while a socket is still opening, so overlapping ticks
+    // cannot pile up sockets.
+    connection.connect();
+  }
+
+  function updateReconnectText(): void {
+    const remaining = RECONNECT_WINDOW_MS - (performance.now() - reconnectStartedAt);
+    disconnectText.textContent = `${formatReconnectCountdown(remaining)} Retrying automatically.`;
+  }
+
+  function stopReconnect(): void {
+    reconnecting = false;
+    if (reconnectTimer !== null) {
+      host.clearInterval(reconnectTimer);
+      reconnectTimer = null;
+    }
+    reloadButton.textContent = 'Reload';
+  }
+
+  /** Manual fallback: drop any half-open socket, then rejoin with the token. */
+  function retryNow(): void {
+    if (!reconnecting) {
+      return;
+    }
+    connection.close();
+    reconnectTick();
+  }
+
+  /** A server rejection ends retrying: forget the token and return to lobby. */
+  function finishReconnectToLobby(reason: string): void {
+    stopReconnect();
+    clearReconnectToken();
+    joined = false;
+    playerId = null;
+    pendingJoin = null;
+    connection.close();
+    showLobbyScreen();
+    lobby.showError(reason);
   }
 
   function startTimers(): void {
@@ -830,6 +943,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
   }
 
   function dispose(): void {
+    stopReconnect();
     stopTimers();
     game?.destroy();
     game = null;

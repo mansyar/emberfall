@@ -2,7 +2,9 @@
  * The one WebSocket the client owns. Frames use the shared binary codec; this
  * module only routes decoded messages to the UI and serializes client messages.
  *
- * There is no reconnect in M0: a closed socket is a lost room (GDD §17.9).
+ * A dropped room socket is recoverable: the app retries with the run-scoped
+ * token from `sessionStorage` until the server accepts the rejoin or rejects
+ * the window. The socket itself never decides expiry (FR-3, FR-6).
  */
 import {
   decodeMessage,
@@ -136,8 +138,16 @@ export class GameConnection {
     });
   }
 
-  sendJoin(displayName: string, roomCode: string): void {
-    const message: JoinMessage = { type: 'join', displayName, roomCode };
+  /**
+   * Joins a new seat or, with a token from the last welcome, reattaches one.
+   * An absent token is encoded as no field so a fresh join never carries a
+   * stale one (v11 protocol).
+   */
+  sendJoin(displayName: string, roomCode: string, token?: string): void {
+    const message: JoinMessage =
+      token === undefined || token === ''
+        ? { type: 'join', displayName, roomCode }
+        : { type: 'join', displayName, roomCode, token };
     this.send(message);
   }
 

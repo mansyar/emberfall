@@ -20,6 +20,58 @@ export interface HudRosterEntry {
   readonly embers: number;
   /** Roster-seat color; falls back to the stable id hash when omitted. */
   readonly color?: string;
+  /** Away seats are held but absent from snapshots; shown with a text badge. */
+  readonly away?: boolean;
+}
+
+/** Identity of a seat remembered across snapshots so it can be marked away. */
+export interface KnownSeat {
+  readonly name: string;
+  readonly color: string;
+}
+
+/**
+ * Adds held-but-absent seats back to a snapshot roster as text-marked entries.
+ * An authoritative roster (the welcome frame) replaces the remembered seats;
+ * ordinary snapshots only merge from them. Mutates `known` in place so the HUD
+ * can reuse one map (FR-7, NFR-4).
+ */
+export function withAwaySeats(
+  roster: readonly HudRosterEntry[],
+  known: Map<string, KnownSeat>,
+  authoritative: boolean,
+): readonly HudRosterEntry[] {
+  if (authoritative) {
+    known.clear();
+  }
+  const present = new Set<string>();
+  for (const entry of roster) {
+    present.add(entry.id);
+    known.set(entry.id, {
+      name: entry.name,
+      color: entry.color ?? playerColor(entry.id),
+    });
+  }
+  if (authoritative) {
+    return roster;
+  }
+
+  const merged = [...roster];
+  for (const [id, seat] of known) {
+    if (!present.has(id)) {
+      merged.push({
+        id,
+        name: seat.name,
+        hp: 0,
+        downed: false,
+        tag: 0,
+        embers: 0,
+        color: seat.color,
+        away: true,
+      });
+    }
+  }
+  return merged;
 }
 
 export interface HudElements {
@@ -235,6 +287,7 @@ export function formatStokePrompt(state: {
 
 export class Hud {
   private readonly elements: HudElements;
+  private readonly knownSeats = new Map<string, KnownSeat>();
   private rosterSignature = '';
   private bossPresent = false;
   private ended = false;
@@ -254,11 +307,17 @@ export class Hud {
     }
   }
 
-  updateRoster(roster: readonly HudRosterEntry[]): void {
-    const signature = roster
+  /**
+   * `authoritative` marks a welcome roster: it replaces the remembered seats.
+   * Snapshot rosters omit away seats, so those are merged back with a text
+   * badge instead of colour alone (FR-7, NFR-4).
+   */
+  updateRoster(roster: readonly HudRosterEntry[], authoritative = false): void {
+    const entries = withAwaySeats(roster, this.knownSeats, authoritative);
+    const signature = entries
       .map(
         (entry) =>
-          `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}:${entry.tag}:${entry.embers}:${entry.color ?? ''}`,
+          `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}:${entry.tag}:${entry.embers}:${entry.color ?? ''}:${entry.away === true ? 'a' : ''}`,
       )
       .join('|');
     if (signature === this.rosterSignature) {
@@ -267,9 +326,13 @@ export class Hud {
     this.rosterSignature = signature;
 
     const items: HTMLLIElement[] = [];
-    for (const entry of roster) {
+    for (const entry of entries) {
       const item = document.createElement('li');
-      item.className = entry.downed ? 'hud-roster-item hud-roster-item--downed' : 'hud-roster-item';
+      item.className = entry.away
+        ? 'hud-roster-item hud-roster-item--away'
+        : entry.downed
+          ? 'hud-roster-item hud-roster-item--downed'
+          : 'hud-roster-item';
 
       const dot = document.createElement('span');
       dot.className = 'hud-roster-dot';
@@ -279,11 +342,24 @@ export class Hud {
       name.className = 'hud-roster-name';
       name.textContent = entry.name;
 
+      item.append(dot, name);
+
+      if (entry.away === true) {
+        // Brackets give the badge a shape; the word carries the meaning even
+        // when colour or pixel glyphs are unavailable.
+        const away = document.createElement('span');
+        away.className = 'hud-roster-hp';
+        away.textContent = '[Away]';
+        away.title = 'This player is away and may rejoin';
+        item.append(away);
+        items.push(item);
+        continue;
+      }
+
       const hp = document.createElement('span');
       hp.className = 'hud-roster-hp';
       hp.textContent = `HP ${Math.round(entry.hp)}`;
-
-      item.append(dot, name, hp);
+      item.append(hp);
 
       if (entry.tag > 0) {
         const tag = document.createElement('span');
@@ -305,7 +381,7 @@ export class Hud {
     }
 
     this.elements.rosterList.replaceChildren(...items);
-    this.elements.rosterCount.textContent = `${roster.length}/${MAX_PLAYERS}`;
+    this.elements.rosterCount.textContent = `${entries.length}/${MAX_PLAYERS}`;
   }
 
   setFire(hp: number, maxHp: number): void {
