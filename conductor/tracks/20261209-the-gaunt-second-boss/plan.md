@@ -36,18 +36,21 @@
 - **Covers:** FR-2, FR-4, FR-5, FR-6, FR-7, FR-8, FR-10, FR-11 (server side)
 - **Touches:** `server/src/sim/boss.ts`, `server/src/sim/nights.ts`, `server/src/sim/world.ts`, `server/src/sim/combat.ts`, `tests/unit/boss.test.ts`, `tests/integration/boss-entry.ts`
 - **Verification:** `bun run test && bun run test:integration`
-- **Status:** pending
+- **Status:** verified
+**Result:** verified
+**Checkpoint:** a23c3b7
+**Evidence:** conductor/tracks/20261209-the-gaunt-second-boss/verification/phase-2.md
 
-- [ ] **P2.T1: Night-7 boss spawn** — covers: FR-2, FR-8
-  - [ ] **P2.T1.1: Spawn after 1 s warning at least-occupied clear point; untargetable until active**
-  - [ ] **P2.T1.2: Night-7 trash roster continues; Gaunt summons nothing**
-- [ ] **P2.T2: Attacks, phase transition, enrage** — covers: FR-4, FR-5, FR-6, FR-7, FR-10
-  - [ ] **P2.T2.1: Fire-only aggro, standoff pathing, soft push-out, no contact damage**
-  - [ ] **P2.T2.2: Cone + circle attacks resolve post-telegraph against shapes only, cooldown-gated**
-  - [ ] **P2.T2.3: Threshold stagger + speed-up once; phase-2 signature attack locked before transition; enrage parity**
-- [ ] **P2.T3: Death payout and run victory** — covers: FR-11
-  - [ ] **P2.T3.1: Payout exactly once; run ends in victory exactly once**
-  - [ ] **P2.T3.2: Fire-0 and full-wipe defeat paths pay nothing and clear the boss**
+- [x] **P2.T1: Night-7 boss spawn** — covers: FR-2, FR-8
+  - [x] **P2.T1.1: Spawn after 1 s warning at least-occupied clear point; untargetable until active**
+  - [x] **P2.T1.2: Night-7 trash roster continues; Gaunt summons nothing**
+- [x] **P2.T2: Attacks, phase transition, enrage** — covers: FR-4, FR-5, FR-6, FR-7, FR-10
+  - [x] **P2.T2.1: Fire-only aggro, standoff pathing, soft push-out, no contact damage**
+  - [x] **P2.T2.2: Cone + circle attacks resolve post-telegraph against shapes only, cooldown-gated**
+  - [x] **P2.T2.3: Threshold stagger + speed-up once; phase-2 signature attack locked before transition; enrage parity**
+- [x] **P2.T3: Death payout and run victory** — covers: FR-11
+  - [x] **P2.T3.1: Payout exactly once; run ends in victory exactly once**
+  - [x] **P2.T3.2: Fire-0 and full-wipe defeat paths pay nothing and clear the boss**
 
 ## Phase 3: Protocol and Client Presentation
 

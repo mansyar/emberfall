@@ -57,3 +57,9 @@ None. All edits stayed within the brief's `Touches` paths. No protocol, client, 
 - The GDD places generic victory at night 10, while the approved spec FR-11/AC-11 require victory on Gaunt death. This phase follows the spec; the tension is recorded here rather than resolved by a product decision in sim code.
 - `server/src/dev.ts` still lists `gaunt` as unsupported; that file is outside this phase's touches and is left for a later phase.
 - The integration fixture change affects only test night durations; production `content/src/nights.ts` is unchanged.
+
+## Primary verification
+
+- **Command:** `bun run test && bun run test:integration`
+- **Exit code:** 0
+- **Result:** verified — 109 test files / 1524 unit tests passed; 19 integration files / 133 tests passed. Deterministic guard `ok: true`, tree clean, no state/secret violations, `can_squash: true`. Phase squashed to checkpoint `a23c3b7`.
