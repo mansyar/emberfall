@@ -107,3 +107,15 @@
   - [x] **R1.T1.1: Emit one bossAttack event per triple_grave circle server-side (new attackId each, startedAt = previous impact, impactAt = +intervalMs); add sim/controller test asserting 3 damages and a visible telegraph in each interval**
 - [x] **R1.T2: Resolve F2** — covers: F2
   - [x] **R1.T2.1: Reword WIRE_KIND_FOR_ATTACK comment to state intentional primitive reuse with client mirroring**
+
+## Phase R2: Review Fixes (round 2)
+
+- **Goal:** Resolve review finding F4 (delta re-review, introduced by R1).
+- **Depends on:** Phase R1
+- **Covers:** F4
+- **Touches:** `client/src/game/boss-controller.ts`, `tests/unit/client-boss.test.ts`
+- **Verification:** `bun run test`
+- **Status:** pending
+
+- [ ] **R2.T1: Resolve F4** — covers: F4
+  - [ ] **R2.T1.1: Transfer synthesized applied marker only on kind+impact match (drop matched synth entry); add ordering test (synth applied → push next circle → damage lands)**

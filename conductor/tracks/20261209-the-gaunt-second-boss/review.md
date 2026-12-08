@@ -62,6 +62,14 @@ All FR-1–FR-12, NFR-1–NFR-8, AC-1–AC-14 covered per reviewer table, except
   - **Requirement:** none
   - **Test gap:** none
 
+- **F4 — synthesis marker carry-over can swallow the next triple_grave circle (delta re-review, R1-introduced)**
+  - **File:** `client/src/game/boss-controller.ts:94-101`
+  - **What:** `pushAttack` transfers an applied synthesized (negative-id) marker to ANY incoming real attack while any synthesized entry is queued. The real circle N+1 event arrives exactly at circle N's impact while the synthesized circle-N tell stays queued until impact+100ms; if `applyImpact` resolved the synth first, circle N+1's id is marked applied and silently deals no client damage (telegraph and server fire damage unaffected).
+  - **Why:** Mid-join clients intermittently take 0 damage for one circle depending on frame/message ordering. FR-12/AC-12 partial again.
+  - **Fix:** Transfer the marker (and drop the synthesized entry) only when the synthesized entry matches the incoming event by attackKind and impactAtMs; never mark a distinct next-circle attack applied. Assigned to Phase R2 (trivial-fix fast path) with the ordering test from the re-review.
+  - **Requirement:** FR-12, AC-12
+  - **Test gap:** Synthesize via noteSnapshot → applyImpact past impact → pushAttack next circle before prune → assert next id not applied and deals damage.
+
 - **F3 — integrated.md acceptance sweep misnumbered vs spec AC IDs**
   - **File:** `conductor/tracks/20261209-the-gaunt-second-boss/verification/integrated.md:19-34`
   - **What:** Sweep labels do not match spec.md AC-1–AC-14 (e.g. its "AC-9 sprite distinctness" is spec AC-12; spec AC-9 is HP scaling).
@@ -97,3 +105,4 @@ Every phase has Result/Checkpoint/Evidence; no unchecked tasks remain. Recorded 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 1 | 2 | 0 (R1 appended) |
+| 2 | PASS WITH FINDINGS | 0 | 0 | 1 (F4 new) | 1 (F3 carried) | F1, F2 fixed by R1 (889bb99); F4 → R2 |

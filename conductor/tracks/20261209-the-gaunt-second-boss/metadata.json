@@ -20,7 +20,7 @@
   },
   "last_checkpoint": "889bb99",
   "review_verdict": "PASS WITH FINDINGS",
-  "review_rounds": 1,
+  "review_rounds": 2,
   "doc_sync": "pending",
   "pr_url": null,
   "reverted_at": null,
