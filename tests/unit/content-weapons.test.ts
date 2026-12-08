@@ -137,6 +137,7 @@ describe('content definitions', () => {
     });
   });
 
+  // AC-1: the catalog stays valid with six unique weapons and wire ids.
   it('ships six weapons with unique ids and wire ids', () => {
     expect(WEAPONS).toEqual([EMBER_PISTOL, SCATTER, NEEDLE, FLAME_WAND, CHAIN_SPARK, DAWN_BELL]);
     expect(new Set(WEAPONS.map((weapon) => weapon.id)).size).toBe(6);

@@ -3,6 +3,7 @@ import { CARDS, CARDS_PER_BUNDLE, cardById, validateContent } from '@emberfall/c
 import { cardsWith, cardAt } from './content-fixtures.ts';
 
 describe('content definitions', () => {
+  // AC-1: all 22 cards are unique and every tag is represented.
   it('carries twenty-two cards covering every tag, including neutral', () => {
     expect(CARDS_PER_BUNDLE).toBe(22);
     expect(CARDS).toHaveLength(CARDS_PER_BUNDLE);
@@ -64,6 +65,7 @@ describe('content definitions', () => {
     });
   });
 
+  // AC-1/AC-2: every new card is present with the exact declared modifier set.
   it('defines the seven new upgrade cards with their locked modifiers', () => {
     expect(cardById('deep_pockets')).toMatchObject({
       tag: 0,
