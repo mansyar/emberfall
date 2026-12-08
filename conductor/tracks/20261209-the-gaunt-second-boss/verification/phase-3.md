@@ -51,3 +51,9 @@ No check was retried. E2E was not part of this brief's fixed verification set (n
 - **Sprite:** Tiny Creatures `tiny-creatures/Tiles/tile_0167.png` (dark red-eyed gargoyle), pinned at `actor.gaunt` / `actors/gaunt.png`. It is distinct from the Warden knight (`Tiles/tile_0097.png`) and from every existing enemy tile; no phase-1 fallback was needed.
 - **Fetch outcome:** network fetch succeeded; `--write` and `--check` both verified 58 art assets, and the manifest hash of the copied tile is recorded in `client/public/art/manifest.json`.
 - No existing test broke, so no test file was edited (Phase 4 owns test work).
+
+## Primary verification
+
+- **Command:** `bun check -b && bun lint && bun fmt --check && bun run build` (plus `bun run fetch-assets:check`)
+- **Exit code:** 0
+- **Result:** verified — typecheck (247 files), lint, format (273 files), client+server build, and 58-asset art manifest check all green. Deterministic guard `ok: true`, tree clean, no state/secret violations, `can_squash: true`; outside-Touches files are the pre-authorized generated art outputs and the reported two-line `boss-controller.ts` SFX deviation. Phase squashed to checkpoint `bd6d8be`.

@@ -60,13 +60,16 @@
 - **Covers:** FR-3, FR-12
 - **Touches:** `shared/src/protocol.ts`, `client/src/render/boss.ts`, `client/src/game/boss.ts`, `client/src/ui/hud.ts`, `scripts/fetch-assets.ts`
 - **Verification:** `bun check -b && bun lint && bun fmt --check && bun run build`
-- **Status:** pending
+- **Status:** verified
+**Result:** verified
+**Checkpoint:** bd6d8be
+**Evidence:** conductor/tracks/20261209-the-gaunt-second-boss/verification/phase-3.md
 
-- [ ] **P3.T1: Protocol carriage** — covers: FR-3
-  - [ ] **P3.T1.1: Gaunt/attack ids flow through the v7 boss block data-driven; bump only if a new field is required**
-- [ ] **P3.T2: Client rendering and HUD** — covers: FR-12
-  - [ ] **P3.T2.1: Manifest sprite entry fetched and rendered at boss scale**
-  - [ ] **P3.T2.2: Telegraphs (shape+color, ≤3 Hz) and boss HUD phase indication**
+- [x] **P3.T1: Protocol carriage** — covers: FR-3
+  - [x] **P3.T1.1: Gaunt/attack ids flow through the v7 boss block data-driven; bump only if a new field is required**
+- [x] **P3.T2: Client rendering and HUD** — covers: FR-12
+  - [x] **P3.T2.1: Manifest sprite entry fetched and rendered at boss scale**
+  - [x] **P3.T2.2: Telegraphs (shape+color, ≤3 Hz) and boss HUD phase indication**
 
 ## Phase 4: Integrated Boss-Night Verification
 

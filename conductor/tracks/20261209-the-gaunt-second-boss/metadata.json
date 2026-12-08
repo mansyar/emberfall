@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-09T07:41:31.887583+11:00",
-  "updated_at": "2026-12-08T21:11:03.6130337Z",
+  "updated_at": "2026-12-08T21:22:59.8624776Z",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "feat/20261209-the-gaunt-second-boss",
@@ -14,11 +14,11 @@
   "base_sha": "b4ff41291bcd9995783c10073582027f7989ff5a",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 2,
+    "phases_verified": 3,
     "tasks_total": 27,
-    "tasks_done": 16
+    "tasks_done": 21
   },
-  "last_checkpoint": "a23c3b7",
+  "last_checkpoint": "bd6d8be",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",
