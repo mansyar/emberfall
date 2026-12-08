@@ -113,3 +113,18 @@
 **Result:** verified
 **Checkpoint:** 45a9551
 **Evidence:** conductor/tracks/20261208-dawn-bell-card-pool/verification/phase-6.md
+
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve Round 1 review findings F1–F8 across client HUD/loadout/revive/aura, server combat crits/jitter/hit-guard, and codec validation.
+- **Depends on:** Phase 6
+- **Covers:** F1, F2, F3, F4, F5, F6, F7, F8
+- **Touches:** `client/src/main.ts`, `client/src/game/game.ts`, `client/src/game/run-controller.ts`, `client/src/game/presentation.ts`, `client/src/ui/hud.ts`, `client/src/styles/hud.css`, `server/src/sim/combat.ts`, `shared/src/codec.ts`, `tests/unit/*.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **R1.T1: Resolve F1 & F2 — apply Kind Hands reviver overshield in `onReviveBurst` and sync `ammo.magazineSize` in `applyLoadout` for `deep_pockets`** — covers: F1, F2
+- [ ] **R1.T2: Resolve F3 & F8 — roll `Ember Sight` crits in `resolveConeShot`/`resolveBellPulse`, reject `pulse` in `acceptHit`, and add small arrival-jitter grace in `resolveBellPulse`** — covers: F3, F8
+- [ ] **R1.T3: Resolve F4, F5 & F7 — wire `cooldownProgress` into Dawn Bell HUD bar, preserve shield in `sendState()` and fix `.hud-meter-fill--shield` positioning/gradient, and hide local aura ring when downed** — covers: F4, F5, F7
+- [ ] **R1.T4: Resolve F6 & add regression tests for F1–F8** — covers: F6, F1, F2, F3, F4, F5, F7, F8
