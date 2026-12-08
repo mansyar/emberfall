@@ -91,12 +91,26 @@ export class BossController {
     if (this.queuedAttacks.some((pending) => pending.message.attackId === message.attackId)) {
       return;
     }
-    // Synthesized tells are provisional: a real server event supersedes them.
-    // Carry over their applied markers so one attack can never damage twice.
-    for (const pending of this.queuedAttacks) {
-      if (pending.message.attackId < 0 && self.appliedBossAttacks.has(pending.message.attackId)) {
+    // Synthesized tells are provisional: a real server event supersedes the
+    // synthesized entry for the SAME attack, carrying over its applied marker
+    // so one attack can never damage twice. Match by kind and impact time:
+    // an applied synthesized entry for the previous triple_grave circle (still
+    // queued until prune) must never mark the distinct next circle applied.
+    for (let index = this.queuedAttacks.length - 1; index >= 0; index -= 1) {
+      const pending = this.queuedAttacks[index];
+      if (pending === undefined || pending.message.attackId >= 0) {
+        continue;
+      }
+      if (
+        pending.message.attackKind !== message.attackKind ||
+        pending.message.impactAtMs !== message.impactAtMs
+      ) {
+        continue;
+      }
+      if (self.appliedBossAttacks.has(pending.message.attackId)) {
         self.appliedBossAttacks.add(message.attackId);
       }
+      this.queuedAttacks.splice(index, 1);
     }
     this.addAttack({ message, localReceivedAtMs });
   }

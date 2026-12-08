@@ -652,4 +652,96 @@ describe('triple grave sequential events on the client (R1-F1)', () => {
     expect([...self.appliedBossAttacks].sort()).toEqual([1, 2, 3]);
     expect(FULL_HEALTH.hp - self.health.hp).toBe(3 * playerDamage);
   });
+
+  it('does not carry an applied synthesized marker over to the next circle (R2-F4)', () => {
+    const triple = GAUNT.attacks.find((entry) => entry.id === 'triple_grave');
+    if (triple === undefined || !('intervalMs' in triple)) {
+      throw new Error('Expected the triple_grave attack');
+    }
+    const { windupMs, intervalMs, playerDamage } = triple;
+    const self = {
+      latestBoss: null,
+      previousBoss: null,
+      latestBossAttack: null,
+      bossVisual: null,
+      bossBursts: [],
+      bossLayer: { addChild: (): void => {} },
+      appliedBossAttacks: new Set<number>(),
+      nextLocalBossAttackId: -1,
+      serverTimeOffsetKnown: true,
+      serverTimeOffsetMs: 0,
+      health: { ...FULL_HEALTH },
+      localState: { x: 690, y: 360 },
+      ended: false,
+      debugInvulnerable: false,
+      reducedMotion: false,
+      artLoader: null,
+    } as unknown as GameInternals;
+    const controller = new BossController(self);
+    // Mid-join client: tell for circle 1 rebuilt from the snapshot.
+    controller.noteSnapshot({
+      type: 'snapshot',
+      boss: boss({
+        kind: GAUNT.kind,
+        x: 640,
+        y: 360,
+        attackKind: BOSS_ATTACK_KIND.summon,
+        attackImpactMs: windupMs,
+      }),
+      serverTimeMs: 0,
+    } as unknown as SnapshotMessage);
+    // Circle 1 (synthesized id -1) impacts and damages the local player.
+    controller.applyImpact(windupMs);
+    expect(self.appliedBossAttacks.has(-1)).toBe(true);
+    expect(FULL_HEALTH.hp - self.health.hp).toBe(playerDamage);
+    // The real circle-2 event arrives at circle 1's impact, before prune.
+    controller.pushAttack(grave(2, windupMs, windupMs + intervalMs), windupMs);
+    expect(self.appliedBossAttacks.has(2)).toBe(false);
+    controller.applyImpact(windupMs + intervalMs);
+    expect(self.appliedBossAttacks.has(2)).toBe(true);
+    expect(FULL_HEALTH.hp - self.health.hp).toBe(2 * playerDamage);
+  });
+
+  it('still supersedes a synthesized tell when the real same-circle event arrives (R2-F4)', () => {
+    const triple = GAUNT.attacks.find((entry) => entry.id === 'triple_grave');
+    if (triple === undefined || !('intervalMs' in triple)) {
+      throw new Error('Expected the triple_grave attack');
+    }
+    const { windupMs, playerDamage } = triple;
+    const self = {
+      latestBoss: null,
+      previousBoss: null,
+      latestBossAttack: null,
+      bossVisual: null,
+      bossBursts: [],
+      bossLayer: { addChild: (): void => {} },
+      appliedBossAttacks: new Set<number>(),
+      nextLocalBossAttackId: -1,
+      serverTimeOffsetKnown: true,
+      serverTimeOffsetMs: 0,
+      health: { ...FULL_HEALTH },
+      localState: { x: 690, y: 360 },
+      ended: false,
+      debugInvulnerable: false,
+      reducedMotion: false,
+      artLoader: null,
+    } as unknown as GameInternals;
+    const controller = new BossController(self);
+    controller.noteSnapshot({
+      type: 'snapshot',
+      boss: boss({
+        kind: GAUNT.kind,
+        x: 640,
+        y: 360,
+        attackKind: BOSS_ATTACK_KIND.summon,
+        attackImpactMs: windupMs,
+      }),
+      serverTimeMs: 0,
+    } as unknown as SnapshotMessage);
+    // The real circle-1 event (same kind + impact) supersedes the synth tell.
+    controller.pushAttack(grave(1, 0, windupMs), 0);
+    controller.applyImpact(windupMs);
+    expect(self.appliedBossAttacks.has(1)).toBe(true);
+    expect(FULL_HEALTH.hp - self.health.hp).toBe(playerDamage);
+  });
 });

@@ -115,7 +115,10 @@
 - **Covers:** F4
 - **Touches:** `client/src/game/boss-controller.ts`, `tests/unit/client-boss.test.ts`
 - **Verification:** `bun run test`
-- **Status:** pending
+- **Status:** verified
+**Result:** verified
+**Checkpoint:** see fix commit atop 5379a42
+**Evidence:** conductor/tracks/20261209-the-gaunt-second-boss/verification/phase-R2.md
 
-- [ ] **R2.T1: Resolve F4** — covers: F4
-  - [ ] **R2.T1.1: Transfer synthesized applied marker only on kind+impact match (drop matched synth entry); add ordering test (synth applied → push next circle → damage lands)**
+- [x] **R2.T1: Resolve F4** — covers: F4
+  - [x] **R2.T1.1: Transfer synthesized applied marker only on kind+impact match (drop matched synth entry); add ordering test (synth applied → push next circle → damage lands)**
