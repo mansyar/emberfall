@@ -20,3 +20,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Refactor: server seams, shared constants, thin client entry** - [20261208-core-seams](./archive/20261208-core-seams/index.md) - refactor - high
 - [x] **Track: Refactor debt batch: RM-25–RM-29** — [20261209-refactor-debt-batch](./archive/20261209-refactor-debt-batch/index.md) — refactor — medium
 - [x] **Track: Reconnect: 60 s window, token, and 50% HP respawn** — [20261209-reconnect-resync](./archive/20261209-reconnect-resync/index.md) — feature — medium
+- [ ] **Track: The Gaunt: second boss and its night-7 fight** — [20261209-the-gaunt-second-boss](./tracks/20261209-the-gaunt-second-boss/index.md) — feature — medium
