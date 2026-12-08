@@ -61,6 +61,10 @@ pr:
 agents:
   phase: "opencode:opencode/muse-ember-1.1-free"
   reviewer: "inherit"
+tower:
+  enabled: true
+  max_parallel: 3
+  report_mode: "queue"
 ```
 
 ## Development Commands
