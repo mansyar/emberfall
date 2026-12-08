@@ -812,6 +812,9 @@ function assertHpFields(message: ProtocolMessage): void {
     assertHp(message.hp, 'hp');
     assertIntInRange(message.shield, 0, MAX_HP, 'shield');
   }
+  if (message.type === 'reviveBurst') {
+    assertIntInRange(message.shield, 0, MAX_HP, 'shield');
+  }
 }
 
 function assertNonNegativeFields(message: ProtocolMessage): void {

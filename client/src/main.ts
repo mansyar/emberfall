@@ -130,6 +130,7 @@ function syncAmmo(nowMs: number): void {
   }
   hud.setAmmo({
     ...status,
+    progress: isCooldownWeapon(status) ? status.cooldownProgress : status.progress,
     cooldownWeapon: isCooldownWeapon(status),
     cooldownRemainingMs: status.cooldownRemainingMs,
   });
@@ -300,6 +301,12 @@ const connection = new GameConnection({
   },
   onReviveBurst: (message) => {
     game?.showReviveBurst(message.targetId);
+    if (game !== null && message.byId === playerId && message.shield > 0) {
+      // Reviver shield arrives on the burst, not on a personal `revived` event.
+      game.applyReviverShield(message.shield);
+      const health = game.getHealth();
+      hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
+    }
     if (message.targetId === playerId) {
       // The target already got the personal cue and toast; never double-fire.
       return;
@@ -746,7 +753,7 @@ function sendState(): void {
   const local = session.getLocalState();
   const health = session.getHealth();
   const hp = Math.round(health.hp);
-  hud.setSelfHp(hp, session.getMaxHp(), health.downed);
+  hud.setSelfHp(hp, session.getMaxHp(), health.downed, health.shield ?? 0);
   hud.setDash(session.getDashCooldownMs(performance.now()));
   syncAmmo(performance.now());
   refreshStoke(performance.now());

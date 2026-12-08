@@ -174,6 +174,12 @@ export function applyLoadout(
     self.loadout,
     CARDS,
   );
+  // Deep Pockets changes the magazine size without swapping weapons, so the
+  // live ammo state has to follow the recomputed stats.
+  self.ammo = equipWeapon(self.ammo, {
+    id: self.stats.weaponId,
+    magazineSize: self.stats.magazineSize,
+  });
   // Ember Pact lowers max HP mid-run: clamp HP immediately and keep any
   // overshield within the new 25% cap rather than silently dropping it.
   self.health = clampShield(

@@ -473,6 +473,13 @@ export class Game implements GameInternals {
     }
   }
 
+  /** The server granted us a Kind Hands overshield for a revive we completed. */
+  applyReviverShield(shield: number): void {
+    if (shield > 0) {
+      this.health = grantShield(this.health, shield, this.stats.maxHp);
+    }
+  }
+
   /**
    * Server-confirmed Dawn Bell pulse. The ring is queued for presentation even
    * when we are out of range; only a living player inside the radius is healed.

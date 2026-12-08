@@ -135,15 +135,15 @@ export function formatWeaponStatus(status: {
   readonly progress: number;
   readonly cooldownWeapon?: boolean;
   readonly cooldownRemainingMs?: number;
+  readonly cooldownProgress?: number;
 }): WeaponStatusView {
   if (status.cooldownWeapon === true) {
     const remainingMs = Math.max(
       0,
       Number.isFinite(status.cooldownRemainingMs) ? (status.cooldownRemainingMs ?? 0) : 0,
     );
-    const progress = Number.isFinite(status.progress)
-      ? Math.max(0, Math.min(1, status.progress))
-      : 0;
+    const rawProgress = status.cooldownProgress ?? status.progress;
+    const progress = Number.isFinite(rawProgress) ? Math.max(0, Math.min(1, rawProgress)) : 0;
     return {
       text: remainingMs <= 0 ? 'Ready' : `Cooling ${(remainingMs / 1000).toFixed(1)}s`,
       fill: barWidth(1 - progress, 1),

@@ -132,12 +132,12 @@ describe('Dawn Bell pulse (FR-5 / AC-4)', () => {
     expect(boss.slowRemainingMs).toBe(DAWN_BELL.slowDurationMs - 100);
   });
 
-  it('uses exactly 1000 / effective fire rate, including Quick Hands and the light bonus', () => {
+  it('uses a 5% jitter-graced 1000 / fire rate, including Quick Hands and the light bonus', () => {
     const { world } = worldWithShooter(DAWN_BELL.id, { w_bell: 1, quick_hands: 1 });
     world.light.fireRateBonusPct = 0.1;
     const stats = statsFor(world.players.get(SHOOTER)?.loadout ?? {}, CARDS, DAWN_BELL.id);
     const minimumInterval = Math.floor(
-      1000 / (stats.fireRatePerSecond * (1 + world.light.fireRateBonusPct)),
+      1000 / (stats.fireRatePerSecond * (1 + world.light.fireRateBonusPct) * 1.05),
     );
     world.enemies.push(enemy(1, 700, 300));
 

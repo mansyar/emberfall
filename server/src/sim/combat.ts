@@ -13,6 +13,7 @@ import {
   NIGHT_PHASE,
   isInsideLight,
   type ChainArcMessage,
+  type PlayerStats,
   type Vec2,
 } from '@emberfall/shared';
 
@@ -275,9 +276,9 @@ export function acceptHit(
   }
 
   const stats = statsFor(shooter.loadout, CARDS, shooter.weaponId);
-  // Cone hits are resolved server-side; a client-reported hit while holding a
-  // Flame Wand would otherwise add unauthorised direct damage and Burn.
-  if (stats.weaponKind === 'cone') {
+  // Cone and pulse hits are resolved server-side; a client-reported hit while
+  // holding either would add unauthorised direct damage, Burn or healing.
+  if (stats.weaponKind === 'cone' || stats.weaponKind === 'pulse') {
     return { accepted: false, reason: 'weapon', enemyHp };
   }
   // One shot may spend `pellets * (pierce + 1)` hits: each pellet may strike a
@@ -452,6 +453,15 @@ function resolveChainHops(
 }
 
 /**
+ * Ember Sight rolls per resolved hit. Burn DoT never rolls (it is applied by
+ * `applyResolvedDamage` from the flat stats), and no RNG is consumed when the
+ * card is absent so other resolutions stay deterministic.
+ */
+function rolledCritMultiplier(world: WorldState, stats: PlayerStats): number {
+  return stats.critChance > 0 && world.random() < stats.critChance ? stats.critMultiplier : 1;
+}
+
+/**
  * Resolves a Flame Wand cone attack entirely on the server. Every body whose
  * radius intersects the cone, range, and active Shield Wall is hit exactly once
  * with the same damage, Burn, and lethal handling as a direct hit.
@@ -504,7 +514,15 @@ export function resolveConeShot(
     }
     hits.push({
       enemyId: enemy.id,
-      outcome: applyResolvedDamage(world, playerId, shooter, stats, enemy, null, damage),
+      outcome: applyResolvedDamage(
+        world,
+        playerId,
+        shooter,
+        stats,
+        enemy,
+        null,
+        damage * rolledCritMultiplier(world, stats),
+      ),
     });
   }
 
@@ -517,7 +535,15 @@ export function resolveConeShot(
   ) {
     const outcome = shieldBlocks(world, boss, from)
       ? ({ accepted: false, reason: 'shield', enemyHp: boss.hp } satisfies HitOutcome)
-      : applyResolvedDamage(world, playerId, shooter, stats, undefined, boss, damage);
+      : applyResolvedDamage(
+          world,
+          playerId,
+          shooter,
+          stats,
+          undefined,
+          boss,
+          damage * rolledCritMultiplier(world, stats),
+        );
     hits.push({ enemyId: boss.id, outcome });
   }
   return { accepted: true, hits };
@@ -581,9 +607,9 @@ export function resolveBellPulse(
   }
 
   // Quick Hands is already folded into stats.fireRatePerSecond; inside-light
-  // grants the shared +10% bonus. Unlike the cone guard, a pulse has no magazine
-  // headroom: its cooldown is exactly one fire-rate interval.
-  const ceiling = stats.fireRatePerSecond * (1 + world.light.fireRateBonusPct);
+  // grants the shared +10% bonus. A 5% headroom absorbs normal WebSocket
+  // arrival jitter without letting obvious spam through.
+  const ceiling = stats.fireRatePerSecond * (1 + world.light.fireRateBonusPct) * 1.05;
   const minIntervalMs = Math.floor(1000 / Math.max(ceiling, 0.001));
   const lastTickAtMs = world.pulseLastTickAtMs.get(playerId);
   if (lastTickAtMs !== undefined && nowMs - lastTickAtMs < minIntervalMs) {
@@ -612,7 +638,15 @@ export function resolveBellPulse(
     applySlow(enemy, stats.slowPct, stats.slowDurationMs);
     hits.push({
       enemyId: enemy.id,
-      outcome: applyResolvedDamage(world, playerId, shooter, stats, enemy, null, damage),
+      outcome: applyResolvedDamage(
+        world,
+        playerId,
+        shooter,
+        stats,
+        enemy,
+        null,
+        damage * rolledCritMultiplier(world, stats),
+      ),
     });
   }
 
@@ -626,7 +660,15 @@ export function resolveBellPulse(
     applySlow(boss, stats.bossSlowPct, stats.slowDurationMs);
     const outcome = shieldBlocks(world, boss, from)
       ? ({ accepted: false, reason: 'shield', enemyHp: boss.hp } satisfies HitOutcome)
-      : applyResolvedDamage(world, playerId, shooter, stats, undefined, boss, damage);
+      : applyResolvedDamage(
+          world,
+          playerId,
+          shooter,
+          stats,
+          undefined,
+          boss,
+          damage * rolledCritMultiplier(world, stats),
+        );
     hits.push({ enemyId: boss.id, outcome });
   }
 

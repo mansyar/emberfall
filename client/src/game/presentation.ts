@@ -150,7 +150,7 @@ export function updateSlowedActors(self: GameInternals): void {
 export function updateAuraRings(self: GameInternals, nowMs: number): void {
   const fx = fxOf(self);
   const holders = new Map<string, { x: number; y: number }>();
-  if (self.stats.auraRegenPerSecond > 0) {
+  if (self.stats.auraRegenPerSecond > 0 && !self.health.downed) {
     holders.set(self.localPlayerId, { x: self.localState.x, y: self.localState.y });
   }
   const sampled = new Map(
