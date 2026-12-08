@@ -98,9 +98,12 @@
 - **Covers:** F1, F2
 - **Touches:** `server/src/sim/boss.ts`, `client/src/game/boss-controller.ts`, `client/src/game/boss.ts`, `tests/unit/boss.test.ts`, `tests/unit/client-boss.test.ts`
 - **Verification:** `bun run test && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
+**Result:** verified
+**Checkpoint:** 889bb99
+**Evidence:** conductor/tracks/20261209-the-gaunt-second-boss/verification/phase-R1.md
 
-- [ ] **R1.T1: Resolve F1** — covers: F1
-  - [ ] **R1.T1.1: Emit one bossAttack event per triple_grave circle server-side (new attackId each, startedAt = previous impact, impactAt = +intervalMs); add sim/controller test asserting 3 damages and a visible telegraph in each interval**
-- [ ] **R1.T2: Resolve F2** — covers: F2
-  - [ ] **R1.T2.1: Reword WIRE_KIND_FOR_ATTACK comment to state intentional primitive reuse with client mirroring**
+- [x] **R1.T1: Resolve F1** — covers: F1
+  - [x] **R1.T1.1: Emit one bossAttack event per triple_grave circle server-side (new attackId each, startedAt = previous impact, impactAt = +intervalMs); add sim/controller test asserting 3 damages and a visible telegraph in each interval**
+- [x] **R1.T2: Resolve F2** — covers: F2
+  - [x] **R1.T2.1: Reword WIRE_KIND_FOR_ATTACK comment to state intentional primitive reuse with client mirroring**

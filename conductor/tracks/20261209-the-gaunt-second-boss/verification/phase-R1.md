@@ -59,3 +59,9 @@ None. All edits stayed inside the brief's Touches; `client/src/game/boss.ts` was
 - `tests/unit/boss.test.ts`, `tests/unit/client-boss.test.ts`
 - `tests/e2e/boss.spec.ts` (night-7 Gaunt browser test and AC-13 replay)
 - This file: `conductor/tracks/20261209-the-gaunt-second-boss/verification/phase-R1.md`
+
+## Primary verification (independent)
+
+- **Command:** `bun run test && bun run test:integration && bun run test:e2e:smoke`
+- **Exit code:** 0
+- **Result:** verified on independent re-run (unit green, integration 19 files / 133 tests, e2e smoke all 8 specs). Deterministic guard `ok: true`, tree clean, no state/secret violations, `can_squash: true`. Phase squashed to checkpoint `889bb99`.
