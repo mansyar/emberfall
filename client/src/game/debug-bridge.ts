@@ -7,7 +7,8 @@ import { PISTOL, REVIVE } from '@emberfall/content';
 
 import { canPlayerAct, isSpectating } from './control';
 import { PISTOL_MUZZLE_OFFSET_PX } from './constants';
-import type { DebugEnemy, DebugPlayer, DebugState, GameInternals, LocalState } from './game-types';
+import type { DebugEnemy, DebugPlayer, DebugState, LocalState } from './core-types';
+import type { GameInternals } from './visuals-types';
 import { countDowned, lastEmberDamageMultiplier } from './revive';
 
 export function localStateOf(self: GameInternals): LocalState {

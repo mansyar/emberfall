@@ -71,25 +71,27 @@ import {
 } from './debug-bridge';
 import { EntitySync } from './entity-sync';
 import type {
-  BossBurst,
-  ChainArc,
-  ConeBurst,
+  BellPulseEvent,
   DebugEnemy,
   DebugPlayer,
-  BellPulseEvent,
   DebugState,
-  FlareBurst,
   GameAudio,
   GameCallbacks,
-  GameInternals,
   GameOptions,
-  LocalMotionTracker,
   LocalShot,
   LocalState,
   PendingBossAttack,
+} from './core-types';
+import type {
+  BossBurst,
+  ChainArc,
+  ConeBurst,
+  FlareBurst,
+  GameInternals,
+  LocalMotionTracker,
   Trail,
   VisualMotion,
-} from './game-types';
+} from './visuals-types';
 import { FULL_HEALTH, grantShield, healBy, type HealthState } from './health';
 import { KeyboardInput } from './input';
 import { SnapshotTimeline } from './interpolation';
@@ -122,7 +124,7 @@ export type {
   HitUpload,
   LocalState,
   ShotUpload,
-} from './game-types';
+} from './core-types';
 export { aimRadFromPointer } from './simulation-controller';
 
 export class Game implements GameInternals {

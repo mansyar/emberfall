@@ -10,7 +10,7 @@ import { createHelpPingMarker } from '../render/markers';
 import { bleedoutRingRatio, PlayerVisual, type PlayerReviveState } from '../render/playfield';
 
 import { PLAYER_RADIUS_PX } from './constants';
-import type { GameInternals } from './game-types';
+import type { EnemyVisualShape, GameInternals } from './visuals-types';
 import type { InterpolatedEnemy } from './interpolation';
 import { helpPingRemainingMs } from './revive';
 import {
@@ -134,7 +134,7 @@ export class EntitySync {
   }
 
   private updateEnemyMotion(
-    visual: EnemyVisual,
+    visual: EnemyVisualShape,
     id: number,
     x: number,
     y: number,

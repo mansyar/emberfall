@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createAmmo } from '../../client/src/game/ammo';
 import { Game } from '../../client/src/game/game';
-import type { GameInternals } from '../../client/src/game/game-types';
+import type { GameInternals } from '../../client/src/game/visuals-types';
 import { FULL_HEALTH } from '../../client/src/game/health';
 import { updateAuraRings } from '../../client/src/game/presentation';
 import { applyLoadout, initialStats } from '../../client/src/game/run-controller';

@@ -13,7 +13,7 @@ import { cancelReload, stepAmmo } from './ammo';
 import { PLAYER_RADIUS_PX } from './constants';
 import { regenRatePerSecond, resolveConditions } from './conditions';
 import { beginDash, stepDash } from './dash';
-import type { GameInternals } from './game-types';
+import type { GameInternals } from './visuals-types';
 import { auraRegenPerSecond, stepRegen, stepShield } from './health';
 import { directionFromInput, stepMovement } from './movement';
 import { countDowned, findReviveTarget, lastEmberDamageMultiplier, stepRevive } from './revive';
