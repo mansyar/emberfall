@@ -5,7 +5,7 @@
 - Date: 2026-12-08
 - Branch: `refactor/20261208-core-seams`
 - Base commit: `07fa47fc039a96d8641e15d021c0cf328d4ca0cd`
-- Head commit (implementation): `533a515a727095d75c9b30fdd6433ee126b80082`
+- Head commit (implementation): `b4c8feb` (phase checkpoint; squashed from `a1fbf49`, `df34398`, `c33e186`)
 - Result: **verified**
 
 ## Summary
@@ -75,9 +75,9 @@ code change was made for it.
 
 ## Commits
 
-- `a1fbf49` — `refactor(server): extract session context and message handlers`
-- `df34398` — `refactor(server): wire session seams in the server entry point`
-- `533a515` — `test(server): cover message handlers through session context`
+- `a1fbf49` — `refactor(server): extract session context and message handlers` (pre-squash)
+- `df34398` — `refactor(server): wire session seams in the server entry point` (pre-squash)
+- `533a515` — `test(server): cover message handlers through session context` (pre-squash)
 
 ## Deviations
 
@@ -105,7 +105,7 @@ code change was made for it.
 
 ## Primary verification
 
-Re-run by the primary agent on the phase head `c33e186` (working tree clean, no
+Re-run by the primary agent on the pre-squash phase head `c33e186` (now `b4c8feb`) (working tree clean, no
 files outside `Touches` except the reported `vitest.config.ts` deviation).
 
 | Layer | Command | Exit | Result |

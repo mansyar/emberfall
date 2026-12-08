@@ -5,7 +5,7 @@
 - Date: 2026-12-08
 - Branch: `refactor/20261208-core-seams`
 - Base commit: `855b269`
-- Head commit: `d8762b2` (code commits `3233c78`, `d8762b2`; this evidence file is committed separately)
+- Head commit: `8c92ef1` (phase checkpoint; squashed from `3233c78`, `d8762b2`, `8c79d23`)
 - Result: verified
 
 ## Commands
@@ -38,7 +38,7 @@
 - `client/src/main.ts` — thin browser bootstrap (17 lines)
 - `tests/unit/client-app.test.ts` — node-only wiring tests with fake connection, host, elements, views, audio, and game
 - `tests/unit/client-ui-art.test.ts`, `tests/unit/review-round1.test.ts` — source-coupled assertions retargeted from `main.ts` to `app.ts`
-- Commits: `3233c78` (refactor + retargeted regressions), `d8762b2` (new wiring test)
+- Commits (pre-squash): `3233c78` (refactor + retargeted regressions), `d8762b2` (new wiring test), `8c79d23` (evidence)
 
 ## Deviations
 
@@ -53,7 +53,7 @@
 
 ## Primary verification
 
-Re-run by the primary agent on the phase head `8c79d23` (working tree clean; the
+Re-run by the primary agent on the pre-squash phase head `8c79d23` (now `8c92ef1`) (working tree clean; the
 only out-of-`Touches` files are the two reported test-source retargets).
 
 | Layer | Command | Exit | Result |

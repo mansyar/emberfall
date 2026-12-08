@@ -59,8 +59,9 @@ current tree.
 
 - No change to `shared/src/codec.ts`, `shared/src/protocol.ts`, or any message shape.
   `tests/unit/protocol.test.ts` and the integration suite pass unchanged.
-- `shared/src/geometry.ts` now re-exports `clamp` instead of declaring it; the dash
-  constants and `Vec2`/`Rect` are untouched, and no barrel export collides.
+- `shared/src/geometry.ts` imports `clamp` from `./math`; its private copy was deleted and
+  no export was added there. The dash constants and `Vec2`/`Rect` are untouched, and no
+  barrel export collides.
 - Server maps have one owner (`createSessionContext`); the room lifecycle (join, leave,
   disconnect, idle sweep, restart) is unchanged and covered by
   `tests/integration/restart-leave.test.ts` and `tests/integration/rooms.test.ts`.

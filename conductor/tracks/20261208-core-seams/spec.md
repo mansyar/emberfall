@@ -76,7 +76,7 @@ Three modules concentrate most of the remaining structural debt.
 
 | ID | Requirement |
 | --- | --- |
-| NFR-1 | Behavior preserving: identical wire bytes for the same inputs and identical simulation outcomes. The existing test suite passes with no pre-existing test modified. |
+| NFR-1 | Behavior preserving: identical wire bytes for the same inputs and identical simulation outcomes. The existing test suite passes with no pre-existing assertion's expected text changed. A pre-existing test may only be edited to follow source that moved between files, and every such retarget must be recorded as a deviation. *(Revised 2026-12-09 during review round 1: the original wording required that no pre-existing test be modified at all, which no correct implementation of FR-5 can satisfy — two source-text assertions read `client/src/main.ts` for snippets that FR-5 moves to `client/src/app.ts`. The original wording is superseded, not withdrawn; see `review.md` F1.)* |
 | NFR-2 | New `server/` modules are added to the Vitest coverage include list and meet the 80% lines/functions/branches/statements gate. |
 | NFR-3 | All configured verification layers pass: static, unit, integration, smoke, plus the E2E smoke for phases touching rooms or client startup. |
 | NFR-4 | No public export is removed from `@emberfall/shared`, `@emberfall/content`, or the client modules under test. Changes are additive or re-exported under the existing name. |
@@ -90,7 +90,7 @@ Three modules concentrate most of the remaining structural debt.
 | AC-2 | `clamp` and `lerp` are tested for in-range values, below-minimum, above-maximum, and an inverted range, with the documented result. | FR-2 |
 | AC-3 | `server/src/server.ts` is at or below 400 lines and contains no broadcast loop. The broadcast helper is unit-tested with open sockets, a closed socket, and a socket whose `send` throws. | FR-3, FR-4 |
 | AC-4 | `client/src/main.ts` is at or below 120 lines. Importing the app factory in a node test succeeds without a DOM, and a fake connection drives join, welcome, and a snapshot through it. | FR-5 |
-| AC-5 | The full existing suite passes unchanged, and `bun check -b`, `bun lint`, and `bun run build` are clean. | NFR-1, NFR-3 |
+| AC-5 | The full existing suite passes with every pre-existing assertion's expected text intact (source paths may follow moved code, per the revised NFR-1), and `bun check -b`, `bun lint`, and `bun run build` are clean. | NFR-1, NFR-3 |
 
 ## Edge Cases
 
