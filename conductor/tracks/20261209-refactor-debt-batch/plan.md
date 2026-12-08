@@ -75,8 +75,8 @@
 - **Covers:** FR-5, AC-5
 - **Touches:** `server/src/dev.ts`
 - **Verification:** `bun run verify` (dev-console unit/integration/e2e tests pin output)
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P5.T1: Inventory every verb, its handler, help text, and pinned test expectations** — covers: FR-5
-- [ ] **P5.T2: Build command table keyed by verb; migrate dispatch off switch; unknown-verb error preserved** — covers: FR-5
-- [ ] **P5.T3: Confirm dev-console tests green with zero expectation changes** — covers: AC-5
+- [x] **P5.T1: Inventory every verb, its handler, help text, and pinned test expectations** — covers: FR-5
+- [x] **P5.T2: Build command table keyed by verb; migrate dispatch off switch; unknown-verb error preserved** — covers: FR-5
+- [x] **P5.T3: Confirm dev-console tests green with zero expectation changes** — covers: AC-5
