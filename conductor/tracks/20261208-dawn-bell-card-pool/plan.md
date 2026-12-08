@@ -105,7 +105,11 @@
 - **Covers:** FR-4, FR-10, NFR-1, NFR-3, AC-8, AC-9
 - **Touches:** `tests/e2e/*.spec.ts`, `scripts/sim.ts`, `server/src/sim/*.ts`
 - **Verification:** `bun run verify && bun run test:e2e:smoke && bun run test:coverage`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P6.T1: Run and update any E2E smoke or headless simulation assertions affected by protocol v10 and the 22-card pool** — covers: FR-4, FR-10, AC-8, AC-9
-- [ ] **P6.T2: Verify `bun run test:coverage` meets the `>= 80%` gate on new `shared/` and `server/` code and `bun run test:e2e:smoke` passes cleanly** — covers: NFR-3, AC-8, AC-9
+- [x] **P6.T1: Run and update any E2E smoke or headless simulation assertions affected by protocol v10 and the 22-card pool** — covers: FR-4, FR-10, AC-8, AC-9
+- [x] **P6.T2: Verify `bun run test:coverage` meets the `>= 80%` gate on new `shared/` and `server/` code and `bun run test:e2e:smoke` passes cleanly** — covers: NFR-3, AC-8, AC-9
+
+**Result:** verified
+**Checkpoint:** 45a9551
+**Evidence:** conductor/tracks/20261208-dawn-bell-card-pool/verification/phase-6.md
