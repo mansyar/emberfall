@@ -32,11 +32,15 @@
 - **Covers:** FR-4, NFR-1, NFR-3, AC-3
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `shared/src/index.ts`, `server/src/sim/world.ts`, `server/src/sim/world-types.ts`, `server/src/rooms.ts`, `client/src/net/connection.ts`, `client/src/game/game-types.ts`, `client/src/game/entity-sync.ts`, `client/src/game/simulation-controller.ts`, `tests/unit/codec*.test.ts`, `tests/unit/protocol*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Bump `PROTOCOL_VERSION` to `10` and add `ENEMY_STATUS_FLAG.slowed`, `bellPulse`, player `shield`, revive shield payload, and 4-card `OfferMessage` support in `protocol.ts` and `codec.ts`** — covers: FR-4, NFR-1
-- [ ] **P2.T2: Update server/client message producers and consumers to compile cleanly against v10 message shapes** — covers: FR-4
-- [ ] **P2.T3: Add codec round-trip, v9 rejection, and snapshot byte-budget unit tests** — covers: AC-3, NFR-1, NFR-3
+- [x] **P2.T1: Bump `PROTOCOL_VERSION` to `10` and add `ENEMY_STATUS_FLAG.slowed`, `bellPulse`, player `shield`, revive shield payload, and 4-card `OfferMessage` support in `protocol.ts` and `codec.ts`** — covers: FR-4, NFR-1
+- [x] **P2.T2: Update server/client message producers and consumers to compile cleanly against v10 message shapes** — covers: FR-4
+- [x] **P2.T3: Add codec round-trip, v9 rejection, and snapshot byte-budget unit tests** — covers: AC-3, NFR-1, NFR-3
+
+**Result:** verified
+**Checkpoint:** 552ebcc
+**Evidence:** conductor/tracks/20261208-dawn-bell-card-pool/verification/phase-2.md
 
 ## Phase 3: Server Simulation — Pulse, Slow, Crits, Kind Hands, Ember Pact & Second Dawn
 
