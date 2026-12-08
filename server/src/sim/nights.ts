@@ -59,6 +59,13 @@ export function killBoss(world: WorldState, boss: BossEntity, position: Vec2): v
   }
   world.boss = null;
   endNight(world);
+  // The Gaunt is the finale boss: its death ends the whole run. `endNight`
+  // grants the dawn pick first, so a banked pick is never lost on victory.
+  if (config?.id === 'gaunt') {
+    world.phase = NIGHT_PHASE.victory;
+    world.ended = true;
+    world.dawnRemainingMs = 0;
+  }
 }
 
 /**

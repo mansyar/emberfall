@@ -28,6 +28,7 @@ import {
 } from '@emberfall/content';
 
 import { bossesWith, nightsWith } from './content-fixtures.ts';
+import { drainSpawnQueue } from '../../server/src/sim/nights.ts';
 
 import {
   PLAYER_RADIUS_PX,
@@ -35,14 +36,17 @@ import {
   applyReport,
   bossAttackContains,
   createWorld,
+  damageFire,
   ensurePlayer,
   jumpToNight,
   spawnBoss,
   spawnEnemy,
+  spendPulse,
   startBossAttack,
   stepWorld,
   type BossEntity,
   type ChaseablePlayer,
+  type EnemyContactEvent,
   type WorldState,
 } from '../../server/src/sim/world.ts';
 
@@ -842,5 +846,307 @@ describe('boss enrage (AC-9)', () => {
 
     boss.enragedAtMs = world.simTimeMs;
     expect(snapshotEnrageMs()).toBe(0);
+  });
+});
+
+function gauntWorld(ids: readonly string[] = ['p1']): WorldState {
+  const world = createWorld(createRng(7), { nights: LONG_NIGHTS });
+  for (const playerId of ids) {
+    ensurePlayer(world, playerId);
+  }
+  world.started = true;
+  expect(jumpToNight(world, 7)).toBe(true);
+  return world;
+}
+
+describe('Gaunt night-7 spawn (P2.T1)', () => {
+  it('spawns at a clear point after a one-second warning and is untargetable until active', () => {
+    const world = gauntWorld(['p1']);
+    const boss = world.boss;
+    expect(boss).not.toBeNull();
+    if (boss === null) {
+      return;
+    }
+    expect(boss.kind).toBe(GAUNT.kind);
+    expect(boss.hp).toBe(GAUNT.hpBase);
+    expect(boss.maxHp).toBe(GAUNT.hpBase);
+    expect(boss.state).toBe(BOSS_STATE.warning);
+    expect(boss.warningUntilMs).toBe(GAUNT.warningMs);
+    expect(boss.shieldUp).toBe(false);
+    expect(world.enemies.some((enemy) => enemy.id === boss.id)).toBe(false);
+    expect(CAMPSITE.spawnPoints.some((point) => point.x === boss.x && point.y === boss.y)).toBe(
+      true,
+    );
+    expect(
+      CAMPSITE.obstacles.every(
+        (obstacle) =>
+          boss.x + GAUNT.radius <= obstacle.x ||
+          boss.x - GAUNT.radius >= obstacle.x + obstacle.width ||
+          boss.y + GAUNT.radius <= obstacle.y ||
+          boss.y - GAUNT.radius >= obstacle.y + obstacle.height,
+      ),
+    ).toBe(true);
+    expect(hitBoss(world, boss.id)).toEqual({
+      accepted: false,
+      reason: 'no_enemy',
+      enemyHp: GAUNT.hpBase,
+    });
+
+    stepWorld(world, rosterFor(['p1']), 999, 50);
+    expect(world.boss?.state).toBe(BOSS_STATE.warning);
+    world.simTimeMs = 1000;
+    stepWorld(world, rosterFor(['p1']), 1000, 50);
+    expect(world.boss?.state).toBe(BOSS_STATE.active);
+    expect(hitBoss(world, boss.id)).toMatchObject({ accepted: true });
+  });
+
+  it('keeps night-7 trash pulses alive while the Gaunt summons nothing', () => {
+    const world = gauntWorld();
+    const boss = activeBoss(world);
+    boss.phase = BOSS_PHASE.two;
+    boss.shieldUp = false;
+    spendPulse(world, rosterFor(['p1']));
+    drainSpawnQueue(world, rosterFor(['p1']));
+    expect(world.enemies.length).toBeGreaterThan(0);
+    expect(world.enemies.some((enemy) => enemy.bossAdd)).toBe(false);
+
+    const enemiesBefore = world.enemies.length;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = 0;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, world.simTimeMs)).toBe(true);
+    stepTicks(world, 20);
+    expect(world.enemies.length).toBe(enemiesBefore);
+  });
+});
+
+describe('Gaunt body and movement (P2.T2.1)', () => {
+  it('paths fire-only to a standoff, deals no contact damage, and pushes players out of its body', () => {
+    const world = gauntWorld();
+    const boss = activeBoss(world);
+    boss.x = CAMPSITE.fire.x - 200;
+    boss.y = CAMPSITE.fire.y;
+    const fireHp = world.fireHp;
+    const playerHp = world.players.get('p1')?.hp;
+    const contacts: EnemyContactEvent[] = [];
+    for (let tick = 0; tick < 80; tick += 1) {
+      const nowMs = (tick + 1) * 50;
+      contacts.push(...stepWorld(world, rosterFor(['p1']), nowMs, 50));
+    }
+    const distance = Math.hypot(boss.x - CAMPSITE.fire.x, boss.y - CAMPSITE.fire.y);
+    expect(distance).toBeGreaterThanOrEqual(GAUNT.standoffPx - 1);
+    expect(distance).toBeLessThanOrEqual(GAUNT.standoffPx + 1);
+    expect(world.fireHp).toBe(fireHp);
+    expect(world.players.get('p1')?.hp).toBe(playerHp);
+    expect(contacts.every((contact) => contact.enemyId !== boss.id)).toBe(true);
+
+    const pushed = applyReport(world, CAMPSITE.fire, {
+      playerId: 'p1',
+      x: boss.x,
+      y: boss.y,
+      hp: MAX_HP,
+      downed: false,
+    });
+    expect(Math.hypot(pushed.x - boss.x, pushed.y - boss.y)).toBeCloseTo(
+      GAUNT.radius + PLAYER_RADIUS_PX,
+      5,
+    );
+  });
+
+  it('moves at its data speed and takes the phase-two speed multiplier', () => {
+    const world = gauntWorld();
+    const boss = activeBoss(world);
+    boss.x = CAMPSITE.fire.x - 400;
+    boss.y = CAMPSITE.fire.y;
+    stepWorld(world, rosterFor(['p1']), 50, 50);
+    const firstStep = 400 - Math.abs(boss.x - CAMPSITE.fire.x);
+    expect(firstStep).toBeCloseTo((GAUNT.speed * 50) / 1000, 5);
+
+    boss.phase = BOSS_PHASE.two;
+    const phaseOneX = boss.x;
+    stepWorld(world, rosterFor(['p1']), 100, 50);
+    expect(Math.abs(phaseOneX - boss.x)).toBeCloseTo(
+      (GAUNT.speed * (1 + GAUNT.phase2SpeedPct) * 50) / 1000,
+      5,
+    );
+  });
+});
+
+describe('Gaunt attacks (P2.T2.2)', () => {
+  it('fires a 140-degree reaping cone, damages fire only after windup, and respects cooldown', () => {
+    const world = gauntWorld();
+    const boss = rangedBoss(world, 50);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, 0)).toBe(true);
+    expect(world.lastBossAttack).toEqual({
+      attackId: 1,
+      kind: BOSS_ATTACK_KIND.bash,
+      x: boss.x,
+      y: boss.y,
+      angle: 0,
+      startedAtSimMs: 0,
+      impactAtSimMs: 700,
+      radius: 80,
+      arcDeg: 140,
+      damage: 18,
+      fireDamage: 10,
+      knockback: 80,
+    });
+    expect(boss.attackUntilMs).toBe(1350);
+    expect(boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.bash]).toBe(1350 + 3500);
+
+    stepTicks(world, 13);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp);
+    stepTicks(world, 2);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp - 10);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.bash, world.simTimeMs)).toBe(false);
+  });
+
+  it('fires the grave circle in both phases and spares the fire outside its radius', () => {
+    const world = gauntWorld();
+    const boss = rangedBoss(world, 80);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.slam, 0)).toBe(true);
+    expect(world.lastBossAttack).toMatchObject({
+      kind: BOSS_ATTACK_KIND.slam,
+      radius: 90,
+      arcDeg: 360,
+      damage: 25,
+      fireDamage: 15,
+      impactAtSimMs: 800,
+    });
+    expect(boss.attackUntilMs).toBe(1850);
+    stepTicks(world, 16);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp);
+    stepTicks(world, 1);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp - 15);
+
+    const outside = gauntWorld();
+    rangedBoss(outside, 100);
+    expect(startBossAttack(outside, BOSS_ATTACK_KIND.slam, 0)).toBe(true);
+    stepTicks(outside, 17);
+    expect(outside.fireHp).toBe(CAMPSITE.fire.hp);
+  });
+
+  it('locks triple_grave until phase two, then resolves three sequential circles', () => {
+    const world = gauntWorld();
+    const boss = rangedBoss(world, 50);
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(false);
+
+    boss.phase = BOSS_PHASE.two;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(true);
+    expect(world.lastBossAttack).toMatchObject({
+      kind: BOSS_ATTACK_KIND.summon,
+      radius: 70,
+      arcDeg: 360,
+      damage: 20,
+      fireDamage: 12,
+      impactAtSimMs: 700,
+    });
+    expect(boss.attackUntilMs).toBe(700 + 2 * 350 + 150 + 900);
+
+    stepTicks(world, 13);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp);
+    stepTicks(world, 2);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp - 12);
+    stepTicks(world, 7);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp - 24);
+    stepTicks(world, 7);
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp - 36);
+    expect(boss.attackResolved).toBe(true);
+    stepTicks(world, 21);
+    expect(boss.attackKind).toBe(BOSS_ATTACK_KIND.none);
+  });
+
+  it('shortens cooldowns by 25% at enrage without stopping the Gaunt signature attack', () => {
+    const world = gauntWorld();
+    const boss = rangedBoss(world, 200);
+    boss.enragedAtMs = 1000;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.bash] = 2000;
+    world.simTimeMs = 1000;
+    stepWorld(world, rosterFor(['p1']), 1000, 50);
+    expect(boss.enraged).toBe(true);
+    expect(boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.bash]).toBeCloseTo(1750, 5);
+
+    boss.phase = BOSS_PHASE.two;
+    boss.attackKind = BOSS_ATTACK_KIND.none;
+    boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = 0;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, world.simTimeMs)).toBe(true);
+  });
+});
+
+describe('Gaunt phase transition, death, and run victory (P2.T2.3, P2.T3)', () => {
+  it('staggers, speeds up and unlocks its signature attack exactly once at 60% HP', () => {
+    const world = gauntWorld();
+    const boss = activeBoss(world);
+    world.simTimeMs = 500;
+    boss.hp = Math.floor(boss.maxHp * GAUNT.phase2AtPct) + 9;
+    expect(hitBoss(world, boss.id)).toMatchObject({ accepted: true });
+    expect(boss.phase).toBe(BOSS_PHASE.one);
+
+    boss.hp = boss.maxHp * GAUNT.phase2AtPct;
+    expect(hitBoss(world, boss.id)).toMatchObject({ accepted: true });
+    expect(boss.phase).toBe(BOSS_PHASE.two);
+    expect(boss.state).toBe(BOSS_STATE.staggered);
+    expect(boss.shieldUp).toBe(false);
+    expect(boss.staggerUntilMs).toBe(500 + GAUNT.staggerMs);
+    expect(boss.weakPointUntilMs).toBe(500 + GAUNT.weakPointMs);
+
+    const staggerUntilMs = boss.staggerUntilMs;
+    boss.hp = boss.maxHp * 0.4;
+    hitBoss(world, boss.id);
+    expect(boss.staggerUntilMs).toBe(staggerUntilMs);
+    expect(boss.phase).toBe(BOSS_PHASE.two);
+  });
+
+  it('pays the Warden-parity rewards once and ends the run in victory once', () => {
+    const world = gauntWorld(['p1', 'p2']);
+    const boss = activeBoss(world);
+    const downed = ensurePlayer(world, 'p2');
+    downed.downed = true;
+    downed.hp = 0;
+    downed.bankedPicks = 1;
+    world.fireHp = 50;
+    boss.hp = 8;
+    const corpse = { x: boss.x, y: boss.y };
+
+    expect(hitBoss(world, boss.id)).toMatchObject({ accepted: true, killed: true });
+    expect(world.boss).toBeNull();
+    expect(world.phase).toBe(NIGHT_PHASE.victory);
+    expect(world.ended).toBe(true);
+    expect(world.droppedEmbers).toHaveLength(GAUNT.rewards.embers);
+    expect(world.fireHp).toBe(50 + GAUNT.rewards.fireHeal + RUN.dawnFireHeal);
+    expect(world.players.get('p1')?.picksRemaining).toBe(1 + GAUNT.rewards.bankedPicks);
+    expect(world.players.get('p2')?.picksRemaining).toBe(1 + 1 + GAUNT.rewards.bankedPicks);
+    expect(boss.rewardsPaid).toBe(true);
+
+    const emberCount = world.droppedEmbers.length;
+    expect(acceptHit(world, 'p1', boss.id, 8, corpse, world.wallClockMs)).toEqual({
+      accepted: false,
+      reason: 'no_enemy',
+      enemyHp: 0,
+    });
+    expect(world.droppedEmbers).toHaveLength(emberCount);
+    expect(world.phase).toBe(NIGHT_PHASE.victory);
+  });
+
+  it('pays nothing and clears the Gaunt on fire death or full wipe', () => {
+    const fire = gauntWorld();
+    const fireBoss = activeBoss(fire);
+    fire.fireHp = 5;
+    damageFire(fire, 5);
+    stepWorld(fire, rosterFor(['p1']), 50, 50);
+    expect(fire.phase).toBe(NIGHT_PHASE.defeat);
+    expect(fire.boss).toBeNull();
+    expect(fireBoss.rewardsPaid).toBe(false);
+    expect(fire.droppedEmbers).toHaveLength(0);
+
+    const wipe = gauntWorld();
+    const wipeBoss = activeBoss(wipe);
+    const player = ensurePlayer(wipe, 'p1');
+    player.downed = true;
+    player.hp = 0;
+    player.bleedoutMs = 0;
+    stepWorld(wipe, rosterFor(['p1']), 50, 50);
+    expect(wipe.phase).toBe(NIGHT_PHASE.defeat);
+    expect(wipe.boss).toBeNull();
+    expect(wipeBoss.rewardsPaid).toBe(false);
+    expect(wipe.droppedEmbers).toHaveLength(0);
   });
 });
