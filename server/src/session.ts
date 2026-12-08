@@ -1,0 +1,546 @@
+/**
+ * The per-server session seam.
+ *
+ * `createServer` owns the HTTP server and the fixed-step loop; this module owns
+ * the maps and the message/broadcast helpers that sit between that loop and the
+ * protocol handlers. There is exactly one copy of each map: handlers and the
+ * server both read them through the context this factory returns.
+ */
+import {
+  MAX_HP,
+  NIGHT_PHASE,
+  createRng,
+  encodeMessage,
+  seedFromString,
+  type BellPulseMessage,
+  type BossAttackMessage,
+  type CardOffer,
+  type ChainArcMessage,
+  type RosterEntry,
+  type ServerMessage,
+  type SnapshotBoss,
+  type SnapshotEmber,
+  type SnapshotEnemy,
+  type SnapshotMessage,
+  type SnapshotPlayer,
+} from '@emberfall/shared';
+import {
+  CARDS,
+  PISTOL,
+  cardById,
+  weaponById,
+  type LightSettings,
+  type Night,
+  type ReviveSettings,
+  type RunSettings,
+} from '@emberfall/content';
+import { broadcast, type BroadcastFrame } from './broadcast.ts';
+import { DevLog, type DevResult } from './dev.ts';
+import { RoomRegistry, type Room } from './rooms.ts';
+import { loadoutCards, statsFor } from './sim/loadout.ts';
+import {
+  createWorld,
+  ensurePlayer,
+  isBurning,
+  type BossAttackEvent,
+  type EnemyContactEvent,
+  type FlareResolution,
+  type WorldState,
+} from './sim/world.ts';
+
+/** Per-connection state; stays null until a validated `join`. */
+export interface SocketData {
+  playerId: string | null;
+  roomCode: string | null;
+}
+
+/**
+ * The subset of `ServerWebSocket<SocketData>` a session handler needs. Bun's
+ * socket is structurally assignable to it, while tests can supply a small fake.
+ */
+export interface SessionSocket {
+  data: SocketData;
+  readonly readyState: number;
+  send(data: string | ArrayBufferLike | Blob | ArrayBufferView): unknown;
+  close(): void;
+}
+
+/** Alias used by the server and handlers for a connection. */
+export type Socket = SessionSocket;
+
+/** Tuning for the worlds a session creates, forwarded from `ServerOptions`. */
+export interface SessionOptions {
+  readonly nights?: readonly Night[];
+  readonly run?: RunSettings;
+  readonly light?: LightSettings;
+  readonly revive?: ReviveSettings;
+  /** Dev console gate; resolved once by the caller so it cannot flip at runtime. */
+  readonly devTools?: boolean;
+}
+
+/** A room-scoped broadcast with `socketsByRoom` already bound by the session. */
+export interface RoomBroadcastSpec {
+  readonly roomCode: string;
+  readonly label: string;
+  readonly encode: () => BroadcastFrame;
+  readonly exclude?: Socket;
+}
+
+/** One recorded dev attempt, as attributed by the dev channel. */
+export interface DevAttemptResult {
+  readonly ok: boolean;
+  readonly error?: string;
+}
+
+/**
+ * Every map and callback message handlers need. The maps are the single source
+ * of truth shared with `createServer`; callbacks are explicit so a test can
+ * replace only the edges it wants to observe.
+ */
+export interface SessionContext {
+  readonly registry: RoomRegistry;
+  readonly devLogs: Map<string, DevLog>;
+  readonly socketsByRoom: Map<string, Set<Socket>>;
+  readonly worlds: Map<string, WorldState>;
+  readonly restartedRooms: Set<string>;
+  readonly startedAtMs: number;
+  readonly devTools: boolean;
+  /** Monotonic snapshot counter, advanced by the server's tick loop. */
+  tick: number;
+
+  readonly send: (socket: Socket, message: ServerMessage) => void;
+  readonly sendError: (socket: Socket, code: string, message: string) => void;
+  readonly sendWelcome: (socket: Socket, room: Room, playerId: string) => void;
+  readonly sendLoadout: (socket: Socket, world: WorldState, playerId: string) => void;
+  readonly sendOffer: (socket: Socket, world: WorldState, playerId: string) => void;
+  readonly sendRoomLoadouts: (room: Room, world: WorldState) => void;
+  readonly sendDevResult: (
+    socket: Socket,
+    result: DevResult & { readonly requestId?: string },
+  ) => void;
+  readonly recordDevAttempt: (
+    roomCode: string | null,
+    playerId: string,
+    verb: string,
+    result: DevAttemptResult,
+  ) => void;
+
+  readonly devLogFor: (roomCode: string) => DevLog;
+  readonly worldFor: (room: Room) => WorldState;
+  readonly attach: (socket: Socket, room: Room, playerId: string) => void;
+
+  readonly broadcastSnapshot: (room: Room, nowMs: number) => void;
+  readonly broadcastBellPulse: (roomCode: string, message: BellPulseMessage) => void;
+  readonly broadcastFlare: (room: Room, flare: FlareResolution) => void;
+  readonly broadcastBossAttack: (
+    room: Room,
+    event: BossAttackEvent,
+    nowMs: number,
+    simNowMs: number,
+  ) => void;
+  readonly broadcastChainArc: (room: Room, arc: ChainArcMessage) => void;
+  readonly broadcastContacts: (room: Room, contacts: readonly EnemyContactEvent[]) => void;
+  readonly broadcastDevEvent: (room: Room, payload: Record<string, unknown>) => void;
+  readonly broadcastToRoom: (spec: RoomBroadcastSpec) => void;
+
+  /** Server-owned disconnect path, used by `leave`; installed by `createServer`. */
+  disconnect: (socket: Socket) => void;
+}
+
+/** The wire id of a player's authoritative active weapon, never client-supplied. */
+export function wireIdFor(state: { readonly weaponId?: string }): number {
+  return weaponById(state.weaponId ?? '')?.wireId ?? PISTOL.wireId;
+}
+
+/** Shield is an integer in 0..MAX_HP on the wire, whatever the client reported. */
+export function clampShield(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(MAX_HP, Math.max(0, Math.round(value)));
+}
+
+/**
+ * Builds the shared session state and helpers. Callers own the returned
+ * context; patching it in place with overrides gives tests a fakeable seam
+ * because every helper closes over this same object.
+ */
+export function createSessionContext(options: SessionOptions = {}): SessionContext {
+  const ctx: SessionContext = {
+    registry: new RoomRegistry(),
+    devLogs: new Map<string, DevLog>(),
+    socketsByRoom: new Map<string, Set<Socket>>(),
+    worlds: new Map<string, WorldState>(),
+    restartedRooms: new Set<string>(),
+    startedAtMs: Date.now(),
+    devTools: options.devTools ?? process.env.DEV_TOOLS === '1',
+    tick: 0,
+    send,
+    sendError,
+    sendWelcome,
+    sendLoadout,
+    sendOffer,
+    sendRoomLoadouts,
+    sendDevResult,
+    recordDevAttempt,
+    devLogFor,
+    worldFor,
+    attach,
+    broadcastSnapshot,
+    broadcastBellPulse,
+    broadcastFlare,
+    broadcastBossAttack,
+    broadcastChainArc,
+    broadcastContacts,
+    broadcastDevEvent,
+    broadcastToRoom,
+    disconnect: () => {},
+  };
+
+  /** Encodes and sends one message, dropping it if the socket is already gone. */
+  function send(socket: Socket, message: ServerMessage): void {
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage(message);
+    } catch (error) {
+      console.error(`Could not encode a ${message.type} message:`, error);
+      return;
+    }
+
+    try {
+      socket.send(frame);
+    } catch (error) {
+      // A closed socket must not take the room down with it.
+      console.warn(`Dropped a ${message.type} message for a closed socket:`, error);
+    }
+  }
+
+  function sendError(socket: Socket, code: string, message: string): void {
+    ctx.send(socket, { type: 'error', code, message });
+  }
+
+  /** Returns the room's dev attempt log, creating it on first use. */
+  function devLogFor(roomCode: string): DevLog {
+    const existing = ctx.devLogs.get(roomCode);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const log = new DevLog();
+    ctx.devLogs.set(roomCode, log);
+    return log;
+  }
+
+  /** Returns the room's combat state, creating it if the room predates this map. */
+  function worldFor(room: Room): WorldState {
+    const existing = ctx.worlds.get(room.code);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const world = createWorld(createRng(seedFromString(room.code)), {
+      nights: options.nights,
+      run: options.run,
+      light: options.light,
+      revive: options.revive,
+      seed: room.code,
+    });
+    ctx.worlds.set(room.code, world);
+    return world;
+  }
+
+  function broadcastSnapshot(room: Room, nowMs: number): void {
+    const sockets = ctx.socketsByRoom.get(room.code);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+
+    const world = ctx.worlds.get(room.code);
+    if (world === undefined) {
+      return;
+    }
+
+    const players: SnapshotPlayer[] = [];
+    for (const player of room.players.values()) {
+      const combat = ensurePlayer(world, player.id);
+      players.push({
+        id: player.id,
+        name: player.displayName,
+        x: player.x,
+        y: player.y,
+        aim: player.aim,
+        hp: combat.hp,
+        downed: combat.downed,
+        kills: combat.kills,
+        embers: combat.embers,
+        tag: combat.tag,
+        bleedoutMs: Math.max(0, Math.round(combat.bleedoutMs)),
+        revives: combat.revives,
+        weaponId: wireIdFor(combat),
+        shield: clampShield(combat.shield),
+        aura: statsFor(combat.loadout, CARDS, combat.weaponId).auraRegenPerSecond > 0,
+      });
+    }
+
+    let boss: SnapshotBoss | null = null;
+    const entity = world.boss;
+    if (entity !== null) {
+      const simNowMs = world.simTimeMs;
+      const remaining = (untilMs: number): number => Math.max(0, Math.round(untilMs - simNowMs));
+      boss = {
+        id: entity.id,
+        kind: entity.kind,
+        x: entity.x,
+        y: entity.y,
+        hp: Math.max(0, Math.round(entity.hp)),
+        maxHp: Math.round(entity.maxHp),
+        phase: entity.phase,
+        state: entity.state,
+        shieldUp: entity.shieldUp,
+        burning: isBurning(entity.burn),
+        slowed: (entity.slowRemainingMs ?? 0) > 0,
+        weakPointMs: remaining(entity.weakPointUntilMs),
+        enrageMs: remaining(entity.enragedAtMs),
+        warningMs: remaining(entity.warningUntilMs),
+        attackKind: entity.attackKind,
+        attackImpactMs: remaining(entity.attackImpactMs),
+      };
+    }
+
+    const message: SnapshotMessage = {
+      type: 'snapshot',
+      tick: ctx.tick,
+      // u32 milliseconds since this server booted; sim deadlines use sim time.
+      serverTimeMs: Math.max(0, nowMs - ctx.startedAtMs) >>> 0,
+      boss,
+      roomCode: room.code,
+      night: world.night,
+      phase: world.phase,
+      remainingMs:
+        world.phase === NIGHT_PHASE.night
+          ? Math.max(0, Math.ceil(world.nightRemainingMs))
+          : world.phase === NIGHT_PHASE.dawn
+            ? Math.max(0, Math.ceil(world.dawnRemainingMs))
+            : 0,
+      lightRadius: world.lightRadius,
+      flareCharge: Math.round(world.flareCharge),
+      fireHp: world.fireHp,
+      fireMaxHp: world.fireMaxHp,
+      ended: world.ended,
+      players,
+      embers: world.droppedEmbers.map((ember): SnapshotEmber => ({
+        id: ember.id,
+        x: ember.x,
+        y: ember.y,
+      })),
+      enemies: world.enemies.map((enemy): SnapshotEnemy => ({
+        id: enemy.id,
+        kind: enemy.kind,
+        x: enemy.x,
+        y: enemy.y,
+        hp: enemy.hp,
+        maxHp: enemy.maxHp,
+        burning: isBurning(enemy.burn),
+        slowed: (enemy.slowRemainingMs ?? 0) > 0,
+      })),
+      projectiles: world.projectiles.map((projectile) => ({
+        id: projectile.id,
+        x: projectile.x,
+        y: projectile.y,
+        radius: projectile.radius,
+      })),
+    };
+
+    ctx.broadcastToRoom({
+      roomCode: room.code,
+      label: 'the snapshot',
+      encode: () => encodeMessage(message),
+    });
+  }
+
+  /** Sends one resolved dawn flare to the whole room, encoded once. */
+  function broadcastBellPulse(roomCode: string, message: BellPulseMessage): void {
+    ctx.broadcastToRoom({
+      roomCode,
+      label: 'a bell pulse',
+      encode: () => encodeMessage(message),
+    });
+  }
+
+  function broadcastFlare(room: Room, flare: FlareResolution): void {
+    ctx.broadcastToRoom({
+      roomCode: room.code,
+      label: 'the flare',
+      encode: () => encodeMessage({ type: 'flareFired', ...flare }),
+    });
+  }
+
+  /**
+   * Sends one boss attack start to the whole room, encoded once. Sim timestamps
+   * are rebased onto the server clock so clients can schedule their own tells.
+   */
+  function broadcastBossAttack(
+    room: Room,
+    event: BossAttackEvent,
+    nowMs: number,
+    simNowMs: number,
+  ): void {
+    const serverNowMs = Math.max(0, nowMs - ctx.startedAtMs);
+    const message: BossAttackMessage = {
+      type: 'bossAttack',
+      attackId: event.attackId,
+      attackKind: event.kind,
+      x: event.x,
+      y: event.y,
+      angle: event.angle,
+      startedAtMs: Math.max(0, Math.round(serverNowMs + (event.startedAtSimMs - simNowMs))),
+      impactAtMs: Math.max(0, Math.round(serverNowMs + (event.impactAtSimMs - simNowMs))),
+      radius: event.radius,
+      arcDeg: event.arcDeg,
+      damage: event.damage,
+      fireDamage: event.fireDamage,
+      knockback: event.knockback,
+    };
+
+    ctx.broadcastToRoom({
+      roomCode: room.code,
+      label: 'a boss attack',
+      encode: () => encodeMessage(message),
+    });
+  }
+
+  /** Sends the resolved chain path to every client in the room, encoded once. */
+  function broadcastChainArc(room: Room, arc: ChainArcMessage): void {
+    ctx.broadcastToRoom({
+      roomCode: room.code,
+      label: 'a chain arc',
+      encode: () => encodeMessage(arc),
+    });
+  }
+
+  /** Sends each contact hitbox once per room, encoded once. */
+  function broadcastContacts(room: Room, contacts: readonly EnemyContactEvent[]): void {
+    for (const contact of contacts) {
+      ctx.broadcastToRoom({
+        roomCode: room.code,
+        label: 'a contact',
+        encode: () => encodeMessage({ type: 'enemyContact', ...contact }),
+      });
+    }
+  }
+
+  /** Sends one dev-only JSON event to every socket in the room. */
+  function broadcastDevEvent(room: Room, payload: Record<string, unknown>): void {
+    ctx.broadcastToRoom({
+      roomCode: room.code,
+      label: 'a dev event',
+      encode: () => JSON.stringify({ type: 'devEvent', ...payload }),
+    });
+  }
+
+  /** The single room-scoped send seam, with the map bound by this session. */
+  function broadcastToRoom(spec: RoomBroadcastSpec): void {
+    broadcast({ socketsByRoom: ctx.socketsByRoom, ...spec });
+  }
+
+  function attach(socket: Socket, room: Room, playerId: string): void {
+    socket.data.playerId = playerId;
+    socket.data.roomCode = room.code;
+
+    const sockets = ctx.socketsByRoom.get(room.code);
+    if (sockets === undefined) {
+      ctx.socketsByRoom.set(room.code, new Set([socket]));
+      return;
+    }
+    sockets.add(socket);
+  }
+
+  function sendWelcome(socket: Socket, room: Room, playerId: string): void {
+    const roster: RosterEntry[] = [];
+    for (const player of room.players.values()) {
+      roster.push({ id: player.id, displayName: player.displayName });
+    }
+    ctx.send(socket, { type: 'welcome', playerId, roomCode: room.code, roster });
+  }
+
+  /** Sends one player's private loadout; never broadcast. */
+  function sendLoadout(socket: Socket, world: WorldState, playerId: string): void {
+    const state = world.players.get(playerId);
+    if (state === undefined) {
+      return;
+    }
+    ctx.send(socket, {
+      type: 'loadout',
+      playerId,
+      cards: loadoutCards(state.loadout),
+      weaponId: wireIdFor(state),
+    });
+  }
+
+  /** Sends one player's private offer when one is outstanding. */
+  function sendOffer(socket: Socket, world: WorldState, playerId: string): void {
+    const state = world.players.get(playerId);
+    if (state === undefined || state.offer.length === 0) {
+      return;
+    }
+
+    const cards: CardOffer[] = state.offer.map((cardId) => ({
+      cardId,
+      tag: cardById(cardId)?.tag ?? 0,
+      stacks: state.loadout[cardId] ?? 0,
+    }));
+
+    ctx.send(socket, {
+      type: 'offer',
+      cards,
+      catchUp: Math.max(0, state.picksRemaining - 1),
+      expiresInMs: Math.max(0, Math.ceil(world.dawnRemainingMs)),
+    });
+  }
+
+  /** Sends every player in the room their own loadout. */
+  function sendRoomLoadouts(room: Room, world: WorldState): void {
+    const sockets = ctx.socketsByRoom.get(room.code);
+    if (sockets === undefined) {
+      return;
+    }
+    for (const socket of sockets) {
+      const playerId = socket.data.playerId;
+      if (playerId !== null) {
+        sendLoadout(socket, world, playerId);
+      }
+    }
+  }
+
+  /** Sends one dev result as JSON text; a closed socket must not throw. */
+  function sendDevResult(
+    socket: Socket,
+    result: DevResult & { readonly requestId?: string },
+  ): void {
+    try {
+      socket.send(JSON.stringify({ type: 'devResult', ...result }));
+    } catch (error) {
+      console.warn('Dropped a dev result for a closed socket:', error);
+    }
+  }
+
+  /** Records one attempt with the player, time, verb, and result (FR-11). */
+  function recordDevAttempt(
+    roomCode: string | null,
+    playerId: string,
+    verb: string,
+    result: DevAttemptResult,
+  ): void {
+    // A sender with no room has no transcript yet; nothing to attribute it to.
+    if (roomCode === null) {
+      return;
+    }
+    ctx.devLogFor(roomCode).record({
+      at: new Date().toISOString(),
+      playerId,
+      verb,
+      ok: result.ok,
+      ...(result.error === undefined ? {} : { error: result.error }),
+    });
+  }
+
+  return ctx;
+}
