@@ -135,7 +135,7 @@ shared-package constants.
 
 ## Doc sync
 
-`none` — no product, design, or guideline document describes the internal module layout.
+`none` — no product, design, or guideline document describes the internal module layout. Post-review sync on 2026-12-09 found nothing further to update.
 The only spec change is the NFR-1/AC-5 wording correction recorded above.
 
 ## History
