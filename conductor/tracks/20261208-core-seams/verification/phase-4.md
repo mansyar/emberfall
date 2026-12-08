@@ -50,3 +50,30 @@
 - `app.start()` in the bootstrap is intentionally inert until welcome; `handleWelcome` calls `start()` to preserve the original timer trigger.
 - `dispose()` on `pagehide` replaces the old inline teardown and also closes the connection and audio engine.
 - No new runtime dependency; no UI strings, DOM ids, CSS classes, or element order changed.
+
+## Primary verification
+
+Re-run by the primary agent on the phase head `8c79d23` (working tree clean; the
+only out-of-`Touches` files are the two reported test-source retargets).
+
+| Layer | Command | Exit | Result |
+| --- | --- | --- | --- |
+| Types | `bun check -b` | 0 | No type errors in 225 files |
+| Lint | `bun lint` | 0 | oxlint clean |
+| Format | `bun fmt --check` | 0 | All 251 files formatted |
+| Build | `bun run build` | 0 | Vite client + Bun server bundle OK |
+| Unit | `bun run test` | 0 | 95 files / 1504 tests |
+| Smoke | `bun run smoke` | 0 | `/health` 200 on an ephemeral port |
+| E2E | `bun run test:e2e:smoke` | 0 | 13 tests, all suites green |
+
+Guard review:
+
+- Tree clean; `can_squash: true`; no state or secret violations.
+- `client/src/main.ts` is 17 lines (target <120) and only resolves DOM, calls
+  `createApp`, re-exports `audio`, starts, and installs `pagehide` teardown.
+- `client/src/app.ts` (1049 lines) adds no module-scope DOM, socket, or timer access; the
+  node-only unit environment imports it and drives join, welcome, and a snapshot with a
+  fake connection, which is AC-4's requirement.
+- Both out-of-`Touches` deviations are source-text assertion retargets from
+  `client/src/main.ts` to `client/src/app.ts` (8 and 6 lines). The asserted snippets are
+  unchanged, so no behaviour guard was weakened.

@@ -111,21 +111,25 @@
 - **Covers:** FR-5, AC-4
 - **Touches:** `client/src/app.ts`, `client/src/main.ts`, `tests/unit/client-app.test.ts`
 - **Verification:** `bun check -b && bun lint && bun fmt --check && bun run build && bun run test && bun run smoke && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Create the app factory** - covers: FR-5
-  - [ ] **P4.T1.1: Move module-scope state** (audio engine, tracker, overlays,
+- [x] **P4.T1: Create the app factory** - covers: FR-5
+  - [x] **P4.T1.1: Move module-scope state** (audio engine, tracker, overlays,
         timers, debug hook) inside `createApp`, taking the root element, the
         connection factory, and the element lookups as parameters.
-  - [ ] **P4.T1.2: Return a handle** that exposes the send loop and teardown so
+  - [x] **P4.T1.2: Return a handle** that exposes the send loop and teardown so
         `main.ts` can start and stop timers explicitly.
-- [ ] **P4.T2: Reduce `main.ts` to a bootstrap** - covers: FR-5
-  - [ ] **P4.T2.1: Keep only** element resolution, `createApp(...)`, and startup.
-  - [ ] **P4.T2.2: Confirm** importing the factory in node does not touch
+- [x] **P4.T2: Reduce `main.ts` to a bootstrap** - covers: FR-5
+  - [x] **P4.T2.1: Keep only** element resolution, `createApp(...)`, and startup.
+  - [x] **P4.T2.2: Confirm** importing the factory in node does not touch
         `document`, `window`, or `WebSocket`.
-- [ ] **P4.T3: Test the wiring** - covers: AC-4
-  - [ ] **P4.T3.1: Add `tests/unit/client-app.test.ts`** with a fake connection
+- [x] **P4.T3: Test the wiring** - covers: AC-4
+  - [x] **P4.T3.1: Add `tests/unit/client-app.test.ts`** with a fake connection
         and fake overlays, driving join to welcome to snapshot.
+
+**Result:** verified
+**Checkpoint:** 8c92ef1
+**Evidence:** conductor/tracks/20261208-core-seams/verification/phase-4.md
 
 <!--
 Review fixes are appended by `conductor-review` as:
