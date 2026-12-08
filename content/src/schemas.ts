@@ -6,15 +6,15 @@
 import { z } from 'zod';
 
 /** Spawn points must sit at least this far from the fire, in pixels. */
-export const MIN_ARENA_SPAWN_DISTANCE_PX = 220;
+const MIN_ARENA_SPAWN_DISTANCE_PX = 220;
 
 /** Arenas carry five to seven obstacles and exactly eight edge spawn points. */
-export const MIN_ARENA_OBSTACLES = 5;
-export const MAX_ARENA_OBSTACLES = 7;
-export const ARENA_SPAWN_POINTS = 8;
+const MIN_ARENA_OBSTACLES = 5;
+const MAX_ARENA_OBSTACLES = 7;
+const ARENA_SPAWN_POINTS = 8;
 
 /** A run is ten nights, and a bundle carries exactly twenty-two upgrade cards. */
-export const NIGHTS_PER_RUN = 10;
+const NIGHTS_PER_RUN = 10;
 export const CARDS_PER_BUNDLE = 22;
 
 /** A run carries at most three embers at once, matching the wire field. */
@@ -45,7 +45,7 @@ const textSchema = z.string().min(1);
 /** Wire ids travel in a single byte, with zero reserved for "no weapon". */
 const wireIdSchema = z.number().int().min(1).max(255);
 
-export const projectileWeaponSchema = z.strictObject({
+const projectileWeaponSchema = z.strictObject({
   kind: z.literal('projectile'),
   id: idSchema,
   wireId: wireIdSchema,
@@ -68,7 +68,7 @@ const coneAngleDegSchema = finiteNumber.refine((value) => value > 0 && value <= 
 });
 
 /** Continuous short-range fire with no projectile and an innate Burn. */
-export const coneWeaponSchema = z.strictObject({
+const coneWeaponSchema = z.strictObject({
   kind: z.literal('cone'),
   id: idSchema,
   wireId: wireIdSchema,
@@ -84,7 +84,7 @@ export const coneWeaponSchema = z.strictObject({
 });
 
 /** A projectile bolt that jumps to nearby targets after its primary hit. */
-export const chainWeaponSchema = z.strictObject({
+const chainWeaponSchema = z.strictObject({
   kind: z.literal('chain'),
   id: idSchema,
   wireId: wireIdSchema,
@@ -104,7 +104,7 @@ export const chainWeaponSchema = z.strictObject({
 });
 
 /** A cooldown pulse that damages, slows, and heals within a radius. */
-export const pulseWeaponSchema = z.strictObject({
+const pulseWeaponSchema = z.strictObject({
   kind: z.literal('pulse'),
   id: idSchema,
   wireId: wireIdSchema,
@@ -131,14 +131,14 @@ export const pulseWeaponSchema = z.strictObject({
  * Weapons are discriminated by `kind` so new archetypes can be added later
  * without loosening the projectile contract.
  */
-export const weaponSchema = z.discriminatedUnion('kind', [
+const weaponSchema = z.discriminatedUnion('kind', [
   projectileWeaponSchema,
   coneWeaponSchema,
   chainWeaponSchema,
   pulseWeaponSchema,
 ]);
 
-export const enemyBehaviorSchema = z.enum(['chase', 'ranged', 'charger']);
+const enemyBehaviorSchema = z.enum(['chase', 'ranged', 'charger']);
 
 const enemyFields = {
   id: idSchema,
@@ -161,7 +161,7 @@ const enemyFields = {
   detonateRadiusPx: positiveNumber.optional(),
 };
 
-export const enemySchema = z.strictObject(enemyFields).superRefine((enemy, ctx) => {
+const enemySchema = z.strictObject(enemyFields).superRefine((enemy, ctx) => {
   if (enemy.behavior === 'ranged') {
     const required = [
       'attackRangePx',
@@ -201,14 +201,14 @@ export const enemySchema = z.strictObject(enemyFields).superRefine((enemy, ctx) 
 });
 
 /** Every boss must declare exactly one of each attack. */
-export const BOSS_ATTACK_IDS = ['bash', 'wall', 'slam', 'summon'] as const;
+const BOSS_ATTACK_IDS = ['bash', 'wall', 'slam', 'summon'] as const;
 
 const bossAttackIdSchema = z.enum(BOSS_ATTACK_IDS);
 const bossKindSchema = z.number().int().min(1).max(255);
 const bossCountSchema = z.number().int().min(0);
 const arcDegreesSchema = z.number().int().min(0).max(360);
 
-export const bossBashAttackSchema = z.strictObject({
+const bossBashAttackSchema = z.strictObject({
   id: z.literal('bash'),
   windupMs: positiveNumber,
   activeMs: positiveNumber,
@@ -221,7 +221,7 @@ export const bossBashAttackSchema = z.strictObject({
   knockbackPx: nonNegativeNumber,
 });
 
-export const bossWallAttackSchema = z.strictObject({
+const bossWallAttackSchema = z.strictObject({
   id: z.literal('wall'),
   windupMs: positiveNumber,
   durationMs: positiveNumber,
@@ -231,7 +231,7 @@ export const bossWallAttackSchema = z.strictObject({
   blockArcDeg: arcDegreesSchema,
 });
 
-export const bossSlamAttackSchema = z.strictObject({
+const bossSlamAttackSchema = z.strictObject({
   id: z.literal('slam'),
   windupMs: positiveNumber,
   activeMs: positiveNumber,
@@ -243,7 +243,7 @@ export const bossSlamAttackSchema = z.strictObject({
   phase: z.literal(2),
 });
 
-export const bossSummonAttackSchema = z.strictObject({
+const bossSummonAttackSchema = z.strictObject({
   id: z.literal('summon'),
   windupMs: positiveNumber,
   phase1CooldownMs: positiveNumber,
@@ -256,25 +256,25 @@ export const bossSummonAttackSchema = z.strictObject({
   totalCap: bossCountSchema,
 });
 
-export const bossAttackSchema = z.discriminatedUnion('id', [
+const bossAttackSchema = z.discriminatedUnion('id', [
   bossBashAttackSchema,
   bossWallAttackSchema,
   bossSlamAttackSchema,
   bossSummonAttackSchema,
 ]);
 
-export const bossEnrageSchema = z.strictObject({
+const bossEnrageSchema = z.strictObject({
   atMs: positiveNumber,
   cooldownPct: percentFraction,
 });
 
-export const bossRewardsSchema = z.strictObject({
+const bossRewardsSchema = z.strictObject({
   embers: bossCountSchema,
   fireHeal: nonNegativeNumber,
   bankedPicks: bossCountSchema,
 });
 
-export const bossSchema = z.strictObject({
+const bossSchema = z.strictObject({
   id: idSchema,
   kind: bossKindSchema,
   name: textSchema,
@@ -294,7 +294,7 @@ export const bossSchema = z.strictObject({
   bossNightPressurePct: percentFraction,
 });
 
-export const cardModifiersSchema = z.strictObject({
+const cardModifiersSchema = z.strictObject({
   damagePct: finiteNumber.optional(),
   fireRatePct: finiteNumber.optional(),
   maxHpFlat: finiteNumber.optional(),
@@ -327,7 +327,7 @@ export const cardModifiersSchema = z.strictObject({
   extraDawnChoices: nonNegativeNumber.optional(),
 });
 
-export const cardSchema = z.strictObject({
+const cardSchema = z.strictObject({
   id: idSchema,
   name: textSchema,
   description: textSchema,
@@ -339,14 +339,14 @@ export const cardSchema = z.strictObject({
   modifiers: cardModifiersSchema,
 });
 
-export const runSchema = z.strictObject({
+const runSchema = z.strictObject({
   nights: z.number().int().min(1).max(NIGHTS_PER_RUN),
   dawnDurationMs: positiveNumber,
   dawnFireHeal: nonNegativeNumber,
   reviveHpPercent: percentFraction,
 });
 
-export const lightSchema = z.strictObject({
+const lightSchema = z.strictObject({
   baseRadiusPx: positiveNumber,
   shrinkPerNightPx: nonNegativeNumber,
   regenPerSecond: nonNegativeNumber,
@@ -354,7 +354,7 @@ export const lightSchema = z.strictObject({
   fireRateBonusPct: nonNegativeNumber,
 });
 
-export const emberSchema = z.strictObject({
+const emberSchema = z.strictObject({
   pityKills: z.number().int().min(1),
   pityKillsLowFire: z.number().int().min(1),
   lowFirePercent: percentFraction,
@@ -366,7 +366,7 @@ export const emberSchema = z.strictObject({
 });
 
 /** Dawn-flare stoke tuning: charge needed to clear each enemy tier. */
-export const stokeSchema = z
+const stokeSchema = z
   .strictObject({
     maxCharge: z.number().int().min(1).max(100),
     chargeMs: positiveNumber,
@@ -383,7 +383,7 @@ export const stokeSchema = z
     { message: 'clear thresholds must rise from Shade to Brute and fit within maxCharge' },
   );
 
-export const reviveSchema = z.strictObject({
+const reviveSchema = z.strictObject({
   bleedoutMs: positiveNumber,
   lightDrainFactor: percentFraction,
   rangePx: positiveNumber,
@@ -402,7 +402,7 @@ export const reviveSchema = z.strictObject({
   pingTtlMs: positiveNumber,
 });
 
-export const nightSchema = z.strictObject({
+const nightSchema = z.strictObject({
   night: z.number().int().min(1).max(NIGHTS_PER_RUN),
   durationMs: positiveNumber,
   pulsePoints: z.number().int().min(0),
@@ -439,7 +439,7 @@ function pointInsideRect(
   );
 }
 
-export const arenaSchema = z
+const arenaSchema = z
   .strictObject({
     id: idSchema,
     width: positiveNumber,
@@ -620,8 +620,6 @@ export const contentSchema = z
   );
 
 export type ProjectileWeapon = z.infer<typeof projectileWeaponSchema>;
-export type ConeWeapon = z.infer<typeof coneWeaponSchema>;
-export type ChainWeapon = z.infer<typeof chainWeaponSchema>;
 export type PulseWeapon = z.infer<typeof pulseWeaponSchema>;
 export type Weapon = z.infer<typeof weaponSchema>;
 export type Enemy = z.infer<typeof enemySchema>;
@@ -636,12 +634,6 @@ export type StokeSettings = z.infer<typeof stokeSchema>;
 export type ReviveSettings = z.infer<typeof reviveSchema>;
 export type Night = z.infer<typeof nightSchema>;
 export type BossAttackId = z.infer<typeof bossAttackIdSchema>;
-export type BossBashAttack = z.infer<typeof bossBashAttackSchema>;
-export type BossWallAttack = z.infer<typeof bossWallAttackSchema>;
-export type BossSlamAttack = z.infer<typeof bossSlamAttackSchema>;
-export type BossSummonAttack = z.infer<typeof bossSummonAttackSchema>;
 export type BossAttack = z.infer<typeof bossAttackSchema>;
-export type BossEnrage = z.infer<typeof bossEnrageSchema>;
-export type BossRewards = z.infer<typeof bossRewardsSchema>;
 export type Boss = z.infer<typeof bossSchema>;
 export type Content = z.infer<typeof contentSchema>;
