@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOSSES,
   CONTENT,
+  GAUNT,
   NIGHTS,
   WARDEN,
   bossById,
@@ -79,16 +80,19 @@ describe('warden boss content', () => {
     });
   });
 
-  it('marks only night 5 with the Warden', () => {
+  it('marks night 5 with the Warden and night 7 with the Gaunt', () => {
     expect(NIGHTS[4]).toEqual({ night: 5, durationMs: 70000, pulsePoints: 8, bossId: 'warden' });
-    expect(NIGHTS.filter((night) => night.bossId !== undefined)).toEqual([NIGHTS[4]]);
+    expect(NIGHTS[6]).toEqual({ night: 7, durationMs: 80000, pulsePoints: 11, bossId: 'gaunt' });
+    expect(NIGHTS.filter((night) => night.bossId !== undefined)).toEqual([NIGHTS[4], NIGHTS[6]]);
   });
 
-  it('exposes the validated boss bundle and looks the Warden up by id and kind', () => {
+  it('exposes the validated boss bundle and looks both bosses up by id and kind', () => {
     expect(CONTENT.bosses).toEqual(BOSSES);
-    expect(BOSSES).toEqual([WARDEN]);
+    expect(BOSSES).toEqual([WARDEN, GAUNT]);
     expect(bossById('warden')).toEqual(WARDEN);
     expect(bossByKind(6)).toEqual(WARDEN);
+    expect(bossById('gaunt')).toEqual(GAUNT);
+    expect(bossByKind(7)).toEqual(GAUNT);
     expect(bossById('missing')).toBeUndefined();
     expect(bossByKind(99)).toBeUndefined();
   });

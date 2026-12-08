@@ -254,6 +254,9 @@ export function startBossAttack(
         knockback: 0,
       };
       break;
+    default:
+      // New content-only attack ids have no wire kind until Phase 3 wires them.
+      return false;
   }
 
   boss.attackKind = kind;

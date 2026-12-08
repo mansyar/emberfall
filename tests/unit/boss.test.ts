@@ -15,13 +15,19 @@ import {
 import {
   CAMPSITE,
   CINDER,
+  GAUNT,
   NIGHTS,
   RUN,
   SHADE,
   SWARMLING,
   WARDEN,
+  bossById,
+  bossByKind,
   bossHpForPlayers,
+  validateContent,
 } from '@emberfall/content';
+
+import { bossesWith, nightsWith } from './content-fixtures.ts';
 
 import {
   PLAYER_RADIUS_PX,
@@ -146,6 +152,88 @@ describe('boss content and spawn (FR-2)', () => {
     expect(world.night).toBe(5);
     expect(world.phase).toBe(NIGHT_PHASE.night);
     expect(world.boss?.state).toBe(BOSS_STATE.warning);
+  });
+});
+
+describe('Gaunt content definition (FR-1, FR-9)', () => {
+  it('locks the unique identity and two-phase tuning contract', () => {
+    expect(GAUNT.id).toBe('gaunt');
+    expect(GAUNT.kind).toBe(7);
+    expect(GAUNT.kind).not.toBe(WARDEN.kind);
+    expect(GAUNT.hpBase).toBe(1800);
+    expect(GAUNT.hpPerExtraPlayerPct).toBe(0.5);
+    expect(GAUNT.phase2AtPct).toBe(0.6);
+    expect(GAUNT.speed).toBe(42);
+    expect(GAUNT.phase2SpeedPct).toBe(WARDEN.phase2SpeedPct);
+    expect(GAUNT.enrage).toEqual({ atMs: 120000, cooldownPct: 0.25 });
+    expect(GAUNT.bossNightPressurePct).toBe(0.5);
+  });
+
+  it('declares a wide sweep and a circle in phase one, plus a triple circle in phase two', () => {
+    expect(GAUNT.attacks.map((attack) => attack.id)).toEqual([
+      'reaping_sweep',
+      'grave_slam',
+      'triple_grave',
+    ]);
+    const sweep = GAUNT.attacks[0];
+    const slam = GAUNT.attacks[1];
+    const triple = GAUNT.attacks[2];
+    expect(sweep).toMatchObject({ arcDeg: 140, cooldownMs: 3500, rangePx: 80 });
+    expect(slam).toMatchObject({ radiusPx: 90, cooldownMs: 6000 });
+    expect(slam).not.toHaveProperty('phase');
+    expect(triple).toMatchObject({ circles: 3, intervalMs: 350, cooldownMs: 9000, phase: 2 });
+  });
+
+  it('scales Gaunt max HP by 50% for every extra player', () => {
+    expect([1, 2, 3, 4].map((players) => bossHpForPlayers(GAUNT, players))).toEqual([
+      1800, 2700, 3600, 4500,
+    ]);
+  });
+
+  it('ships the Gaunt in the bundle and marks night 7 with it', () => {
+    expect(bossById('gaunt')).toEqual(GAUNT);
+    expect(bossByKind(GAUNT.kind)).toEqual(GAUNT);
+    expect(NIGHTS[6]).toEqual({ night: 7, durationMs: 80000, pulsePoints: 11, bossId: 'gaunt' });
+  });
+
+  it('spawns the Gaunt from the night table on night 7', () => {
+    const world = createWorld(createRng(3), { nights: LONG_NIGHTS });
+    ensurePlayer(world, 'p1');
+
+    expect(jumpToNight(world, 7)).toBe(true);
+    expect(world.boss?.kind).toBe(GAUNT.kind);
+    expect(world.boss?.hp).toBe(GAUNT.hpBase);
+    expect(world.boss?.state).toBe(BOSS_STATE.warning);
+  });
+});
+
+describe('boss content validation (FR-1, FR-2)', () => {
+  it('rejects duplicate boss ids', () => {
+    expect(() => validateContent(bossesWith([WARDEN, GAUNT, { ...GAUNT }]))).toThrow(/boss ids/);
+  });
+
+  it('rejects duplicate boss kinds', () => {
+    const bosses = [WARDEN, GAUNT, { ...GAUNT, id: 'other', name: 'Other' }];
+    expect(() => validateContent(bossesWith(bosses))).toThrow(/boss kinds/);
+  });
+
+  it('rejects a night that references an unknown boss', () => {
+    const nights = NIGHTS.map((night) =>
+      night.night === 7 ? { ...night, bossId: 'missing' } : night,
+    );
+
+    expect(() => validateContent(nightsWith(nights))).toThrow(/night boss/);
+  });
+
+  it('rejects a boss with an incomplete or duplicated attack set', () => {
+    expect(() =>
+      validateContent(bossesWith([WARDEN, { ...GAUNT, attacks: GAUNT.attacks.slice(0, 2) }])),
+    ).toThrow(/attacks/);
+    expect(() =>
+      validateContent(
+        bossesWith([WARDEN, { ...GAUNT, attacks: [GAUNT.attacks[0], ...GAUNT.attacks] }]),
+      ),
+    ).toThrow(/attacks/);
   });
 });
 

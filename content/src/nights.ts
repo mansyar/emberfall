@@ -12,7 +12,7 @@ export const NIGHTS_DATA = [
   { night: 4, durationMs: 60000, pulsePoints: 6 },
   { night: 5, durationMs: 70000, pulsePoints: 8, bossId: 'warden' },
   { night: 6, durationMs: 60000, pulsePoints: 9 },
-  { night: 7, durationMs: 80000, pulsePoints: 11 },
+  { night: 7, durationMs: 80000, pulsePoints: 11, bossId: 'gaunt' },
   { night: 8, durationMs: 60000, pulsePoints: 12 },
   { night: 9, durationMs: 65000, pulsePoints: 14 },
   { night: 10, durationMs: 70000, pulsePoints: 16 },
