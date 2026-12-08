@@ -14,12 +14,16 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-9, NFR-3, AC-1, AC-2
 - **Touches:** `content/src/schemas.ts`, `content/src/weapons.ts`, `content/src/cards.ts`, `content/src/index.ts`, `shared/src/loadout.ts`, `shared/src/index.ts`, `tests/unit/content*.test.ts`, `tests/unit/loadout*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Add `pulseWeaponSchema` and `DAWN_BELL` (`wireId: 6`) to content schemas and weapons** — covers: FR-1
-- [ ] **P1.T2: Add `w_bell` and the 7 remaining upgrade cards, update `CARDS_PER_BUNDLE` to `22`, and extend `cardModifiersSchema`** — covers: FR-1, FR-2
-- [ ] **P1.T3: Extend `computeStats` in `shared/src/loadout.ts` for pulse stats, magazine scaling, Split Shot per-archetype scaling, Ember Sight crit math, Kind Hands, Shared Warmth, Second Dawn, and Ember Pact `maxHp >= 10` clamp** — covers: FR-3, FR-9
-- [ ] **P1.T4: Add/update unit tests for 6-weapon / 22-card content validation and `computeStats` coverage** — covers: AC-1, AC-2, NFR-3
+- [x] **P1.T1: Add `pulseWeaponSchema` and `DAWN_BELL` (`wireId: 6`) to content schemas and weapons** — covers: FR-1
+- [x] **P1.T2: Add `w_bell` and the 7 remaining upgrade cards, update `CARDS_PER_BUNDLE` to `22`, and extend `cardModifiersSchema`** — covers: FR-1, FR-2
+- [x] **P1.T3: Extend `computeStats` in `shared/src/loadout.ts` for pulse stats, magazine scaling, Split Shot per-archetype scaling, Ember Sight crit math, Kind Hands, Shared Warmth, Second Dawn, and Ember Pact `maxHp >= 10` clamp** — covers: FR-3, FR-9
+- [x] **P1.T4: Add/update unit tests for 6-weapon / 22-card content validation and `computeStats` coverage** — covers: AC-1, AC-2, NFR-3
+
+**Result:** verified
+**Checkpoint:** 921e13e
+**Evidence:** conductor/tracks/20261208-dawn-bell-card-pool/verification/phase-1.md
 
 ## Phase 2: Wire Protocol v10 & Codec
 

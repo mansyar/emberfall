@@ -56,3 +56,12 @@
 - Damage is clamped to a non-negative floor so Split Shot's `-10%` per stack can never produce negative damage.
 - `critChance` is clamped to 1; Kind Hands and Shared Warmth duration/radius properties use the maximum across stacks rather than summing.
 - No plan, spec, metadata, track registry, review, PR, or product documentation files were modified. No subagents, user questions, or web access were used.
+
+
+## Primary verification
+
+- **Command:** `bun run verify`
+- **Exit code:** `0`
+- **Summary:** Typecheck (210 files), oxlint (0 warnings, 0 errors), format check (236 files), Vitest (86 test files, 1,395 tests passed), client Vite build, and server Bun build all passed independently.
+- **Deviations reviewed:** Accepted minimal type-fix deviations in `client/src/game/combat-controller.ts`, `tests/unit/client-conditions.test.ts`, and `tests/unit/client-health.test.ts`.
+- **Result:** verified (checkpoint `921e13e`)
