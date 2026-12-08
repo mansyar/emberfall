@@ -8,15 +8,13 @@
  * Time is always passed in as `nowMs`; this module never reads the clock, which
  * keeps the sweep deterministic under test.
  */
-import { MAX_PLAYERS } from '@emberfall/shared';
+import { MAX_DISPLAY_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH } from '@emberfall/shared';
+
+/** Contract values re-exported for existing importers; declared in `@emberfall/shared`. */
+export { MAX_DISPLAY_NAME_LENGTH, ROOM_CODE_LENGTH };
 
 /** Room codes avoid I, O, 0, and 1 so they cannot be misread aloud. */
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-export const ROOM_CODE_LENGTH = 4;
-
-/** A display name is trimmed before the check; emoji are allowed. */
-export const MAX_DISPLAY_NAME_LENGTH = 16;
 
 /** An empty room is reaped after ten minutes; the server sweeps once a minute. */
 export const EMPTY_ROOM_TTL_MS = 10 * 60 * 1000;

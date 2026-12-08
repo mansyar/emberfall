@@ -26,6 +26,7 @@ import {
   BOSS_ATTACK_KIND,
   BOSS_PHASE,
   BOSS_STATE,
+  DEV_COMMAND_MAX,
   type BossAttackKind,
   MAX_BOSS_HP,
   MAX_ENEMIES,
@@ -67,7 +68,7 @@ export const DEV_FRAME_MAX_BYTES = 4096;
 export const DEV_LOG_CAP = 50;
 
 /** Longest command line accepted, in characters. */
-export const DEV_COMMAND_MAX = 512;
+export { DEV_COMMAND_MAX };
 
 /** The night the Warden guards; `boss warden` jumps straight here. */
 const WARDEN_NIGHT = 5;

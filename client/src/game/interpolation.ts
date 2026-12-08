@@ -8,7 +8,7 @@
  *
  * Pure: the caller passes `nowMs` and the arrival time, so tests need no timers.
  */
-import type { SnapshotEnemy, SnapshotPlayer } from '@emberfall/shared';
+import { clamp, lerp, type SnapshotEnemy, type SnapshotPlayer } from '@emberfall/shared';
 
 import { INTERPOLATION_DELAY_MS, MAX_EXTRAPOLATION_MS } from './constants';
 
@@ -45,14 +45,6 @@ export interface InterpolatedEnemy {
 
 /** A few seconds of frames; snapshots arrive at 20 Hz. */
 const MAX_BUFFERED_FRAMES = 32;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
-}
-
-function lerp(from: number, to: number, alpha: number): number {
-  return from + (to - from) * alpha;
-}
 
 /** Signed shortest rotation from one angle to another, in [-π, π]. */
 function shortestAngleDelta(from: number, to: number): number {

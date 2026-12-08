@@ -6,6 +6,7 @@
  * data are read, never written, so the dressing can never change gameplay.
  */
 import type { Arena } from '@emberfall/content';
+import { clamp } from '@emberfall/shared';
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 
 import { COLOR_COOL_MID, COLOR_NIGHT } from '../game/constants';
@@ -257,7 +258,7 @@ export function layoutObstacleProps(arena: Arena): PropPlacement[] {
       : index % 2 === 0
         ? 'town.tree.3'
         : 'town.tree.15';
-    const midY = clampInside(
+    const midY = clamp(
       obstacle.y + Math.round((obstacle.height - GROUND_TILE_PX) / 2),
       obstacle.y,
       obstacle.y + obstacle.height - GROUND_TILE_PX,
@@ -313,10 +314,6 @@ function addProp(
     z: y + GROUND_TILE_PX,
     obstacleIndex,
   });
-}
-
-function clampInside(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(value, max));
 }
 
 /** Stable feet-first sort; equal feet keep the order the layout produced. */

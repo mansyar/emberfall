@@ -2,6 +2,8 @@
  * Movement math for the client-owned avatar (GDD §16: each client owns its own
  * avatar). Pure: no DOM, no Pixi, no clock. The caller passes the frame time.
  */
+import { clamp } from '@emberfall/shared';
+
 import {
   EDGE_INSET_PX,
   MAX_STEP_MS,
@@ -27,10 +29,6 @@ export interface MovementState {
 export interface Direction {
   readonly x: number;
   readonly y: number;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), max);
 }
 
 /** Turns held keys into a unit direction; diagonals are normalized. */

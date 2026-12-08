@@ -5,6 +5,7 @@
  * dashing player and a walking Shade stop at the same obstacle surface. Keep
  * this file free of DOM, Bun, and simulation state: pure functions only.
  */
+import { clamp } from './math';
 
 /** A point or velocity in arena pixels. */
 export type Vec2 = { readonly x: number; readonly y: number };
@@ -28,16 +29,6 @@ export const DASH_COOLDOWN_MS = 1400;
 
 /** Travel covered by one dash: 320 px/s for 0.16 s. */
 export const DASH_DISTANCE_PX = (DASH_SPEED * DASH_DURATION_MS) / 1000;
-
-function clamp(value: number, min: number, max: number): number {
-  if (value < min) {
-    return min;
-  }
-  if (value > max) {
-    return max;
-  }
-  return value;
-}
 
 /**
  * Keeps a circle wholly inside the arena. A circle wider than the arena is

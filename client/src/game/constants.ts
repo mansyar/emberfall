@@ -14,7 +14,7 @@ export const PLAYFIELD_HEIGHT_PX = 720;
  * Players are 12×12, so the collision and movement radius is 6 px (GDD §5.2).
  * The drawn body is larger; see `PLAYER_VISUAL_RADIUS_PX`.
  */
-export const PLAYER_RADIUS_PX = 6;
+export { PLAYER_RADIUS_PX } from '@emberfall/shared';
 
 /** The avatar body renders at ~1.7x the collision radius (FR-3, AC-1). */
 export const PLAYER_VISUAL_RADIUS_PX = 10;
@@ -45,10 +45,10 @@ export const STATE_SEND_INTERVAL_MS = 50;
 export const PING_INTERVAL_MS = 2000;
 
 /** Room codes are four characters; the server owns the alphabet. */
-export const ROOM_CODE_LENGTH = 4;
+export { ROOM_CODE_LENGTH } from '@emberfall/shared';
 
 /** The lobby trims names and caps them at the server's limit. */
-export const MAX_DISPLAY_NAME_LENGTH = 16;
+export { MAX_DISPLAY_NAME_LENGTH } from '@emberfall/shared';
 
 /** The four player colors; each id hashes to one stable color (GDD §17.6, D66). */
 export const PLAYER_COLORS = ['#3dd6c4', '#f26d85', '#a98bff', '#b8e36e'] as const;

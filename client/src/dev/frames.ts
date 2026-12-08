@@ -8,7 +8,7 @@
  */
 
 /** Longest command line the client will send, in characters (server parity). */
-export const DEV_COMMAND_MAX = 512;
+export { DEV_COMMAND_MAX } from '@emberfall/shared';
 
 /** One command outcome echoed by the server. */
 export interface DevResultFrame {
