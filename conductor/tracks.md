@@ -16,3 +16,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Modularize world.ts and game.ts + Resolve RM-8 Tech Debt** — [20261207-sim-client-cleanup](./archive/20261207-sim-client-cleanup/index.md) — chore — high
 - [x] **Track: Arsenal foundation: weapon schema, Scattergun, and Needle Bow** — [20261207-arsenal-foundation](./archive/20261207-arsenal-foundation/index.md) — feature — high
 - [x] **Track: Flame Wand and Chain Spark: burn and chain mechanics** — [20261208-flame-wand-chain-spark](./archive/20261208-flame-wand-chain-spark/index.md) — feature — medium
+- [ ] **Track: Dawn Bell and the full ~22-card pool** — [20261208-dawn-bell-card-pool](./tracks/20261208-dawn-bell-card-pool/index.md) — feature — medium
