@@ -23,11 +23,12 @@ function player(id: string, x: number, y = 0, aim = 0): SnapshotPlayer {
     bleedoutMs: 0,
     revives: 0,
     weaponId: 1,
+    shield: 0,
   };
 }
 
 function enemy(id: number, x: number, y = 0, hp = 24, kind = 1, maxHp = 24): SnapshotEnemy {
-  return { id, kind, x, y, hp, maxHp, burning: false };
+  return { id, kind, x, y, hp, maxHp, burning: false, slowed: false };
 }
 
 function frame(

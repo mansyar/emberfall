@@ -15,10 +15,11 @@ import type { Vec2 } from './geometry';
  * snapshot's flare charge. v7 adds a server timestamp and boss block to the
  * snapshot and the immediate boss-attack event. v8 carries the active weapon's
  * one-byte wire id on shots, shot events, snapshot players, and loadouts. v9
- * carries enemy/boss burning status flags and the `chainArc` event. An older
- * peer is rejected with `version_mismatch`.
+ * carries enemy/boss burning status flags and the `chainArc` event. v10 adds
+ * the `slowed` status flag, the `bellPulse` healing event, player `shield` sync,
+ * and four-card dawn offers. An older peer is rejected with `version_mismatch`.
  */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -44,9 +45,10 @@ export const MAX_PROJECTILES = 24;
 /** Largest frame the decoder will accept, in bytes (snapshots target < 2 KB). */
 export const MAX_FRAME_BYTES = 8 * 1024;
 
-/** Bit positions in the one-byte enemy/boss status field. Bits 1–7 are reserved. */
+/** Bit positions in the one-byte enemy/boss status field. Bits 2–7 are reserved. */
 export const ENEMY_STATUS_FLAG = {
   burning: 1 << 0,
+  slowed: 1 << 1,
 } as const;
 
 /** Chain arcs carry at most this many points, including the origin. */
@@ -145,6 +147,7 @@ export const MESSAGE_TAG = {
   flareFired: 26,
   bossAttack: 27,
   chainArc: 28,
+  bellPulse: 29,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -181,6 +184,8 @@ export interface StateMessage {
   readonly vy: number;
   readonly hp: number;
   readonly downed: boolean;
+  /** Client-reported overshield, 0..MAX_HP. */
+  readonly shield: number;
 }
 
 /** One player inside a server snapshot. */
@@ -203,6 +208,8 @@ export interface SnapshotPlayer {
   readonly revives: number;
   /** Active weapon's one-byte content wire id (1 pistol, 2 scatter, 3 needle). */
   readonly weaponId: number;
+  /** Server-authoritative overshield, 0..MAX_HP. */
+  readonly shield: number;
 }
 
 /**
@@ -219,6 +226,8 @@ export interface SnapshotEnemy {
   readonly maxHp: number;
   /** Whether this enemy is currently taking burn damage. */
   readonly burning: boolean;
+  /** Whether this enemy is currently slowed (the Dawn Bell purple flame). */
+  readonly slowed: boolean;
 }
 
 /** One ember lying on the ground, waiting to be picked up. */
@@ -259,6 +268,8 @@ export interface SnapshotBoss {
   readonly attackImpactMs: number;
   /** Whether the boss is currently taking burn damage. */
   readonly burning: boolean;
+  /** Whether the boss is currently slowed (the Dawn Bell purple flame). */
+  readonly slowed: boolean;
 }
 
 /** Server → client: the arc drawn when a chain weapon jumps between targets. */
@@ -268,6 +279,20 @@ export interface ChainArcMessage {
   readonly seq: number;
   /** Polyline points in world space; the first one is the primary target's position. */
   readonly points: readonly Vec2[];
+}
+
+/**
+ * Server → client: the Dawn Bell's pulse, used to draw the expanding ring and
+ * apply the server-authoritative heal locally without guessing its radius.
+ */
+export interface BellPulseMessage {
+  readonly type: 'bellPulse';
+  readonly playerId: string;
+  readonly seq: number;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  readonly healAmount: number;
 }
 
 /** Server → client: the room state at a tick. */
@@ -407,6 +432,8 @@ export interface RevivedMessage {
   readonly byId: string;
   readonly byName: string;
   readonly hp: number;
+  /** Server-authoritative overshield granted to the revived player. */
+  readonly shield: number;
 }
 
 /** Server → everyone: a revive completed, so the burst can be drawn. */
@@ -414,6 +441,8 @@ export interface ReviveBurstMessage {
   readonly type: 'reviveBurst';
   readonly byId: string;
   readonly targetId: string;
+  /** Server-authoritative overshield granted to the revived player. */
+  readonly shield: number;
 }
 
 /** Server → everyone: a downed player's world-anchored Help ping. */
@@ -525,6 +554,7 @@ export type ServerMessage =
   | FlareFiredMessage
   | BossAttackMessage
   | ChainArcMessage
+  | BellPulseMessage
   | RunRestartedMessage
   | PingMessage
   | PongMessage

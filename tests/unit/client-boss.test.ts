@@ -47,6 +47,7 @@ function boss(overrides: Partial<SnapshotBoss> = {}): SnapshotBoss {
     state: BOSS_STATE.active,
     shieldUp: true,
     burning: false,
+    slowed: false,
     weakPointMs: 0,
     enrageMs: 120_000,
     warningMs: 0,

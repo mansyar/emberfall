@@ -81,6 +81,7 @@ function reportState(
     vy: 0,
     hp,
     downed,
+    shield: 0,
   });
 }
 

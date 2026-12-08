@@ -58,7 +58,7 @@ const MAX_NIGHT = 10;
 const MAX_PHASE = 3;
 const MAX_TAG = 4;
 const MAX_CARRIED_EMBERS = 3;
-const MAX_OFFER_CARDS = 3;
+const MAX_OFFER_CARDS = 4;
 const MAX_LOADOUT_CARDS = 32;
 const MAX_CATCH_UP = 3;
 const MAX_CHARGE = 100;
@@ -273,7 +273,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       return size;
     }
     case 'state':
-      return stringByteLength(message.playerId, 'playerId') + 2 + 4 * 6 + 1;
+      return stringByteLength(message.playerId, 'playerId') + 2 + 4 * 6 + 1 + 1;
     case 'snapshot': {
       assertPlayerCount(message.players.length);
       assertEnemyCount(message.enemies.length);
@@ -290,6 +290,7 @@ function payloadByteLength(message: ProtocolMessage): number {
         size += 1 + 2 + 1 + 1 + 2 + 1;
         size += stringByteLength(player.name, 'player name') + 2;
         size += 1; // weapon id
+        size += 1; // shield
       }
       size += 1;
       size += message.embers.length * (2 + 4 * 2);
@@ -308,6 +309,8 @@ function payloadByteLength(message: ProtocolMessage): number {
         stringByteLength(message.playerId, 'playerId') + 2 + 4 + 1 + message.points.length * 4 * 2
       );
     }
+    case 'bellPulse':
+      return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 4;
     case 'shot':
       return stringByteLength(message.playerId, 'playerId') + 2 + 4 + 4 * 3 + 1;
     case 'hit':
@@ -364,14 +367,16 @@ function payloadByteLength(message: ProtocolMessage): number {
         2 +
         stringByteLength(message.byName, 'byName') +
         2 +
-        4
+        4 +
+        1
       );
     case 'reviveBurst':
       return (
         stringByteLength(message.byId, 'byId') +
         2 +
         stringByteLength(message.targetId, 'targetId') +
-        2
+        2 +
+        1
       );
     case 'helpPingEvent':
       return stringByteLength(message.playerId, 'playerId') + 2 + 4 * 2;
@@ -443,7 +448,9 @@ function writeBoss(writer: Writer, boss: SnapshotBoss): void {
   writer.u8(boss.phase);
   writer.u8(boss.state);
   writer.u8(boss.shieldUp ? 1 : 0);
-  writer.u8(boss.burning ? ENEMY_STATUS_FLAG.burning : 0);
+  writer.u8(
+    (boss.burning ? ENEMY_STATUS_FLAG.burning : 0) | (boss.slowed ? ENEMY_STATUS_FLAG.slowed : 0),
+  );
   writer.u32(boss.weakPointMs);
   writer.u32(boss.enrageMs);
   writer.u32(boss.warningMs);
@@ -475,6 +482,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.vy);
       writer.f32(message.hp);
       writer.u8(message.downed ? 1 : 0);
+      writer.u8(message.shield);
       return;
     case 'snapshot':
       writer.u32(message.tick);
@@ -503,6 +511,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.u8(player.revives);
         writer.string(player.name);
         writer.u8(player.weaponId);
+        writer.u8(player.shield);
       }
       writer.u8(message.embers.length);
       for (const ember of message.embers) {
@@ -518,7 +527,10 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(enemy.y);
         writer.f32(enemy.hp);
         writer.f32(enemy.maxHp);
-        writer.u8(enemy.burning ? ENEMY_STATUS_FLAG.burning : 0);
+        writer.u8(
+          (enemy.burning ? ENEMY_STATUS_FLAG.burning : 0) |
+            (enemy.slowed ? ENEMY_STATUS_FLAG.slowed : 0),
+        );
       }
       writer.u8(message.projectiles.length);
       for (const projectile of message.projectiles) {
@@ -554,6 +566,14 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(point.x);
         writer.f32(point.y);
       }
+      return;
+    case 'bellPulse':
+      writer.string(message.playerId);
+      writer.u32(message.seq);
+      writer.f32(message.x);
+      writer.f32(message.y);
+      writer.f32(message.radius);
+      writer.f32(message.healAmount);
       return;
     case 'shot':
       writer.string(message.playerId);
@@ -635,10 +655,12 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.string(message.byId);
       writer.string(message.byName);
       writer.f32(message.hp);
+      writer.u8(message.shield);
       return;
     case 'reviveBurst':
       writer.string(message.byId);
       writer.string(message.targetId);
+      writer.u8(message.shield);
       return;
     case 'helpPingEvent':
       writer.string(message.playerId);
@@ -730,11 +752,12 @@ function assertUint32Fields(message: ProtocolMessage): void {
     message.type === 'hit' ||
     message.type === 'shotEvent' ||
     message.type === 'hitResult' ||
-    message.type === 'chainArc'
+    message.type === 'chainArc' ||
+    message.type === 'bellPulse'
   ) {
     assertUint32(message.seq, 'seq');
   }
-  if (message.type === 'chainArc') {
+  if (message.type === 'chainArc' || message.type === 'bellPulse') {
     assertPositive(message.seq, 'seq');
   }
 }
@@ -764,12 +787,14 @@ function assertUint16Fields(message: ProtocolMessage): void {
 function assertHpFields(message: ProtocolMessage): void {
   if (message.type === 'state') {
     assertHp(message.hp, 'hp');
+    assertIntInRange(message.shield, 0, MAX_HP, 'shield');
   }
   if (message.type === 'snapshot') {
     assertHp(message.fireHp, 'fireHp');
     assertHp(message.fireMaxHp, 'fireMaxHp');
     for (const player of message.players) {
       assertHp(player.hp, 'player hp');
+      assertIntInRange(player.shield, 0, MAX_HP, 'player shield');
     }
     for (const enemy of message.enemies) {
       assertEnemyHp(enemy.hp, 'enemy hp');
@@ -781,6 +806,7 @@ function assertHpFields(message: ProtocolMessage): void {
   }
   if (message.type === 'revived') {
     assertHp(message.hp, 'hp');
+    assertIntInRange(message.shield, 0, MAX_HP, 'shield');
   }
 }
 
@@ -796,6 +822,10 @@ function assertNonNegativeFields(message: ProtocolMessage): void {
     for (const projectile of message.projectiles) {
       assertNonNegative(projectile.radius, 'projectile radius');
     }
+  }
+  if (message.type === 'bellPulse') {
+    assertNonNegative(message.radius, 'bell pulse radius');
+    assertNonNegative(message.healAmount, 'bell pulse healAmount');
   }
 }
 
@@ -813,9 +843,11 @@ function assertBooleanFields(message: ProtocolMessage): void {
     }
     for (const enemy of message.enemies) {
       assertBooleanByte(enemy.burning, 'enemy burning');
+      assertBooleanByte(enemy.slowed, 'enemy slowed');
     }
     if (message.boss !== null) {
       assertBooleanByte(message.boss.burning, 'boss burning');
+      assertBooleanByte(message.boss.slowed, 'boss slowed');
     }
   }
   if (message.type === 'hitResult') {
@@ -867,6 +899,10 @@ function assertFiniteFields(message: ProtocolMessage): void {
   if (message.type === 'helpPingEvent') {
     assertFinite(message.x, 'x');
     assertFinite(message.y, 'y');
+  }
+  if (message.type === 'bellPulse') {
+    assertFinite(message.x, 'bell pulse x');
+    assertFinite(message.y, 'bell pulse y');
   }
 }
 
@@ -1058,7 +1094,7 @@ class Reader {
 
   /** Reads a status bitmask; bits outside ENEMY_STATUS_FLAG are reserved. */
   statusFlags(): number {
-    return this.u8() & ENEMY_STATUS_FLAG.burning;
+    return this.u8() & (ENEMY_STATUS_FLAG.burning | ENEMY_STATUS_FLAG.slowed);
   }
 
   night(): number {
@@ -1308,17 +1344,28 @@ function readActiveBossAttackKind(reader: Reader): BossAttackKind {
 }
 
 function readBoss(reader: Reader): SnapshotBoss {
+  const id = reader.u16();
+  const kind = reader.u8();
+  const x = reader.f32();
+  const y = reader.f32();
+  const hp = readBossHp(reader, 'boss hp');
+  const maxHp = readBossMaxHp(reader, 'boss maxHp');
+  const phase = readBossPhase(reader);
+  const state = readBossState(reader);
+  const shieldUp = reader.booleanByte('boss shield');
+  const status = reader.statusFlags();
   return {
-    id: reader.u16(),
-    kind: reader.u8(),
-    x: reader.f32(),
-    y: reader.f32(),
-    hp: readBossHp(reader, 'boss hp'),
-    maxHp: readBossMaxHp(reader, 'boss maxHp'),
-    phase: readBossPhase(reader),
-    state: readBossState(reader),
-    shieldUp: reader.booleanByte('boss shield'),
-    burning: reader.statusFlags() !== 0,
+    id,
+    kind,
+    x,
+    y,
+    hp,
+    maxHp,
+    phase,
+    state,
+    shieldUp,
+    burning: (status & ENEMY_STATUS_FLAG.burning) !== 0,
+    slowed: (status & ENEMY_STATUS_FLAG.slowed) !== 0,
     weakPointMs: reader.u32(),
     enrageMs: reader.u32(),
     warningMs: reader.u32(),
@@ -1372,6 +1419,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         vy: reader.f32(),
         hp: readHp(reader, 'hp'),
         downed: reader.booleanByte('downed'),
+        shield: reader.boundedU8(MAX_HP, 'shield'),
       };
     case MESSAGE_TAG.snapshot: {
       const tick = reader.u32();
@@ -1402,6 +1450,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           revives: reader.u8(),
           name: reader.string(),
           weaponId: reader.weaponId(),
+          shield: reader.boundedU8(MAX_HP, 'player shield'),
         });
       }
       const emberCount = reader.emberCount();
@@ -1412,14 +1461,22 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       const enemyCount = reader.enemyCount();
       const enemies: SnapshotEnemy[] = [];
       for (let index = 0; index < enemyCount; index += 1) {
+        const id = reader.u16();
+        const kind = reader.u8();
+        const x = reader.f32();
+        const y = reader.f32();
+        const hp = readEnemyHp(reader, 'enemy hp');
+        const maxHp = readEnemyMaxHp(reader, 'enemy maxHp');
+        const status = reader.statusFlags();
         enemies.push({
-          id: reader.u16(),
-          kind: reader.u8(),
-          x: reader.f32(),
-          y: reader.f32(),
-          hp: readEnemyHp(reader, 'enemy hp'),
-          maxHp: readEnemyMaxHp(reader, 'enemy maxHp'),
-          burning: reader.statusFlags() !== 0,
+          id,
+          kind,
+          x,
+          y,
+          hp,
+          maxHp,
+          burning: (status & ENEMY_STATUS_FLAG.burning) !== 0,
+          slowed: (status & ENEMY_STATUS_FLAG.slowed) !== 0,
         });
       }
       const projectileCount = reader.projectileCount();
@@ -1462,6 +1519,18 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
     }
     case MESSAGE_TAG.chainArc:
       return readChainArc(reader);
+    case MESSAGE_TAG.bellPulse: {
+      const playerId = reader.string();
+      const seq = reader.u32();
+      if (seq === 0) {
+        throw new DecodeError('invalid_payload', 'bellPulse seq must be positive');
+      }
+      const x = reader.f32();
+      const y = reader.f32();
+      const radius = readNonNegative(reader, 'bell pulse radius');
+      const healAmount = readNonNegative(reader, 'bell pulse healAmount');
+      return { type: 'bellPulse', playerId, seq, x, y, radius, healAmount };
+    }
     case MESSAGE_TAG.bossAttack:
       return {
         type: 'bossAttack',
@@ -1597,9 +1666,15 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         byId: reader.string(),
         byName: reader.string(),
         hp: readHp(reader, 'hp'),
+        shield: reader.boundedU8(MAX_HP, 'shield'),
       };
     case MESSAGE_TAG.reviveBurst:
-      return { type: 'reviveBurst', byId: reader.string(), targetId: reader.string() };
+      return {
+        type: 'reviveBurst',
+        byId: reader.string(),
+        targetId: reader.string(),
+        shield: reader.boundedU8(MAX_HP, 'shield'),
+      };
     case MESSAGE_TAG.helpPingEvent:
       return {
         type: 'helpPingEvent',

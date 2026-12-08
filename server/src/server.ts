@@ -250,6 +250,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
         bleedoutMs: Math.max(0, Math.round(combat.bleedoutMs)),
         revives: combat.revives,
         weaponId: wireIdFor(combat),
+        // Overshield is added by the Dawn Bell mechanic in the next phase.
+        shield: 0,
       });
     }
 
@@ -269,6 +271,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
         state: entity.state,
         shieldUp: entity.shieldUp,
         burning: isBurning(entity.burn),
+        // Slow is applied by the Dawn Bell mechanic in the next phase.
+        slowed: false,
         weakPointMs: remaining(entity.weakPointUntilMs),
         enrageMs: remaining(entity.enragedAtMs),
         warningMs: remaining(entity.warningUntilMs),
@@ -311,6 +315,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         hp: enemy.hp,
         maxHp: enemy.maxHp,
         burning: isBurning(enemy.burn),
+        slowed: false,
       })),
       projectiles: world.projectiles.map((projectile) => ({
         id: projectile.id,
@@ -939,6 +944,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       byId: playerId,
       byName: requester.displayName,
       hp: outcome.hp,
+      shield: 0,
     };
     for (const target of sockets) {
       if (target.data.playerId === message.targetId) {
@@ -951,6 +957,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'reviveBurst',
       byId: playerId,
       targetId: message.targetId,
+      shield: 0,
     };
     let frame: Uint8Array;
     try {

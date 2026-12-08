@@ -48,6 +48,7 @@ function player(id: string, overrides: Partial<SnapshotPlayer> = {}): SnapshotPl
     bleedoutMs: 0,
     revives: 0,
     weaponId: 1,
+    shield: 0,
     ...overrides,
   };
 }
@@ -64,6 +65,7 @@ function boss(overrides: Partial<SnapshotBoss> = {}): SnapshotBoss {
     state: BOSS_STATE.active,
     shieldUp: true,
     burning: false,
+    slowed: false,
     weakPointMs: 0,
     enrageMs: 90_000,
     warningMs: 0,
@@ -112,7 +114,7 @@ describe('snapshot music and mix mapping', () => {
       snapshot({
         night: 4,
         fireHp: 25,
-        enemies: [{ id: 1, kind: 1, x: 0, y: 0, hp: 1, maxHp: 1, burning: false }],
+        enemies: [{ id: 1, kind: 1, x: 0, y: 0, hp: 1, maxHp: 1, burning: false, slowed: false }],
       }),
       out,
     );
