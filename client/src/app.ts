@@ -1,0 +1,1049 @@
+/**
+ * Client composition root (FR-5, AC-4).
+ *
+ * All wiring lives inside `createApp`: importing this module never touches the
+ * DOM, opens a socket, or starts a timer. `main.ts` only resolves the document,
+ * calls the factory, and starts/stops the returned handle. Every collaborator
+ * is injectable so a node-only unit test can drive the same handlers with fakes.
+ */
+import { CAMPSITE, EMBER } from '@emberfall/content';
+import {
+  BASE_MAX_HP,
+  NIGHT_PHASE,
+  type ErrorMessage,
+  type RosterEntry,
+  type SnapshotMessage,
+  type WelcomeMessage,
+} from '@emberfall/shared';
+
+import { createAudioEngine, type AudioEngine } from './audio';
+import { AudioSnapshotTracker, BELL_PULSE_CUE, createDynamicMixInput } from './audio/events';
+import type { DynamicMixInput } from './audio/types';
+import { installDebugHook, isDebugEnabled, isDevConsoleEnabled, removeDebugHook } from './debug';
+import { DevConsole, isDevToolsDisabledError } from './dev/console';
+import { DomDevConsoleView } from './dev/dom-view';
+import type { DevResultFrame } from './dev/frames';
+import { isCooldownWeapon } from './game/ammo';
+import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
+import { Game, type GameCallbacks, type GameOptions } from './game/game';
+import { createPlayerColors } from './game/player-color';
+import { GameConnection, type ConnectionHandlers } from './net/connection';
+import { readCameraMode } from './render/camera';
+import { AudioControls, bindAudioMuteShortcut } from './ui/audio-controls';
+import type { DawnCallbacks, DawnElements } from './ui/dawn';
+import { DawnOverlay } from './ui/dawn';
+import { formatFlareToast, formatStokePrompt, Hud, type HudElements } from './ui/hud';
+import { LobbyForm, type JoinRequest, type LobbyElements } from './ui/lobby';
+import type { VictoryElements } from './ui/victory';
+import { VictoryOverlay } from './ui/victory';
+
+/** Injectable element lookup; `client/src/main.ts` supplies `document.querySelector`. */
+export type ElementLookup = <T extends Element>(selector: string) => T | null;
+
+/** Browser globals the app needs, wrapped so node tests can supply fakes. */
+export interface AppHost {
+  readonly search: string;
+  readonly activeElement: unknown;
+  reload(): void;
+  setInterval(handler: () => void, ms: number): number;
+  clearInterval(id: number): void;
+}
+
+/** The HUD slice the composition root drives. */
+export type HudView = Pick<
+  Hud,
+  | 'setAmmo'
+  | 'setWeapon'
+  | 'updateRoster'
+  | 'setFire'
+  | 'setBoss'
+  | 'setNight'
+  | 'setSelfHp'
+  | 'setDownedState'
+  | 'setRevivePrompt'
+  | 'setEnemyCount'
+  | 'setKills'
+  | 'setEmbers'
+  | 'setPing'
+  | 'setEnded'
+  | 'setDowned'
+  | 'setToast'
+  | 'setDash'
+  | 'setStokeGauge'
+  | 'setStokePrompt'
+  | 'setRoomCode'
+  | 'setStatus'
+>;
+
+export type LobbyView = Pick<LobbyForm, 'setBusy' | 'showError' | 'clearError'>;
+export type DawnView = Pick<
+  DawnOverlay,
+  'showOffer' | 'enableReady' | 'hide' | 'showWaiting' | 'setTimer'
+>;
+export type VictoryView = Pick<VictoryOverlay, 'show' | 'hide'>;
+
+/** Everything the app sends through the socket. */
+export type ConnectionView = Pick<
+  GameConnection,
+  | 'isOpen'
+  | 'connect'
+  | 'close'
+  | 'sendJoin'
+  | 'sendState'
+  | 'sendPick'
+  | 'sendReady'
+  | 'sendShot'
+  | 'sendHit'
+  | 'sendRevive'
+  | 'sendHelpPing'
+  | 'sendStoke'
+  | 'sendPing'
+  | 'sendRestart'
+  | 'sendLeave'
+  | 'sendDevCommand'
+>;
+
+/** Audio surface shared by the controls, the game, and the mix tracker. */
+export type AudioView = Pick<
+  AudioEngine,
+  | 'bindLifecycle'
+  | 'playCue'
+  | 'playWeaponFire'
+  | 'playPing'
+  | 'updateMix'
+  | 'resetForRun'
+  | 'resetToLobby'
+  | 'getAudioState'
+  | 'dispose'
+  | 'getSettings'
+  | 'setVolume'
+  | 'toggleMute'
+  | 'subscribe'
+  | 'unlock'
+>;
+
+/** Game slice used by the wiring; the debug hook gets a narrowed adapter below. */
+export type GameView = Pick<
+  Game,
+  | 'stats'
+  | 'start'
+  | 'destroy'
+  | 'resetRun'
+  | 'setRoster'
+  | 'pushSnapshot'
+  | 'getAmmoStatus'
+  | 'getHealth'
+  | 'getNight'
+  | 'getMaxHp'
+  | 'getReviveState'
+  | 'handleShotEvent'
+  | 'handleChainArc'
+  | 'handleHitResult'
+  | 'handleEnemyContact'
+  | 'pushBossAttack'
+  | 'applyLoadout'
+  | 'applyRevive'
+  | 'applyReviverShield'
+  | 'getPlayerName'
+  | 'handleBellPulse'
+  | 'showHelpPing'
+  | 'showFlareBurst'
+  | 'showReviveBurst'
+  | 'getStokeState'
+  | 'getStokeEligible'
+  | 'getLocalState'
+  | 'getDashCooldownMs'
+  | 'debugSetInvulnerable'
+>;
+
+export interface GameFactoryArgs {
+  readonly playerId: string;
+  readonly callbacks: GameCallbacks;
+  readonly options: GameOptions;
+}
+
+/** `window.__emberfallDebug` installation, kept injectable for headless tests. */
+export interface AppDebug {
+  install(
+    game: GameView,
+    devRunner: ((command: string) => Promise<DevResultFrame>) | undefined,
+    actions: { readonly restartRun: () => void; readonly leaveRoom: () => void },
+    getAudioState: () => ReturnType<AudioEngine['getAudioState']>,
+  ): void;
+  remove(): void;
+}
+
+export interface AppOptions {
+  readonly lookup?: ElementLookup;
+  readonly host?: AppHost;
+  readonly connectionFactory?: (handlers: ConnectionHandlers) => ConnectionView;
+  readonly gameFactory?: (args: GameFactoryArgs) => GameView;
+  readonly audioFactory?: () => AudioView;
+  readonly debug?: AppDebug;
+  readonly hudFactory?: (elements: HudElements) => HudView;
+  readonly lobbyFactory?: (
+    elements: LobbyElements,
+    onJoin: (request: JoinRequest) => void,
+  ) => LobbyView;
+  readonly dawnFactory?: (elements: DawnElements, callbacks: DawnCallbacks) => DawnView;
+  readonly victoryFactory?: (elements: VictoryElements) => VictoryView;
+}
+
+export interface AppHandle {
+  join(request: JoinRequest): void;
+  /** Starts the send loop; a no-op until a welcome has joined a room. */
+  start(): void;
+  /** Stops the send loop and ping probe without tearing down the UI. */
+  stop(): void;
+  /** Stops timers, destroys the session, closes the socket, and frees audio. */
+  dispose(): void;
+  readonly audio: AudioView;
+}
+
+function browserLookup<T extends Element>(selector: string): T | null {
+  return document.querySelector<T>(selector);
+}
+
+function browserHost(): AppHost {
+  return {
+    get search() {
+      return window.location.search;
+    },
+    get activeElement() {
+      return document.activeElement;
+    },
+    reload() {
+      window.location.reload();
+    },
+    setInterval(handler, ms) {
+      return window.setInterval(handler, ms);
+    },
+    clearInterval(id) {
+      window.clearInterval(id);
+    },
+  };
+}
+
+const browserDebug: AppDebug = {
+  install(game, devRunner, actions, getAudioState) {
+    // The default gameFactory supplies a real Game; the view is only narrowed
+    // so app.ts can be driven by a fake in node tests.
+    installDebugHook(game as Game, devRunner, actions, getAudioState);
+  },
+  remove() {
+    removeDebugHook();
+  },
+};
+
+/**
+ * Wires the whole client. All state is local to this call, so importing the
+ * module in a node test has no side effects and each test gets a fresh app.
+ */
+export function createApp(options: AppOptions = {}): AppHandle {
+  const lookup = options.lookup ?? browserLookup;
+  const host = options.host ?? browserHost();
+  const debug = options.debug ?? browserDebug;
+  const audioFactory = options.audioFactory ?? createAudioEngine;
+  const connectionFactory =
+    options.connectionFactory ?? ((handlers: ConnectionHandlers) => new GameConnection(handlers));
+  const gameFactory =
+    options.gameFactory ??
+    ((args: GameFactoryArgs) => new Game(args.playerId, args.callbacks, args.options));
+  const hudFactory = options.hudFactory ?? ((elements: HudElements) => new Hud(elements));
+  const lobbyFactory =
+    options.lobbyFactory ??
+    ((elements: LobbyElements, onJoin: (request: JoinRequest) => void) =>
+      new LobbyForm(elements, onJoin));
+  const dawnFactory =
+    options.dawnFactory ??
+    ((elements: DawnElements, callbacks: DawnCallbacks) => new DawnOverlay(elements, callbacks));
+  const victoryFactory =
+    options.victoryFactory ?? ((elements: VictoryElements) => new VictoryOverlay(elements));
+
+  function requireElement<T extends Element>(selector: string): T {
+    const element = lookup<T>(selector);
+    if (element === null) {
+      throw new Error(`client/index.html is missing ${selector}`);
+    }
+    return element;
+  }
+
+  const audio = audioFactory();
+  audio.bindLifecycle();
+  const snapshotTracker = new AudioSnapshotTracker();
+  /** Reused on every snapshot so the 20 Hz mix update allocates no objects. */
+  const dynamicMixInput: DynamicMixInput = createDynamicMixInput();
+
+  const hud = hudFactory({
+    rosterList: requireElement<HTMLElement>('#roster-list'),
+    rosterCount: requireElement<HTMLElement>('#roster-count'),
+    roomCode: requireElement<HTMLElement>('#room-code-display'),
+    ping: requireElement<HTMLElement>('#hud-ping'),
+    status: requireElement<HTMLElement>('#hud-status'),
+    fireFill: requireElement<HTMLElement>('#fire-fill'),
+    fireLabel: requireElement<HTMLElement>('#fire-label'),
+    flareFill: requireElement<HTMLElement>('#flare-fill'),
+    flareValue: requireElement<HTMLElement>('#flare-value'),
+    stokePrompt: requireElement<HTMLElement>('#stoke-prompt'),
+    stokePromptText: requireElement<HTMLElement>('#stoke-prompt-text'),
+    nightLabel: requireElement<HTMLElement>('#night-label'),
+    nightTimer: requireElement<HTMLElement>('#night-timer'),
+    bossPanel: requireElement<HTMLElement>('#boss-hud'),
+    bossName: requireElement<HTMLElement>('#boss-name'),
+    bossHpFill: requireElement<HTMLElement>('#boss-hp-fill'),
+    bossHpLabel: requireElement<HTMLElement>('#boss-hp-label'),
+    bossMeta: requireElement<HTMLElement>('#boss-meta'),
+    bossEnrage: requireElement<HTMLElement>('#boss-enrage'),
+    enemyCount: requireElement<HTMLElement>('#enemy-count'),
+    hpFill: requireElement<HTMLElement>('#hp-fill'),
+    hpLabel: requireElement<HTMLElement>('#hp-label'),
+    shieldFill: requireElement<HTMLElement>('#shield-fill'),
+    dashLabel: requireElement<HTMLElement>('#dash-label'),
+    weaponLabel: requireElement<HTMLElement>('#weapon-label'),
+    ammoLabel: requireElement<HTMLElement>('#ammo-label'),
+    cooldownMeter: requireElement<HTMLElement>('#cooldown-meter'),
+    cooldownFill: requireElement<HTMLElement>('#cooldown-fill'),
+    embersLabel: requireElement<HTMLElement>('#embers-label'),
+    killsLabel: requireElement<HTMLElement>('#kills-label'),
+    downed: requireElement<HTMLElement>('#downed'),
+    downedTitle: requireElement<HTMLElement>('#downed-title'),
+    downedText: requireElement<HTMLElement>('#downed-text'),
+    downedTimer: requireElement<HTMLElement>('#downed-timer'),
+    downedFill: requireElement<HTMLElement>('#downed-fill'),
+    prompt: requireElement<HTMLElement>('#hud-prompt'),
+    promptText: requireElement<HTMLElement>('#hud-prompt-text'),
+    promptFill: requireElement<HTMLElement>('#hud-prompt-fill'),
+    toast: requireElement<HTMLElement>('#hud-toast'),
+    ended: requireElement<HTMLElement>('#ended'),
+    endedTitle: requireElement<HTMLElement>('#ended-title'),
+    endedSummary: requireElement<HTMLElement>('#ended-summary'),
+    endedRestart: requireElement<HTMLButtonElement>('#ended-restart'),
+  });
+
+  const lobbySection = requireElement<HTMLElement>('#lobby');
+  const gameSection = requireElement<HTMLElement>('#game');
+  const playfieldHost = requireElement<HTMLElement>('#playfield');
+  const disconnectOverlay = requireElement<HTMLElement>('#disconnect');
+  const reloadButton = requireElement<HTMLButtonElement>('#reload-button');
+
+  const lobby = lobbyFactory(
+    {
+      form: requireElement<HTMLFormElement>('#lobby-form'),
+      nameInput: requireElement<HTMLInputElement>('#display-name'),
+      codeInput: requireElement<HTMLInputElement>('#room-code'),
+      error: requireElement<HTMLElement>('#lobby-error'),
+      createButton: requireElement<HTMLButtonElement>('#create-room'),
+      joinButton: requireElement<HTMLButtonElement>('#join-room'),
+    },
+    requestJoin,
+  );
+
+  const dawn = dawnFactory(
+    {
+      container: requireElement<HTMLElement>('#dawn'),
+      timer: requireElement<HTMLElement>('#dawn-timer'),
+      catchUp: requireElement<HTMLElement>('#dawn-catchup'),
+      cards: requireElement<HTMLElement>('#dawn-cards'),
+      ready: requireElement<HTMLButtonElement>('#dawn-ready'),
+    },
+    {
+      onPick: (cardId) => pickCard(cardId),
+      onReady: () => markReady(),
+    },
+  );
+
+  const victory = victoryFactory({
+    container: requireElement<HTMLElement>('#victory'),
+    summary: requireElement<HTMLElement>('#victory-summary'),
+    seed: requireElement<HTMLElement>('#victory-seed'),
+    copy: requireElement<HTMLButtonElement>('#victory-copy'),
+  });
+
+  /** Both mounts share one engine; either one's changes render in the other. */
+  function mountAudioControls(prefix: 'lobby' | 'hud'): void {
+    new AudioControls(audio, {
+      container: requireElement<HTMLElement>(`#${prefix}-audio`),
+      muteButton: requireElement<HTMLButtonElement>(`#${prefix}-audio-mute`),
+      toggleButton: requireElement<HTMLButtonElement>(`#${prefix}-audio-toggle`),
+      popover: requireElement<HTMLElement>(`#${prefix}-audio-popover`),
+      sliders: {
+        master: requireElement<HTMLInputElement>(`#${prefix}-audio-master`),
+        music: requireElement<HTMLInputElement>(`#${prefix}-audio-music`),
+        sfx: requireElement<HTMLInputElement>(`#${prefix}-audio-sfx`),
+        ambience: requireElement<HTMLInputElement>(`#${prefix}-audio-ambience`),
+      },
+      values: {
+        master: requireElement<HTMLElement>(`#${prefix}-audio-master-value`),
+        music: requireElement<HTMLElement>(`#${prefix}-audio-music-value`),
+        sfx: requireElement<HTMLElement>(`#${prefix}-audio-sfx-value`),
+        ambience: requireElement<HTMLElement>(`#${prefix}-audio-ambience-value`),
+      },
+    });
+  }
+
+  mountAudioControls('lobby');
+  mountAudioControls('hud');
+  bindAudioMuteShortcut(audio);
+
+  let game: GameView | null = null;
+  let playerId: string | null = null;
+  const playerColors = createPlayerColors();
+  let pendingJoin: JoinRequest | null = null;
+  let joined = false;
+  let leaving = false;
+  let restartInFlight = false;
+  let endShown = false;
+  let devConsole: DevConsole | null = null;
+  let stateTimer: number | null = null;
+  let pingTimer: number | null = null;
+  let lastPingNonce = 0;
+  const pingSentAt = new Map<number, number>();
+
+  const connection = connectionFactory({
+    onOpen: () => {
+      if (pendingJoin !== null) {
+        connection.sendJoin(pendingJoin.displayName, pendingJoin.roomCode);
+      }
+    },
+    onWelcome: handleWelcome,
+    onSnapshot: (message) => {
+      if (!joined || game === null) {
+        return;
+      }
+      game.pushSnapshot(message);
+      hud.setWeapon(game.stats.weaponId);
+      for (const cueId of snapshotTracker.observe(message, dynamicMixInput)) {
+        audio.playCue(cueId);
+      }
+      audio.updateMix(dynamicMixInput);
+      const health = game.getHealth();
+      const clock = game.getNight();
+
+      const roster: RosterEntry[] = message.players.map((player) => ({
+        id: player.id,
+        displayName: player.name,
+      }));
+      game.setRoster(roster);
+      hud.updateRoster(
+        message.players.map((player, slot) => ({
+          id: player.id,
+          name: player.name,
+          hp: player.id === playerId ? health.hp : player.hp,
+          downed: player.id === playerId ? health.downed : player.downed,
+          tag: player.tag,
+          embers: player.embers,
+          color: playerColors.colorFor(player.id, slot),
+        })),
+      );
+
+      const localPlayer = message.players.find((player) => player.id === playerId);
+      hud.setFire(message.fireHp, message.fireMaxHp);
+      hud.setBoss(message.boss);
+      hud.setNight(clock.night, clock.remainingMs);
+      hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
+      const revive = game.getReviveState();
+      hud.setDownedState({
+        downed: health.downed,
+        bleedoutMs: revive.bleedoutMs,
+        spectating: revive.spectating,
+      });
+      const target =
+        revive.targetId === null
+          ? null
+          : (message.players.find((player) => player.id === revive.targetId) ?? null);
+      hud.setRevivePrompt({
+        name: target?.name ?? null,
+        channeling: revive.channeling,
+        ratio: revive.durationMs > 0 ? Math.min(1, revive.progressMs / revive.durationMs) : 0,
+      });
+      refreshStoke(performance.now());
+      hud.setEnemyCount(message.enemies.length);
+      hud.setKills(localPlayer?.kills ?? 0);
+      hud.setEmbers(localPlayer?.embers ?? 0, EMBER.carryCap);
+      applyPhase(clock, message, localPlayer?.kills ?? 0, localPlayer?.revives ?? 0);
+    },
+    onShotEvent: (message) => game?.handleShotEvent(message),
+    onChainArc: (message) => game?.handleChainArc(message),
+    onHitResult: (message) => game?.handleHitResult(message),
+    onEnemyContact: (message) => {
+      if (game === null) {
+        return;
+      }
+      game.handleEnemyContact(message);
+      const health = game.getHealth();
+      hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
+    },
+    onBossAttack: (message) => {
+      audio.playCue('boss.telegraph');
+      game?.pushBossAttack(message, performance.now());
+    },
+    onOffer: (message) => dawn.showOffer(message),
+    onLoadout: (message) => {
+      if (game === null) {
+        return;
+      }
+      game.applyLoadout(message.cards, message.weaponId);
+      hud.setWeapon(game.stats.weaponId);
+      const health = game.getHealth();
+      hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
+      dawn.enableReady();
+    },
+    onError: handleError,
+    onPong: handlePong,
+    onRevived: (message) => {
+      if (game === null) {
+        return;
+      }
+      audio.playCue('player.revive_complete');
+      game.applyRevive(message.hp, message.shield);
+      const health = game.getHealth();
+      hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
+      hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
+      hud.setToast(`${message.byName} revived you — ${message.hp} HP`);
+    },
+    onReviveBurst: (message) => {
+      game?.showReviveBurst(message.targetId);
+      if (game !== null && message.byId === playerId && message.shield > 0) {
+        // Reviver shield arrives on the burst, not on a personal `revived` event.
+        game.applyReviverShield(message.shield);
+        const health = game.getHealth();
+        hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
+      }
+      if (message.targetId === playerId) {
+        // The target already got the personal cue and toast; never double-fire.
+        return;
+      }
+      audio.playCue('player.revive_complete');
+      const by = game?.getPlayerName(message.byId) ?? 'An ally';
+      const target = game?.getPlayerName(message.targetId) ?? 'a teammate';
+      hud.setToast(`${by} revived ${target}`);
+    },
+    onBellPulse: (message) => {
+      audio.playCue(BELL_PULSE_CUE);
+      game?.handleBellPulse(message);
+      const health = game?.getHealth();
+      if (health !== undefined && game !== null) {
+        hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
+      }
+    },
+    onHelpPing: (message) => {
+      audio.playPing('help');
+      game?.showHelpPing(message.playerId, message.x, message.y);
+      hud.setToast(`${game?.getPlayerName(message.playerId) ?? 'A teammate'} needs help`);
+    },
+    onFlareFired: (message) => {
+      audio.playCue('flare.trigger');
+      game?.showFlareBurst(message.charge, message.tier);
+      hud.setToast(formatFlareToast(message));
+    },
+    onRunRestarted: handleRunRestarted,
+    onDevResult: (frame) => devConsole?.handleResult(frame),
+    onDevEvent: (frame) => {
+      if (devConsole === null) {
+        return;
+      }
+      devConsole.handleEvent(frame);
+      if (frame.event === 'invulnerable' && frame.playerId === playerId) {
+        game?.debugSetInvulnerable(frame.on === true);
+      }
+    },
+    onClose: handleClose,
+  });
+
+  reloadButton.addEventListener('click', () => {
+    host.reload();
+  });
+
+  const restartButtons = [
+    requireElement<HTMLButtonElement>('#victory-restart'),
+    requireElement<HTMLButtonElement>('#ended-restart'),
+  ];
+  const lobbyButtons = [
+    requireElement<HTMLButtonElement>('#victory-lobby'),
+    requireElement<HTMLButtonElement>('#ended-lobby'),
+  ];
+  const endActionButtons = [...restartButtons, ...lobbyButtons];
+  for (const button of restartButtons) {
+    button.addEventListener('click', requestRestart);
+  }
+  for (const button of lobbyButtons) {
+    button.addEventListener('click', leaveRoom);
+  }
+
+  hud.setPing(null);
+
+  /** Pulse weapons replace the ammo count with a cooldown bar and readout. */
+  function syncAmmo(nowMs: number): void {
+    const status = game?.getAmmoStatus(nowMs);
+    if (status === undefined) {
+      return;
+    }
+    hud.setAmmo({
+      ...status,
+      progress: isCooldownWeapon(status) ? status.cooldownProgress : status.progress,
+      cooldownWeapon: isCooldownWeapon(status),
+      cooldownRemainingMs: status.cooldownRemainingMs,
+    });
+  }
+
+  function pickCard(cardId: string): void {
+    if (playerId === null) {
+      return;
+    }
+    audio.playCue('progression.card_pick');
+    connection.sendPick(playerId, cardId);
+  }
+
+  function markReady(): void {
+    if (playerId === null) {
+      return;
+    }
+    connection.sendReady(playerId, true);
+  }
+
+  /** `window.__emberfallDebug.dev` target; rejects when the console is absent. */
+  function requestDevCommand(command: string): Promise<DevResultFrame> {
+    if (devConsole === null) {
+      return Promise.reject(new Error('The dev console is not available.'));
+    }
+    return devConsole.request(command);
+  }
+
+  /**
+   * Drives the dawn and end overlays from the authoritative phase. Victory hides
+   * the downed card and never offers a way to keep playing; defeat keeps the two
+   * existing title variants. Both end states offer restart and lobby buttons.
+   */
+  function applyPhase(
+    clock: { night: number; phase: number; remainingMs: number },
+    message: SnapshotMessage,
+    kills: number,
+    revives: number,
+  ): void {
+    const summary = { night: clock.night, kills, revives };
+    const ended = clock.phase === NIGHT_PHASE.victory || clock.phase === NIGHT_PHASE.defeat;
+    if (ended && !endShown) {
+      // A fresh end state is a new chance to press Restart.
+      restartInFlight = false;
+      setEndActionsBusy(false);
+    }
+    endShown = ended;
+
+    if (clock.phase === NIGHT_PHASE.victory) {
+      dawn.hide();
+      hud.setEnded(false, message.fireHp);
+      hud.setDowned(false);
+      victory.show({ ...summary, seed: message.roomCode });
+      return;
+    }
+
+    victory.hide();
+
+    if (clock.phase === NIGHT_PHASE.defeat) {
+      dawn.hide();
+      hud.setEnded(true, message.fireHp, summary);
+      return;
+    }
+
+    hud.setEnded(false, message.fireHp);
+
+    if (clock.phase === NIGHT_PHASE.dawn) {
+      dawn.showWaiting();
+      dawn.setTimer(clock.remainingMs);
+      return;
+    }
+
+    dawn.hide();
+  }
+
+  function requestJoin(request: JoinRequest): void {
+    if (joined) {
+      return;
+    }
+
+    pendingJoin = request;
+    lobby.setBusy(true);
+    connection.connect();
+  }
+
+  function handleWelcome(message: WelcomeMessage): void {
+    joined = true;
+    leaving = false;
+    restartInFlight = false;
+    endShown = false;
+    setEndActionsBusy(false);
+    pendingJoin = null;
+    playerId = message.playerId;
+
+    snapshotTracker.reset();
+    audio.resetForRun();
+    audio.playCue('progression.night_start');
+
+    lobbySection.hidden = true;
+    gameSection.hidden = false;
+    disconnectOverlay.hidden = true;
+
+    const active = host.activeElement;
+    // `HTMLElement` is absent in the node-only unit environment.
+    if (typeof HTMLElement !== 'undefined' && active instanceof HTMLElement) {
+      active.blur();
+    }
+
+    hud.setRoomCode(message.roomCode);
+    hud.setStatus('');
+    hud.setFire(CAMPSITE.fire.hp, CAMPSITE.fire.hp);
+    hud.setSelfHp(BASE_MAX_HP, BASE_MAX_HP, false);
+    hud.setEnemyCount(0);
+    hud.setKills(0);
+    hud.setDash(0);
+    hud.setNight(1, 0);
+    hud.setBoss(null);
+    hud.setEmbers(0, EMBER.carryCap);
+    hud.setDowned(false);
+    hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
+    hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+    hud.setStokeGauge(0);
+    hud.setStokePrompt(false);
+    hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
+    hud.setToast('');
+    dawn.hide();
+    victory.hide();
+    hud.updateRoster(
+      message.roster.map((entry, slot) => ({
+        id: entry.id,
+        name: entry.displayName,
+        hp: BASE_MAX_HP,
+        downed: false,
+        tag: 0,
+        embers: 0,
+        color: playerColors.colorFor(entry.id, slot),
+      })),
+    );
+
+    const session = gameFactory({
+      playerId: message.playerId,
+      callbacks: {
+        sendShot: (shot) => {
+          if (playerId !== null) {
+            connection.sendShot({ playerId, ...shot });
+          }
+        },
+        sendHit: (hit) => {
+          if (playerId !== null) {
+            connection.sendHit({ playerId, ...hit });
+          }
+        },
+        sendRevive: (targetId) => connection.sendRevive(targetId),
+        sendHelpPing: () => connection.sendHelpPing(),
+        sendStoke: (phase, charge) => connection.sendStoke(phase, charge),
+      },
+      options: {
+        playerColors,
+        cameraMode: readCameraMode(host.search),
+        audio,
+      },
+    });
+    session.setRoster(message.roster);
+    game = session;
+    hud.setWeapon(session.stats.weaponId);
+    syncAmmo(performance.now());
+
+    const devEnabled = isDevConsoleEnabled(host.search);
+
+    if (devEnabled) {
+      const view = DomDevConsoleView.fromDocument();
+      if (view === null) {
+        console.warn('The dev console markup is missing.');
+      } else {
+        devConsole = new DevConsole({
+          view,
+          send: (command, requestId) => connection.sendDevCommand(command, requestId),
+          isConnected: () => connection.isOpen,
+        });
+      }
+    }
+
+    if (isDebugEnabled(host.search) || devEnabled) {
+      debug.install(
+        session,
+        devEnabled ? requestDevCommand : undefined,
+        { restartRun: requestRestart, leaveRoom },
+        () => audio.getAudioState(),
+      );
+    }
+
+    void session.start(playfieldHost).catch((error: unknown) => {
+      console.error('Could not start the playfield:', error);
+      session.destroy();
+      if (game === session) {
+        game = null;
+      }
+      disconnectOverlay.hidden = false;
+      reloadButton.focus();
+    });
+
+    start();
+  }
+
+  function handleError(message: ErrorMessage): void {
+    if (joined) {
+      // A joined client only sends text for dev commands; this exact refusal
+      // means the server was started without DEV_TOOLS, so settle the console
+      // instead of leaving the command pending until its timeout.
+      if (
+        devConsole !== null &&
+        message.code === 'protocol_error' &&
+        isDevToolsDisabledError(message.message)
+      ) {
+        devConsole.failPending(
+          'Dev tools are disabled on this server (start it with DEV_TOOLS=1).',
+        );
+      }
+      // A refused restart (`invalid_phase`) must not leave the defeat card with
+      // dead buttons: re-enable the end actions as the refusal surfaces.
+      restartInFlight = false;
+      setEndActionsBusy(false);
+      hud.setStatus(message.message);
+      return;
+    }
+
+    // The server keeps the socket open after a rejected join; start clean next time.
+    pendingJoin = null;
+    lobby.setBusy(false);
+    lobby.showError(message.message);
+    connection.close();
+  }
+
+  /** Shared by both end overlays and the debug hook; restart needs a joined room. */
+  function requestRestart(): void {
+    if (!joined || restartInFlight) {
+      // Ignore a double press (or a second player's press) until the run restarts,
+      // so the server never answers with an `invalid_phase` banner.
+      return;
+    }
+    restartInFlight = true;
+    setEndActionsBusy(true);
+    connection.sendRestart();
+  }
+
+  /** Keeps the end-of-run actions from firing twice while a restart is pending. */
+  function setEndActionsBusy(busy: boolean): void {
+    for (const button of endActionButtons) {
+      button.disabled = busy;
+    }
+  }
+
+  /** Leaves in place; the server removes the player and closes the socket. */
+  function leaveRoom(): void {
+    if (!joined) {
+      return;
+    }
+    leaving = true;
+    connection.sendLeave();
+  }
+
+  /** The server restarted the run: reset local combat state and every overlay. */
+  function handleRunRestarted(): void {
+    const session = game;
+    if (!joined || session === null) {
+      return;
+    }
+
+    session.resetRun();
+    snapshotTracker.reset();
+    audio.resetForRun();
+    audio.playCue('progression.night_start');
+    restartInFlight = false;
+    endShown = false;
+    setEndActionsBusy(false);
+    hud.setStatus('');
+    hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
+    hud.setDowned(false);
+    hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
+    hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+    hud.setStokeGauge(0);
+    hud.setStokePrompt(false);
+    hud.setSelfHp(Math.round(session.getHealth().hp), session.getMaxHp(), false);
+    hud.setWeapon(session.stats.weaponId);
+    syncAmmo(performance.now());
+    hud.setDash(0);
+    hud.setNight(1, session.getNight().remainingMs);
+    hud.setBoss(null);
+    hud.setKills(0);
+    hud.setEmbers(0, EMBER.carryCap);
+    hud.setToast('');
+    dawn.hide();
+    victory.hide();
+    disconnectOverlay.hidden = true;
+  }
+
+  /** Returns the DOM to a clean lobby without reloading the page. */
+  function showLobbyScreen(): void {
+    snapshotTracker.reset();
+    audio.resetToLobby();
+    restartInFlight = false;
+    endShown = false;
+    setEndActionsBusy(false);
+    lobbySection.hidden = false;
+    gameSection.hidden = true;
+    disconnectOverlay.hidden = true;
+    hud.setRoomCode('');
+    hud.setStatus('');
+    hud.setBoss(null);
+    hud.setEnded(false, 0);
+    hud.setDowned(false);
+    hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
+    hud.setStokeGauge(0);
+    hud.setStokePrompt(false);
+    hud.setToast('');
+    dawn.hide();
+    victory.hide();
+    lobby.clearError();
+    lobby.setBusy(false);
+    requireElement<HTMLInputElement>('#room-code').value = '';
+    requireElement<HTMLInputElement>('#display-name').focus();
+  }
+
+  function handleClose(): void {
+    const wasLeaving = leaving;
+    leaving = false;
+    stopTimers();
+    snapshotTracker.reset();
+    audio.resetToLobby();
+    hud.setBoss(null);
+    game?.destroy();
+    game = null;
+    devConsole?.destroy();
+    devConsole = null;
+    debug.remove();
+
+    if (joined) {
+      joined = false;
+      playerId = null;
+      if (wasLeaving) {
+        showLobbyScreen();
+        return;
+      }
+      disconnectOverlay.hidden = false;
+      reloadButton.focus();
+      return;
+    }
+
+    if (pendingJoin !== null) {
+      pendingJoin = null;
+      lobby.setBusy(false);
+      lobby.showError('Could not reach the server.');
+    }
+  }
+
+  function startTimers(): void {
+    stopTimers();
+    stateTimer = host.setInterval(sendState, STATE_SEND_INTERVAL_MS);
+    pingTimer = host.setInterval(sendPing, PING_INTERVAL_MS);
+    sendPing();
+  }
+
+  function stopTimers(): void {
+    if (stateTimer !== null) {
+      host.clearInterval(stateTimer);
+      stateTimer = null;
+    }
+    if (pingTimer !== null) {
+      host.clearInterval(pingTimer);
+      pingTimer = null;
+    }
+    pingSentAt.clear();
+  }
+
+  function start(): void {
+    // Bootstrap calls this before a join; only a welcome arms the send loop.
+    if (!joined) {
+      return;
+    }
+    startTimers();
+  }
+
+  function stop(): void {
+    stopTimers();
+  }
+
+  function dispose(): void {
+    stopTimers();
+    game?.destroy();
+    game = null;
+    devConsole?.destroy();
+    devConsole = null;
+    debug.remove();
+    connection.close();
+    audio.dispose();
+  }
+
+  /** Flare gauge and hold-E prompt advance on snapshots and the 20 Hz state timer. */
+  function refreshStoke(nowMs: number): void {
+    const session = game;
+    if (session === null) {
+      return;
+    }
+    const stoke = session.getStokeState(nowMs);
+    hud.setStokeGauge(stoke.charge);
+    hud.setStokePrompt(stoke.charging || session.getStokeEligible(), formatStokePrompt(stoke));
+  }
+
+  function sendState(): void {
+    const session = game;
+    const id = playerId;
+    if (session === null || id === null) {
+      return;
+    }
+
+    const local = session.getLocalState();
+    const health = session.getHealth();
+    const hp = Math.round(health.hp);
+    hud.setSelfHp(hp, session.getMaxHp(), health.downed, health.shield ?? 0);
+    hud.setDash(session.getDashCooldownMs(performance.now()));
+    syncAmmo(performance.now());
+    refreshStoke(performance.now());
+    connection.sendState({
+      playerId: id,
+      x: local.x,
+      y: local.y,
+      aim: local.aim,
+      vx: local.vx,
+      vy: local.vy,
+      // Rounded up so fractional light regeneration is not ratcheted back down
+      // by the server echo every 50 ms; the client owns HP anyway.
+      hp: Math.ceil(health.hp),
+      downed: health.downed,
+      shield: Math.max(0, Math.round(health.shield ?? 0)),
+    });
+  }
+
+  /** RTT probe: the server echoes the nonce, so no clock offset is involved. */
+  function sendPing(): void {
+    if (!connection.isOpen) {
+      return;
+    }
+
+    lastPingNonce = (lastPingNonce + 1) >>> 0;
+    pingSentAt.set(lastPingNonce, performance.now());
+    connection.sendPing(lastPingNonce);
+
+    if (pingSentAt.size > 16) {
+      const oldest = pingSentAt.keys().next();
+      if (!oldest.done) {
+        pingSentAt.delete(oldest.value);
+      }
+    }
+  }
+
+  function handlePong(nonce: number): void {
+    const sentAt = pingSentAt.get(nonce);
+    if (sentAt === undefined) {
+      return;
+    }
+    pingSentAt.delete(nonce);
+    hud.setPing(Math.round(performance.now() - sentAt));
+  }
+
+  return { join: requestJoin, start, stop, dispose, audio };
+}

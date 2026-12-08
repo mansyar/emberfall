@@ -363,10 +363,10 @@ describe('active weapon readout and neutral dawn tags', () => {
     expect(html).toContain('<p class="hud-weapon" id="weapon-label">Ember Pistol</p>');
     expect(await stylesheet('hud.css')).toContain('.hud-weapon');
 
-    const mainSource = await readFile(join(process.cwd(), 'client', 'src', 'main.ts'), 'utf8');
-    expect(mainSource).toContain("weaponLabel: requireElement<HTMLElement>('#weapon-label')");
-    expect(mainSource).toContain('game.applyLoadout(message.cards, message.weaponId)');
-    expect(mainSource).toContain('hud.setWeapon(game.stats.weaponId)');
+    const appSource = await readFile(join(process.cwd(), 'client', 'src', 'app.ts'), 'utf8');
+    expect(appSource).toContain("weaponLabel: requireElement<HTMLElement>('#weapon-label')");
+    expect(appSource).toContain('game.applyLoadout(message.cards, message.weaponId)');
+    expect(appSource).toContain('hud.setWeapon(game.stats.weaponId)');
   });
 
   it('renders tag 0 as a clean neutral weapon badge', async () => {
