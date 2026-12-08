@@ -1,4 +1,4 @@
-import { bossByKind, CAMPSITE, PISTOL, WARDEN } from '@emberfall/content';
+import { bossByKind, CAMPSITE, GAUNT, PISTOL, WARDEN } from '@emberfall/content';
 import {
   BOSS_ATTACK_KIND,
   BOSS_PHASE,
@@ -21,6 +21,7 @@ import {
   bossAttackHitsPlayer,
   bossAttackView,
   bossFxEvents,
+  bossHasShield,
   bossHudModel,
   bossImpactDue,
   bossKnockbackVector,
@@ -498,5 +499,54 @@ describe('boss attack reconciliation and local impact (F1/F2/F5)', () => {
     const postImpactSummon = boss({ attackKind: BOSS_ATTACK_KIND.summon });
     expect(synthesizeBossAttack(postImpactWall, 1_600, -10)).toBeNull();
     expect(synthesizeBossAttack(postImpactSummon, 1_600, -11)).toBeNull();
+  });
+});
+
+describe('night-seven Gaunt client model (AC-12)', () => {
+  it('names and draws the Gaunt from content with no shield', () => {
+    expect(bossNameForKind(GAUNT.kind)).toBe('The Gaunt');
+    expect(bossSpriteForKind(GAUNT.kind)).toBe('actor.gaunt');
+    expect(bossHasShield(GAUNT.kind)).toBe(false);
+    expect(bossHasShield(WARDEN.kind)).toBe(true);
+  });
+
+  it('shows phase, weak point and enrage without a shield in the HUD', () => {
+    const gaunt = boss({
+      id: 9,
+      kind: GAUNT.kind,
+      hp: 1_800,
+      maxHp: 1_800,
+      shieldUp: false,
+      phase: BOSS_PHASE.two,
+      state: BOSS_STATE.active,
+      weakPointMs: 2_000,
+      enrageMs: 90_000,
+    });
+    const model = bossHudModel(gaunt);
+    expect(model?.name).toBe('The Gaunt');
+    expect(model?.meta).toBe('Phase 2 · Weak point');
+    expect(model?.enrageLabel).toBe('Enrage 1:30');
+    expect(model?.nightTimerHidden).toBe(true);
+    expect(bossWarningMarker(gaunt).visible).toBe(false);
+    expect(
+      bossWarningMarker(boss({ kind: GAUNT.kind, state: BOSS_STATE.warning, warningMs: 600 }))
+        .visible,
+    ).toBe(true);
+  });
+
+  it('renders the Gaunt attack set as cone, circle and ring shape-and-color tells', () => {
+    expect(bossAttackView(attack({ attackKind: BOSS_ATTACK_KIND.bash }), 1_100, 0)?.shape).toBe(
+      'cone',
+    );
+    expect(bossAttackView(attack({ attackKind: BOSS_ATTACK_KIND.slam }), 1_100, 0)?.shape).toBe(
+      'circle',
+    );
+    expect(bossAttackView(attack({ attackKind: BOSS_ATTACK_KIND.summon }), 1_100, 0)?.shape).toBe(
+      'ring',
+    );
+    const plan = bossVisualPlan('on', true, bossHasShield(GAUNT.kind));
+    expect(plan.body).toBe(true);
+    expect(plan.shield).toBe(false);
+    expect(bossSpriteForKind(GAUNT.kind)).toBe('actor.gaunt');
   });
 });
