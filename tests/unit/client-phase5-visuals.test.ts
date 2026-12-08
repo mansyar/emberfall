@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { MOVE_SPEED_PX_PER_SEC } from '../../client/src/game/constants';
 import { BURN_EMIT_INTERVAL_MS, burnGateKey, dueBurnIds } from '../../client/src/game/entity-sync';
 import { SnapshotTimeline, type InterpolatedEnemy } from '../../client/src/game/interpolation';
-import { chainArcSegments, coneBurstPolygon } from '../../client/src/render/combat';
+import { chainArcSegments, coneBurstPolygon } from '../../client/src/render/fx';
 import { vfxBurst } from '../../client/src/render/vfx';
 import { formatWeaponName } from '../../client/src/ui/hud';
 

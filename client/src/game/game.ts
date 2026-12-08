@@ -32,6 +32,7 @@ import {
 } from '@emberfall/shared';
 import { Application, Container } from 'pixi.js';
 
+import { createArena, type ArenaVisual } from '../render/arena';
 import {
   AssetLoader,
   createPixiTextureLoader,
@@ -40,14 +41,7 @@ import {
 } from '../render/assets';
 import type { BossVisual } from '../render/boss';
 import { FollowCamera } from '../render/camera';
-import {
-  createArena,
-  type ArenaVisual,
-  type EmberVisual,
-  type EnemyVisual,
-  type GlobVisual,
-  type ProjectileVisual,
-} from '../render/combat';
+import type { EmberVisual, EnemyVisual, GlobVisual, ProjectileVisual } from '../render/fx';
 import type { HelpPingMarker } from '../render/markers';
 import { createAfterimageSink, ParticleSystem } from '../render/particles';
 import { createPlayfieldBackground, PlayerVisual, StokeArcVisual } from '../render/playfield';

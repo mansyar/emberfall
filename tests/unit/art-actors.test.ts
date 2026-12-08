@@ -12,7 +12,7 @@ import {
   recolorSurvivorPixels,
   type RgbColor,
 } from '../../client/src/render/assets.ts';
-import { EnemyVisual } from '../../client/src/render/combat.ts';
+import { EnemyVisual } from '../../client/src/render/fx.ts';
 import { PLAYER_COLORS } from '../../client/src/game/constants.ts';
 
 type Rgba = readonly [number, number, number, number];

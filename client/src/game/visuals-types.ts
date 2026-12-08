@@ -1,10 +1,10 @@
 /**
  * Presentation (visual) types for the client game, split out of the former
  * `game-types.ts` hub (RM-26). This module deliberately does **not** import
- * `render/combat`: the game state below references combat visuals only
+ * `render/fx`: the game state below references combat visuals only
  * through the structural `*Shape`/`FadingFxVisual` interfaces, which the
- * concrete `render/combat` classes satisfy. That breaks the old
- * `game-types → render/combat` coupling, so render/combat changes no longer
+ * concrete `render/fx` classes satisfy. That breaks the old
+ * `game-types → render/fx` coupling, so render/fx changes no longer
  * ripple into simulation type modules. Depends on `core-types.ts`.
  */
 import type {
@@ -52,7 +52,7 @@ import type { SimulationController } from './simulation-controller';
 
 /**
  * The surface a fading combat-FX visual (`ShotTrailVisual`, `ConeBurstVisual`,
- * `ChainArcVisual` in `render/combat`) must offer the firing controller.
+ * `ChainArcVisual` in `render/fx`) must offer the firing controller.
  * Structural on purpose: this module never imports those classes.
  */
 export interface FadingFxVisual {
@@ -103,7 +103,7 @@ export interface LocalMotionTracker {
   lastAtMs: number;
 }
 
-/** Structural surface of `EnemyVisual` (`render/combat`) as used via game state. */
+/** Structural surface of `EnemyVisual` (`render/fx`) as used via game state. */
 export interface EnemyVisualShape {
   readonly container: Container;
   readonly kind: number;
@@ -116,7 +116,7 @@ export interface EnemyVisualShape {
   destroy(): void;
 }
 
-/** Structural surface of `EmberVisual` (`render/combat`) as used via game state. */
+/** Structural surface of `EmberVisual` (`render/fx`) as used via game state. */
 export interface EmberVisualShape {
   readonly container: Container;
   setPosition(x: number, y: number): void;
@@ -124,14 +124,14 @@ export interface EmberVisualShape {
   destroy(): void;
 }
 
-/** Structural surface of `GlobVisual` (`render/combat`) as used via game state. */
+/** Structural surface of `GlobVisual` (`render/fx`) as used via game state. */
 export interface GlobVisualShape {
   readonly container: Container;
   setPosition(x: number, y: number): void;
   destroy(): void;
 }
 
-/** Structural surface of `ProjectileVisual` (`render/combat`) as used via game state. */
+/** Structural surface of `ProjectileVisual` (`render/fx`) as used via game state. */
 export interface ProjectileVisualShape {
   readonly container: Container;
   setPosition(x: number, y: number): void;
@@ -149,7 +149,7 @@ export interface ArenaLightShape {
   setRadius(radiusPx: number): void;
 }
 
-/** Structural surface of `ArenaVisual` (`render/combat`) as used via game state. */
+/** Structural surface of `ArenaVisual` (`render/arena`) as used via game state. */
 export interface ArenaVisualShape {
   readonly container: Container;
   readonly fire: ArenaFireShape;

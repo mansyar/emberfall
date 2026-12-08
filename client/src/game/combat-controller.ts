@@ -18,7 +18,7 @@ import {
   CRIT_HIT_STOP_MS,
   ProjectileVisual,
   ShotTrailVisual,
-} from '../render/combat';
+} from '../render/fx';
 
 import { canFire, consumeRound, fireCooldownMs, isCooldownWeapon, reloadDurationMs } from './ammo';
 import { moveWithCollision } from './collision';

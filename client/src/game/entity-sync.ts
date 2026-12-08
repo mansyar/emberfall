@@ -5,7 +5,7 @@
 import { CAMPSITE, CINDER, enemyByKind, REVIVE, SHADE, SPITTER } from '@emberfall/content';
 import { NIGHT_PHASE, type RosterEntry, type SnapshotEnemy } from '@emberfall/shared';
 import { resolveTell, type EnemyTell } from '../render/actors';
-import { EmberVisual, EnemyVisual, GlobVisual } from '../render/combat';
+import { EmberVisual, EnemyVisual, GlobVisual } from '../render/fx';
 import { createHelpPingMarker } from '../render/markers';
 import { bleedoutRingRatio, PlayerVisual, type PlayerReviveState } from '../render/playfield';
 

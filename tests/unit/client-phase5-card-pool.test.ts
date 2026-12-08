@@ -16,7 +16,7 @@ import {
   bellPulseRadius,
   bellPulseSpokes,
   critSparkPolygon,
-} from '../../client/src/render/combat';
+} from '../../client/src/render/fx';
 import { SLOW_MARK_COLOR, SLOW_TINT, slowMarkerPolygon } from '../../client/src/render/actors';
 import { AURA_MARKER_RADIUS_PX, auraDashSegments } from '../../client/src/render/markers';
 import { vfxBurst } from '../../client/src/render/vfx';
@@ -43,7 +43,7 @@ describe('Dawn Bell pulse and crit rings', () => {
     expect(bellPulseSpokes()).toHaveLength(8);
     expect(bellPulseSpokes(4)).toEqual([0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]);
 
-    const visual = source('src/render/combat.ts');
+    const visual = source('src/render/fx.ts');
     expect(visual).toContain('class BellPulseVisual');
     expect(visual).toContain('.circle(');
     expect(visual).toContain('bellPulseSpokes(');
@@ -68,7 +68,7 @@ describe('Frost and Shared Warmth markers', () => {
     expect(slowMarkerPolygon(12)).toHaveLength(8);
     expect(SLOW_TINT).not.toBe(0);
     expect(SLOW_MARK_COLOR).not.toBe(0);
-    for (const path of ['src/render/combat.ts', 'src/render/boss.ts']) {
+    for (const path of ['src/render/fx.ts', 'src/render/boss.ts']) {
       expect(source(path)).toContain('setSlowed(');
     }
   });
