@@ -5,7 +5,7 @@
 - **Branch:** `t3/c75a1ee4` (metadata.branch names `feat/20261209-the-gaunt-second-boss`; the control tower directed work on the current branch — reviewer found no substantive issue)
 - **Range:** `b4ff412..1cbd26f`
 - **Date:** 2026-12-09
-- **Verdict:** `PASS WITH FINDINGS`
+- **Verdict:** `PASS` (round 3 delta re-review; F1/F2 fixed in R1, F4 fixed in R2, F3 fixed in post-review integrated update)
 
 ## Summary
 
@@ -98,7 +98,7 @@ Every phase has Result/Checkpoint/Evidence; no unchecked tasks remain. Recorded 
 
 ## Doc sync
 
-`pending` — pre-review doc sync found no updates needed (product.md, product-guidelines.md, tech-stack.md already describe the Gaunt/boss nights); final value set after R1.
+`none` — no product/tech-stack/guideline changes needed (all three already describe the Gaunt and boss nights 5/7). Track-evidence fix landed with the review: F3 (integrated.md AC sweep renumbered to spec IDs) in the post-review integrated-verification update.
 
 ## History
 
@@ -106,3 +106,4 @@ Every phase has Result/Checkpoint/Evidence; no unchecked tasks remain. Recorded 
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 1 | 2 | 0 (R1 appended) |
 | 2 | PASS WITH FINDINGS | 0 | 0 | 1 (F4 new) | 1 (F3 carried) | F1, F2 fixed by R1 (889bb99); F4 → R2 |
+| 3 | PASS | 0 | 0 | 0 | 0 | F4 fixed by R2 (859ae74); F3 fixed post-review |
