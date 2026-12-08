@@ -329,6 +329,13 @@ const ACTORS: readonly SelectionEntry[] = [
     source: 'Tiles/tile_0092.png',
   },
   {
+    id: 'actor.gaunt',
+    file: 'actors/gaunt.png',
+    kind: 'actor',
+    pack: 'tiny-creatures',
+    source: 'tiny-creatures/Tiles/tile_0167.png',
+  },
+  {
     id: 'enemy.shade',
     file: 'actors/shade.png',
     kind: 'enemy',

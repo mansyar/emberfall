@@ -2,7 +2,7 @@
  * The Warden's world presentation: pinned art with a readable shape fallback,
  * a white entry marker, and server-timed attack telegraphs (FR-15/16).
  */
-import { WARDEN } from '@emberfall/content';
+import { bossByKind, WARDEN } from '@emberfall/content';
 import { BOSS_STATE, type BossAttackMessage, type SnapshotBoss } from '@emberfall/shared';
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
 
@@ -14,6 +14,7 @@ import {
   BOSS_TELEGRAPH_EDGE,
   BOSS_WEAK_POINT_COLOR,
   bossAttackView,
+  bossHasShield,
   bossSpriteForKind,
   bossTelegraphInnerRadiusPx,
   bossVisualPlan,
@@ -43,6 +44,7 @@ export class BossVisual {
   readonly telegraph = new Graphics();
   readonly kind: number;
 
+  private readonly radiusPx: number;
   private readonly body = new Container();
   private readonly shape = new Graphics();
   private readonly shieldShape = new Graphics();
@@ -64,9 +66,11 @@ export class BossVisual {
   constructor(kind: number, loader: AssetLoader | null, reducedMotion = false) {
     this.reducedMotion = reducedMotion;
     this.kind = kind;
+    this.radiusPx = bossByKind(kind)?.radius ?? WARDEN.radius;
     const spriteId = bossSpriteForKind(kind);
     const bodyTexture = spriteId !== null && loader !== null ? loader.get(spriteId) : null;
-    const shieldTexture = loader !== null ? loader.get(SHIELD_ID) : null;
+    const hasShield = bossHasShield(kind);
+    const shieldTexture = hasShield && loader !== null ? loader.get(SHIELD_ID) : null;
     const plan = bossVisualPlan(
       loader === null ? 'off' : 'on',
       bodyTexture !== null,
@@ -75,7 +79,7 @@ export class BossVisual {
 
     this.bodySprite = plan.body ? makeSprite(bodyTexture as Texture, 0.5, 0.72) : null;
     this.shieldSprite = plan.shield
-      ? makeSprite(shieldTexture as Texture, RADIUS_PX * 0.7, 2)
+      ? makeSprite(shieldTexture as Texture, this.radiusPx * 0.7, 2)
       : null;
     if (this.bodySprite !== null) {
       this.body.addChild(this.bodySprite);
@@ -83,11 +87,13 @@ export class BossVisual {
       this.drawBodyShape();
       this.body.addChild(this.shape);
     }
-    if (this.shieldSprite !== null) {
-      this.body.addChild(this.shieldSprite);
-    } else {
-      this.drawShieldShape();
-      this.body.addChild(this.shieldShape);
+    if (hasShield) {
+      if (this.shieldSprite !== null) {
+        this.body.addChild(this.shieldSprite);
+      } else {
+        this.drawShieldShape();
+        this.body.addChild(this.shieldShape);
+      }
     }
 
     this.warning.visible = false;
@@ -154,7 +160,7 @@ export class BossVisual {
     this.lastFlashAtMs = nowMs;
     this.flashUntilMs = nowMs + HIT_FLASH_MS;
     this.flashRing.clear();
-    this.flashRing.circle(0, 0, RADIUS_PX + 2).stroke({ width: 2, color: BOSS_TELEGRAPH_EDGE });
+    this.flashRing.circle(0, 0, this.radiusPx + 2).stroke({ width: 2, color: BOSS_TELEGRAPH_EDGE });
     this.flashRing.visible = true;
   }
 
@@ -178,7 +184,7 @@ export class BossVisual {
     if (!this.slowed) {
       return;
     }
-    const radius = RADIUS_PX + 6;
+    const radius = this.radiusPx + 6;
     for (let index = 0; index < 6; index += 1) {
       const start = (index * Math.PI) / 3;
       const end = start + Math.PI / 9;
@@ -187,14 +193,14 @@ export class BossVisual {
         .lineTo(Math.cos(end) * radius, Math.sin(end) * radius)
         .stroke({ width: 2, color: SLOW_MARK_COLOR, alpha: 0.9 });
     }
-    const y = -RADIUS_PX - 18;
+    const y = -this.radiusPx - 18;
     this.slowMark
       .poly(slowMarkerPolygon(5).map((value, index) => (index % 2 === 0 ? value : value + y)))
       .fill(SLOW_MARK_COLOR);
   }
 
   private drawBodyShape(): void {
-    const r = RADIUS_PX;
+    const r = this.radiusPx;
     this.shape
       .poly([
         0,
@@ -221,11 +227,11 @@ export class BossVisual {
 
   private drawShieldShape(): void {
     this.shieldShape
-      .circle(RADIUS_PX * 0.7, 2, RADIUS_PX * 0.55)
+      .circle(this.radiusPx * 0.7, 2, this.radiusPx * 0.55)
       .fill(COLOR_DEEP_SHADOW)
       .stroke({ width: 2, color: BOSS_COLD_TINT });
     this.shieldShape
-      .circle(RADIUS_PX * 0.7, 2, RADIUS_PX * 0.2)
+      .circle(this.radiusPx * 0.7, 2, this.radiusPx * 0.2)
       .stroke({ width: 1, color: BOSS_COLD_TINT });
   }
 
@@ -239,7 +245,7 @@ export class BossVisual {
   }
 
   private drawWarning(): void {
-    const y = -RADIUS_PX - 12;
+    const y = -this.radiusPx - 12;
     this.warning.clear();
     this.warning
       .poly([0, y - 8, 7, y + 2, -7, y + 2])

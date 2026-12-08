@@ -5,6 +5,7 @@
 import {
   bossByKind,
   CAMPSITE,
+  GAUNT,
   WARDEN,
   type Boss,
   type BossAttack,
@@ -92,17 +93,23 @@ export interface BossFxEvents {
 /** Countdown starts only inside this window; before it the HUD stays quiet. */
 export const BOSS_ENRAGE_TELL_MS = 90_000;
 
-/** The one boss with pinned art; every other kind falls back to a drawn shape. */
+/** Pinned art for the two bosses; unknown kinds fall back to a drawn shape. */
 const BOSS_SPRITE_BY_KIND: Readonly<Record<number, string>> = {
   [WARDEN.kind]: 'actor.warden',
+  [GAUNT.kind]: 'actor.gaunt',
 };
 
-/** Resolves art by `boss.kind`; content lookup keeps unknown kinds off the Warden sprite. */
+/** Resolves art by `boss.kind`; content lookup keeps unknown kinds off either sprite. */
 export function bossSpriteForKind(kind: number): string | null {
   if (bossByKind(kind) === undefined) {
     return null;
   }
   return BOSS_SPRITE_BY_KIND[kind] ?? null;
+}
+
+/** Only bosses carrying a wall attack wear a shield; the Gaunt fights shieldless. */
+export function bossHasShield(kind: number): boolean {
+  return bossByKind(kind)?.attacks.some((attack) => attack.id === 'wall') ?? false;
 }
 
 /** Resolves the HUD name from content, never hard-coded to the Warden. */
@@ -129,7 +136,10 @@ export function bossHudModel(boss: SnapshotBoss | null): BossHudModel | null {
   }
 
   const hpRatio = boss.maxHp > 0 ? Math.min(1, Math.max(0, boss.hp / boss.maxHp)) : 0;
-  const meta: string[] = [`Phase ${boss.phase}`, `Shield ${boss.shieldUp ? 'up' : 'down'}`];
+  const meta: string[] = [`Phase ${boss.phase}`];
+  if (bossHasShield(boss.kind)) {
+    meta.push(`Shield ${boss.shieldUp ? 'up' : 'down'}`);
+  }
   if (boss.weakPointMs > 0) {
     meta.push('Weak point');
   }
@@ -164,8 +174,13 @@ export function bossWarningMarker(boss: SnapshotBoss): BossWarningMarker {
   };
 }
 
-function shapeFor(kind: number): BossTelegraphShape | null {
-  switch (kind) {
+/**
+ * Resolves a tell from the wire event, not the boss id. Warden's Summon is a
+ * harmless ring; the Gaunt's triple grave reuses that wire kind but ships a
+ * damaging full-circle hitbox, which must read as a ground circle.
+ */
+function shapeFor(attack: BossAttackMessage): BossTelegraphShape | null {
+  switch (attack.attackKind) {
     case BOSS_ATTACK_KIND.bash:
       return 'cone';
     case BOSS_ATTACK_KIND.wall:
@@ -173,7 +188,7 @@ function shapeFor(kind: number): BossTelegraphShape | null {
     case BOSS_ATTACK_KIND.slam:
       return 'circle';
     case BOSS_ATTACK_KIND.summon:
-      return 'ring';
+      return attack.damage > 0 && attack.radius > 0 && attack.arcDeg >= 360 ? 'circle' : 'ring';
     default:
       return null;
   }
@@ -203,7 +218,7 @@ export function bossAttackView(
   nowMs: number,
   offsetMs: number,
 ): BossAttackView | null {
-  const shape = shapeFor(attack.attackKind);
+  const shape = shapeFor(attack);
   if (shape === null || attack.impactAtMs <= attack.startedAtMs) {
     return null;
   }
@@ -237,18 +252,14 @@ export function bossAttackHitsPlayer(
     return false;
   }
 
-  const reachPx = attack.radius + playerRadiusPx;
+  const shape = shapeFor(attack);
   const dx = x - attack.x;
   const dy = y - attack.y;
   const distancePx = Math.hypot(dx, dy);
-  if (distancePx > reachPx) {
-    return false;
+  if (shape === 'circle') {
+    return distancePx <= attack.radius + playerRadiusPx;
   }
-
-  if (attack.attackKind === BOSS_ATTACK_KIND.slam) {
-    return true;
-  }
-  if (attack.attackKind !== BOSS_ATTACK_KIND.bash) {
+  if (shape !== 'cone' || distancePx > attack.radius + playerRadiusPx) {
     return false;
   }
 
@@ -258,6 +269,12 @@ export function bossAttackHitsPlayer(
     Math.cos(attack.angle - bearingRad),
   );
   return Math.abs(angleDiffRad) <= (attack.arcDeg * Math.PI) / 360;
+}
+
+/** Every damaging cone or ground circle fires the impact cue, not just Warden's two. */
+export function bossAttackHasImpact(attack: BossAttackMessage): boolean {
+  const shape = shapeFor(attack);
+  return attack.damage > 0 && (shape === 'cone' || shape === 'circle');
 }
 
 /** Bash shoves the avatar directly away; other attacks never knock back. */
@@ -313,16 +330,22 @@ export function shouldCancelBossAttack(
   return boss.attackKind === BOSS_ATTACK_KIND.none || boss.attackKind !== pending.attackKind;
 }
 
-const ATTACK_ID_BY_KIND: Readonly<Partial<Record<BossAttackKind, BossAttackId>>> = {
-  [BOSS_ATTACK_KIND.bash]: 'bash',
-  [BOSS_ATTACK_KIND.wall]: 'wall',
-  [BOSS_ATTACK_KIND.slam]: 'slam',
-  [BOSS_ATTACK_KIND.summon]: 'summon',
+/**
+ * Mirrors the server's content-id → wire-kind carriage so a mid-join client can
+ * rebuild any boss's tell from the snapshot, including the Gaunt's reused kinds.
+ */
+const WIRE_KIND_BY_ATTACK_ID: Readonly<Partial<Record<BossAttackId, BossAttackKind>>> = {
+  bash: BOSS_ATTACK_KIND.bash,
+  wall: BOSS_ATTACK_KIND.wall,
+  slam: BOSS_ATTACK_KIND.slam,
+  summon: BOSS_ATTACK_KIND.summon,
+  reaping_sweep: BOSS_ATTACK_KIND.bash,
+  grave_slam: BOSS_ATTACK_KIND.slam,
+  triple_grave: BOSS_ATTACK_KIND.summon,
 };
 
 function attackForKind(config: Boss, kind: BossAttackKind): BossAttack | undefined {
-  const id = ATTACK_ID_BY_KIND[kind];
-  return id === undefined ? undefined : config.attacks.find((attack) => attack.id === id);
+  return config.attacks.find((attack) => WIRE_KIND_BY_ATTACK_ID[attack.id] === kind);
 }
 
 /**
@@ -357,6 +380,7 @@ export function synthesizeBossAttack(
   let knockbackPx = 0;
   switch (attack.id) {
     case 'bash':
+    case 'reaping_sweep':
       radiusPx = attack.rangePx;
       arcDeg = attack.arcDeg;
       damage = attack.playerDamage;
@@ -367,6 +391,8 @@ export function synthesizeBossAttack(
       arcDeg = attack.blockArcDeg;
       break;
     case 'slam':
+    case 'grave_slam':
+    case 'triple_grave':
       radiusPx = attack.radiusPx;
       damage = attack.playerDamage;
       fireDamage = attack.fireDamage;

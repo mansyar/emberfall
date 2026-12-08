@@ -7,6 +7,7 @@ import { BOSS_ATTACK_KIND, type BossAttackMessage, type SnapshotMessage } from '
 import { BossBurstVisual, BOSS_BURST_MS, BossVisual } from '../render/boss';
 
 import {
+  bossAttackHasImpact,
   bossFxEvents,
   bossImpactDue,
   resolveBossImpact,
@@ -94,8 +95,7 @@ export class BossController {
     // resolveBossImpact marks the id applied before it checks geometry, so this
     // pre-check fires the impact cue once even when the player dodged the AoE.
     const resolvedImpact =
-      (attack.attackKind === BOSS_ATTACK_KIND.bash ||
-        attack.attackKind === BOSS_ATTACK_KIND.slam) &&
+      bossAttackHasImpact(attack) &&
       bossImpactDue(attack, nowMs, self.serverTimeOffsetMs, self.appliedBossAttacks);
     const effect = resolveBossImpact(
       attack,
