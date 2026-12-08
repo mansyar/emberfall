@@ -17,7 +17,7 @@ import { cancelReload, createAmmo, equipWeapon, resetAmmo } from './ammo';
 import { MOVE_SPEED_PX_PER_SEC } from './constants';
 import { resolveConditions } from './conditions';
 import { IDLE_DASH } from './dash';
-import type { GameInternals } from './game-types';
+import type { GameInternals } from './visuals-types';
 import { adoptServerHealth, clampShield, FULL_HEALTH, reviveAt } from './health';
 import type { MovementState } from './movement';
 import { IDLE_REVIVE } from './revive';

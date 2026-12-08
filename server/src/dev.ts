@@ -4,7 +4,7 @@
  * The module is server-only but socket-free: `parseDevFrame` and
  * `executeDevCommand` can be tested with a plain `Room` and `WorldState`, and
  * `server.ts` only owns the transport, attribution, and broadcasts. Commands are
- * an explicit allowlist switch: there is no `eval`, dynamic import, shell, or
+ * an explicit allowlist command table: there is no `eval`, dynamic import, shell, or
  * filesystem path, and an unknown verb is a structured error (NFR-2, FR-13).
  *
  * The binary protocol is untouched. Dev requests and results are JSON text
@@ -167,88 +167,184 @@ export interface DevResult {
   message?: string;
 }
 
+/** Handler for one dev verb; `tokens` is the full command split, verb first. */
+type DevCommandHandler = (context: DevContext, tokens: readonly string[]) => DevResult;
+
 /** One entry in the stable `help` verb table that Phase 4 autocompletes from. */
-interface DevCommandInfo {
-  readonly verb: string;
+interface DevCommand {
   readonly usage: string;
   readonly summary: string;
+  readonly run: DevCommandHandler;
 }
 
-const DEV_COMMANDS: readonly DevCommandInfo[] = [
-  { verb: 'help', usage: 'help', summary: 'List the dev commands implemented so far.' },
-  { verb: 'state', usage: 'state', summary: 'Show the clock, fire, players, and entities.' },
-  { verb: 'players', usage: 'players', summary: 'List players with combat state and loadout.' },
-  { verb: 'enemies', usage: 'enemies', summary: 'List every live enemy.' },
-  { verb: 'cards', usage: 'cards', summary: 'List every dawn card.' },
-  { verb: 'loadout', usage: 'loadout', summary: 'Show each loadout, tag, and picks.' },
-  { verb: 'log', usage: 'log', summary: 'Show the last 50 dev commands.' },
-  { verb: 'night', usage: 'night <1-10>', summary: 'Jump straight to a night.' },
-  { verb: 'skip', usage: 'skip', summary: 'End the night, or leave dawn for the next one.' },
-  { verb: 'phase', usage: 'phase <night|dawn>', summary: 'Force the run into night or dawn.' },
-  { verb: 'clock', usage: 'clock <seconds>', summary: 'Set the running phase timer.' },
-  { verb: 'pause', usage: 'pause <on|off>', summary: 'Freeze or resume the simulation.' },
-  { verb: 'timescale', usage: 'timescale <0.25-4>', summary: 'Scale how fast the sim advances.' },
-  {
-    verb: 'spawn',
+/** Every dev verb, keyed by verb in the order `help` lists them. */
+const DEV_COMMANDS: Readonly<Record<string, DevCommand>> = {
+  help: {
+    usage: 'help',
+    summary: 'List the dev commands implemented so far.',
+    run: helpResult,
+  },
+  state: {
+    usage: 'state',
+    summary: 'Show the clock, fire, players, and entities.',
+    run: stateCommand,
+  },
+  players: {
+    usage: 'players',
+    summary: 'List players with combat state and loadout.',
+    run: playersCommand,
+  },
+  enemies: {
+    usage: 'enemies',
+    summary: 'List every live enemy.',
+    run: enemiesCommand,
+  },
+  cards: {
+    usage: 'cards',
+    summary: 'List every dawn card.',
+    run: cardsCommand,
+  },
+  loadout: {
+    usage: 'loadout',
+    summary: 'Show each loadout, tag, and picks.',
+    run: loadoutCommand,
+  },
+  log: {
+    usage: 'log',
+    summary: 'Show the last 50 dev commands.',
+    run: logCommand,
+  },
+  night: {
+    usage: 'night <1-10>',
+    summary: 'Jump straight to a night.',
+    run: nightCommand,
+  },
+  skip: {
+    usage: 'skip',
+    summary: 'End the night, or leave dawn for the next one.',
+    run: skipCommand,
+  },
+  phase: {
+    usage: 'phase <night|dawn>',
+    summary: 'Force the run into night or dawn.',
+    run: phaseCommand,
+  },
+  clock: {
+    usage: 'clock <seconds>',
+    summary: 'Set the running phase timer.',
+    run: clockCommand,
+  },
+  pause: {
+    usage: 'pause <on|off>',
+    summary: 'Freeze or resume the simulation.',
+    run: pauseCommand,
+  },
+  timescale: {
+    usage: 'timescale <0.25-4>',
+    summary: 'Scale how fast the sim advances.',
+    run: timescaleCommand,
+  },
+  spawn: {
     usage: 'spawn <kind> <count>',
     summary: 'Spawn 1-40 enemies at legal edge points.',
+    run: spawnCommand,
   },
-  {
-    verb: 'spawnAt',
+  spawnAt: {
     usage: 'spawnAt <kind> <x> <y>',
     summary: 'Spawn one enemy at an exact clear point.',
+    run: spawnAtCommand,
   },
-  { verb: 'clear', usage: 'clear', summary: 'Remove every enemy, queued spawn, and enemy glob.' },
-  {
-    verb: 'boss',
+  clear: {
+    usage: 'clear',
+    summary: 'Remove every enemy, queued spawn, and enemy glob.',
+    run: clearCommand,
+  },
+  boss: {
     usage: 'boss <warden|hp|phase|attack|weakpoint>',
     summary: 'Drive the night-five Warden (not the Gaunt).',
+    run: bossCommand,
   },
-  {
-    verb: 'set',
+  set: {
     usage: 'set <player|enemy|fire> <id|-> <field> <value>',
     summary: 'Edit one live field.',
+    run: setField,
   },
-  { verb: 'heal', usage: 'heal [target]', summary: 'Restore a player to full loadout HP.' },
-  { verb: 'down', usage: 'down [target]', summary: 'Down a player.' },
-  { verb: 'revive', usage: 'revive [target]', summary: 'Revive a player at half HP.' },
-  {
-    verb: 'bleedout',
+  heal: {
+    usage: 'heal [target]',
+    summary: 'Restore a player to full loadout HP.',
+    run: healCommand,
+  },
+  down: {
+    usage: 'down [target]',
+    summary: 'Down a player.',
+    run: downCommand,
+  },
+  revive: {
+    usage: 'revive [target]',
+    summary: 'Revive a player at half HP.',
+    run: reviveCommand,
+  },
+  bleedout: {
     usage: 'bleedout <0-20> [target]',
     summary: "Set a player's remaining bleedout seconds.",
+    run: bleedoutCommand,
   },
-  { verb: 'hp', usage: 'hp <0-200> [target]', summary: 'Set a player HP; 0 downs them.' },
-  {
-    verb: 'teleport',
+  hp: {
+    usage: 'hp <0-200> [target]',
+    summary: 'Set a player HP; 0 downs them.',
+    run: hpCommand,
+  },
+  teleport: {
     usage: 'teleport <x> <y> [target]',
     summary: 'Move an avatar inside the arena.',
+    run: teleportCommand,
   },
-  {
-    verb: 'invuln',
+  invuln: {
     usage: 'invuln <on|off> [target]',
     summary: 'Ignore reported HP and downed changes.',
+    run: invulnCommand,
   },
-  { verb: 'card', usage: 'card <id> [target]', summary: 'Grant one stack of a known card.' },
-  {
-    verb: 'weapon',
+  card: {
+    usage: 'card <id> [target]',
+    summary: 'Grant one stack of a known card.',
+    run: cardCommand,
+  },
+  weapon: {
     usage: 'weapon <id>',
     summary: 'Equip a known weapon immediately for the calling player.',
+    run: weaponCommand,
   },
-  {
-    verb: 'clearCards',
+  clearCards: {
     usage: 'clearCards [target]',
     summary: 'Clear a loadout, tag, offer, and picks.',
+    run: clearCardsCommand,
   },
-  { verb: 'embers', usage: 'embers <n> [target]', summary: 'Set carried embers within the cap.' },
-  {
-    verb: 'collision',
+  embers: {
+    usage: 'embers <n> [target]',
+    summary: 'Set carried embers within the cap.',
+    run: embersCommand,
+  },
+  collision: {
     usage: 'collision <on|off>',
     summary: 'Gate obstacle resolution for movement.',
+    run: collisionCommand,
   },
-  { verb: 'seed', usage: 'seed <code>', summary: 'Reseed future random draws.' },
-  { verb: 'restart', usage: 'restart [seed]', summary: 'Reset the run in place at night one.' },
-  { verb: 'charge', usage: 'charge <0-100>', summary: 'Set the dawn flare charge.' },
-];
+  seed: {
+    usage: 'seed <code>',
+    summary: 'Reseed future random draws.',
+    run: seedCommand,
+  },
+  restart: {
+    usage: 'restart [seed]',
+    summary: 'Reset the run in place at night one.',
+    run: restartCommand,
+  },
+  charge: {
+    usage: 'charge <0-100>',
+    summary: 'Set the dawn flare charge.',
+    run: chargeCommand,
+  },
+};
 
 /** One player as `players`, `loadout`, and `state` report them. */
 interface PlayerSummary {
@@ -669,15 +765,15 @@ function stateData(context: DevContext): unknown {
 }
 
 function helpResult(): DevResult {
-  const output = DEV_COMMANDS.map(
-    (command) => `${command.usage.padEnd(10)} ${command.summary}`,
-  ).join('\n');
+  const output = Object.values(DEV_COMMANDS)
+    .map((command) => `${command.usage.padEnd(10)} ${command.summary}`)
+    .join('\n');
   return {
     ok: true,
     output,
     data: {
-      commands: DEV_COMMANDS.map((command) => ({
-        verb: command.verb,
+      commands: Object.entries(DEV_COMMANDS).map(([verb, command]) => ({
+        verb,
         usage: command.usage,
         summary: command.summary,
       })),
@@ -894,743 +990,711 @@ function reseed(world: WorldState, code: string): void {
   world.random = createRng(seedFromString(code));
 }
 
+function stateCommand(context: DevContext, _tokens: readonly string[]): DevResult {
+  return { ok: true, output: 'Room state.', data: stateData(context) };
+}
+function playersCommand(context: DevContext, _tokens: readonly string[]): DevResult {
+  const players = playerSummaries(context);
+  return { ok: true, output: `${players.length} player(s).`, data: { players } };
+}
+function enemiesCommand(context: DevContext, _tokens: readonly string[]): DevResult {
+  const enemies = context.world.enemies.map(enemySummary);
+  return { ok: true, output: `${enemies.length} enemy/enemies.`, data: { enemies } };
+}
+function cardsCommand(_context: DevContext, _tokens: readonly string[]): DevResult {
+  return {
+    ok: true,
+    output: `${CARDS.length} card(s).`,
+    data: {
+      cards: CARDS.map((card) => ({
+        id: card.id,
+        name: card.name,
+        tag: card.tag,
+        maxStacks: card.maxStacks,
+        description: card.description,
+      })),
+    },
+  };
+}
+function loadoutCommand(context: DevContext, _tokens: readonly string[]): DevResult {
+  const players = playerSummaries(context).map((player) => ({
+    id: player.id,
+    loadout: player.loadout,
+    weaponId: player.weaponId,
+    tag: player.tag,
+    picksRemaining: player.picksRemaining,
+    ready: player.ready,
+    stats: statsFor(player.loadout, CARDS, player.weaponId),
+  }));
+  return { ok: true, output: `${players.length} loadout(s).`, data: { players } };
+}
+function logCommand(context: DevContext, _tokens: readonly string[]): DevResult {
+  return {
+    ok: true,
+    output: `${context.log.entries().length} log entr(y/ies).`,
+    data: { entries: context.log.entries() },
+  };
+}
+function nightCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 2) {
+    return invalidArgs('Usage: night <1-10>.');
+  }
+  const { world } = context;
+  const night = parseIntegerToken(tokens[1]);
+  if (night === null || night < 1 || night > world.nights.length) {
+    return invalidArgs(`night must be an integer from 1 to ${world.nights.length}.`);
+  }
+  if (!jumpToNight(world, night)) {
+    return invalidPhase('The run has ended; start a new one first.');
+  }
+  return { ok: true, output: `Night ${night}.`, data: clockData(world) };
+}
+function skipCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 1) {
+    return invalidArgs('Usage: skip.');
+  }
+  const { world } = context;
+  if (world.ended) {
+    return invalidPhase('The run has ended.');
+  }
+  if (world.phase === NIGHT_PHASE.night) {
+    endNight(world);
+  } else if (world.phase === NIGHT_PHASE.dawn) {
+    autoPickPending(world, context.room.players.values());
+    startNextNight(world);
+  } else {
+    return invalidPhase('The run is not in a skippable phase.');
+  }
+  return { ok: true, output: skipOutput(world), data: clockData(world) };
+}
+function phaseCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 2) {
+    return invalidArgs('Usage: phase <night|dawn>.');
+  }
+  const target = tokens[1];
+  if (target !== 'night' && target !== 'dawn') {
+    return invalidArgs('phase must be "night" or "dawn".');
+  }
+
+  const { world } = context;
+  if (world.ended) {
+    return invalidPhase('The run has ended.');
+  }
+
+  if (target === 'dawn') {
+    if (world.phase === NIGHT_PHASE.night) {
+      endNight(world);
+    } else if (world.phase !== NIGHT_PHASE.dawn) {
+      return invalidPhase('The run is not in a phase that can become dawn.');
+    }
+  } else if (world.phase === NIGHT_PHASE.dawn) {
+    autoPickPending(world, context.room.players.values());
+    startNextNight(world);
+  } else if (world.phase !== NIGHT_PHASE.night) {
+    return invalidPhase('The run is not in a phase that can become night.');
+  }
+
+  return { ok: true, output: skipOutput(world), data: clockData(world) };
+}
+function clockCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 2) {
+    return invalidArgs('Usage: clock <seconds>.');
+  }
+  const seconds = parseNumberToken(tokens[1]);
+  if (seconds === null || seconds < 0 || seconds > 3600) {
+    return invalidArgs('clock must be a number of seconds from 0 to 3600.');
+  }
+
+  const { world } = context;
+  if (world.ended) {
+    return invalidPhase('The run has ended.');
+  }
+  if (world.phase === NIGHT_PHASE.night) {
+    world.nightRemainingMs = seconds * 1000;
+  } else if (world.phase === NIGHT_PHASE.dawn) {
+    world.dawnRemainingMs = seconds * 1000;
+  } else {
+    return invalidPhase('No clock is running in this phase.');
+  }
+
+  return {
+    ok: true,
+    output: `Clock set to ${Math.round(seconds * 1000)} ms.`,
+    data: clockData(world),
+  };
+}
+function pauseCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 2) {
+    return invalidArgs('Usage: pause <on|off>.');
+  }
+  const mode = tokens[1];
+  if (mode !== 'on' && mode !== 'off') {
+    return invalidArgs('pause must be "on" or "off".');
+  }
+
+  context.world.paused = mode === 'on';
+  return {
+    ok: true,
+    output: context.world.paused ? 'Paused.' : 'Running.',
+    data: { paused: context.world.paused },
+  };
+}
+function timescaleCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 2) {
+    return invalidArgs('Usage: timescale <0.25-4>.');
+  }
+  const scale = parseNumberToken(tokens[1]);
+  if (scale === null || scale < 0.25 || scale > 4) {
+    return invalidArgs('timescale must be a number from 0.25 to 4.');
+  }
+
+  context.world.timeScale = scale;
+  return {
+    ok: true,
+    output: `Time scale ${scale}.`,
+    data: { timeScale: scale },
+  };
+}
+function spawnCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 3) {
+    return invalidArgs('Usage: spawn <kind> <count>.');
+  }
+  const config = enemyForToken(tokens[1]);
+  if (config === undefined) {
+    return invalidArgs(`Unknown enemy kind "${tokens[1]}".`);
+  }
+  const count = parseIntegerToken(tokens[2]);
+  if (count === null || count < 1 || count > SPAWN_COUNT_MAX) {
+    return invalidArgs(`spawn count must be an integer from 1 to ${SPAWN_COUNT_MAX}.`);
+  }
+
+  const roster = [...context.room.players.values()];
+  let spawned = 0;
+  while (spawned < count) {
+    if (spawnEnemy(context.world, config.kind, roster) === null) {
+      break;
+    }
+    spawned += 1;
+  }
+  return spawnResult(context.world, config, spawned, count - spawned);
+}
+function spawnAtCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 4) {
+    return invalidArgs('Usage: spawnAt <kind> <x> <y>.');
+  }
+  const config = enemyForToken(tokens[1]);
+  if (config === undefined) {
+    return invalidArgs(`Unknown enemy kind "${tokens[1]}".`);
+  }
+  const x = parseNumberToken(tokens[2]);
+  const y = parseNumberToken(tokens[3]);
+  if (x === null || y === null || x < 0 || y < 0 || x > CAMPSITE.width || y > CAMPSITE.height) {
+    return invalidArgs(
+      `spawnAt must be inside the arena (0..${CAMPSITE.width}, 0..${CAMPSITE.height}).`,
+    );
+  }
+  const blocked = CAMPSITE.obstacles.some((obstacle) =>
+    circleIntersectsRect({ x, y }, config.radius, obstacle),
+  );
+  if (blocked) {
+    return invalidArgs('spawnAt must not be inside an obstacle.');
+  }
+  if (context.world.enemies.length >= MAX_ENEMIES) {
+    return invalidPhase(`The enemy cap of ${MAX_ENEMIES} is reached.`);
+  }
+
+  const enemy = spawnEnemyAt(context.world, config.kind, { x, y }, [
+    ...context.room.players.values(),
+  ]);
+  if (enemy === null) {
+    return invalidPhase('Could not spawn that enemy.');
+  }
+  return {
+    ok: true,
+    output: `Spawned ${config.id} at ${enemy.x}, ${enemy.y}.`,
+    data: {
+      enemyId: enemy.id,
+      kind: config.id,
+      kindNumber: config.kind,
+      x: enemy.x,
+      y: enemy.y,
+      hp: enemy.hp,
+      maxHp: enemy.maxHp,
+    },
+  };
+}
+function clearCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 1) {
+    return invalidArgs('Usage: clear.');
+  }
+  const before = {
+    enemies: context.world.enemies.length,
+    queued: context.world.spawnQueue.length,
+    projectiles: context.world.projectiles.length,
+  };
+  clearEnemies(context.world);
+  return {
+    ok: true,
+    output: `Cleared ${before.enemies} enemy/enemies and ${before.projectiles} glob(s).`,
+    data: { ...before, enemies: 0, queued: 0, projectiles: 0 },
+  };
+}
+function bossCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  const argument = tokens[1];
+  if (argument === 'gaunt') {
+    return { ok: false, error: 'unsupported', message: 'The Gaunt arrives in RM-5.' };
+  }
+  if (tokens.length < 2 || !BOSS_ARGUMENTS.some((allowed) => allowed === argument)) {
+    return invalidArgs(BOSS_USAGE);
+  }
+  const { world } = context;
+  if (world.ended) {
+    return invalidPhase('The run has ended.');
+  }
+  const boss = world.boss;
+
+  switch (argument) {
+    case 'warden': {
+      if (tokens.length !== 2) {
+        return invalidArgs(BOSS_USAGE);
+      }
+      if (world.night !== WARDEN_NIGHT) {
+        if (!jumpToNight(world, WARDEN_NIGHT)) {
+          return invalidPhase('The Warden cannot enter this run.');
+        }
+      } else if (boss === null && spawnBoss(world, WARDEN, world.simTimeMs) === null) {
+        return invalidPhase('No clear spawn point for the Warden.');
+      }
+      return {
+        ok: true,
+        output: 'Warden spawned.',
+        data: { night: world.night, boss: bossData(world) },
+      };
+    }
+
+    case 'hp': {
+      if (tokens.length !== 3) {
+        return invalidArgs(BOSS_USAGE);
+      }
+      if (boss === null) {
+        return invalidPhase('There is no boss in this room.');
+      }
+      const hp = parseIntegerToken(tokens[2]);
+      if (hp === null || hp < 1 || hp > MAX_BOSS_HP) {
+        return invalidArgs(`boss hp must be an integer from 1 to ${MAX_BOSS_HP}.`);
+      }
+      boss.hp = Math.min(hp, boss.maxHp);
+      // The sim normally applies the threshold on an accepted hit; a dev HP
+      // edit has no hit, so apply the same crossing here.
+      if (boss.phase === BOSS_PHASE.one && boss.hp <= boss.maxHp * WARDEN.phase2AtPct) {
+        forcePhaseTwo(world, boss, world.simTimeMs);
+      }
+      return {
+        ok: true,
+        output: `Warden HP ${boss.hp}.`,
+        data: { hp: boss.hp, boss: bossData(world) },
+      };
+    }
+
+    case 'phase': {
+      if (tokens.length !== 3) {
+        return invalidArgs(BOSS_USAGE);
+      }
+      if (boss === null) {
+        return invalidPhase('There is no boss in this room.');
+      }
+      const phase = tokens[2];
+      if (phase !== '1' && phase !== '2') {
+        return invalidArgs('boss phase must be "1" or "2".');
+      }
+      if (phase === '2') {
+        forcePhaseTwo(world, boss, world.simTimeMs);
+      } else {
+        forcePhaseOne(world, boss, world.simTimeMs);
+      }
+      return {
+        ok: true,
+        output: `Warden phase ${phase}.`,
+        data: { boss: bossData(world) },
+      };
+    }
+
+    case 'attack': {
+      if (tokens.length !== 3) {
+        return invalidArgs(BOSS_USAGE);
+      }
+      const token = tokens[2];
+      const kind = BOSS_ATTACKS.find((allowed) => allowed === token);
+      if (kind === undefined) {
+        return invalidArgs(`boss attack must be one of ${BOSS_ATTACKS.join(', ')}.`);
+      }
+      if (boss === null) {
+        return invalidPhase('There is no boss in this room.');
+      }
+      if (!startBossAttack(world, BOSS_ATTACK_KIND_BY_TOKEN[kind], world.simTimeMs)) {
+        return invalidPhase('The Warden cannot start that attack now.');
+      }
+      return {
+        ok: true,
+        output: `Warden ${kind} attack started.`,
+        data: {
+          attackId: boss.attackId,
+          attackKind: boss.attackKind,
+          boss: bossData(world),
+        },
+      };
+    }
+
+    case 'weakpoint': {
+      if (tokens.length !== 3) {
+        return invalidArgs(BOSS_USAGE);
+      }
+      const mode = tokens[2];
+      if (mode !== 'on' && mode !== 'off') {
+        return invalidArgs('boss weakpoint must be "on" or "off".');
+      }
+      if (boss === null) {
+        return invalidPhase('There is no boss in this room.');
+      }
+      boss.weakPointUntilMs = mode === 'on' ? world.simTimeMs + WARDEN.weakPointMs : 0;
+      return {
+        ok: true,
+        output: mode === 'on' ? 'Weak point exposed.' : 'Weak point closed.',
+        data: { boss: bossData(world) },
+      };
+    }
+
+    default:
+      return invalidArgs(BOSS_USAGE);
+  }
+}
+function healCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length > 2) {
+    return invalidArgs('Usage: heal [target].');
+  }
+  const target = resolveTarget(context, tokens[1]);
+  if (!target.ok) {
+    return target.result;
+  }
+  const state = ensurePlayer(context.world, target.player.id);
+  state.hp = statsFor(state.loadout, CARDS, state.weaponId).maxHp;
+  state.downed = false;
+  state.bleedoutMs = 0;
+  return {
+    ok: true,
+    output: `${target.player.displayName} healed to ${state.hp} HP.`,
+    data: playerEditData(target.player, state),
+  };
+}
+function downCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length > 2) {
+    return invalidArgs('Usage: down [target].');
+  }
+  const target = resolveTarget(context, tokens[1]);
+  if (!target.ok) {
+    return target.result;
+  }
+  const state = ensurePlayer(context.world, target.player.id);
+  forceDown(state, context.world.revive.bleedoutMs);
+  return {
+    ok: true,
+    output: `${target.player.displayName} downed.`,
+    data: playerEditData(target.player, state),
+  };
+}
+function reviveCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length > 2) {
+    return invalidArgs('Usage: revive [target].');
+  }
+  const target = resolveTarget(context, tokens[1]);
+  if (!target.ok) {
+    return target.result;
+  }
+  const state = ensurePlayer(context.world, target.player.id);
+  state.downed = false;
+  state.hp = Math.floor(
+    statsFor(state.loadout, CARDS, state.weaponId).maxHp * context.world.run.reviveHpPercent,
+  );
+  state.bleedoutMs = 0;
+  return {
+    ok: true,
+    output: `${target.player.displayName} revived at ${state.hp} HP.`,
+    data: playerEditData(target.player, state),
+  };
+}
+function bleedoutCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length < 2 || tokens.length > 3) {
+    return invalidArgs('Usage: bleedout <0-20> [target].');
+  }
+  const seconds = parseNumberToken(tokens[1]);
+  if (seconds === null || seconds < 0 || seconds > 20) {
+    return invalidArgs('bleedout must be a number of seconds from 0 to 20.');
+  }
+  const target = resolveTarget(context, tokens[2]);
+  if (!target.ok) {
+    return target.result;
+  }
+  const state = ensurePlayer(context.world, target.player.id);
+  if (seconds > 0) {
+    forceDown(state, Math.round(seconds * 1000));
+  } else {
+    state.bleedoutMs = 0;
+  }
+  return {
+    ok: true,
+    output: `${target.player.displayName} bleedout ${state.bleedoutMs} ms.`,
+    data: playerEditData(target.player, state),
+  };
+}
+function hpCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length < 2 || tokens.length > 3) {
+    return invalidArgs(`Usage: hp <0-${MAX_HP}> [target].`);
+  }
+  const value = parseNumberToken(tokens[1]);
+  if (value === null || value < 0 || value > MAX_HP) {
+    return invalidArgs(`hp must be a number from 0 to ${MAX_HP}.`);
+  }
+  const target = resolveTarget(context, tokens[2]);
+  if (!target.ok) {
+    return target.result;
+  }
+  const state = ensurePlayer(context.world, target.player.id);
+  if (value <= 0) {
+    forceDown(state, context.world.revive.bleedoutMs);
+  } else {
+    state.hp = value;
+    state.downed = false;
+    state.bleedoutMs = 0;
+  }
+  return {
+    ok: true,
+    output: `${target.player.displayName} hp ${state.hp}.`,
+    data: playerEditData(target.player, state),
+  };
+}
+function teleportCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length < 3 || tokens.length > 4) {
+    return invalidArgs('Usage: teleport <x> <y> [target].');
+  }
+  const x = parseNumberToken(tokens[1]);
+  const y = parseNumberToken(tokens[2]);
+  if (x === null || y === null) {
+    return invalidArgs('teleport coordinates must be numbers.');
+  }
+  const target = resolveTarget(context, tokens[3]);
+  if (!target.ok) {
+    return target.result;
+  }
+
+  const point = clampCircleToArena({ x, y }, PLAYER_RADIUS_PX, CAMPSITE.width, CAMPSITE.height);
+  target.player.x = point.x;
+  target.player.y = point.y;
+  return {
+    ok: true,
+    output: `${target.player.displayName} moved to ${point.x}, ${point.y}.`,
+    data: { playerId: target.player.id, x: point.x, y: point.y },
+  };
+}
+function invulnCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length < 2 || tokens.length > 3) {
+    return invalidArgs('Usage: invuln <on|off> [target].');
+  }
+  const mode = tokens[1];
+  if (mode !== 'on' && mode !== 'off') {
+    return invalidArgs('invuln must be "on" or "off".');
+  }
+  const target = resolveTarget(context, tokens[2]);
+  if (!target.ok) {
+    return target.result;
+  }
+  const state = ensurePlayer(context.world, target.player.id);
+  const on = mode === 'on';
+  state.invulnerable = on;
+  return {
+    ok: true,
+    output: `${target.player.displayName} invulnerable ${on ? 'on' : 'off'}.`,
+    data: { ...playerEditData(target.player, state), on },
+  };
+}
+function cardCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length < 2 || tokens.length > 3) {
+    return invalidArgs('Usage: card <id> [target].');
+  }
+  const card = CARDS.find((candidate) => candidate.id === tokens[1]);
+  if (card === undefined) {
+    return invalidArgs(`Unknown card "${tokens[1]}".`);
+  }
+  const target = resolveTarget(context, tokens[2]);
+  if (!target.ok) {
+    return target.result;
+  }
+  const state = ensurePlayer(context.world, target.player.id);
+  const stacks = state.loadout[card.id] ?? 0;
+  if (stacks >= card.maxStacks) {
+    return invalidPhase(`${card.id} is already at ${card.maxStacks} stack(s).`);
+  }
+  if (!applyPickedCard(state, card.id)) {
+    return invalidPhase(`${card.id} could not be applied.`);
+  }
+  return {
+    ok: true,
+    output: `${target.player.displayName} gained ${card.id} (${stacks + 1}/${card.maxStacks}).`,
+    data: {
+      playerId: target.player.id,
+      cardId: card.id,
+      stacks: stacks + 1,
+      tag: card.tag,
+    },
+  };
+}
+function weaponCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 2) {
+    return invalidArgs('Usage: weapon <id>.');
+  }
+  const weaponId = tokens[1] ?? '';
+  const weapon = weaponById(weaponId);
+  if (weapon === undefined) {
+    const ids = WEAPONS.map((candidate) => candidate.id).join(', ');
+    return invalidArgs(`Unknown weapon "${weaponId}". Valid weapon IDs: ${ids}.`);
+  }
+  const player = context.room.players.get(context.playerId);
+  if (player === undefined) {
+    return invalidArgs('The calling player is not in the room.');
+  }
+  const state = ensurePlayer(context.world, player.id);
+  state.weaponId = weapon.id;
+  return {
+    ok: true,
+    output: `${player.displayName} equipped ${weapon.id}.`,
+    data: {
+      playerId: player.id,
+      weaponId: weapon.id,
+      wireId: weapon.wireId,
+      name: weapon.name,
+    },
+  };
+}
+function clearCardsCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length > 2) {
+    return invalidArgs('Usage: clearCards [target].');
+  }
+  const target = resolveTarget(context, tokens[1]);
+  if (!target.ok) {
+    return target.result;
+  }
+  const state = ensurePlayer(context.world, target.player.id);
+  state.loadout = {};
+  state.weaponId = DEFAULT_WEAPON_ID;
+  state.tag = 0;
+  state.offer = [];
+  state.picksRemaining = 0;
+  state.ready = false;
+  return {
+    ok: true,
+    output: `${target.player.displayName} loadout cleared.`,
+    data: playerEditData(target.player, state),
+  };
+}
+function embersCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length < 2 || tokens.length > 3) {
+    return invalidArgs(`Usage: embers <0-${EMBER.carryCap}> [target].`);
+  }
+  const value = parseIntegerToken(tokens[1]);
+  if (value === null || value > EMBER.carryCap) {
+    return invalidArgs(`embers must be an integer from 0 to ${EMBER.carryCap}.`);
+  }
+  const target = resolveTarget(context, tokens[2]);
+  if (!target.ok) {
+    return target.result;
+  }
+  const state = ensurePlayer(context.world, target.player.id);
+  state.embers = value;
+  return {
+    ok: true,
+    output: `${target.player.displayName} carries ${state.embers} ember(s).`,
+    data: playerEditData(target.player, state),
+  };
+}
+function collisionCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 2) {
+    return invalidArgs('Usage: collision <on|off>.');
+  }
+  const mode = tokens[1];
+  if (mode !== 'on' && mode !== 'off') {
+    return invalidArgs('collision must be "on" or "off".');
+  }
+  context.world.collisionEnabled = mode === 'on';
+  return {
+    ok: true,
+    output: `Collision ${mode}.`,
+    data: { collisionEnabled: context.world.collisionEnabled },
+  };
+}
+function seedCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 2) {
+    return invalidArgs('Usage: seed <code>.');
+  }
+  const code = tokens[1] ?? '';
+  if (!validSeedCode(code)) {
+    return invalidArgs(`seed must be 1 to ${SEED_CODE_MAX} characters.`);
+  }
+  reseed(context.world, code);
+  return {
+    ok: true,
+    output: `Seed "${code}".`,
+    data: { seed: context.world.seed },
+  };
+}
+function chargeCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length !== 2) {
+    return invalidArgs('Usage: charge <0-100>.');
+  }
+  const charge = parseIntegerToken(tokens[1]);
+  if (charge === null || charge < 0 || charge > 100) {
+    return invalidArgs('charge must be an integer from 0 to 100.');
+  }
+  context.world.flareCharge = charge;
+  context.world.flareLastStokerId = null;
+  return {
+    ok: true,
+    output: `Charge set to ${charge}.`,
+    data: { flareCharge: charge },
+  };
+}
+function restartCommand(context: DevContext, tokens: readonly string[]): DevResult {
+  if (tokens.length > 2) {
+    return invalidArgs('Usage: restart [seed].');
+  }
+  const code = tokens.length === 2 ? (tokens[1] ?? '') : context.world.seed;
+  if (!validSeedCode(code)) {
+    return invalidArgs(`restart seed must be 1 to ${SEED_CODE_MAX} characters.`);
+  }
+
+  reseed(context.world, code);
+  restartRun(context.world, [...context.room.players.values()]);
+  return {
+    ok: true,
+    output: `Restarted at night 1 on seed "${code}".`,
+    data: { ...clockData(context.world), seed: code },
+  };
+}
+
 /**
- * Runs one allowlisted command against live server state. Every implemented
- * verb returns `data`; an unknown verb returns `unknown_command` and never
- * mutates the world.
+ * Runs one allowlisted command against live server state via the verb-keyed
+ * `DEV_COMMANDS` table. Every implemented verb returns `data`; an unknown
+ * verb returns `unknown_command` and never mutates the world.
  */
 export function executeDevCommand(command: string, context: DevContext): DevResult {
   const tokens = commandTokens(command);
   const verb = tokens[0] ?? '';
 
-  switch (verb) {
-    case 'help':
-      return helpResult();
-
-    case 'state':
-      return { ok: true, output: 'Room state.', data: stateData(context) };
-
-    case 'players': {
-      const players = playerSummaries(context);
-      return { ok: true, output: `${players.length} player(s).`, data: { players } };
-    }
-
-    case 'enemies': {
-      const enemies = context.world.enemies.map(enemySummary);
-      return { ok: true, output: `${enemies.length} enemy/enemies.`, data: { enemies } };
-    }
-
-    case 'cards':
-      return {
-        ok: true,
-        output: `${CARDS.length} card(s).`,
-        data: {
-          cards: CARDS.map((card) => ({
-            id: card.id,
-            name: card.name,
-            tag: card.tag,
-            maxStacks: card.maxStacks,
-            description: card.description,
-          })),
-        },
-      };
-
-    case 'loadout': {
-      const players = playerSummaries(context).map((player) => ({
-        id: player.id,
-        loadout: player.loadout,
-        weaponId: player.weaponId,
-        tag: player.tag,
-        picksRemaining: player.picksRemaining,
-        ready: player.ready,
-        stats: statsFor(player.loadout, CARDS, player.weaponId),
-      }));
-      return { ok: true, output: `${players.length} loadout(s).`, data: { players } };
-    }
-
-    case 'log':
-      return {
-        ok: true,
-        output: `${context.log.entries().length} log entr(y/ies).`,
-        data: { entries: context.log.entries() },
-      };
-
-    case 'night': {
-      if (tokens.length !== 2) {
-        return invalidArgs('Usage: night <1-10>.');
-      }
-      const { world } = context;
-      const night = parseIntegerToken(tokens[1]);
-      if (night === null || night < 1 || night > world.nights.length) {
-        return invalidArgs(`night must be an integer from 1 to ${world.nights.length}.`);
-      }
-      if (!jumpToNight(world, night)) {
-        return invalidPhase('The run has ended; start a new one first.');
-      }
-      return { ok: true, output: `Night ${night}.`, data: clockData(world) };
-    }
-
-    case 'skip': {
-      if (tokens.length !== 1) {
-        return invalidArgs('Usage: skip.');
-      }
-      const { world } = context;
-      if (world.ended) {
-        return invalidPhase('The run has ended.');
-      }
-      if (world.phase === NIGHT_PHASE.night) {
-        endNight(world);
-      } else if (world.phase === NIGHT_PHASE.dawn) {
-        autoPickPending(world, context.room.players.values());
-        startNextNight(world);
-      } else {
-        return invalidPhase('The run is not in a skippable phase.');
-      }
-      return { ok: true, output: skipOutput(world), data: clockData(world) };
-    }
-
-    case 'phase': {
-      if (tokens.length !== 2) {
-        return invalidArgs('Usage: phase <night|dawn>.');
-      }
-      const target = tokens[1];
-      if (target !== 'night' && target !== 'dawn') {
-        return invalidArgs('phase must be "night" or "dawn".');
-      }
-
-      const { world } = context;
-      if (world.ended) {
-        return invalidPhase('The run has ended.');
-      }
-
-      if (target === 'dawn') {
-        if (world.phase === NIGHT_PHASE.night) {
-          endNight(world);
-        } else if (world.phase !== NIGHT_PHASE.dawn) {
-          return invalidPhase('The run is not in a phase that can become dawn.');
-        }
-      } else if (world.phase === NIGHT_PHASE.dawn) {
-        autoPickPending(world, context.room.players.values());
-        startNextNight(world);
-      } else if (world.phase !== NIGHT_PHASE.night) {
-        return invalidPhase('The run is not in a phase that can become night.');
-      }
-
-      return { ok: true, output: skipOutput(world), data: clockData(world) };
-    }
-
-    case 'clock': {
-      if (tokens.length !== 2) {
-        return invalidArgs('Usage: clock <seconds>.');
-      }
-      const seconds = parseNumberToken(tokens[1]);
-      if (seconds === null || seconds < 0 || seconds > 3600) {
-        return invalidArgs('clock must be a number of seconds from 0 to 3600.');
-      }
-
-      const { world } = context;
-      if (world.ended) {
-        return invalidPhase('The run has ended.');
-      }
-      if (world.phase === NIGHT_PHASE.night) {
-        world.nightRemainingMs = seconds * 1000;
-      } else if (world.phase === NIGHT_PHASE.dawn) {
-        world.dawnRemainingMs = seconds * 1000;
-      } else {
-        return invalidPhase('No clock is running in this phase.');
-      }
-
-      return {
-        ok: true,
-        output: `Clock set to ${Math.round(seconds * 1000)} ms.`,
-        data: clockData(world),
-      };
-    }
-
-    case 'pause': {
-      if (tokens.length !== 2) {
-        return invalidArgs('Usage: pause <on|off>.');
-      }
-      const mode = tokens[1];
-      if (mode !== 'on' && mode !== 'off') {
-        return invalidArgs('pause must be "on" or "off".');
-      }
-
-      context.world.paused = mode === 'on';
-      return {
-        ok: true,
-        output: context.world.paused ? 'Paused.' : 'Running.',
-        data: { paused: context.world.paused },
-      };
-    }
-
-    case 'timescale': {
-      if (tokens.length !== 2) {
-        return invalidArgs('Usage: timescale <0.25-4>.');
-      }
-      const scale = parseNumberToken(tokens[1]);
-      if (scale === null || scale < 0.25 || scale > 4) {
-        return invalidArgs('timescale must be a number from 0.25 to 4.');
-      }
-
-      context.world.timeScale = scale;
-      return {
-        ok: true,
-        output: `Time scale ${scale}.`,
-        data: { timeScale: scale },
-      };
-    }
-
-    case 'spawn': {
-      if (tokens.length !== 3) {
-        return invalidArgs('Usage: spawn <kind> <count>.');
-      }
-      const config = enemyForToken(tokens[1]);
-      if (config === undefined) {
-        return invalidArgs(`Unknown enemy kind "${tokens[1]}".`);
-      }
-      const count = parseIntegerToken(tokens[2]);
-      if (count === null || count < 1 || count > SPAWN_COUNT_MAX) {
-        return invalidArgs(`spawn count must be an integer from 1 to ${SPAWN_COUNT_MAX}.`);
-      }
-
-      const roster = [...context.room.players.values()];
-      let spawned = 0;
-      while (spawned < count) {
-        if (spawnEnemy(context.world, config.kind, roster) === null) {
-          break;
-        }
-        spawned += 1;
-      }
-      return spawnResult(context.world, config, spawned, count - spawned);
-    }
-
-    case 'spawnAt': {
-      if (tokens.length !== 4) {
-        return invalidArgs('Usage: spawnAt <kind> <x> <y>.');
-      }
-      const config = enemyForToken(tokens[1]);
-      if (config === undefined) {
-        return invalidArgs(`Unknown enemy kind "${tokens[1]}".`);
-      }
-      const x = parseNumberToken(tokens[2]);
-      const y = parseNumberToken(tokens[3]);
-      if (x === null || y === null || x < 0 || y < 0 || x > CAMPSITE.width || y > CAMPSITE.height) {
-        return invalidArgs(
-          `spawnAt must be inside the arena (0..${CAMPSITE.width}, 0..${CAMPSITE.height}).`,
-        );
-      }
-      const blocked = CAMPSITE.obstacles.some((obstacle) =>
-        circleIntersectsRect({ x, y }, config.radius, obstacle),
-      );
-      if (blocked) {
-        return invalidArgs('spawnAt must not be inside an obstacle.');
-      }
-      if (context.world.enemies.length >= MAX_ENEMIES) {
-        return invalidPhase(`The enemy cap of ${MAX_ENEMIES} is reached.`);
-      }
-
-      const enemy = spawnEnemyAt(context.world, config.kind, { x, y }, [
-        ...context.room.players.values(),
-      ]);
-      if (enemy === null) {
-        return invalidPhase('Could not spawn that enemy.');
-      }
-      return {
-        ok: true,
-        output: `Spawned ${config.id} at ${enemy.x}, ${enemy.y}.`,
-        data: {
-          enemyId: enemy.id,
-          kind: config.id,
-          kindNumber: config.kind,
-          x: enemy.x,
-          y: enemy.y,
-          hp: enemy.hp,
-          maxHp: enemy.maxHp,
-        },
-      };
-    }
-
-    case 'clear': {
-      if (tokens.length !== 1) {
-        return invalidArgs('Usage: clear.');
-      }
-      const before = {
-        enemies: context.world.enemies.length,
-        queued: context.world.spawnQueue.length,
-        projectiles: context.world.projectiles.length,
-      };
-      clearEnemies(context.world);
-      return {
-        ok: true,
-        output: `Cleared ${before.enemies} enemy/enemies and ${before.projectiles} glob(s).`,
-        data: { ...before, enemies: 0, queued: 0, projectiles: 0 },
-      };
-    }
-
-    case 'boss': {
-      const argument = tokens[1];
-      if (argument === 'gaunt') {
-        return { ok: false, error: 'unsupported', message: 'The Gaunt arrives in RM-5.' };
-      }
-      if (tokens.length < 2 || !BOSS_ARGUMENTS.some((allowed) => allowed === argument)) {
-        return invalidArgs(BOSS_USAGE);
-      }
-      const { world } = context;
-      if (world.ended) {
-        return invalidPhase('The run has ended.');
-      }
-      const boss = world.boss;
-
-      switch (argument) {
-        case 'warden': {
-          if (tokens.length !== 2) {
-            return invalidArgs(BOSS_USAGE);
-          }
-          if (world.night !== WARDEN_NIGHT) {
-            if (!jumpToNight(world, WARDEN_NIGHT)) {
-              return invalidPhase('The Warden cannot enter this run.');
-            }
-          } else if (boss === null && spawnBoss(world, WARDEN, world.simTimeMs) === null) {
-            return invalidPhase('No clear spawn point for the Warden.');
-          }
-          return {
-            ok: true,
-            output: 'Warden spawned.',
-            data: { night: world.night, boss: bossData(world) },
-          };
-        }
-
-        case 'hp': {
-          if (tokens.length !== 3) {
-            return invalidArgs(BOSS_USAGE);
-          }
-          if (boss === null) {
-            return invalidPhase('There is no boss in this room.');
-          }
-          const hp = parseIntegerToken(tokens[2]);
-          if (hp === null || hp < 1 || hp > MAX_BOSS_HP) {
-            return invalidArgs(`boss hp must be an integer from 1 to ${MAX_BOSS_HP}.`);
-          }
-          boss.hp = Math.min(hp, boss.maxHp);
-          // The sim normally applies the threshold on an accepted hit; a dev HP
-          // edit has no hit, so apply the same crossing here.
-          if (boss.phase === BOSS_PHASE.one && boss.hp <= boss.maxHp * WARDEN.phase2AtPct) {
-            forcePhaseTwo(world, boss, world.simTimeMs);
-          }
-          return {
-            ok: true,
-            output: `Warden HP ${boss.hp}.`,
-            data: { hp: boss.hp, boss: bossData(world) },
-          };
-        }
-
-        case 'phase': {
-          if (tokens.length !== 3) {
-            return invalidArgs(BOSS_USAGE);
-          }
-          if (boss === null) {
-            return invalidPhase('There is no boss in this room.');
-          }
-          const phase = tokens[2];
-          if (phase !== '1' && phase !== '2') {
-            return invalidArgs('boss phase must be "1" or "2".');
-          }
-          if (phase === '2') {
-            forcePhaseTwo(world, boss, world.simTimeMs);
-          } else {
-            forcePhaseOne(world, boss, world.simTimeMs);
-          }
-          return {
-            ok: true,
-            output: `Warden phase ${phase}.`,
-            data: { boss: bossData(world) },
-          };
-        }
-
-        case 'attack': {
-          if (tokens.length !== 3) {
-            return invalidArgs(BOSS_USAGE);
-          }
-          const token = tokens[2];
-          const kind = BOSS_ATTACKS.find((allowed) => allowed === token);
-          if (kind === undefined) {
-            return invalidArgs(`boss attack must be one of ${BOSS_ATTACKS.join(', ')}.`);
-          }
-          if (boss === null) {
-            return invalidPhase('There is no boss in this room.');
-          }
-          if (!startBossAttack(world, BOSS_ATTACK_KIND_BY_TOKEN[kind], world.simTimeMs)) {
-            return invalidPhase('The Warden cannot start that attack now.');
-          }
-          return {
-            ok: true,
-            output: `Warden ${kind} attack started.`,
-            data: {
-              attackId: boss.attackId,
-              attackKind: boss.attackKind,
-              boss: bossData(world),
-            },
-          };
-        }
-
-        case 'weakpoint': {
-          if (tokens.length !== 3) {
-            return invalidArgs(BOSS_USAGE);
-          }
-          const mode = tokens[2];
-          if (mode !== 'on' && mode !== 'off') {
-            return invalidArgs('boss weakpoint must be "on" or "off".');
-          }
-          if (boss === null) {
-            return invalidPhase('There is no boss in this room.');
-          }
-          boss.weakPointUntilMs = mode === 'on' ? world.simTimeMs + WARDEN.weakPointMs : 0;
-          return {
-            ok: true,
-            output: mode === 'on' ? 'Weak point exposed.' : 'Weak point closed.',
-            data: { boss: bossData(world) },
-          };
-        }
-
-        default:
-          return invalidArgs(BOSS_USAGE);
-      }
-    }
-
-    case 'set':
-      return setField(context, tokens);
-
-    case 'heal': {
-      if (tokens.length > 2) {
-        return invalidArgs('Usage: heal [target].');
-      }
-      const target = resolveTarget(context, tokens[1]);
-      if (!target.ok) {
-        return target.result;
-      }
-      const state = ensurePlayer(context.world, target.player.id);
-      state.hp = statsFor(state.loadout, CARDS, state.weaponId).maxHp;
-      state.downed = false;
-      state.bleedoutMs = 0;
-      return {
-        ok: true,
-        output: `${target.player.displayName} healed to ${state.hp} HP.`,
-        data: playerEditData(target.player, state),
-      };
-    }
-
-    case 'down': {
-      if (tokens.length > 2) {
-        return invalidArgs('Usage: down [target].');
-      }
-      const target = resolveTarget(context, tokens[1]);
-      if (!target.ok) {
-        return target.result;
-      }
-      const state = ensurePlayer(context.world, target.player.id);
-      forceDown(state, context.world.revive.bleedoutMs);
-      return {
-        ok: true,
-        output: `${target.player.displayName} downed.`,
-        data: playerEditData(target.player, state),
-      };
-    }
-
-    case 'revive': {
-      if (tokens.length > 2) {
-        return invalidArgs('Usage: revive [target].');
-      }
-      const target = resolveTarget(context, tokens[1]);
-      if (!target.ok) {
-        return target.result;
-      }
-      const state = ensurePlayer(context.world, target.player.id);
-      state.downed = false;
-      state.hp = Math.floor(
-        statsFor(state.loadout, CARDS, state.weaponId).maxHp * context.world.run.reviveHpPercent,
-      );
-      state.bleedoutMs = 0;
-      return {
-        ok: true,
-        output: `${target.player.displayName} revived at ${state.hp} HP.`,
-        data: playerEditData(target.player, state),
-      };
-    }
-
-    case 'bleedout': {
-      if (tokens.length < 2 || tokens.length > 3) {
-        return invalidArgs('Usage: bleedout <0-20> [target].');
-      }
-      const seconds = parseNumberToken(tokens[1]);
-      if (seconds === null || seconds < 0 || seconds > 20) {
-        return invalidArgs('bleedout must be a number of seconds from 0 to 20.');
-      }
-      const target = resolveTarget(context, tokens[2]);
-      if (!target.ok) {
-        return target.result;
-      }
-      const state = ensurePlayer(context.world, target.player.id);
-      if (seconds > 0) {
-        forceDown(state, Math.round(seconds * 1000));
-      } else {
-        state.bleedoutMs = 0;
-      }
-      return {
-        ok: true,
-        output: `${target.player.displayName} bleedout ${state.bleedoutMs} ms.`,
-        data: playerEditData(target.player, state),
-      };
-    }
-
-    case 'hp': {
-      if (tokens.length < 2 || tokens.length > 3) {
-        return invalidArgs(`Usage: hp <0-${MAX_HP}> [target].`);
-      }
-      const value = parseNumberToken(tokens[1]);
-      if (value === null || value < 0 || value > MAX_HP) {
-        return invalidArgs(`hp must be a number from 0 to ${MAX_HP}.`);
-      }
-      const target = resolveTarget(context, tokens[2]);
-      if (!target.ok) {
-        return target.result;
-      }
-      const state = ensurePlayer(context.world, target.player.id);
-      if (value <= 0) {
-        forceDown(state, context.world.revive.bleedoutMs);
-      } else {
-        state.hp = value;
-        state.downed = false;
-        state.bleedoutMs = 0;
-      }
-      return {
-        ok: true,
-        output: `${target.player.displayName} hp ${state.hp}.`,
-        data: playerEditData(target.player, state),
-      };
-    }
-
-    case 'teleport': {
-      if (tokens.length < 3 || tokens.length > 4) {
-        return invalidArgs('Usage: teleport <x> <y> [target].');
-      }
-      const x = parseNumberToken(tokens[1]);
-      const y = parseNumberToken(tokens[2]);
-      if (x === null || y === null) {
-        return invalidArgs('teleport coordinates must be numbers.');
-      }
-      const target = resolveTarget(context, tokens[3]);
-      if (!target.ok) {
-        return target.result;
-      }
-
-      const point = clampCircleToArena({ x, y }, PLAYER_RADIUS_PX, CAMPSITE.width, CAMPSITE.height);
-      target.player.x = point.x;
-      target.player.y = point.y;
-      return {
-        ok: true,
-        output: `${target.player.displayName} moved to ${point.x}, ${point.y}.`,
-        data: { playerId: target.player.id, x: point.x, y: point.y },
-      };
-    }
-
-    case 'invuln': {
-      if (tokens.length < 2 || tokens.length > 3) {
-        return invalidArgs('Usage: invuln <on|off> [target].');
-      }
-      const mode = tokens[1];
-      if (mode !== 'on' && mode !== 'off') {
-        return invalidArgs('invuln must be "on" or "off".');
-      }
-      const target = resolveTarget(context, tokens[2]);
-      if (!target.ok) {
-        return target.result;
-      }
-      const state = ensurePlayer(context.world, target.player.id);
-      const on = mode === 'on';
-      state.invulnerable = on;
-      return {
-        ok: true,
-        output: `${target.player.displayName} invulnerable ${on ? 'on' : 'off'}.`,
-        data: { ...playerEditData(target.player, state), on },
-      };
-    }
-
-    case 'card': {
-      if (tokens.length < 2 || tokens.length > 3) {
-        return invalidArgs('Usage: card <id> [target].');
-      }
-      const card = CARDS.find((candidate) => candidate.id === tokens[1]);
-      if (card === undefined) {
-        return invalidArgs(`Unknown card "${tokens[1]}".`);
-      }
-      const target = resolveTarget(context, tokens[2]);
-      if (!target.ok) {
-        return target.result;
-      }
-      const state = ensurePlayer(context.world, target.player.id);
-      const stacks = state.loadout[card.id] ?? 0;
-      if (stacks >= card.maxStacks) {
-        return invalidPhase(`${card.id} is already at ${card.maxStacks} stack(s).`);
-      }
-      if (!applyPickedCard(state, card.id)) {
-        return invalidPhase(`${card.id} could not be applied.`);
-      }
-      return {
-        ok: true,
-        output: `${target.player.displayName} gained ${card.id} (${stacks + 1}/${card.maxStacks}).`,
-        data: {
-          playerId: target.player.id,
-          cardId: card.id,
-          stacks: stacks + 1,
-          tag: card.tag,
-        },
-      };
-    }
-
-    case 'weapon': {
-      if (tokens.length !== 2) {
-        return invalidArgs('Usage: weapon <id>.');
-      }
-      const weaponId = tokens[1] ?? '';
-      const weapon = weaponById(weaponId);
-      if (weapon === undefined) {
-        const ids = WEAPONS.map((candidate) => candidate.id).join(', ');
-        return invalidArgs(`Unknown weapon "${weaponId}". Valid weapon IDs: ${ids}.`);
-      }
-      const player = context.room.players.get(context.playerId);
-      if (player === undefined) {
-        return invalidArgs('The calling player is not in the room.');
-      }
-      const state = ensurePlayer(context.world, player.id);
-      state.weaponId = weapon.id;
-      return {
-        ok: true,
-        output: `${player.displayName} equipped ${weapon.id}.`,
-        data: {
-          playerId: player.id,
-          weaponId: weapon.id,
-          wireId: weapon.wireId,
-          name: weapon.name,
-        },
-      };
-    }
-
-    case 'clearCards': {
-      if (tokens.length > 2) {
-        return invalidArgs('Usage: clearCards [target].');
-      }
-      const target = resolveTarget(context, tokens[1]);
-      if (!target.ok) {
-        return target.result;
-      }
-      const state = ensurePlayer(context.world, target.player.id);
-      state.loadout = {};
-      state.weaponId = DEFAULT_WEAPON_ID;
-      state.tag = 0;
-      state.offer = [];
-      state.picksRemaining = 0;
-      state.ready = false;
-      return {
-        ok: true,
-        output: `${target.player.displayName} loadout cleared.`,
-        data: playerEditData(target.player, state),
-      };
-    }
-
-    case 'embers': {
-      if (tokens.length < 2 || tokens.length > 3) {
-        return invalidArgs(`Usage: embers <0-${EMBER.carryCap}> [target].`);
-      }
-      const value = parseIntegerToken(tokens[1]);
-      if (value === null || value > EMBER.carryCap) {
-        return invalidArgs(`embers must be an integer from 0 to ${EMBER.carryCap}.`);
-      }
-      const target = resolveTarget(context, tokens[2]);
-      if (!target.ok) {
-        return target.result;
-      }
-      const state = ensurePlayer(context.world, target.player.id);
-      state.embers = value;
-      return {
-        ok: true,
-        output: `${target.player.displayName} carries ${state.embers} ember(s).`,
-        data: playerEditData(target.player, state),
-      };
-    }
-
-    case 'collision': {
-      if (tokens.length !== 2) {
-        return invalidArgs('Usage: collision <on|off>.');
-      }
-      const mode = tokens[1];
-      if (mode !== 'on' && mode !== 'off') {
-        return invalidArgs('collision must be "on" or "off".');
-      }
-      context.world.collisionEnabled = mode === 'on';
-      return {
-        ok: true,
-        output: `Collision ${mode}.`,
-        data: { collisionEnabled: context.world.collisionEnabled },
-      };
-    }
-
-    case 'seed': {
-      if (tokens.length !== 2) {
-        return invalidArgs('Usage: seed <code>.');
-      }
-      const code = tokens[1] ?? '';
-      if (!validSeedCode(code)) {
-        return invalidArgs(`seed must be 1 to ${SEED_CODE_MAX} characters.`);
-      }
-      reseed(context.world, code);
-      return {
-        ok: true,
-        output: `Seed "${code}".`,
-        data: { seed: context.world.seed },
-      };
-    }
-
-    case 'charge': {
-      if (tokens.length !== 2) {
-        return invalidArgs('Usage: charge <0-100>.');
-      }
-      const charge = parseIntegerToken(tokens[1]);
-      if (charge === null || charge < 0 || charge > 100) {
-        return invalidArgs('charge must be an integer from 0 to 100.');
-      }
-      context.world.flareCharge = charge;
-      context.world.flareLastStokerId = null;
-      return {
-        ok: true,
-        output: `Charge set to ${charge}.`,
-        data: { flareCharge: charge },
-      };
-    }
-
-    case 'restart': {
-      if (tokens.length > 2) {
-        return invalidArgs('Usage: restart [seed].');
-      }
-      const code = tokens.length === 2 ? (tokens[1] ?? '') : context.world.seed;
-      if (!validSeedCode(code)) {
-        return invalidArgs(`restart seed must be 1 to ${SEED_CODE_MAX} characters.`);
-      }
-
-      reseed(context.world, code);
-      restartRun(context.world, [...context.room.players.values()]);
-      return {
-        ok: true,
-        output: `Restarted at night 1 on seed "${code}".`,
-        data: { ...clockData(context.world), seed: code },
-      };
-    }
-
-    default:
-      return {
-        ok: false,
-        error: 'unknown_command',
-        message: `Unknown dev command "${verb}". Run "help" for the list.`,
-      };
+  const run = DEV_COMMANDS[verb]?.run;
+  if (run === undefined) {
+    return {
+      ok: false,
+      error: 'unknown_command',
+      message: `Unknown dev command "${verb}". Run "help" for the list.`,
+    };
   }
+  return run(context, tokens);
 }

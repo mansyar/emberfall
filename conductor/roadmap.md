@@ -33,11 +33,6 @@
 | RM-17  | Settings, three difficulty presets, and solo pause                | feature | medium   | RM-15                       | —     | user   |
 | RM-19  | Run history and the end-of-run summary                            | feature | medium   | —                           | —     | user   |
 | RM-7   | Balance and onboarding pass                                       | chore   | medium   | RM-22, RM-5, RM-21, RM-17   | —     | user   |
-| RM-25  | Split render/combat.ts: arena construction from combat FX geometry | refactor | medium   | —                           | —     | user   |
-| RM-26  | Split game-types.ts type hub into core and visuals                  | refactor | medium   | —                           | —     | user   |
-| RM-27  | Replace dev.ts verb switches with a command table                   | refactor | medium   | —                           | —     | user   |
-| RM-28  | Split oversized test files by subject                               | refactor | medium   | —                           | —     | user   |
-| RM-29  | Remove dead exports: constants and content schemas                  | refactor | medium   | —                           | —     | user   |
 | RM-18  | Ping wheel: Help / Here / Danger / Nice                           | feature | low      | —                           | —     | user   |
 | RM-20  | PWA install: manifest, icons, and offline shell                   | chore   | low      | —                           | —     | user   |
 | RM-9   | Post-v1: endless, meta-progression, Tauri exe, and more content   | feature | low      | RM-7                        | —     | user   |

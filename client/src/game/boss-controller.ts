@@ -15,7 +15,7 @@ import {
 } from './boss';
 import { applyLocalContact } from './combat-controller';
 import { PLAYER_RADIUS_PX } from './constants';
-import type { GameInternals } from './game-types';
+import type { GameInternals } from './visuals-types';
 
 type BurstKind = 'shatter' | 'death';
 

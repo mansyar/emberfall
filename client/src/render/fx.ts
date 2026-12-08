@@ -1,15 +1,15 @@
 /**
- * Pixi drawing for combat entities: the arena, the fire, Shades, projectiles,
- * and shot trails. Nothing here reads game state; the game loop pushes values
- * into these visuals once per frame (GDD §18).
+ * Combat FX geometry: the pure helpers and the Pixi visuals that draw embers,
+ * Shades, globs, projectiles, trails, and burst/arc effects. Every visual
+ * here is geometry drawn from entity state each frame; the arena and its
+ * static light live in ./arena.
  */
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
-import { BRUTE, CINDER, SPITTER, SWARMLING, type Arena } from '@emberfall/content';
+import { BRUTE, CINDER, SPITTER, SWARMLING } from '@emberfall/content';
 
 import {
   COLOR_AMBER,
   COLOR_COLD_HIGHLIGHT,
-  COLOR_COOL_MID,
   COLOR_DEEP_SHADOW,
   COLOR_FIRE_CORE,
   COLOR_FIRE_DEEP,
@@ -30,10 +30,7 @@ import {
   type EnemyTell,
 } from './actors';
 import type { AssetLoader } from './assets';
-import { createFireVisual, type FireVisual } from './fire';
-import { createLightVisual, ShapeLightVisual, type LightVisual } from './light';
 import type { MotionPose } from './motion';
-import { createPropsLayer } from './world';
 
 const ENEMY_BAR_WIDTH_PX = 20;
 const ENEMY_BAR_HEIGHT_PX = 3;
@@ -238,57 +235,6 @@ export function enemyIdleTransform(
   IDLE_POSE.rotationRad = leanRad;
   IDLE_POSE.scale = 1 + Math.sin(nowMs / 420) * 0.05;
   return IDLE_POSE;
-}
-
-/** The static arena: props or shape walls, the light, and the fire. */
-export interface ArenaVisual {
-  readonly container: Container;
-  readonly fire: FireVisual;
-  readonly light: LightVisual;
-}
-
-export function createArena(
-  arena: Arena,
-  loader: AssetLoader | null = null,
-  reducedMotion = false,
-): ArenaVisual {
-  const container = new Container();
-
-  const light =
-    loader === null
-      ? new ShapeLightVisual(arena.fire.x, arena.fire.y)
-      : createLightVisual(arena.fire.x, arena.fire.y, arena.width, arena.height);
-  container.addChild(light.container);
-  container.addChild(createObstacleShapes(arena));
-
-  if (loader !== null) {
-    const props = createPropsLayer(arena, loader);
-    container.addChild(props);
-  }
-
-  const fire = createFireVisual(
-    arena.fire.x,
-    arena.fire.y,
-    arena.fire.hp,
-    arena.fire.hp,
-    loader,
-    reducedMotion,
-  );
-  container.addChild(fire.container);
-
-  return { container, fire, light };
-}
-
-/** The shape obstacle walls, used by `?art=off` and when no prop texture loads. */
-function createObstacleShapes(arena: Arena): Graphics {
-  const obstacles = new Graphics();
-  for (const obstacle of arena.obstacles) {
-    obstacles
-      .rect(obstacle.x, obstacle.y, obstacle.width, obstacle.height)
-      .fill(COLOR_COOL_MID)
-      .stroke({ width: 2, color: COLOR_MUTED_STONE });
-  }
-  return obstacles;
 }
 
 /**

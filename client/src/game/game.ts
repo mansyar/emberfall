@@ -32,6 +32,7 @@ import {
 } from '@emberfall/shared';
 import { Application, Container } from 'pixi.js';
 
+import { createArena, type ArenaVisual } from '../render/arena';
 import {
   AssetLoader,
   createPixiTextureLoader,
@@ -40,14 +41,7 @@ import {
 } from '../render/assets';
 import type { BossVisual } from '../render/boss';
 import { FollowCamera } from '../render/camera';
-import {
-  createArena,
-  type ArenaVisual,
-  type EmberVisual,
-  type EnemyVisual,
-  type GlobVisual,
-  type ProjectileVisual,
-} from '../render/combat';
+import type { EmberVisual, EnemyVisual, GlobVisual, ProjectileVisual } from '../render/fx';
 import type { HelpPingMarker } from '../render/markers';
 import { createAfterimageSink, ParticleSystem } from '../render/particles';
 import { createPlayfieldBackground, PlayerVisual, StokeArcVisual } from '../render/playfield';
@@ -71,25 +65,27 @@ import {
 } from './debug-bridge';
 import { EntitySync } from './entity-sync';
 import type {
-  BossBurst,
-  ChainArc,
-  ConeBurst,
+  BellPulseEvent,
   DebugEnemy,
   DebugPlayer,
-  BellPulseEvent,
   DebugState,
-  FlareBurst,
   GameAudio,
   GameCallbacks,
-  GameInternals,
   GameOptions,
-  LocalMotionTracker,
   LocalShot,
   LocalState,
   PendingBossAttack,
+} from './core-types';
+import type {
+  BossBurst,
+  ChainArc,
+  ConeBurst,
+  FlareBurst,
+  GameInternals,
+  LocalMotionTracker,
   Trail,
   VisualMotion,
-} from './game-types';
+} from './visuals-types';
 import { FULL_HEALTH, grantShield, healBy, type HealthState } from './health';
 import { KeyboardInput } from './input';
 import { SnapshotTimeline } from './interpolation';
@@ -122,7 +118,7 @@ export type {
   HitUpload,
   LocalState,
   ShotUpload,
-} from './game-types';
+} from './core-types';
 export { aimRadFromPointer } from './simulation-controller';
 
 export class Game implements GameInternals {

@@ -3,11 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CINDER, SPITTER, SWARMLING } from '@emberfall/content';
 
 import { ENEMY_HIT_FLASH_MIN_INTERVAL_MS } from '../../client/src/game/constants';
-import {
-  createFlashGate,
-  emberPulseScale,
-  enemyIdleTransform,
-} from '../../client/src/render/combat';
+import { createFlashGate, emberPulseScale, enemyIdleTransform } from '../../client/src/render/fx';
 import { firePulseScale, ShapeFireVisual } from '../../client/src/render/fire';
 
 describe('enemy hit flash rate (AC-10)', () => {

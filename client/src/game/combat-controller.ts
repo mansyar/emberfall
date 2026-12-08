@@ -18,7 +18,7 @@ import {
   CRIT_HIT_STOP_MS,
   ProjectileVisual,
   ShotTrailVisual,
-} from '../render/combat';
+} from '../render/fx';
 
 import { canFire, consumeRound, fireCooldownMs, isCooldownWeapon, reloadDurationMs } from './ammo';
 import { moveWithCollision } from './collision';
@@ -27,7 +27,8 @@ import type { ResolvedConditions } from './conditions';
 import { critFeedback } from './feedback';
 import type { ContactPoint } from './health';
 import { applyContact, clearShield } from './health';
-import type { ChainArc, ConeBurst, GameInternals, LocalShot, Trail } from './game-types';
+import type { LocalShot } from './core-types';
+import type { ChainArc, ConeBurst, GameInternals, Trail } from './visuals-types';
 import {
   advanceProjectile,
   pelletAngles,

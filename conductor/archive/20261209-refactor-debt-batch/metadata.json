@@ -1,0 +1,31 @@
+{
+  "id": "20261209-refactor-debt-batch",
+  "title": "Refactor debt batch: RM-25–RM-29",
+  "type": "refactor",
+  "status": "completed",
+  "priority": "medium",
+  "depends_on": [],
+  "created_at": "2026-12-09T05:15:55+11:00",
+  "updated_at": "2026-12-09T05:54:55+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "refactor/20261209-refactor-debt-batch",
+  "base_branch": "main",
+  "base_sha": "8ab5b0c8bd88c4ae0248bcf83a1dc4aa99f1ed69",
+  "progress": {
+    "phases_total": 5,
+    "phases_verified": 5,
+    "tasks_total": 24,
+    "tasks_done": 24
+  },
+  "last_checkpoint": "5b06f6b",
+  "review_verdict": "PASS WITH FINDINGS",
+  "review_rounds": 1,
+  "doc_sync": "none",
+  "pr_url": "https://github.com/mansyar/emberfall/pull/17",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-09T05:54:55+11:00",
+  "archive_path": "conductor/archive/20261209-refactor-debt-batch"
+}

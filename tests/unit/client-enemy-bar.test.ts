@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { enemyBarRatio } from '../../client/src/render/combat.ts';
+import { enemyBarRatio } from '../../client/src/render/fx.ts';
 
 describe('enemy HP bar ratio (F4)', () => {
   it('renders a 60/120 scaled enemy at 50%', () => {

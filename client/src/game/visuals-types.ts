@@ -1,37 +1,29 @@
 /**
- * Shared types for the client game. Public helpers are re-exported from
- * `game.ts`; internal declarations live here so the focused controllers can
- * depend on a single type-only module without importing the `Game` class.
+ * Presentation (visual) types for the client game, split out of the former
+ * `game-types.ts` hub (RM-26). This module deliberately does **not** import
+ * `render/fx`: the game state below references combat visuals only
+ * through the structural `*Shape`/`FadingFxVisual` interfaces, which the
+ * concrete `render/fx` classes satisfy. That breaks the old
+ * `game-types → render/fx` coupling, so render/fx changes no longer
+ * ripple into simulation type modules. Depends on `core-types.ts`.
  */
 import type {
-  BossAttackMessage,
-  HitMessage,
+  Loadout,
+  PlayerStats,
   RosterEntry,
-  ShotMessage,
   SnapshotBoss,
   SnapshotEmber,
   SnapshotEnemy,
   SnapshotPlayer,
   SnapshotProjectile,
+  WeaponProfile,
 } from '@emberfall/shared';
-import type { Loadout, PlayerStats, WeaponProfile } from '@emberfall/shared';
-import type { CueId } from '../audio/cues';
-import type { PlayCueOptions } from '../audio/types';
+import type { EnemyTell } from '../render/actors';
 import type { AssetLoader } from '../render/assets';
-import type { FollowCamera, CameraMode } from '../render/camera';
-import type {
-  ArenaVisual,
-  ChainArcVisual,
-  ConeBurstVisual,
-  EmberVisual,
-  EnemyVisual,
-  GlobVisual,
-  ProjectileVisual,
-  ShotTrailVisual,
-} from '../render/combat';
 import type { BossBurstVisual, BossVisual } from '../render/boss';
+import type { FollowCamera } from '../render/camera';
 import type { HelpPingMarker } from '../render/markers';
-import type { MotionState } from '../render/motion';
+import type { MotionPose, MotionState } from '../render/motion';
 import type { FlareBurstVisual, PlayerVisual, StokeArcVisual } from '../render/playfield';
 import type { AfterimagePool, ScreenShake, VfxSystem } from '../render/vfx';
 import type { Application, Container } from 'pixi.js';
@@ -39,6 +31,13 @@ import type { Application, Container } from 'pixi.js';
 import type { AmmoState } from './ammo';
 import type { BossController } from './boss-controller';
 import type { CombatController } from './combat-controller';
+import type {
+  BellPulseEvent,
+  GameAudio,
+  GameCallbacks,
+  LocalShot,
+  PendingBossAttack,
+} from './core-types';
 import type { DashState } from './dash';
 import type { EntitySync } from './entity-sync';
 import type { HealthState } from './health';
@@ -46,61 +45,33 @@ import type { KeyboardInput } from './input';
 import type { SnapshotTimeline } from './interpolation';
 import type { MovementState } from './movement';
 import type { PlayerColors } from './player-color';
-import type { Projectile } from './projectiles';
 import type { ResolvedConditions } from './conditions';
 import type { ReviveState } from './revive';
 import type { StokeState } from './stoke';
 import type { SimulationController } from './simulation-controller';
 
-export interface LocalState {
-  readonly x: number;
-  readonly y: number;
-  readonly aim: number;
-  readonly vx: number;
-  readonly vy: number;
-}
-
-/** A shot without the player id, which `main` fills from the welcome message. */
-export type ShotUpload = Omit<ShotMessage, 'type' | 'playerId'>;
-export type HitUpload = Omit<HitMessage, 'type' | 'playerId'>;
-
-export interface GameCallbacks {
-  readonly sendShot: (shot: ShotUpload) => void;
-  readonly sendHit: (hit: HitUpload) => void;
-  /** Phase 4 wires this to the `revive` message; absent leaves the channel local. */
-  readonly sendRevive?: (targetId: string) => void;
-  /** Phase 4 wires this to the `helpPing` message. */
-  readonly sendHelpPing?: () => void;
-  /** Edge-triggered dawn-flare channel: one start and one stop per hold. */
-  readonly sendStoke?: (phase: 'start' | 'stop', charge: number) => void;
-}
-
-/** Narrow audio surface the game needs; `AudioEngine` satisfies it structurally. */
-export interface GameAudio {
-  playCue(cueId: CueId, options?: PlayCueOptions): void;
-  playWeaponFire(weaponId: string, options?: PlayCueOptions): void;
-  playPing(pingId: string, options?: PlayCueOptions): void;
-}
-
-export interface GameOptions {
-  /** Shared with the HUD so a player's color matches in both places. */
-  readonly playerColors?: PlayerColors;
-  /** `?camera=fixed` restores the shipped static view; the default is follow. */
-  readonly cameraMode?: CameraMode;
-  /** Optional so headless unit callers can construct a `Game` without audio. */
-  readonly audio?: GameAudio;
+/**
+ * The surface a fading combat-FX visual (`ShotTrailVisual`, `ConeBurstVisual`,
+ * `ChainArcVisual` in `render/fx`) must offer the firing controller.
+ * Structural on purpose: this module never imports those classes.
+ */
+export interface FadingFxVisual {
+  readonly container: Container;
+  readonly expired: boolean;
+  update(nowMs: number): void;
+  destroy(): void;
 }
 
 export interface Trail {
-  readonly visual: ShotTrailVisual;
+  readonly visual: FadingFxVisual;
 }
 
 export interface ConeBurst {
-  readonly visual: ConeBurstVisual;
+  readonly visual: FadingFxVisual;
 }
 
 export interface ChainArc {
-  readonly visual: ChainArcVisual;
+  readonly visual: FadingFxVisual;
 }
 
 export interface FlareBurst {
@@ -112,21 +83,6 @@ export interface FlareBurst {
 export interface BossBurst {
   readonly visual: BossBurstVisual;
   readonly untilMs: number;
-}
-
-export interface PendingBossAttack {
-  readonly message: BossAttackMessage;
-  readonly localReceivedAtMs: number;
-}
-
-/** One confirmed Dawn Bell pulse, queued for the Phase 5 ring/chime renderer. */
-export interface BellPulseEvent {
-  readonly playerId: string;
-  readonly x: number;
-  readonly y: number;
-  readonly radius: number;
-  readonly healAmount: number;
-  readonly localReceivedAtMs: number;
 }
 
 /** Smoothed rendered velocity for one actor, fed to the pure motion clock. */
@@ -147,61 +103,67 @@ export interface LocalMotionTracker {
   lastAtMs: number;
 }
 
-export interface LocalShot {
-  /** Carries its own damage and pierce, fixed at fire time and never re-read. */
-  readonly projectile: Projectile;
+/** Structural surface of `EnemyVisual` (`render/fx`) as used via game state. */
+export interface EnemyVisualShape {
+  readonly container: Container;
+  readonly kind: number;
+  setSlowed(slowed: boolean): void;
+  setState(x: number, y: number, hp: number, maxHp: number): void;
+  setMotion(pose: MotionPose): void;
+  setTell(tell: EnemyTell, angleRad?: number): void;
+  flash(nowMs: number): void;
+  update(nowMs: number): void;
+  destroy(): void;
 }
 
-export interface DebugState {
-  night: number;
-  phase: number;
-  remainingMs: number;
-  lightRadiusPx: number;
-  ammoRounds: number;
-  ammoMagazineSize: number;
-  insideLight: boolean;
-  particles: number;
-  bleedoutMs: number;
-  spectating: boolean;
-  reviveTargetId: string | null;
-  reviveProgressMs: number;
-  reviveDurationMs: number;
-  downed: boolean;
-  flareCharge: number;
-  stoking: boolean;
-  /** Temporary overshield and Shared Warmth aura, for visual E2E checks. */
-  shield?: number;
-  aura?: boolean;
-  camera: {
-    mode: CameraMode;
-    zoom: number;
-    x: number;
-    y: number;
-  };
+/** Structural surface of `EmberVisual` (`render/fx`) as used via game state. */
+export interface EmberVisualShape {
+  readonly container: Container;
+  setPosition(x: number, y: number): void;
+  update(nowMs: number): void;
+  destroy(): void;
 }
 
-export interface DebugPlayer {
-  id: string;
-  name: string;
-  x: number;
-  y: number;
-  downed: boolean;
-  self: boolean;
-  bleedoutMs: number;
+/** Structural surface of `GlobVisual` (`render/fx`) as used via game state. */
+export interface GlobVisualShape {
+  readonly container: Container;
+  setPosition(x: number, y: number): void;
+  destroy(): void;
 }
 
-export interface DebugEnemy {
-  id: number;
-  x: number;
-  y: number;
-  hp: number;
-  slowed?: boolean;
+/** Structural surface of `ProjectileVisual` (`render/fx`) as used via game state. */
+export interface ProjectileVisualShape {
+  readonly container: Container;
+  setPosition(x: number, y: number): void;
+  destroy(): void;
+}
+
+/** Structural surface of the arena fire (`FireVisual`) as used via game state. */
+export interface ArenaFireShape {
+  setHp(hp: number, maxHp: number): void;
+  update(nowMs: number): void;
+}
+
+/** Structural surface of the arena light (`LightVisual`) as used via game state. */
+export interface ArenaLightShape {
+  setRadius(radiusPx: number): void;
+}
+
+/** Structural surface of `ArenaVisual` (`render/arena`) as used via game state. */
+export interface ArenaVisualShape {
+  readonly container: Container;
+  readonly fire: ArenaFireShape;
+  readonly light: ArenaLightShape;
 }
 
 /**
  * The state the focused controllers operate on. `Game` implements it directly
  * so controllers stay type-safe without a runtime import of `Game` (which would
  * close a cycle). Every member is deliberately a field or a plain method.
+ *
+ * This aggregate spans core state and presentation state; it lives here so
+ * the dependency direction stays visuals → core: `core-types.ts` never
+ * imports render/Pixi visual types.
  */
 export interface GameInternals {
   readonly localPlayerId: string;
@@ -216,11 +178,11 @@ export interface GameInternals {
   readonly simulation: SimulationController;
   readonly visuals: Map<string, PlayerVisual>;
   readonly rosterSlots: Map<string, number>;
-  readonly enemyVisuals: Map<number, EnemyVisual>;
-  readonly enemyVisualMaxHp: WeakMap<EnemyVisual, number>;
-  readonly projectileVisuals: Map<number, ProjectileVisual>;
-  readonly emberVisuals: Map<number, EmberVisual>;
-  readonly globVisuals: Map<number, GlobVisual>;
+  readonly enemyVisuals: Map<number, EnemyVisualShape>;
+  readonly enemyVisualMaxHp: WeakMap<EnemyVisualShape, number>;
+  readonly projectileVisuals: Map<number, ProjectileVisualShape>;
+  readonly emberVisuals: Map<number, EmberVisualShape>;
+  readonly globVisuals: Map<number, GlobVisualShape>;
   readonly remoteMotion: Map<string, VisualMotion>;
   readonly enemyMotion: Map<number, VisualMotion>;
   bossVisual: BossVisual | null;
@@ -240,7 +202,7 @@ export interface GameInternals {
   effectLayer: Container;
   vfx: VfxSystem | undefined;
   afterimages: AfterimagePool | undefined;
-  arena: ArenaVisual | undefined;
+  arena: ArenaVisualShape | undefined;
   artLoader: AssetLoader | null;
   app: Application | undefined;
   localState: MovementState;

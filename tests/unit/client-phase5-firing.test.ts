@@ -17,7 +17,7 @@ import { createAmmo, equipWeapon } from '../../client/src/game/ammo';
 import { CombatController } from '../../client/src/game/combat-controller';
 import { MOVE_SPEED_PX_PER_SEC } from '../../client/src/game/constants';
 import { resolveConditions } from '../../client/src/game/conditions';
-import type { GameInternals } from '../../client/src/game/game-types';
+import type { GameInternals } from '../../client/src/game/visuals-types';
 
 interface FireCall {
   readonly weaponId: string;

@@ -10,7 +10,7 @@ import {
   type MotionPose,
 } from '../render/motion';
 
-import type { LocalMotionTracker, VisualMotion } from './game-types';
+import type { LocalMotionTracker, VisualMotion } from './visuals-types';
 
 /** New tracker seeded at a snapshot position; no velocity until the next frame. */
 export function createVisualMotion(id: string, x: number, y: number, nowMs: number): VisualMotion {

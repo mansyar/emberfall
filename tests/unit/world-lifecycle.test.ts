@@ -1,0 +1,671 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_HP, NIGHT_PHASE, createRng } from '@emberfall/shared';
+import { CAMPSITE, CARDS, REVIVE, SHADE } from '@emberfall/content';
+import { statsFor } from '../../server/src/sim/loadout.ts';
+import {
+  BASE_PLAYER_MAX_HP,
+  PLAYER_RADIUS_PX,
+  acceptHit,
+  applyReport,
+  createWorld,
+  damageFire,
+  endNight,
+  ensurePlayer,
+  evaluateEnd,
+  isTargetable,
+  recordKill,
+  removePlayer,
+  revivePlayer,
+  startCombat,
+  stepWorld,
+  tickBleedout,
+  type EnemyState,
+  type WorldState,
+} from '../../server/src/sim/world.ts';
+import { report, downPlayer, revivablePositions, freshPlayer } from './world-fixtures.ts';
+
+describe('createWorld', () => {
+  it('starts with a full fire, no players, and the room running', () => {
+    const world = createWorld(createRng(1));
+
+    expect(world.fireHp).toBe(100);
+    expect(world.fireMaxHp).toBe(100);
+    expect(world.ended).toBe(false);
+    expect(world.players.size).toBe(0);
+    expect(world.night).toBe(1);
+    expect(world.phase).toBe(NIGHT_PHASE.night);
+    expect(world.lightRadius).toBe(160);
+    expect(world.started).toBe(false);
+    expect(world.spawnQueue).toEqual([]);
+    expect(world.projectiles).toEqual([]);
+  });
+
+  it('accepts a short night table for tests', () => {
+    const world = createWorld(createRng(1), {
+      nights: [{ night: 1, durationMs: 250, pulsePoints: 0 }],
+      run: { nights: 1, dawnDurationMs: 100, dawnFireHeal: 15, reviveHpPercent: 0.5 },
+    });
+
+    expect(world.nightRemainingMs).toBe(250);
+  });
+});
+
+describe('ensurePlayer', () => {
+  it('creates full health once and returns the same state afterwards', () => {
+    const world = createWorld(createRng(1));
+
+    const first = ensurePlayer(world, 'p1');
+    expect(first).toEqual(freshPlayer());
+
+    first.hp = 30;
+    const second = ensurePlayer(world, 'p1');
+    expect(second).toBe(first);
+    expect(second.hp).toBe(30);
+    expect(world.players.size).toBe(1);
+  });
+
+  it('keeps players separate', () => {
+    const world = createWorld(createRng(1));
+    ensurePlayer(world, 'p1');
+    ensurePlayer(world, 'p2');
+
+    expect(world.players.size).toBe(2);
+    expect(world.players.get('p1')).not.toBe(world.players.get('p2'));
+  });
+});
+
+describe('removePlayer', () => {
+  it('drops the state and recreates a fresh one on demand', () => {
+    const world = createWorld(createRng(1));
+    const state = ensurePlayer(world, 'p1');
+    state.hp = 10;
+    state.kills = 3;
+
+    removePlayer(world, 'p1');
+    expect(world.players.has('p1')).toBe(false);
+
+    const fresh = ensurePlayer(world, 'p1');
+    expect(fresh).toEqual(freshPlayer());
+  });
+
+  it('clears the shot and hit maps with the combat state', () => {
+    const world = createWorld(createRng(1));
+    ensurePlayer(world, 'p1');
+    ensurePlayer(world, 'p2');
+    world.shotSeq.set('p1', 4);
+    world.shotSeq.set('p2', 7);
+    world.shotOrigins.set('p1', new Map([[4, { x: 10, y: 20 }]]));
+    world.shotOrigins.set('p2', new Map([[7, { x: 30, y: 40 }]]));
+    world.hitTimes.set('p1', [100]);
+    world.hitTimes.set('p2', [200]);
+
+    removePlayer(world, 'p1');
+
+    expect(world.players.has('p1')).toBe(false);
+    expect(world.shotSeq.has('p1')).toBe(false);
+    expect(world.shotOrigins.has('p1')).toBe(false);
+    expect(world.hitTimes.has('p1')).toBe(false);
+    expect(world.shotSeq.get('p2')).toBe(7);
+    expect(world.shotOrigins.get('p2')?.get(7)).toEqual({ x: 30, y: 40 });
+    expect(world.hitTimes.get('p2')).toEqual([200]);
+  });
+
+  it('ignores an unknown player', () => {
+    const world = createWorld(createRng(1));
+    expect(() => removePlayer(world, 'ghost')).not.toThrow();
+  });
+});
+
+describe('applyReport', () => {
+  it('stores a legal report unchanged', () => {
+    const world = createWorld(createRng(1));
+
+    const position = applyReport(world, { x: 640, y: 300 }, report({ hp: 60 }));
+
+    expect(position).toEqual({ x: 640, y: 300 });
+    expect(world.players.get('p1')).toEqual({
+      ...freshPlayer(),
+      hp: 60,
+      lastPosition: { x: 640, y: 300 },
+    });
+  });
+
+  it('turns a 0 HP report into downed and forces HP to 0', () => {
+    const world = createWorld(createRng(1));
+
+    applyReport(world, { x: 640, y: 300 }, report({ hp: 0, downed: false }));
+
+    expect(world.players.get('p1')).toMatchObject({ hp: 0, downed: true });
+  });
+
+  it('forces HP to 0 when the report says downed', () => {
+    const world = createWorld(createRng(1));
+
+    applyReport(world, { x: 640, y: 300 }, report({ hp: 40, downed: true }));
+
+    expect(world.players.get('p1')).toMatchObject({ hp: 0, downed: true });
+  });
+
+  it('clamps HP above the maximum and below zero', () => {
+    const world = createWorld(createRng(1));
+
+    applyReport(world, { x: 640, y: 300 }, report({ hp: MAX_HP + 50 }));
+    expect(world.players.get('p1')?.hp).toBe(MAX_HP);
+
+    applyReport(world, { x: 640, y: 300 }, report({ hp: -20 }));
+    expect(world.players.get('p1')).toMatchObject({ hp: 0, downed: true });
+  });
+
+  it('treats a non-finite HP report as 0 and downed', () => {
+    const world = createWorld(createRng(1));
+
+    applyReport(world, { x: 640, y: 300 }, report({ hp: Number.NaN }));
+
+    expect(world.players.get('p1')).toMatchObject({ hp: 0, downed: true });
+  });
+
+  it('stops a walking player at the campsite wall', () => {
+    const world = createWorld(createRng(1));
+
+    // Obstacle at (180, 100, 180, 60); radius 6 means the top face is y = 94.
+    const position = applyReport(world, { x: 270, y: 60 }, report({ x: 270, y: 130 }));
+
+    expect(position.x).toBe(270);
+    expect(position.y).toBeCloseTo(100 - PLAYER_RADIUS_PX, 5);
+  });
+
+  it('resolves a report from inside an obstacle to the nearest face', () => {
+    const world = createWorld(createRng(1));
+
+    const position = applyReport(world, { x: 640, y: 300 }, report({ x: 270, y: 130 }));
+
+    expect(position).toEqual({ x: 270, y: 94 });
+  });
+
+  it('clamps a position outside the arena to the player inset', () => {
+    const world = createWorld(createRng(1));
+
+    const position = applyReport(world, { x: 640, y: 300 }, report({ x: -100, y: 5000 }));
+
+    expect(position).toEqual({ x: PLAYER_RADIUS_PX, y: 720 - PLAYER_RADIUS_PX });
+  });
+});
+
+describe('damageFire', () => {
+  it('subtracts damage and reports what was applied', () => {
+    const world = createWorld(createRng(1));
+
+    expect(damageFire(world, 30)).toBe(30);
+    expect(world.fireHp).toBe(70);
+    expect(world.ended).toBe(false);
+  });
+
+  it('clamps at zero, ends once, and ignores later damage', () => {
+    const world = createWorld(createRng(1));
+
+    expect(damageFire(world, 80)).toBe(80);
+    expect(damageFire(world, 50)).toBe(20);
+    expect(world.fireHp).toBe(0);
+    expect(world.ended).toBe(true);
+
+    expect(damageFire(world, 10)).toBe(0);
+    expect(world.fireHp).toBe(0);
+    expect(world.ended).toBe(true);
+  });
+
+  it('ignores non-finite and non-positive amounts', () => {
+    const world = createWorld(createRng(1));
+
+    expect(damageFire(world, 0)).toBe(0);
+    expect(damageFire(world, -5)).toBe(0);
+    expect(damageFire(world, Number.NaN)).toBe(0);
+    expect(damageFire(world, Number.POSITIVE_INFINITY)).toBe(0);
+    expect(world.fireHp).toBe(100);
+    expect(world.ended).toBe(false);
+  });
+});
+
+describe('evaluateEnd', () => {
+  it('does not end an empty room', () => {
+    const world = createWorld(createRng(1));
+
+    evaluateEnd(world, []);
+
+    expect(world.ended).toBe(false);
+  });
+
+  it('does not end while a player is targetable', () => {
+    const world = createWorld(createRng(1));
+    ensurePlayer(world, 'p1');
+    downPlayer(world, 'p2');
+
+    evaluateEnd(world, [{ id: 'p1' }, { id: 'p2' }]);
+
+    expect(world.ended).toBe(false);
+  });
+
+  it('ends when every player is downed', () => {
+    const world = createWorld(createRng(1));
+    downPlayer(world, 'p1');
+    downPlayer(world, 'p2');
+
+    evaluateEnd(world, [{ id: 'p1' }, { id: 'p2' }]);
+
+    expect(world.ended).toBe(true);
+  });
+
+  it('ends when the fire is out even with healthy players', () => {
+    const world = createWorld(createRng(1));
+    ensurePlayer(world, 'p1');
+    damageFire(world, 100);
+
+    evaluateEnd(world, [{ id: 'p1' }]);
+
+    expect(world.ended).toBe(true);
+  });
+
+  it('never returns to running once ended', () => {
+    const world = createWorld(createRng(1));
+    downPlayer(world, 'p1');
+    evaluateEnd(world, [{ id: 'p1' }]);
+    expect(world.ended).toBe(true);
+
+    ensurePlayer(world, 'p2');
+    evaluateEnd(world, [{ id: 'p1' }, { id: 'p2' }]);
+    expect(world.ended).toBe(true);
+  });
+});
+
+describe('isTargetable', () => {
+  it('accepts only an awake player with positive HP', () => {
+    expect(isTargetable({ hp: 10, downed: false })).toBe(true);
+    expect(isTargetable({ hp: 0, downed: false })).toBe(false);
+    expect(isTargetable({ hp: 10, downed: true })).toBe(false);
+  });
+});
+
+describe('recordKill', () => {
+  it('increments the kill count per player', () => {
+    const world = createWorld(createRng(1));
+
+    recordKill(world, 'p1');
+    recordKill(world, 'p1');
+    recordKill(world, 'p2');
+
+    expect(world.players.get('p1')?.kills).toBe(2);
+    expect(world.players.get('p2')?.kills).toBe(1);
+  });
+
+  it('creates a missing player before counting', () => {
+    const world = createWorld(createRng(1));
+
+    recordKill(world, 'late');
+
+    expect(world.players.get('late')).toEqual({ ...freshPlayer(), kills: 1 });
+  });
+});
+
+describe('bleedout lifecycle', () => {
+  it('arms the clock on the alive-to-down transition and never resets it', () => {
+    const world = createWorld(createRng(1));
+
+    applyReport(world, { x: 640, y: 300 }, report({ hp: 0 }));
+    const state = ensurePlayer(world, 'p1');
+    expect(state.bleedoutMs).toBe(REVIVE.bleedoutMs);
+
+    state.bleedoutMs = 4000;
+    applyReport(world, { x: 640, y: 300 }, report({ hp: 0, downed: true }));
+    expect(state.bleedoutMs).toBe(4000);
+  });
+
+  it('keeps a downed player down when a state report claims HP', () => {
+    const world = createWorld(createRng(1));
+    applyReport(world, { x: 640, y: 300 }, report({ hp: 0 }));
+    const state = ensurePlayer(world, 'p1');
+    const armed = state.bleedoutMs;
+
+    applyReport(world, { x: 640, y: 300 }, report({ hp: 50, downed: false }));
+
+    expect(state).toMatchObject({ hp: 0, downed: true, bleedoutMs: armed });
+  });
+
+  it('accepts the next report after a server grant', () => {
+    const world = createWorld(createRng(1));
+    applyReport(world, { x: 640, y: 300 }, report({ playerId: 'p2', hp: 0 }));
+    ensurePlayer(world, 'p1');
+
+    const outcome = revivePlayer(world, 'p1', 'p2', revivablePositions());
+    expect(outcome.ok).toBe(true);
+
+    applyReport(world, { x: 650, y: 300 }, report({ playerId: 'p2', hp: 40 }));
+
+    expect(world.players.get('p2')).toMatchObject({ hp: 40, downed: false, bleedoutMs: 0 });
+  });
+});
+
+describe('stale reports after a revive', () => {
+  function revivedWorld(): WorldState {
+    const world = createWorld(createRng(1));
+    applyReport(world, { x: 650, y: 300 }, report({ playerId: 'p2', hp: 0 }));
+    ensurePlayer(world, 'p1');
+    expect(revivePlayer(world, 'p1', 'p2', revivablePositions()).ok).toBe(true);
+    return world;
+  }
+
+  it('absorbs a down report sent before the client learned of the grant', () => {
+    const world = revivedWorld();
+    const target = ensurePlayer(world, 'p2');
+
+    applyReport(world, { x: 650, y: 300 }, report({ playerId: 'p2', hp: 0, downed: true }));
+
+    expect(target).toMatchObject({ hp: 50, downed: false, bleedoutMs: 0 });
+    expect(target.reviveGraceUntilMs).toBeGreaterThan(world.simTimeMs);
+
+    applyReport(world, { x: 650, y: 300 }, report({ playerId: 'p2', hp: 40 }));
+
+    expect(target.reviveGraceUntilMs).toBe(0);
+    expect(target).toMatchObject({ hp: 40, downed: false, bleedoutMs: 0 });
+
+    applyReport(world, { x: 650, y: 300 }, report({ playerId: 'p2', hp: 0 }));
+
+    expect(target).toMatchObject({ hp: 0, downed: true, bleedoutMs: REVIVE.bleedoutMs });
+  });
+
+  it('accepts a down report once the grace has expired', () => {
+    const world = revivedWorld();
+    const target = ensurePlayer(world, 'p2');
+    world.simTimeMs += 1000;
+
+    applyReport(world, { x: 650, y: 300 }, report({ playerId: 'p2', hp: 0, downed: true }));
+
+    expect(target.reviveGraceUntilMs).toBe(0);
+    expect(target).toMatchObject({ hp: 0, downed: true, bleedoutMs: REVIVE.bleedoutMs });
+  });
+
+  it('absorbs a stale down report after a dawn revive', () => {
+    const world = createWorld(createRng(1));
+    downPlayer(world, 'p1');
+    endNight(world);
+    const state = ensurePlayer(world, 'p1');
+    const hp = state.hp;
+
+    applyReport(world, { x: 640, y: 300 }, report({ hp: 0, downed: true }));
+
+    expect(state).toMatchObject({ hp, downed: false, bleedoutMs: 0 });
+    expect(state.reviveGraceUntilMs).toBeGreaterThan(world.simTimeMs);
+  });
+});
+
+describe('acceptHit Last Ember ceiling', () => {
+  function worldWithShade(): { world: WorldState; enemy: EnemyState } {
+    const world = createWorld(createRng(1));
+    const shooter = ensurePlayer(world, 'shooter');
+    shooter.loadout = { night_eyes: 1 };
+    const enemy: EnemyState = {
+      id: 1,
+      kind: SHADE.kind,
+      x: 100,
+      y: 300,
+      hp: 10_000,
+      maxHp: 10_000,
+      behavior: SHADE.behavior,
+      nextContactAtMs: 0,
+      nextAttackAtMs: 0,
+      fuseAtMs: 0,
+      burn: null,
+    };
+    world.enemies = [enemy];
+    return { world, enemy };
+  }
+
+  function lastEmberDamage(loadout: Record<string, number>): number {
+    const stats = statsFor(loadout, CARDS);
+    return stats.damage * stats.outsideLightDamageMultiplier * (1 + REVIVE.lastEmberDamagePct);
+  }
+
+  it('accepts a 1.25x hit while two are down, inside and outside the light', () => {
+    const { world, enemy } = worldWithShade();
+    downPlayer(world, 'p2');
+    downPlayer(world, 'p3');
+    const loadout = { night_eyes: 1 };
+    const inside = statsFor(loadout, CARDS).damage * (1 + REVIVE.lastEmberDamagePct);
+    const outside = lastEmberDamage(loadout);
+
+    expect(acceptHit(world, 'shooter', enemy.id, inside, { x: 100, y: 300 }, 0)).toMatchObject({
+      accepted: true,
+    });
+    expect(acceptHit(world, 'shooter', enemy.id, outside, { x: 100, y: 300 }, 1)).toMatchObject({
+      accepted: true,
+    });
+  });
+
+  it('rejects the same hit with only one player down', () => {
+    const { world, enemy } = worldWithShade();
+    ensurePlayer(world, 'p3');
+    downPlayer(world, 'p2');
+    const loadout = { night_eyes: 1 };
+    const inside = statsFor(loadout, CARDS).damage * (1 + REVIVE.lastEmberDamagePct);
+    const outside = lastEmberDamage(loadout);
+
+    expect(acceptHit(world, 'shooter', enemy.id, inside, { x: 100, y: 300 }, 0)).toEqual({
+      accepted: false,
+      reason: 'damage',
+      enemyHp: enemy.hp,
+    });
+    expect(acceptHit(world, 'shooter', enemy.id, outside, { x: 100, y: 300 }, 1)).toMatchObject({
+      accepted: false,
+      reason: 'damage',
+    });
+  });
+});
+
+describe('tickBleedout', () => {
+  const outsideLight = [{ id: 'p1', x: 1200, y: 650 }];
+  const insideLight = [{ id: 'p1', x: CAMPSITE.fire.x + 10, y: CAMPSITE.fire.y }];
+
+  function downedWorld(bleedoutMs: number): WorldState {
+    const world = createWorld(createRng(1));
+    const state = ensurePlayer(world, 'p1');
+    state.hp = 0;
+    state.downed = true;
+    state.bleedoutMs = bleedoutMs;
+    return world;
+  }
+
+  it('removes one ms per ms outside the firelight', () => {
+    const world = downedWorld(5000);
+
+    tickBleedout(world, outsideLight, 1000);
+
+    expect(world.players.get('p1')?.bleedoutMs).toBe(4000);
+  });
+
+  it('removes half speed inside the firelight', () => {
+    const world = downedWorld(5000);
+
+    tickBleedout(world, insideLight, 1000);
+
+    expect(world.players.get('p1')?.bleedoutMs).toBe(4500);
+  });
+
+  it('clamps at zero and leaves the player downed', () => {
+    const world = downedWorld(100);
+
+    tickBleedout(world, outsideLight, 1000);
+    tickBleedout(world, outsideLight, 1000);
+
+    expect(world.players.get('p1')).toMatchObject({ bleedoutMs: 0, downed: true, hp: 0 });
+  });
+
+  it('leaves an alive player clock alone', () => {
+    const world = createWorld(createRng(1));
+    ensurePlayer(world, 'p1');
+
+    tickBleedout(world, outsideLight, 1000);
+
+    expect(world.players.get('p1')?.bleedoutMs).toBe(0);
+  });
+
+  it('clears the clock and revives at dawn', () => {
+    const world = downedWorld(5000);
+
+    endNight(world);
+
+    expect(world.players.get('p1')).toMatchObject({
+      downed: false,
+      hp: Math.floor(BASE_PLAYER_MAX_HP * world.run.reviveHpPercent),
+      bleedoutMs: 0,
+    });
+  });
+
+  it('still wipes the run when every timer expires on one tick', () => {
+    const world = createWorld(createRng(1), {
+      nights: [{ night: 1, durationMs: 10_000, pulsePoints: 0 }],
+    });
+    const roster = [
+      { id: 'p1', x: 1200, y: 650 },
+      { id: 'p2', x: 1220, y: 650 },
+    ];
+    for (const player of roster) {
+      const state = ensurePlayer(world, player.id);
+      state.hp = 0;
+      state.downed = true;
+      state.bleedoutMs = 10;
+    }
+    startCombat(world, roster);
+
+    stepWorld(world, roster, 0, 50);
+
+    expect(world.ended).toBe(true);
+    expect(world.phase).toBe(NIGHT_PHASE.defeat);
+  });
+});
+
+describe('revivePlayer', () => {
+  function downedTarget(bleedoutMs = REVIVE.bleedoutMs): WorldState {
+    const world = createWorld(createRng(1));
+    ensurePlayer(world, 'p1');
+    const target = ensurePlayer(world, 'p2');
+    target.hp = 0;
+    target.downed = true;
+    target.bleedoutMs = bleedoutMs;
+    return world;
+  }
+
+  it('grants the run revive percentage and counts the revive', () => {
+    const world = downedTarget();
+
+    const outcome = revivePlayer(world, 'p1', 'p2', revivablePositions());
+
+    expect(outcome).toEqual({
+      ok: true,
+      hp: Math.floor(BASE_PLAYER_MAX_HP * world.run.reviveHpPercent),
+      shield: 0,
+      reviverShield: 0,
+      shieldMs: 0,
+    });
+    expect(world.players.get('p2')).toMatchObject({ hp: 50, downed: false, bleedoutMs: 0 });
+    expect(world.players.get('p1')?.revives).toBe(1);
+  });
+
+  it('accepts a revive at the range plus tolerance boundary', () => {
+    const world = downedTarget();
+    const positions = new Map([
+      ['p1', { x: 640, y: 300 }],
+      ['p2', { x: 640 + REVIVE.rangePx + REVIVE.rangeTolerancePx, y: 300 }],
+    ]);
+
+    expect(revivePlayer(world, 'p1', 'p2', positions).ok).toBe(true);
+  });
+
+  it('rejects a missing or downed requester', () => {
+    expect(revivePlayer(downedTarget(), 'ghost', 'p2', revivablePositions())).toEqual({
+      ok: false,
+      reason: 'alive',
+    });
+
+    const world = downedTarget();
+    const requester = ensurePlayer(world, 'p1');
+    requester.downed = true;
+    expect(revivePlayer(world, 'p1', 'p2', revivablePositions())).toEqual({
+      ok: false,
+      reason: 'alive',
+    });
+  });
+
+  it('rejects a self revive before the target checks', () => {
+    expect(revivePlayer(downedTarget(), 'p1', 'p1', revivablePositions())).toEqual({
+      ok: false,
+      reason: 'self',
+    });
+  });
+
+  it('rejects a missing target', () => {
+    expect(revivePlayer(downedTarget(), 'p1', 'ghost', revivablePositions())).toEqual({
+      ok: false,
+      reason: 'no_target',
+    });
+  });
+
+  it('rejects a target that is already up', () => {
+    const world = downedTarget();
+    const target = ensurePlayer(world, 'p2');
+    target.downed = false;
+    target.hp = 100;
+
+    expect(revivePlayer(world, 'p1', 'p2', revivablePositions())).toEqual({
+      ok: false,
+      reason: 'target_alive',
+    });
+  });
+
+  it('rejects an expired target', () => {
+    expect(revivePlayer(downedTarget(0), 'p1', 'p2', revivablePositions())).toEqual({
+      ok: false,
+      reason: 'expired',
+    });
+  });
+
+  it('rejects outside a live night', () => {
+    const world = downedTarget();
+    world.phase = NIGHT_PHASE.dawn;
+    expect(revivePlayer(world, 'p1', 'p2', revivablePositions())).toEqual({
+      ok: false,
+      reason: 'phase',
+    });
+
+    const ended = downedTarget();
+    ended.ended = true;
+    expect(revivePlayer(ended, 'p1', 'p2', revivablePositions())).toEqual({
+      ok: false,
+      reason: 'phase',
+    });
+  });
+
+  it('rejects beyond range plus tolerance', () => {
+    const world = downedTarget();
+    const positions = new Map([
+      ['p1', { x: 640, y: 300 }],
+      ['p2', { x: 640 + REVIVE.rangePx + REVIVE.rangeTolerancePx + 1, y: 300 }],
+    ]);
+
+    expect(revivePlayer(world, 'p1', 'p2', positions)).toEqual({ ok: false, reason: 'range' });
+  });
+
+  it('grants once on a double call and clamps the revive count', () => {
+    const world = downedTarget();
+
+    expect(revivePlayer(world, 'p1', 'p2', revivablePositions()).ok).toBe(true);
+    expect(revivePlayer(world, 'p1', 'p2', revivablePositions())).toEqual({
+      ok: false,
+      reason: 'target_alive',
+    });
+    expect(world.players.get('p1')?.revives).toBe(1);
+
+    const capped = downedTarget();
+    const requester = ensurePlayer(capped, 'p1');
+    requester.revives = 255;
+    expect(revivePlayer(capped, 'p1', 'p2', revivablePositions()).ok).toBe(true);
+    expect(requester.revives).toBe(255);
+  });
+});

@@ -9,12 +9,12 @@ import {
   BellPulseVisual,
   CRIT_SPARK_FADE_MS,
   CritSparkVisual,
-} from '../render/combat';
+} from '../render/fx';
 import { createAuraRingMarker, type AuraRingMarker } from '../render/markers';
 import { FlareBurstVisual, FLARE_BURST_MS } from '../render/playfield';
 
 import { PLAYFIELD_HEIGHT_PX, PLAYFIELD_WIDTH_PX } from './constants';
-import type { GameInternals } from './game-types';
+import type { GameInternals } from './visuals-types';
 import { attachFlareBurst } from './world-layers';
 
 interface TimedVisual<T> {
