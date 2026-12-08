@@ -81,3 +81,9 @@ None. All code edits stayed inside the brief's `Touches`; no production, protoco
 - **Command:** `bun run test:integration && bun run test:e2e:smoke && bun run smoke`
 - **Exit code:** 0
 - **Result:** verified — 19 integration files/133 tests, 8 e2e specs/20 tests (7 boss tests including AC-13 replay equality, 1270-byte snapshot, 9.34 ms loop, and all edge cases), and `/health` smoke all green. Supporting `bun run verify` exit 0: typecheck, lint, format, 1527 unit tests and both builds green.
+
+## Primary verification (independent)
+
+- **Command:** `bun run test:integration && bun run test:e2e:smoke && bun run smoke`
+- **Exit code:** 0
+- **Result:** verified on independent re-runs. Deterministic guard `ok: true`, tree clean, no state/secret violations, `can_squash: true`. First combined attempt failed on environment load (orphaned smoke processes from the phase run starved server boot; browser specs timed out, including pre-existing ones). After killing those orphans: integration 19 files / 133 tests green, e2e smoke 8 specs / 20 tests green (Gaunt browser test passed; snapshot 1270 bytes; loop 20 ticks in 61.56 ms), `/health` smoke 200. Phase squashed to checkpoint `f4f5797`.

@@ -79,11 +79,14 @@
 - **Covers:** AC-1–AC-14 sweep, NFR-1, NFR-2, NFR-3, NFR-4
 - **Touches:** `tests/integration/boss-entry.ts`, `tests/integration/victory-entry.ts`, `tests/e2e/boss.spec.ts`, `tests/unit/client-boss.test.ts`
 - **Verification:** `bun run test:integration && bun run test:e2e:smoke && bun run smoke`
-- **Status:** pending
+- **Status:** verified
+**Result:** verified
+**Checkpoint:** f4f5797
+**Evidence:** conductor/tracks/20261209-the-gaunt-second-boss/verification/phase-4.md
 
-- [ ] **P4.T1: Edge-case suite** — covers: AC-4, AC-6, AC-7, AC-11, edge cases
-  - [ ] **P4.T1.1: Same-tick death/clock, enrage-in-stagger, warning/death hit rejection**
-  - [ ] **P4.T1.2: Mid-boss join snapshot; downed-players-on-kill payout**
-- [ ] **P4.T2: Determinism and budgets** — covers: AC-3, AC-13, AC-14, NFR-1–NFR-4
-  - [ ] **P4.T2.1: Same-seed replay equality; snapshot < 2 KB assertion**
-  - [ ] **P4.T2.2: 20 Hz loop sanity at 4 players + Gaunt + caps (e2e smoke)**
+- [x] **P4.T1: Edge-case suite** — covers: AC-4, AC-6, AC-7, AC-11, edge cases
+  - [x] **P4.T1.1: Same-tick death/clock, enrage-in-stagger, warning/death hit rejection**
+  - [x] **P4.T1.2: Mid-boss join snapshot; downed-players-on-kill payout**
+- [x] **P4.T2: Determinism and budgets** — covers: AC-3, AC-13, AC-14, NFR-1–NFR-4
+  - [x] **P4.T2.1: Same-seed replay equality; snapshot < 2 KB assertion**
+  - [x] **P4.T2.2: 20 Hz loop sanity at 4 players + Gaunt + caps (e2e smoke)**
