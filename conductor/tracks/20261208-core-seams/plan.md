@@ -50,25 +50,29 @@
 - **Covers:** FR-4, AC-3
 - **Touches:** `server/src/broadcast.ts`, `server/src/server.ts`, `server/src/rooms.ts`, `tests/unit/server-broadcast.test.ts`, `vitest.config.ts`
 - **Verification:** `bun check -b && bun lint && bun fmt --check && bun run build && bun run test && bun run test:integration && bun run smoke && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Create the broadcast module** - covers: FR-4
-  - [ ] **P2.T1.1: Define the socket contract** the helper needs (send plus a
+- [x] **P2.T1: Create the broadcast module** - covers: FR-4
+  - [x] **P2.T1.1: Define the socket contract** the helper needs (send plus a
         liveness check) so tests can pass fakes without a Bun server.
-  - [ ] **P2.T1.2: Implement the encode-once, send-to-all helper** preserving the
+  - [x] **P2.T1.2: Implement the encode-once, send-to-all helper** preserving the
         current per-socket try/catch so one bad socket never aborts the rest.
-- [ ] **P2.T2: Route every broadcast through the helper** - covers: FR-4
-  - [ ] **P2.T2.1: Replace the seven loops** (`broadcastSnapshot`,
+- [x] **P2.T2: Route every broadcast through the helper** - covers: FR-4
+  - [x] **P2.T2.1: Replace the seven loops** (`broadcastSnapshot`,
         `broadcastBellPulse`, `broadcastFlare`, `broadcastBossAttack`,
         `broadcastChainArc`, `broadcastContacts`, `broadcastDevEvent`) with calls
         to the helper, keeping the existing log labels.
-  - [ ] **P2.T2.2: Confirm no remaining `socket.send` loop** exists in
+  - [x] **P2.T2.2: Confirm no remaining `socket.send` loop** exists in
         `server/src/server.ts`.
-- [ ] **P2.T3: Cover the new module** - covers: AC-3
-  - [ ] **P2.T3.1: Add `tests/unit/server-broadcast.test.ts`** for an open socket
+- [x] **P2.T3: Cover the new module** - covers: AC-3
+  - [x] **P2.T3.1: Add `tests/unit/server-broadcast.test.ts`** for an open socket
         set, an empty room, a closed socket, and a throwing socket.
-  - [ ] **P2.T3.2: Add `server/src/broadcast.ts`** to the Vitest coverage include
+  - [x] **P2.T3.2: Add `server/src/broadcast.ts`** to the Vitest coverage include
         list and confirm the 80% gate holds.
+
+**Result:** verified
+**Checkpoint:** 046802f
+**Evidence:** conductor/tracks/20261208-core-seams/verification/phase-2.md
 
 ## Phase 3: Server handler extraction
 

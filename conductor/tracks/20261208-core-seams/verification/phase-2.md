@@ -80,3 +80,42 @@ None. All edits stayed inside the phase `Touches` paths.
 - The helper checks `readyState === 1` before sending, as required by P2.T1.1; `bun check -b` confirms Bun's `ServerWebSocket` exposes `readyState`. Closed sockets are skipped rather than caught on `send`, which preserves the required isolation.
 - Dev events still send a pre-built JSON string frame; the helper accepts `string | Uint8Array`.
 - The ≤400-line half of AC-3 is explicitly Phase 3 scope per the plan and remains open there.
+
+## Primary verification
+
+Run by the primary agent after the squash, on checkpoint `046802f`
+(`refactor(server): funnel room broadcasts through one seam`).
+
+| Layer | Command | Exit | Result |
+|---|---|---|---|
+| types | `bun check -b` | 0 | No type errors in 220 files |
+| lint | `bun lint` | 0 | oxlint clean |
+| format | `bun fmt --check` | 0 | All 246 files formatted |
+| build | `bun run build` | 0 | Vite client build + Bun server bundle |
+| unit | `bun run test` | 0 | 93 files, 1482 tests passed |
+| integration | `bun run test:integration` | 0 | 15 files, 133 tests passed |
+| smoke | `bun run smoke` | 0 | `/health` 200 on port 55768 |
+| e2e | `bun run test:e2e:smoke` | 0 | `smoke.spec.ts` 1 passed; `stoke.spec.ts` 2 passed |
+
+Guard checks: working tree clean; changed files limited to the four `Touches`
+paths plus this evidence file; no state or secret violations; squash guard
+reported no merge or unreported commits.
+
+Independent review notes:
+
+- `broadcast()` encodes once, then skips an excluded or non-`OPEN` socket and
+  isolates each `send` in its own try/catch, so one bad socket cannot abort the
+  room. Encoding is still attempted only when the room has sockets, matching the
+  former early return.
+- `broadcastSnapshot` deliberately keeps its own socket-set guard before the
+  player/boss assembly, so a populated-room-only optimization is not lost; the
+  subsequent helper call re-checks harmlessly.
+- `broadcastContacts` calls the helper once per contact, preserving one encoded
+  frame per contact rather than merging them.
+- Only two direct `socket.send` calls remain in `server/src/server.ts`: the
+  module-level single-socket `send()` helper and the dev-result reply to the
+  requesting socket. Neither is a room broadcast, so FR-4 is satisfied.
+- `server/src/broadcast.ts` is a leaf module with no imports, so no cycle risk
+  against `server.ts`.
+- The one intentional string change ("Dropped the snapshot" vs "Dropped a
+  snapshot") is log text only; no test asserts it.
