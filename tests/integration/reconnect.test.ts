@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CAMPSITE } from '@emberfall/content';
 import {
   BASE_MAX_HP,
+  NIGHT_PHASE,
   type ErrorMessage,
   type ProtocolMessage,
   type SnapshotMessage,
@@ -299,5 +300,165 @@ describe('boss-night rejoin (FR-10, AC-11)', () => {
       expect(after.boss?.id).toBe(before.boss.id);
       expect(after.boss?.kind).toBe(before.boss.kind);
     }
+  });
+});
+
+describe('restart token rotation (F2, FR-1)', () => {
+  it('issues fresh tokens on restart and rejects pre-restart tokens', async () => {
+    const ada = await join('Ada');
+    const adaId = ada.welcome.playerId;
+    await dev(ada.client, `down ${adaId}`);
+    await snapshotWhere(ada.client, (snapshot) => snapshot.ended);
+
+    ada.client.send({ type: 'restart' });
+    const restarted = await ada.client.waitForType('runRestarted');
+    if (restarted.type !== 'runRestarted') {
+      throw new Error('expected a runRestarted notice');
+    }
+    expect(restarted.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(restarted.token).not.toBe(ada.welcome.token);
+
+    // The pre-restart token no longer validates for the seat.
+    const stale = await connect();
+    stale.send({
+      type: 'join',
+      roomCode: ada.welcome.roomCode,
+      displayName: 'Ada',
+      token: ada.welcome.token,
+    });
+    expect(asError(await stale.waitForType('error')).code).toBe('invalid_token');
+
+    // The rotated token rejoins the same seat after a drop.
+    ada.client.close();
+    const rejoined = await join('Ada', ada.welcome.roomCode, restarted.token);
+    expect(rejoined.welcome.playerId).toBe(adaId);
+  });
+});
+
+describe('explicit leave forfeits the seat (F3, FR-8)', () => {
+  it('kills the token at once and frees the slot', async () => {
+    const ada = await join('Ada');
+    const bo = await join('Bo', ada.welcome.roomCode);
+    const adaId = ada.welcome.playerId;
+
+    ada.client.send({ type: 'leave' });
+    await expect(ada.client.closed()).resolves.toBeUndefined();
+
+    // No away hold: the seat is gone from players and from the away list.
+    await snapshotWhere(
+      bo.client,
+      (snapshot) => playerIn(snapshot, adaId) === undefined && (snapshot.away ?? []).length === 0,
+    );
+
+    const replay = await connect();
+    replay.send({
+      type: 'join',
+      roomCode: ada.welcome.roomCode,
+      displayName: 'Ada',
+      token: ada.welcome.token,
+    });
+    expect(asError(await replay.waitForType('error')).code).toBe('invalid_token');
+
+    // A fresh joiner sees a roster without the forfeited seat.
+    const cid = await join('Cid', ada.welcome.roomCode);
+    expect(cid.welcome.roster.map((entry) => entry.id)).not.toContain(adaId);
+  });
+});
+
+describe('server away list (F4, FR-7)', () => {
+  it('lists away seats in snapshots and welcomes until the seat rejoins', async () => {
+    const ada = await join('Ada');
+    const bo = await join('Bo', ada.welcome.roomCode);
+    const adaId = ada.welcome.playerId;
+
+    ada.client.close();
+    const awaySnapshot = await snapshotWhere(bo.client, (snapshot) =>
+      (snapshot.away ?? []).some((entry) => entry.id === adaId),
+    );
+    expect(awaySnapshot.away).toContainEqual({ id: adaId, displayName: 'Ada', away: true });
+    expect(playerIn(awaySnapshot, adaId)).toBeUndefined();
+
+    // A fresh joiner also sees the held seat, flagged away, in the welcome.
+    const cid = await join('Cid', ada.welcome.roomCode);
+    expect(cid.welcome.roster.find((entry) => entry.id === adaId)?.away).toBe(true);
+    cid.client.close();
+
+    await join('Ada', ada.welcome.roomCode, ada.welcome.token);
+    await snapshotWhere(
+      bo.client,
+      (snapshot) =>
+        playerIn(snapshot, adaId) !== undefined &&
+        !(snapshot.away ?? []).some((entry) => entry.id === adaId),
+    );
+  });
+
+  it('removes the away marker when the window forfeits the seat', async () => {
+    await harness.close();
+    harness = await startServer(SHORT_WINDOW_ENTRY, { DEV_TOOLS: '1' });
+
+    const ada = await join('Ada');
+    const bo = await join('Bo', ada.welcome.roomCode);
+    const adaId = ada.welcome.playerId;
+
+    ada.client.close();
+    await snapshotWhere(bo.client, (snapshot) =>
+      (snapshot.away ?? []).some((entry) => entry.id === adaId),
+    );
+    await snapshotWhere(
+      bo.client,
+      (snapshot) => !(snapshot.away ?? []).some((entry) => entry.id === adaId),
+      8000,
+    );
+  }, 10_000);
+});
+
+describe('away seats stay out of play (F6/F7, FR-2)', () => {
+  it('skips dawn on the active seats ready alone', async () => {
+    const ada = await join('Ada');
+    const bo = await join('Bo', ada.welcome.roomCode);
+    const adaId = ada.welcome.playerId;
+    const boId = bo.welcome.playerId;
+
+    await dev(ada.client, 'phase dawn');
+    ada.client.close();
+    await snapshotWhere(
+      bo.client,
+      (snapshot) =>
+        snapshot.phase === NIGHT_PHASE.dawn &&
+        (snapshot.away ?? []).some((entry) => entry.id === adaId),
+    );
+
+    bo.client.send({ type: 'ready', playerId: boId, ready: true });
+    const skipped = await snapshotWhere(
+      bo.client,
+      (snapshot) => snapshot.phase !== NIGHT_PHASE.dawn,
+      8000,
+    );
+    expect(skipped.phase).not.toBe(NIGHT_PHASE.dawn);
+  });
+
+  it('refuses to revive a player who is away', async () => {
+    const ada = await join('Ada');
+    const bo = await join('Bo', ada.welcome.roomCode);
+    const adaId = ada.welcome.playerId;
+    await dev(ada.client, `down ${adaId}`);
+    await snapshotWhere(bo.client, (snapshot) => playerIn(snapshot, adaId)?.downed === true);
+
+    ada.client.close();
+    const awaySnapshot = await snapshotWhere(bo.client, (snapshot) =>
+      (snapshot.away ?? []).some((entry) => entry.id === adaId),
+    );
+
+    bo.client.send({ type: 'revive', targetId: adaId });
+    const after = await snapshotWhere(bo.client, (snapshot) => snapshot.tick > awaySnapshot.tick);
+    expect(playerIn(after, adaId)).toBeUndefined();
+
+    // An away revive must not have cleared the downed state: rejoin is downed.
+    const rejoined = await join('Ada', ada.welcome.roomCode, ada.welcome.token);
+    const restored = await snapshotWhere(
+      rejoined.client,
+      (candidate) => playerIn(candidate, adaId) !== undefined,
+    );
+    expect(playerIn(restored, adaId)?.downed).toBe(true);
   });
 });

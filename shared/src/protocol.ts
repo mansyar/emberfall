@@ -20,8 +20,11 @@ import type { Vec2 } from './geometry';
  * and four-card dawn offers. v11 appends the run-scoped reconnect token to
  * `join` and `welcome`; an absent token is encoded as an empty string, so old
  * peers are rejected with `version_mismatch` rather than misreading frames.
+ * v12 adds the explicitly away roster (a trailing snapshot list plus a
+ * per-entry flag on welcome rosters) and a fresh reconnect token on
+ * `runRestarted`, so a restart re-scopes every seat's token.
  */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -168,6 +171,8 @@ export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
 export interface RosterEntry {
   readonly id: string;
   readonly displayName: string;
+  /** True while the seat is inside its server-authoritative reconnect window. */
+  readonly away?: boolean;
 }
 
 /** Client → server: ask to join a room, or rejoin with a run-scoped token. */
@@ -334,6 +339,8 @@ export interface SnapshotMessage {
   readonly enemies: readonly SnapshotEnemy[];
   readonly projectiles: readonly SnapshotProjectile[];
   readonly boss: SnapshotBoss | null;
+  /** Seats inside their reconnect window: held, out of play, and still rostered. */
+  readonly away?: readonly RosterEntry[];
 }
 
 /** Client → server: the active weapon fired; the server fans it out to the room. */
@@ -522,6 +529,8 @@ export interface LeaveMessage {
 /** Server → everyone in the room: the run is back at night one. */
 export interface RunRestartedMessage {
   readonly type: 'runRestarted';
+  /** The recipient seat's fresh reconnect token; absent encodes as empty. */
+  readonly token?: string;
 }
 
 /** Latency and clock probe. */

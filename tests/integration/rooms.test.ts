@@ -280,7 +280,10 @@ describe('leaving a room', () => {
 
     const rejoin = await join('Bo', roomCode);
     expect(rejoin.welcome.roomCode).toBe(roomCode);
-    expect(rejoin.welcome.roster.map((entry) => entry.displayName)).toEqual(['Bo']);
+    // The dropped seat is held away (not blocking joins), so the welcome
+    // roster lists it flagged away beside the new joiner.
+    expect(rejoin.welcome.roster.map((entry) => entry.displayName)).toEqual(['Ada', 'Bo']);
+    expect(rejoin.welcome.roster.find((entry) => entry.displayName === 'Ada')?.away).toBe(true);
   });
 });
 

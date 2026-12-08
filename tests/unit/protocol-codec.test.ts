@@ -92,6 +92,7 @@ describe('protocol codec', () => {
         embers: [],
         enemies: [],
         projectiles: [],
+        away: [],
       };
 
       expect(decodeMessage(encodeMessage(emptyWelcome))).toEqual({

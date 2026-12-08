@@ -20,55 +20,25 @@ export interface HudRosterEntry {
   readonly embers: number;
   /** Roster-seat color; falls back to the stable id hash when omitted. */
   readonly color?: string;
-  /** Away seats are held but absent from snapshots; shown with a text badge. */
+  /** Away seats are held server-side but out of play; shown with a text badge. */
   readonly away?: boolean;
 }
 
-/** Identity of a seat remembered across snapshots so it can be marked away. */
-export interface KnownSeat {
-  readonly name: string;
-  readonly color: string;
-}
-
 /**
- * Adds held-but-absent seats back to a snapshot roster as text-marked entries.
- * An authoritative roster (the welcome frame) replaces the remembered seats;
- * ordinary snapshots only merge from them. Mutates `known` in place so the HUD
- * can reuse one map (FR-7, NFR-4).
+ * Appends the server's away list to the active snapshot roster as text-marked
+ * entries. The server owns the list, so a forfeited seat disappears the tick
+ * it is dropped from it — unlike absence inference, which can never prune
+ * (FR-7, NFR-4).
  */
-export function withAwaySeats(
-  roster: readonly HudRosterEntry[],
-  known: Map<string, KnownSeat>,
-  authoritative: boolean,
-): readonly HudRosterEntry[] {
-  if (authoritative) {
-    known.clear();
-  }
-  const present = new Set<string>();
-  for (const entry of roster) {
-    present.add(entry.id);
-    known.set(entry.id, {
-      name: entry.name,
-      color: entry.color ?? playerColor(entry.id),
-    });
-  }
-  if (authoritative) {
-    return roster;
-  }
-
-  const merged = [...roster];
-  for (const [id, seat] of known) {
-    if (!present.has(id)) {
-      merged.push({
-        id,
-        name: seat.name,
-        hp: 0,
-        downed: false,
-        tag: 0,
-        embers: 0,
-        color: seat.color,
-        away: true,
-      });
+export function mergeAwayRoster(
+  active: readonly HudRosterEntry[],
+  away: readonly HudRosterEntry[],
+): HudRosterEntry[] {
+  const present = new Set(active.map((entry) => entry.id));
+  const merged = [...active];
+  for (const entry of away) {
+    if (!present.has(entry.id)) {
+      merged.push({ ...entry, away: true });
     }
   }
   return merged;
@@ -287,7 +257,7 @@ export function formatStokePrompt(state: {
 
 export class Hud {
   private readonly elements: HudElements;
-  private readonly knownSeats = new Map<string, KnownSeat>();
+
   private rosterSignature = '';
   private bossPresent = false;
   private ended = false;
@@ -308,12 +278,11 @@ export class Hud {
   }
 
   /**
-   * `authoritative` marks a welcome roster: it replaces the remembered seats.
-   * Snapshot rosters omit away seats, so those are merged back with a text
-   * badge instead of colour alone (FR-7, NFR-4).
+   * Renders the roster exactly as given: callers merge the server's away list
+   * in with a text badge instead of colour alone (FR-7, NFR-4).
    */
-  updateRoster(roster: readonly HudRosterEntry[], authoritative = false): void {
-    const entries = withAwaySeats(roster, this.knownSeats, authoritative);
+  updateRoster(roster: readonly HudRosterEntry[]): void {
+    const entries = roster;
     const signature = entries
       .map(
         (entry) =>

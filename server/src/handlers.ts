@@ -50,7 +50,9 @@ import {
   stopStoke,
 } from './sim/world.ts';
 import {
+  activePlayers,
   clampShield,
+  forfeitSeat,
   hashReconnectToken,
   wireIdFor,
   type SessionContext,
@@ -511,7 +513,7 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
     }
 
     setPlayerReady(world, playerId, message.ready);
-    if (message.ready && allPlayersReady(world, room.players.values())) {
+    if (message.ready && allPlayersReady(world, activePlayers(ctx, room))) {
       world.dawnRemainingMs = 0;
     }
   }
@@ -537,7 +539,7 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
     }
 
     const positions = new Map<string, { x: number; y: number }>();
-    for (const player of room.players.values()) {
+    for (const player of activePlayers(ctx, room)) {
       positions.set(player.id, { x: player.x, y: player.y });
     }
 
@@ -651,16 +653,46 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
     ctx.restartedRooms.add(room.code);
     ctx.broadcastSnapshot(room, Date.now());
 
-    ctx.broadcastToRoom({
-      roomCode: room.code,
-      label: 'a run restart',
-      encode: () => encodeMessage({ type: 'runRestarted' }),
-    });
+    // Restart re-scopes every seat's token: pre-restart tokens die here (away
+    // seats keep their away clock), and each connected socket privately gets
+    // its seat's fresh token on the restart notice.
+    const tokens = new Map<string, string>();
+    for (const seat of room.players.values()) {
+      const token = ctx.rotateSeatToken(seat.id);
+      if (token !== null) {
+        tokens.set(seat.id, token);
+      }
+    }
+    const sockets = ctx.socketsByRoom.get(room.code);
+    if (sockets !== undefined) {
+      for (const peer of sockets) {
+        const peerId = peer.data.playerId;
+        const token = peerId === null ? undefined : tokens.get(peerId);
+        ctx.send(peer, { type: 'runRestarted', ...(token === undefined ? {} : { token }) });
+      }
+    }
   }
 
-  /** Leaves the room through the disconnect path, then closes the socket. */
+  /**
+   * Explicit leave forfeits the seat at once — token dies, slot frees — unlike
+   * a drop, which goes away and may rejoin inside the window. Then close.
+   */
   function handleLeave(socket: Socket): void {
-    ctx.disconnect(socket);
+    const { playerId, roomCode } = socket.data;
+    if (playerId !== null && roomCode !== null) {
+      forfeitSeat(ctx, playerId, Date.now());
+      const sockets = ctx.socketsByRoom.get(roomCode);
+      if (sockets !== undefined) {
+        sockets.delete(socket);
+        if (sockets.size === 0) {
+          ctx.socketsByRoom.delete(roomCode);
+        }
+      }
+      const room = ctx.registry.getRoom(roomCode);
+      if (room !== undefined) {
+        ctx.broadcastSnapshot(room, Date.now());
+      }
+    }
     socket.close();
   }
 

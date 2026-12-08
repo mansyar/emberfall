@@ -47,6 +47,17 @@ export function storeReconnectToken(
   }
 }
 
+/**
+ * The join request to keep for a later rejoin: the server's room code wins,
+ * because a created room's code is only known once the welcome arrives.
+ */
+export function withAuthoritativeRoomCode(
+  request: { readonly displayName: string; readonly roomCode: string },
+  roomCode: string,
+): { readonly displayName: string; readonly roomCode: string } {
+  return { displayName: request.displayName, roomCode };
+}
+
 /** Forgets the token on run end, forfeit, or a new-run join. */
 export function clearReconnectToken(storage: TokenStorage | null = browserStorage()): void {
   if (storage === null) {

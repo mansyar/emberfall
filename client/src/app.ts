@@ -12,6 +12,7 @@ import {
   NIGHT_PHASE,
   type ErrorMessage,
   type RosterEntry,
+  type RunRestartedMessage,
   type SnapshotMessage,
   type WelcomeMessage,
 } from '@emberfall/shared';
@@ -32,13 +33,20 @@ import {
   clearReconnectToken,
   readReconnectToken,
   storeReconnectToken,
+  withAuthoritativeRoomCode,
 } from './net/reconnect-token';
 import { readCameraMode } from './render/camera';
 import { AudioControls, bindAudioMuteShortcut } from './ui/audio-controls';
-import { formatReconnectCountdown, RECONNECT_WINDOW_MS } from './ui/reconnect';
+import { formatReconnectCountdown, reconnectExpired, RECONNECT_WINDOW_MS } from './ui/reconnect';
 import type { DawnCallbacks, DawnElements } from './ui/dawn';
 import { DawnOverlay } from './ui/dawn';
-import { formatFlareToast, formatStokePrompt, Hud, type HudElements } from './ui/hud';
+import {
+  formatFlareToast,
+  formatStokePrompt,
+  Hud,
+  mergeAwayRoster,
+  type HudElements,
+} from './ui/hud';
 import { LobbyForm, type JoinRequest, type LobbyElements } from './ui/lobby';
 import type { VictoryElements } from './ui/victory';
 import { VictoryOverlay } from './ui/victory';
@@ -303,21 +311,37 @@ export function createApp(options: AppOptions = {}): AppHandle {
       const health = game.getHealth();
       const clock = game.getNight();
 
-      const roster: RosterEntry[] = message.players.map((player) => ({
-        id: player.id,
-        displayName: player.name,
-      }));
+      const away = message.away ?? [];
+      const roster: RosterEntry[] = [
+        ...message.players.map((player) => ({
+          id: player.id,
+          displayName: player.name,
+        })),
+        ...away,
+      ];
       game.setRoster(roster);
       hud.updateRoster(
-        message.players.map((player, slot) => ({
-          id: player.id,
-          name: player.name,
-          hp: player.id === playerId ? health.hp : player.hp,
-          downed: player.id === playerId ? health.downed : player.downed,
-          tag: player.tag,
-          embers: player.embers,
-          color: playerColors.colorFor(player.id, slot),
-        })),
+        mergeAwayRoster(
+          message.players.map((player, slot) => ({
+            id: player.id,
+            name: player.name,
+            hp: player.id === playerId ? health.hp : player.hp,
+            downed: player.id === playerId ? health.downed : player.downed,
+            tag: player.tag,
+            embers: player.embers,
+            color: playerColors.colorFor(player.id, slot),
+          })),
+          away.map((entry, slot) => ({
+            id: entry.id,
+            name: entry.displayName,
+            hp: 0,
+            downed: false,
+            tag: 0,
+            embers: 0,
+            color: playerColors.colorFor(entry.id, message.players.length + slot),
+            away: entry.away === true,
+          })),
+        ),
       );
 
       const localPlayer = message.players.find((player) => player.id === playerId);
@@ -567,6 +591,11 @@ export function createApp(options: AppOptions = {}): AppHandle {
     if (message.token !== undefined && message.token !== '') {
       storeReconnectToken(message.token);
     }
+    // The wire room code is authoritative: a created room's code is only known
+    // now, and a later rejoin must present it rather than the lobby's empty one.
+    if (lastJoin !== null) {
+      lastJoin = withAuthoritativeRoomCode(lastJoin, message.roomCode);
+    }
     joined = true;
     leaving = false;
     restartInFlight = false;
@@ -612,13 +641,13 @@ export function createApp(options: AppOptions = {}): AppHandle {
       message.roster.map((entry, slot) => ({
         id: entry.id,
         name: entry.displayName,
-        hp: BASE_MAX_HP,
+        hp: entry.away === true ? 0 : BASE_MAX_HP,
         downed: false,
         tag: 0,
         embers: 0,
         color: playerColors.colorFor(entry.id, slot),
+        away: entry.away === true,
       })),
-      true,
     );
 
     const session = gameFactory({
@@ -745,19 +774,26 @@ export function createApp(options: AppOptions = {}): AppHandle {
       return;
     }
     leaving = true;
+    // Explicit leave forfeits the seat server-side; the token must not survive.
+    clearReconnectToken();
     connection.sendLeave();
   }
 
   /** The server restarted the run: reset local combat state and every overlay. */
-  function handleRunRestarted(): void {
+  function handleRunRestarted(message: RunRestartedMessage): void {
     const session = game;
     if (!joined || session === null) {
       return;
     }
 
     session.resetRun();
-    // Restart begins a new run, so the old seat token cannot carry over.
-    clearReconnectToken();
+    // Restart re-scopes the seat token: keep the fresh one sent privately on
+    // this notice; without one there is nothing usable left to keep.
+    if (message.token !== undefined && message.token !== '') {
+      storeReconnectToken(message.token);
+    } else {
+      clearReconnectToken();
+    }
     snapshotTracker.reset();
     audio.resetForRun();
     audio.playCue('progression.night_start');
@@ -868,6 +904,13 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
   function reconnectTick(): void {
     if (!reconnecting) {
+      return;
+    }
+    // The window is gone: no reachable server will accept the token any more,
+    // so stop retrying and land on the lobby path instead of looping forever.
+    const remaining = RECONNECT_WINDOW_MS - (performance.now() - reconnectStartedAt);
+    if (reconnectExpired(remaining)) {
+      finishReconnectToLobby('Your reconnect window has closed. Join a room to play again.');
       return;
     }
     updateReconnectText();

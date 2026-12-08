@@ -32,6 +32,7 @@ import {
   type ReviveBurstMessage,
   type ReviveMessage,
   type RevivedMessage,
+  type RunRestartedMessage,
   type ShotEventMessage,
   type ShotMessage,
   type SnapshotMessage,
@@ -77,7 +78,7 @@ export interface ConnectionHandlers {
   readonly onReviveBurst: (message: ReviveBurstMessage) => void;
   readonly onHelpPing: (message: HelpPingEventMessage) => void;
   readonly onFlareFired: (message: FlareFiredMessage) => void;
-  readonly onRunRestarted: () => void;
+  readonly onRunRestarted: (message: RunRestartedMessage) => void;
   readonly onDevResult?: (frame: DevResultFrame) => void;
   readonly onDevEvent?: (frame: DevEventFrame) => void;
   readonly onClose: () => void;
@@ -343,7 +344,7 @@ export class GameConnection {
         this.handlers.onHelpPing(message);
         return;
       case 'runRestarted':
-        this.handlers.onRunRestarted();
+        this.handlers.onRunRestarted(message);
         return;
       case 'flareFired':
         this.handlers.onFlareFired(message);

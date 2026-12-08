@@ -18,10 +18,10 @@
 - **Verification:** `bun run test`
 - **Status:** verified
 
-- [ ] **P1.T1: Issue opaque per-run reconnect token on join; store hash only** — covers: FR-1, AC-1
-- [ ] **P1.T2: Server-owned disconnect path marks seat away: entity out of play, 60s window on server clock, downed timers frozen** — covers: FR-2, AC-2, AC-4
-- [ ] **P1.T3: Expiry forfeits seat, invalidates token, frees scaling slot; solo expiry ends run via existing flow** — covers: FR-8, AC-6, AC-10
-- [ ] **P1.T4: Unit tests for token lifecycle, away transitions, frozen timers, expiry** — covers: AC-1, AC-2, AC-4, AC-6, AC-10
+- [x] **P1.T1: Issue opaque per-run reconnect token on join; store hash only** — covers: FR-1, AC-1
+- [x] **P1.T2: Server-owned disconnect path marks seat away: entity out of play, 60s window on server clock, downed timers frozen** — covers: FR-2, AC-2, AC-4
+- [x] **P1.T3: Expiry forfeits seat, invalidates token, frees scaling slot; solo expiry ends run via existing flow** — covers: FR-8, AC-6, AC-10
+- [x] **P1.T4: Unit tests for token lifecycle, away transitions, frozen timers, expiry** — covers: AC-1, AC-2, AC-4, AC-6, AC-10
 
 ## Phase 2: Rejoin validation and full-snapshot resync
 

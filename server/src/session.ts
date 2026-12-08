@@ -162,6 +162,8 @@ export interface SessionContext {
   readonly worldFor: (room: Room) => WorldState;
   /** Binds a socket and issues the seat's run-scoped raw token (Phase 2 seam). */
   readonly attach: (socket: Socket, room: Room, playerId: string) => string;
+  /** Re-scopes a seat to a fresh token (run restart); away clocks are preserved. */
+  readonly rotateSeatToken: (playerId: string) => string | null;
 
   readonly broadcastSnapshot: (room: Room, nowMs: number) => void;
   readonly broadcastBellPulse: (roomCode: string, message: BellPulseMessage) => void;
@@ -187,6 +189,18 @@ export function activePlayers(ctx: SessionContext, room: Room): RoomPlayer[] {
     const seat = ctx.reconnects.get(player.id);
     return seat === undefined || seat.awaySinceMs === null;
   });
+}
+
+/** Seats inside their reconnect window, as roster entries for wire markers. */
+export function awayRoster(ctx: SessionContext, room: Room): RosterEntry[] {
+  const away: RosterEntry[] = [];
+  for (const player of room.players.values()) {
+    const seat = ctx.reconnects.get(player.id);
+    if (seat !== undefined && seat.awaySinceMs !== null) {
+      away.push({ id: player.id, displayName: player.displayName, away: true });
+    }
+  }
+  return away;
 }
 
 /**
@@ -230,25 +244,40 @@ export function expireAwaySeats(ctx: SessionContext, nowMs: number): string[] {
     if (seat.awaySinceMs === null || nowMs - seat.awaySinceMs < ctx.reconnectWindowMs) {
       continue;
     }
-    const room = ctx.registry.leaveRoom(seat.roomCode, playerId, nowMs);
-    ctx.reconnects.delete(playerId);
-    forfeited.push(playerId);
-    if (room === undefined) {
-      continue;
-    }
-
-    const world = ctx.worlds.get(room.code);
-    if (world === undefined) {
-      continue;
-    }
-    removePlayer(world, playerId);
-    if (room.players.size === 0) {
-      endRun(world);
-    } else {
-      evaluateEnd(world, activePlayers(ctx, room));
+    if (forfeitSeat(ctx, playerId, nowMs)) {
+      forfeited.push(playerId);
     }
   }
   return forfeited;
+}
+
+/**
+ * Ends a seat for good: the token dies, the room/slot frees, and the player
+ * leaves combat. Shared by window expiry and explicit leave. Returns false
+ * when the seat was not reserved.
+ */
+export function forfeitSeat(ctx: SessionContext, playerId: string, nowMs: number): boolean {
+  const seat = ctx.reconnects.get(playerId);
+  if (seat === undefined) {
+    return false;
+  }
+  const room = ctx.registry.leaveRoom(seat.roomCode, playerId, nowMs);
+  ctx.reconnects.delete(playerId);
+  if (room === undefined) {
+    return true;
+  }
+
+  const world = ctx.worlds.get(room.code);
+  if (world === undefined) {
+    return true;
+  }
+  removePlayer(world, playerId);
+  if (room.players.size === 0) {
+    endRun(world);
+  } else {
+    evaluateEnd(world, activePlayers(ctx, room));
+  }
+  return true;
 }
 
 /** The wire id of a player's authoritative active weapon, never client-supplied. */
@@ -292,6 +321,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     devLogFor,
     worldFor,
     attach,
+    rotateSeatToken,
     broadcastSnapshot,
     broadcastBellPulse,
     broadcastFlare,
@@ -417,6 +447,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       // u32 milliseconds since this server booted; sim deadlines use sim time.
       serverTimeMs: Math.max(0, nowMs - ctx.startedAtMs) >>> 0,
       boss,
+      away: awayRoster(ctx, room),
       roomCode: room.code,
       night: world.night,
       phase: world.phase,
@@ -547,20 +578,25 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     broadcast({ socketsByRoom: ctx.socketsByRoom, ...spec });
   }
 
-  function attach(socket: Socket, room: Room, playerId: string): string {
-    socket.data.playerId = playerId;
-    socket.data.roomCode = room.code;
-
-    // 32 crypto-random bytes as hex: unguessable and scoped to this run. Only
-    // the hash is stored; Phase 2 sends the raw value in the welcome message.
+  // 32 crypto-random bytes as hex: unguessable and scoped to this run. Only the
+  // hash is stored; the raw value goes to the owning client and is never logged.
+  function issueToken(roomCode: string, playerId: string, awaySinceMs: number | null): string {
     const bytes = new Uint8Array(32);
     crypto.getRandomValues(bytes);
     const token = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
     ctx.reconnects.set(playerId, {
-      roomCode: room.code,
+      roomCode,
       tokenHash: hashReconnectToken(token),
-      awaySinceMs: null,
+      awaySinceMs,
     });
+    return token;
+  }
+
+  function attach(socket: Socket, room: Room, playerId: string): string {
+    socket.data.playerId = playerId;
+    socket.data.roomCode = room.code;
+
+    const token = issueToken(room.code, playerId, null);
 
     const sockets = ctx.socketsByRoom.get(room.code);
     if (sockets === undefined) {
@@ -571,10 +607,24 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     return token;
   }
 
+  function rotateSeatToken(playerId: string): string | null {
+    const seat = ctx.reconnects.get(playerId);
+    if (seat === undefined) {
+      return null;
+    }
+    return issueToken(seat.roomCode, playerId, seat.awaySinceMs);
+  }
+
   function sendWelcome(socket: Socket, room: Room, playerId: string, token: string): void {
     const roster: RosterEntry[] = [];
-    for (const player of activePlayers(ctx, room)) {
-      roster.push({ id: player.id, displayName: player.displayName });
+    for (const player of room.players.values()) {
+      const seat = ctx.reconnects.get(player.id);
+      const away = seat !== undefined && seat.awaySinceMs !== null;
+      roster.push({
+        id: player.id,
+        displayName: player.displayName,
+        ...(away ? { away: true } : {}),
+      });
     }
     ctx.send(socket, { type: 'welcome', playerId, roomCode: room.code, roster, token });
   }

@@ -5,9 +5,14 @@ import {
   readReconnectToken,
   storeReconnectToken,
   type TokenStorage,
+  withAuthoritativeRoomCode,
 } from '../../client/src/net/reconnect-token';
-import { type HudRosterEntry, type KnownSeat, withAwaySeats } from '../../client/src/ui/hud';
-import { formatReconnectCountdown, RECONNECT_WINDOW_MS } from '../../client/src/ui/reconnect';
+import { type HudRosterEntry, mergeAwayRoster } from '../../client/src/ui/hud';
+import {
+  formatReconnectCountdown,
+  reconnectExpired,
+  RECONNECT_WINDOW_MS,
+} from '../../client/src/ui/reconnect';
 
 function fakeStorage(): TokenStorage & { readonly values: Map<string, string> } {
   const values = new Map<string, string>();
@@ -82,13 +87,15 @@ describe('formatReconnectCountdown', () => {
   });
 });
 
-describe('withAwaySeats', () => {
-  it('marks a held seat absent from a snapshot with a text badge', () => {
-    const known = new Map<string, KnownSeat>();
-    const welcome = [seat('a', 'Aria'), seat('b', 'Bram')];
-    expect(withAwaySeats(welcome, known, true)).toEqual(welcome);
+describe('mergeAwayRoster', () => {
+  const awaySeat = (id: string, name: string): HudRosterEntry => ({
+    ...seat(id, name),
+    hp: 0,
+    away: true,
+  });
 
-    const merged = withAwaySeats([seat('a', 'Aria')], known, false);
+  it('appends server-listed away seats with the text badge', () => {
+    const merged = mergeAwayRoster([seat('a', 'Aria')], [awaySeat('b', 'Bram')]);
     expect(merged).toHaveLength(2);
     expect(merged[1]).toMatchObject({
       id: 'b',
@@ -101,19 +108,36 @@ describe('withAwaySeats', () => {
   });
 
   it('does not duplicate seats that are still in play', () => {
-    const known = new Map<string, KnownSeat>();
-    withAwaySeats([seat('a', 'Aria'), seat('b', 'Bram')], known, true);
-    const merged = withAwaySeats([seat('b', 'Bram'), seat('a', 'Aria')], known, false);
+    const merged = mergeAwayRoster([seat('b', 'Bram'), seat('a', 'Aria')], [awaySeat('b', 'Bram')]);
     expect(merged.map((entry) => entry.id)).toEqual(['b', 'a']);
     expect(merged.every((entry) => entry.away !== true)).toBe(true);
   });
 
-  it('forgets previous seats on an authoritative welcome', () => {
-    const known = new Map<string, KnownSeat>();
-    withAwaySeats([seat('a', 'Aria'), seat('b', 'Bram')], known, true);
-    const merged = withAwaySeats([seat('a', 'Aria')], known, true);
-    expect(merged.map((entry) => entry.id)).toEqual(['a']);
-    // No stale "Bram" marker after the next ordinary snapshot.
-    expect(withAwaySeats([seat('a', 'Aria')], known, false)).toHaveLength(1);
+  it('drops a seat the tick the server stops listing it (forfeit)', () => {
+    const active = [seat('a', 'Aria')];
+    expect(mergeAwayRoster(active, [awaySeat('b', 'Bram')]).map((entry) => entry.id)).toEqual([
+      'a',
+      'b',
+    ]);
+    // No stale "Bram" marker once the server forfeits the seat.
+    expect(mergeAwayRoster(active, [])).toHaveLength(1);
+  });
+});
+
+describe('withAuthoritativeRoomCode', () => {
+  it('replaces the lobby placeholder with the welcome room code', () => {
+    expect(withAuthoritativeRoomCode({ displayName: 'Ada', roomCode: '' }, 'ABC123')).toEqual({
+      displayName: 'Ada',
+      roomCode: 'ABC123',
+    });
+  });
+});
+
+describe('reconnectExpired', () => {
+  it('ends retrying only once the window has fully elapsed', () => {
+    expect(reconnectExpired(1)).toBe(false);
+    expect(reconnectExpired(0)).toBe(true);
+    expect(reconnectExpired(-1)).toBe(true);
+    expect(reconnectExpired(Number.NaN)).toBe(true);
   });
 });
