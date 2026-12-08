@@ -19,3 +19,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Dawn Bell and the full ~22-card pool** — [20261208-dawn-bell-card-pool](./archive/20261208-dawn-bell-card-pool/index.md) — feature — medium
 - [x] **Track: Refactor: server seams, shared constants, thin client entry** - [20261208-core-seams](./archive/20261208-core-seams/index.md) - refactor - high
 - [x] **Track: Refactor debt batch: RM-25–RM-29** — [20261209-refactor-debt-batch](./archive/20261209-refactor-debt-batch/index.md) — refactor — medium
+- [ ] **Track: Reconnect: 60 s window, token, and 50% HP respawn** — [20261209-reconnect-resync](./tracks/20261209-reconnect-resync/index.md) — feature — medium
