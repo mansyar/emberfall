@@ -4,7 +4,7 @@
 - **Date:** 2026-12-08
 - **Branch:** `refactor/20261208-core-seams`
 - **Base:** `0c333e7` (`main`)
-- **Head:** `4f1e219`
+- **Head:** `4f1e219` (review fixes land in `0f4edb5`, evidence in `verification/phase-R1.md`)
 - **Result:** verified
 
 ## Commit range
@@ -43,7 +43,7 @@ current tree.
 | Integration | `bun run test:integration` | fresh | 0 | 15 files / 133 tests |
 | Coverage | `bun run test:coverage` | fresh | 0 | 89.32% statements / 81.75% branches / 90.86% functions / 89.27% lines (gate 80%) |
 | Smoke | `bun run smoke` | reused (`8c92ef1`) | 0 | `/health` 200 on an ephemeral port |
-| E2E | `bun run test:e2e:smoke` | reused (`8c92ef1`) | 0 | 13 tests: art 2, audio 2, boss 1, dev-console 1, restart 3, revive 2, smoke 1, stoke 2 |
+| E2E | `bun run test:e2e:smoke` | reused (`8c92ef1`), re-run after review fixes | 0 | 14 tests: art 2, audio 2, boss 1, dev-console 1, restart 3, revive 2, smoke 1, stoke 2 |
 
 ## Acceptance criteria
 
@@ -53,7 +53,7 @@ current tree.
 | AC-2 | `clamp`/`lerp` tested in range, below min, above max, inverted range | `tests/unit/shared-contract.test.ts`; inverted range documented and returns `min` | Met |
 | AC-3 | `server.ts` ≤400 lines with no broadcast loop; helper tested with open, closed and throwing sockets | `server/src/server.ts` is 281 lines; `tests/unit/server-broadcast.test.ts` (8 tests, 100% module coverage) | Met |
 | AC-4 | `main.ts` ≤120 lines; factory imports under node without a DOM; fake connection drives join → welcome → snapshot | `client/src/main.ts` is 17 lines; `tests/unit/client-app.test.ts` (4 tests) | Met |
-| AC-5 | Full existing suite passes unchanged; types, lint and build clean | layers above; 1504 unit + 133 integration + 13 E2E tests green | Met |
+| AC-5 | Full existing suite passes with expected text intact (revised NFR-1); types, lint and build clean | layers above; 1504 unit + 133 integration + 14 E2E tests green | Met |
 
 ## Wire and behaviour preservation
 
