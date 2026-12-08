@@ -21,7 +21,6 @@
 
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
-| RM-22  | Dawn Bell and the full ~22-card pool                              | feature | medium   | 20261208-flame-wand-chain-spark | 20261208-dawn-bell-card-pool | user   |
 | RM-5   | The Gaunt: second boss and its night-7 fight                      | feature | medium   | —          | —     | user   |
 
 ## Later
