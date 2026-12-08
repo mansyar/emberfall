@@ -68,13 +68,17 @@
 - **Covers:** FR-5, FR-6, FR-7, FR-8, FR-9, AC-4, AC-5, AC-6, AC-7
 - **Touches:** `client/src/game/ammo.ts`, `client/src/game/combat-controller.ts`, `client/src/game/projectiles.ts`, `client/src/game/health.ts`, `client/src/game/revive.ts`, `client/src/game/simulation-controller.ts`, `client/src/game/entity-sync.ts`, `client/src/game/game.ts`, `client/src/game/game-types.ts`, `client/src/game/feedback.ts`, `tests/unit/*.test.ts`, `client/**/*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Support cooldown-based Dawn Bell firing (no ammo/reload, fire-rate & light-bonus scaling) and `bellPulse` self/ally heal handling** — covers: FR-5
-- [ ] **P4.T2: Support `Split Shot` extra pellets (8° default fan spread on zero-spread weapons), Flame Wand widened cone, Dawn Bell widened pulse radius, and `Ember Sight` direct/chain/pulse crit rolls** — covers: FR-6
-- [ ] **P4.T3: Implement client-side 5 s overshield absorption (depletes before HP, clears on expiry/down) and `Kind Hands` revive channel speed** — covers: FR-7
-- [ ] **P4.T4: Implement `Shared Warmth` continuous self regen (+1 HP/s anywhere) + stacking +1 HP/s ally aura within 80 px, and `Ember Pact` HP clamp on loadout update** — covers: FR-8, FR-9
-- [ ] **P4.T5: Add unit tests for client ammo/cooldown, crit rolls, overshield damage absorption, and Shared Warmth aura regen** — covers: AC-4, AC-5, AC-6, AC-7
+- [x] **P4.T1: Support cooldown-based Dawn Bell firing (no ammo/reload, fire-rate & light-bonus scaling) and `bellPulse` self/ally heal handling** — covers: FR-5
+- [x] **P4.T2: Support `Split Shot` extra pellets (8° default fan spread on zero-spread weapons), Flame Wand widened cone, Dawn Bell widened pulse radius, and `Ember Sight` direct/chain/pulse crit rolls** — covers: FR-6
+- [x] **P4.T3: Implement client-side 5 s overshield absorption (depletes before HP, clears on expiry/down) and `Kind Hands` revive channel speed** — covers: FR-7
+- [x] **P4.T4: Implement `Shared Warmth` continuous self regen (+1 HP/s anywhere) + stacking +1 HP/s ally aura within 80 px, and `Ember Pact` HP clamp on loadout update** — covers: FR-8, FR-9
+- [x] **P4.T5: Add unit tests for client ammo/cooldown, crit rolls, overshield damage absorption, and Shared Warmth aura regen** — covers: AC-4, AC-5, AC-6, AC-7
+
+**Result:** verified
+**Checkpoint:** a2079af
+**Evidence:** conductor/tracks/20261208-dawn-bell-card-pool/verification/phase-4.md
 
 ## Phase 5: Client Visuals, 4-Card Dawn UI, HUD, Audio & Dev Autocomplete
 
