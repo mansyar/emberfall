@@ -17,4 +17,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Arsenal foundation: weapon schema, Scattergun, and Needle Bow** — [20261207-arsenal-foundation](./archive/20261207-arsenal-foundation/index.md) — feature — high
 - [x] **Track: Flame Wand and Chain Spark: burn and chain mechanics** — [20261208-flame-wand-chain-spark](./archive/20261208-flame-wand-chain-spark/index.md) — feature — medium
 - [x] **Track: Dawn Bell and the full ~22-card pool** — [20261208-dawn-bell-card-pool](./archive/20261208-dawn-bell-card-pool/index.md) — feature — medium
-- [ ] **Track: Refactor: server seams, shared constants, thin client entry** - [20261208-core-seams](./tracks/20261208-core-seams/index.md) - refactor - high
+- [~] **Track: Refactor: server seams, shared constants, thin client entry** - [20261208-core-seams](./tracks/20261208-core-seams/index.md) - refactor - high
