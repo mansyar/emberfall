@@ -179,8 +179,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('keeps the v4 tags under protocol version 10', () => {
-    expect(PROTOCOL_VERSION).toBe(10);
+  it('keeps the v4 tags under protocol version 12', () => {
+    expect(PROTOCOL_VERSION).toBe(12);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -290,19 +290,21 @@ describe('v5 end-of-run messages', () => {
     expect(encodeMessage({ type: 'runRestarted' }).at(5)).toBe(24);
   });
 
-  it('writes the documented two-byte frames', () => {
+  it('writes the documented small frames', () => {
     const declared = (encoded: Uint8Array): number =>
       new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
 
-    for (const message of [
-      { type: 'restart' } as const,
-      { type: 'leave' } as const,
-      { type: 'runRestarted' } as const,
-    ]) {
+    for (const message of [{ type: 'restart' } as const, { type: 'leave' } as const]) {
       const encoded = encodeMessage(message);
       expect(declared(encoded)).toBe(2);
       expect(encoded.byteLength).toBe(6);
     }
+
+    // runRestarted carries the recipient's fresh token (empty when absent):
+    // a two-byte length prefix plus the string bytes.
+    const restarted = encodeMessage({ type: 'runRestarted' });
+    expect(declared(restarted)).toBe(4);
+    expect(restarted.byteLength).toBe(8);
   });
 
   it('round-trips restart and leave', () => {
@@ -491,8 +493,8 @@ describe('v7 boss snapshot and attack messages', () => {
     return writer.frame();
   }
 
-  it('uses tag 27 under protocol version 10', () => {
-    expect(PROTOCOL_VERSION).toBe(10);
+  it('uses tag 27 under protocol version 12', () => {
+    expect(PROTOCOL_VERSION).toBe(12);
     expect(MESSAGE_TAG.bossAttack).toBe(27);
     expect(encodeMessage(bossAttack).at(4)).toBe(PROTOCOL_VERSION);
     expect(encodeMessage(bossAttack).at(5)).toBe(27);
@@ -647,8 +649,8 @@ describe('v7 boss snapshot and attack messages', () => {
 });
 
 describe('v9 burning and chain arcs', () => {
-  it('uses tag 28 for chainArc under protocol version 10', () => {
-    expect(PROTOCOL_VERSION).toBe(10);
+  it('uses tag 28 for chainArc under protocol version 12', () => {
+    expect(PROTOCOL_VERSION).toBe(12);
     expect(MESSAGE_TAG.chainArc).toBe(28);
     expect(ENEMY_STATUS_FLAG.burning).toBe(1);
     expect(ENEMY_STATUS_FLAG.slowed).toBe(2);
@@ -784,8 +786,8 @@ describe('v10 dawn bell wire additions', () => {
   const declared = (encoded: Uint8Array): number =>
     new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
 
-  it('uses tag 29 for bellPulse and bit 1 for slowed under protocol version 10', () => {
-    expect(PROTOCOL_VERSION).toBe(10);
+  it('uses tag 29 for bellPulse and bit 1 for slowed under protocol version 12', () => {
+    expect(PROTOCOL_VERSION).toBe(12);
     expect(MESSAGE_TAG.bellPulse).toBe(29);
     expect(ENEMY_STATUS_FLAG.slowed).toBe(1 << 1);
     expect(encodeMessage(bellPulse).at(4)).toBe(PROTOCOL_VERSION);

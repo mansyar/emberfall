@@ -260,6 +260,8 @@ function payloadByteLength(message: ProtocolMessage): number {
         stringByteLength(message.roomCode, 'roomCode') +
         2 +
         stringByteLength(message.displayName, 'displayName') +
+        2 +
+        stringByteLength(message.token ?? '', 'token') +
         2
       );
     case 'welcome': {
@@ -270,7 +272,9 @@ function payloadByteLength(message: ProtocolMessage): number {
       for (const entry of message.roster) {
         size += stringByteLength(entry.id, 'roster id') + 2;
         size += stringByteLength(entry.displayName, 'roster displayName') + 2;
+        size += 1; // away flag
       }
+      size += stringByteLength(message.token ?? '', 'token') + 2;
       return size;
     }
     case 'state':
@@ -300,6 +304,13 @@ function payloadByteLength(message: ProtocolMessage): number {
       size += 1;
       size += message.projectiles.length * (2 + 4 * 3);
       size += 1 + (message.boss === null ? 0 : BOSS_BLOCK_BYTES);
+      const away = message.away ?? [];
+      assertPlayerCount(away.length);
+      size += 1;
+      for (const entry of away) {
+        size += stringByteLength(entry.id, 'away id') + 2;
+        size += stringByteLength(entry.displayName, 'away displayName') + 2;
+      }
       return size;
     }
     case 'bossAttack':
@@ -360,8 +371,9 @@ function payloadByteLength(message: ProtocolMessage): number {
       return 0;
     case 'restart':
     case 'leave':
-    case 'runRestarted':
       return 0;
+    case 'runRestarted':
+      return stringByteLength(message.token ?? '', 'token') + 2;
     case 'revived':
       return (
         stringByteLength(message.byId, 'byId') +
@@ -464,6 +476,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
     case 'join':
       writer.string(message.roomCode);
       writer.string(message.displayName);
+      writer.string(message.token ?? '');
       return;
     case 'welcome':
       writer.string(message.playerId);
@@ -472,7 +485,9 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       for (const entry of message.roster) {
         writer.string(entry.id);
         writer.string(entry.displayName);
+        writer.u8(entry.away === true ? 1 : 0);
       }
+      writer.string(message.token ?? '');
       return;
     case 'state':
       writer.string(message.playerId);
@@ -546,6 +561,11 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.u8(message.boss === null ? 0 : 1);
       if (message.boss !== null) {
         writeBoss(writer, message.boss);
+      }
+      writer.u8((message.away ?? []).length);
+      for (const entry of message.away ?? []) {
+        writer.string(entry.id);
+        writer.string(entry.displayName);
       }
       return;
     case 'bossAttack':
@@ -653,7 +673,9 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       return;
     case 'restart':
     case 'leave':
+      return;
     case 'runRestarted':
+      writer.string(message.token ?? '');
       return;
     case 'revived':
       writer.string(message.byId);
@@ -1406,17 +1428,25 @@ function readChainArc(reader: Reader): ChainArcMessage {
 
 function readPayload(reader: Reader, tag: number): ProtocolMessage {
   switch (tag) {
-    case MESSAGE_TAG.join:
-      return { type: 'join', roomCode: reader.string(), displayName: reader.string() };
+    case MESSAGE_TAG.join: {
+      const roomCode = reader.string();
+      const displayName = reader.string();
+      const token = reader.string();
+      return { type: 'join', roomCode, displayName, ...(token === '' ? {} : { token }) };
+    }
     case MESSAGE_TAG.welcome: {
       const playerId = reader.string();
       const roomCode = reader.string();
       const count = reader.playerCount();
       const roster: RosterEntry[] = [];
       for (let index = 0; index < count; index += 1) {
-        roster.push({ id: reader.string(), displayName: reader.string() });
+        const id = reader.string();
+        const displayName = reader.string();
+        const away = reader.booleanByte('roster away');
+        roster.push({ id, displayName, ...(away ? { away: true } : {}) });
       }
-      return { type: 'welcome', playerId, roomCode, roster };
+      const token = reader.string();
+      return { type: 'welcome', playerId, roomCode, roster, ...(token === '' ? {} : { token }) };
     }
     case MESSAGE_TAG.state:
       return {
@@ -1521,6 +1551,11 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         );
       }
       const boss = bossPresent === 1 ? readBoss(reader) : null;
+      const awayCount = reader.playerCount();
+      const away: RosterEntry[] = [];
+      for (let index = 0; index < awayCount; index += 1) {
+        away.push({ id: reader.string(), displayName: reader.string(), away: true });
+      }
       return {
         type: 'snapshot',
         tick,
@@ -1539,6 +1574,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         enemies,
         projectiles,
         boss,
+        away,
       };
     }
     case MESSAGE_TAG.chainArc:
@@ -1669,8 +1705,10 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       return { type: 'restart' };
     case MESSAGE_TAG.leave:
       return { type: 'leave' };
-    case MESSAGE_TAG.runRestarted:
-      return { type: 'runRestarted' };
+    case MESSAGE_TAG.runRestarted: {
+      const token = reader.string();
+      return { type: 'runRestarted', ...(token === '' ? {} : { token }) };
+    }
     case MESSAGE_TAG.stoke: {
       const phaseByte = reader.boundedU8(MAX_STOKE_PHASE, 'stoke phase');
       const charge = reader.boundedU8(MAX_CHARGE, 'stoke charge');

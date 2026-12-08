@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   decodeMessage,
@@ -114,6 +114,7 @@ describe('session message handlers', () => {
       playerId: expect.any(String),
       roomCode: h.fake.socket.data.roomCode,
       roster: [{ id: expect.any(String), displayName: 'Ada' }],
+      token: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(h.sent.some((message) => message.type === 'loadout')).toBe(true);
   });
@@ -132,14 +133,21 @@ describe('session message handlers', () => {
     expect(h.ctx.registry.roomCount).toBe(0);
   });
 
-  it('delegates leave to the disconnect callback before closing the socket', () => {
-    const disconnect = vi.fn();
-    const h = harness({ disconnect });
+  it('forfeits the seat on leave and closes the socket', () => {
+    const h = harness();
 
-    h.join();
+    const roomCode = h.join();
+    const playerId = h.fake.socket.data.playerId;
+    if (playerId === null) {
+      throw new Error('join did not assign a player id');
+    }
+
     h.handlers.handleClientMessage(h.fake.socket, { type: 'leave' });
 
-    expect(disconnect).toHaveBeenCalledWith(h.fake.socket);
+    // Explicit leave is not a drop: the seat and its token die at once rather
+    // than going away for the reconnect window.
+    expect(h.ctx.reconnects.has(playerId)).toBe(false);
+    expect(h.ctx.registry.getRoom(roomCode)?.players.has(playerId)).toBe(false);
     expect(h.fake.closeCount()).toBe(1);
   });
 
@@ -202,7 +210,13 @@ describe('session message handlers', () => {
 
     expect(decodedFrames(h.fake.binary).some((message) => message.type === 'snapshot')).toBe(true);
     expect(h.ctx.restartedRooms.has(roomCode)).toBe(true);
-    expect(decodedFrames(h.fake.binary)).toContainEqual({ type: 'runRestarted' });
+    // The restart notice goes out per socket with that seat's fresh token.
+    expect(h.sent).toContainEqual(
+      expect.objectContaining({
+        type: 'runRestarted',
+        token: expect.stringMatching(/^[0-9a-f]{64}$/),
+      }),
+    );
   });
 
   it('reports an unknown binary tag with the codec error code', () => {

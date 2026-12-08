@@ -20,6 +20,28 @@ export interface HudRosterEntry {
   readonly embers: number;
   /** Roster-seat color; falls back to the stable id hash when omitted. */
   readonly color?: string;
+  /** Away seats are held server-side but out of play; shown with a text badge. */
+  readonly away?: boolean;
+}
+
+/**
+ * Appends the server's away list to the active snapshot roster as text-marked
+ * entries. The server owns the list, so a forfeited seat disappears the tick
+ * it is dropped from it — unlike absence inference, which can never prune
+ * (FR-7, NFR-4).
+ */
+export function mergeAwayRoster(
+  active: readonly HudRosterEntry[],
+  away: readonly HudRosterEntry[],
+): HudRosterEntry[] {
+  const present = new Set(active.map((entry) => entry.id));
+  const merged = [...active];
+  for (const entry of away) {
+    if (!present.has(entry.id)) {
+      merged.push({ ...entry, away: true });
+    }
+  }
+  return merged;
 }
 
 export interface HudElements {
@@ -235,6 +257,7 @@ export function formatStokePrompt(state: {
 
 export class Hud {
   private readonly elements: HudElements;
+
   private rosterSignature = '';
   private bossPresent = false;
   private ended = false;
@@ -254,11 +277,16 @@ export class Hud {
     }
   }
 
+  /**
+   * Renders the roster exactly as given: callers merge the server's away list
+   * in with a text badge instead of colour alone (FR-7, NFR-4).
+   */
   updateRoster(roster: readonly HudRosterEntry[]): void {
-    const signature = roster
+    const entries = roster;
+    const signature = entries
       .map(
         (entry) =>
-          `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}:${entry.tag}:${entry.embers}:${entry.color ?? ''}`,
+          `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}:${entry.tag}:${entry.embers}:${entry.color ?? ''}:${entry.away === true ? 'a' : ''}`,
       )
       .join('|');
     if (signature === this.rosterSignature) {
@@ -267,9 +295,13 @@ export class Hud {
     this.rosterSignature = signature;
 
     const items: HTMLLIElement[] = [];
-    for (const entry of roster) {
+    for (const entry of entries) {
       const item = document.createElement('li');
-      item.className = entry.downed ? 'hud-roster-item hud-roster-item--downed' : 'hud-roster-item';
+      item.className = entry.away
+        ? 'hud-roster-item hud-roster-item--away'
+        : entry.downed
+          ? 'hud-roster-item hud-roster-item--downed'
+          : 'hud-roster-item';
 
       const dot = document.createElement('span');
       dot.className = 'hud-roster-dot';
@@ -279,11 +311,24 @@ export class Hud {
       name.className = 'hud-roster-name';
       name.textContent = entry.name;
 
+      item.append(dot, name);
+
+      if (entry.away === true) {
+        // Brackets give the badge a shape; the word carries the meaning even
+        // when colour or pixel glyphs are unavailable.
+        const away = document.createElement('span');
+        away.className = 'hud-roster-hp';
+        away.textContent = '[Away]';
+        away.title = 'This player is away and may rejoin';
+        item.append(away);
+        items.push(item);
+        continue;
+      }
+
       const hp = document.createElement('span');
       hp.className = 'hud-roster-hp';
       hp.textContent = `HP ${Math.round(entry.hp)}`;
-
-      item.append(dot, name, hp);
+      item.append(hp);
 
       if (entry.tag > 0) {
         const tag = document.createElement('span');
@@ -305,7 +350,7 @@ export class Hud {
     }
 
     this.elements.rosterList.replaceChildren(...items);
-    this.elements.rosterCount.textContent = `${roster.length}/${MAX_PLAYERS}`;
+    this.elements.rosterCount.textContent = `${entries.length}/${MAX_PLAYERS}`;
   }
 
   setFire(hp: number, maxHp: number): void {

@@ -6,6 +6,7 @@
  * protocol handlers. There is exactly one copy of each map: handlers and the
  * server both read them through the context this factory returns.
  */
+import { createHash } from 'node:crypto';
 import {
   MAX_HP,
   NIGHT_PHASE,
@@ -36,12 +37,16 @@ import {
 } from '@emberfall/content';
 import { broadcast, type BroadcastFrame } from './broadcast.ts';
 import { DevLog, type DevResult } from './dev.ts';
-import { RoomRegistry, type Room } from './rooms.ts';
+import { RoomRegistry, type Room, type RoomPlayer } from './rooms.ts';
 import { loadoutCards, statsFor } from './sim/loadout.ts';
 import {
   createWorld,
+  endRun,
   ensurePlayer,
+  evaluateEnd,
   isBurning,
+  removePlayer,
+  settleStoke,
   type BossAttackEvent,
   type EnemyContactEvent,
   type FlareResolution,
@@ -76,6 +81,30 @@ export interface SessionOptions {
   readonly revive?: ReviveSettings;
   /** Dev console gate; resolved once by the caller so it cannot flip at runtime. */
   readonly devTools?: boolean;
+  /** Reconnect window override for deterministic tests; production uses 60 s. */
+  readonly reconnectWindowMs?: number;
+}
+
+/** A disconnected player keeps its seat for this long on the server clock. */
+export const RECONNECT_WINDOW_MS = 60 * 1000;
+
+/**
+ * Server-side reconnect state. Only the raw token's hash is stored; the raw
+ * token lives on the client and is returned to Phase 2 to send on join.
+ * `awaySinceMs` is null until the owning socket drops; expiry is tick-driven.
+ */
+export interface ReconnectSeat {
+  readonly roomCode: string;
+  readonly tokenHash: string;
+  awaySinceMs: number | null;
+}
+
+/** Keyed by player id; a seat's presence here reserves its room slot. */
+export type ReconnectRegistry = Map<string, ReconnectSeat>;
+
+/** SHA-256 of a raw token; the raw value is never logged or stored. */
+export function hashReconnectToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
 }
 
 /** A room-scoped broadcast with `socketsByRoom` already bound by the session. */
@@ -102,15 +131,19 @@ export interface SessionContext {
   readonly devLogs: Map<string, DevLog>;
   readonly socketsByRoom: Map<string, Set<Socket>>;
   readonly worlds: Map<string, WorldState>;
+  /** Away seats and their token hashes; presence here reserves a room slot. */
+  readonly reconnects: ReconnectRegistry;
   readonly restartedRooms: Set<string>;
   readonly startedAtMs: number;
   readonly devTools: boolean;
+  /** Server-clock window an away seat may still rejoin within. */
+  readonly reconnectWindowMs: number;
   /** Monotonic snapshot counter, advanced by the server's tick loop. */
   tick: number;
 
   readonly send: (socket: Socket, message: ServerMessage) => void;
   readonly sendError: (socket: Socket, code: string, message: string) => void;
-  readonly sendWelcome: (socket: Socket, room: Room, playerId: string) => void;
+  readonly sendWelcome: (socket: Socket, room: Room, playerId: string, token: string) => void;
   readonly sendLoadout: (socket: Socket, world: WorldState, playerId: string) => void;
   readonly sendOffer: (socket: Socket, world: WorldState, playerId: string) => void;
   readonly sendRoomLoadouts: (room: Room, world: WorldState) => void;
@@ -127,7 +160,10 @@ export interface SessionContext {
 
   readonly devLogFor: (roomCode: string) => DevLog;
   readonly worldFor: (room: Room) => WorldState;
-  readonly attach: (socket: Socket, room: Room, playerId: string) => void;
+  /** Binds a socket and issues the seat's run-scoped raw token (Phase 2 seam). */
+  readonly attach: (socket: Socket, room: Room, playerId: string) => string;
+  /** Re-scopes a seat to a fresh token (run restart); away clocks are preserved. */
+  readonly rotateSeatToken: (playerId: string) => string | null;
 
   readonly broadcastSnapshot: (room: Room, nowMs: number) => void;
   readonly broadcastBellPulse: (roomCode: string, message: BellPulseMessage) => void;
@@ -145,6 +181,103 @@ export interface SessionContext {
 
   /** Server-owned disconnect path, used by `leave`; installed by `createServer`. */
   disconnect: (socket: Socket) => void;
+}
+
+/** Room seats that are still in play; away seats keep their slot but are hidden. */
+export function activePlayers(ctx: SessionContext, room: Room): RoomPlayer[] {
+  return [...room.players.values()].filter((player) => {
+    const seat = ctx.reconnects.get(player.id);
+    return seat === undefined || seat.awaySinceMs === null;
+  });
+}
+
+/** Seats inside their reconnect window, as roster entries for wire markers. */
+export function awayRoster(ctx: SessionContext, room: Room): RosterEntry[] {
+  const away: RosterEntry[] = [];
+  for (const player of room.players.values()) {
+    const seat = ctx.reconnects.get(player.id);
+    if (seat !== undefined && seat.awaySinceMs !== null) {
+      away.push({ id: player.id, displayName: player.displayName, away: true });
+    }
+  }
+  return away;
+}
+
+/**
+ * Server-owned drop path: the seat stays reserved, its 60 s clock starts on the
+ * server, and any earned stoke charge is banked before it leaves play.
+ */
+export function markSeatAway(
+  ctx: SessionContext,
+  playerId: string,
+  roomCode: string,
+  nowMs: number,
+): void {
+  const seat = ctx.reconnects.get(playerId);
+  if (seat === undefined || seat.roomCode !== roomCode || seat.awaySinceMs !== null) {
+    return;
+  }
+  seat.awaySinceMs = nowMs;
+
+  // With nobody left in play the room is empty for sweep purposes even though
+  // the seat is still reserved for the reconnect window.
+  const room = ctx.registry.getRoom(roomCode);
+  if (room !== undefined && activePlayers(ctx, room).length === 0) {
+    room.emptySinceMs = nowMs;
+  }
+
+  const world = ctx.worlds.get(roomCode);
+  const state = world?.players.get(playerId);
+  if (world !== undefined && state !== undefined) {
+    settleStoke(world, state);
+  }
+}
+
+/**
+ * Tick-driven expiry on the server clock. A forfeited seat loses its token,
+ * frees its room/slot, and leaves combat; a last-seat forfeit ends the run.
+ * Returns the player ids forfeited this tick.
+ */
+export function expireAwaySeats(ctx: SessionContext, nowMs: number): string[] {
+  const forfeited: string[] = [];
+  for (const [playerId, seat] of ctx.reconnects) {
+    if (seat.awaySinceMs === null || nowMs - seat.awaySinceMs < ctx.reconnectWindowMs) {
+      continue;
+    }
+    if (forfeitSeat(ctx, playerId, nowMs)) {
+      forfeited.push(playerId);
+    }
+  }
+  return forfeited;
+}
+
+/**
+ * Ends a seat for good: the token dies, the room/slot frees, and the player
+ * leaves combat. Shared by window expiry and explicit leave. Returns false
+ * when the seat was not reserved.
+ */
+export function forfeitSeat(ctx: SessionContext, playerId: string, nowMs: number): boolean {
+  const seat = ctx.reconnects.get(playerId);
+  if (seat === undefined) {
+    return false;
+  }
+  const room = ctx.registry.leaveRoom(seat.roomCode, playerId, nowMs);
+  ctx.reconnects.delete(playerId);
+  if (room === undefined) {
+    return true;
+  }
+
+  const world = ctx.worlds.get(room.code);
+  if (world === undefined) {
+    return true;
+  }
+  removePlayer(world, playerId);
+  if (room.players.size === 0) {
+    endRun(world);
+  } else {
+    evaluateEnd(world, activePlayers(ctx, room));
+  }
+  return true;
 }
 
 /** The wire id of a player's authoritative active weapon, never client-supplied. */
@@ -171,9 +304,11 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     devLogs: new Map<string, DevLog>(),
     socketsByRoom: new Map<string, Set<Socket>>(),
     worlds: new Map<string, WorldState>(),
+    reconnects: new Map<string, ReconnectSeat>(),
     restartedRooms: new Set<string>(),
     startedAtMs: Date.now(),
     devTools: options.devTools ?? process.env.DEV_TOOLS === '1',
+    reconnectWindowMs: options.reconnectWindowMs ?? RECONNECT_WINDOW_MS,
     tick: 0,
     send,
     sendError,
@@ -186,6 +321,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     devLogFor,
     worldFor,
     attach,
+    rotateSeatToken,
     broadcastSnapshot,
     broadcastBellPulse,
     broadcastFlare,
@@ -259,7 +395,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     }
 
     const players: SnapshotPlayer[] = [];
-    for (const player of room.players.values()) {
+    for (const player of activePlayers(ctx, room)) {
       const combat = ensurePlayer(world, player.id);
       players.push({
         id: player.id,
@@ -311,6 +447,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       // u32 milliseconds since this server booted; sim deadlines use sim time.
       serverTimeMs: Math.max(0, nowMs - ctx.startedAtMs) >>> 0,
       boss,
+      away: awayRoster(ctx, room),
       roomCode: room.code,
       night: world.night,
       phase: world.phase,
@@ -441,24 +578,55 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     broadcast({ socketsByRoom: ctx.socketsByRoom, ...spec });
   }
 
-  function attach(socket: Socket, room: Room, playerId: string): void {
+  // 32 crypto-random bytes as hex: unguessable and scoped to this run. Only the
+  // hash is stored; the raw value goes to the owning client and is never logged.
+  function issueToken(roomCode: string, playerId: string, awaySinceMs: number | null): string {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    const token = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    ctx.reconnects.set(playerId, {
+      roomCode,
+      tokenHash: hashReconnectToken(token),
+      awaySinceMs,
+    });
+    return token;
+  }
+
+  function attach(socket: Socket, room: Room, playerId: string): string {
     socket.data.playerId = playerId;
     socket.data.roomCode = room.code;
+
+    const token = issueToken(room.code, playerId, null);
 
     const sockets = ctx.socketsByRoom.get(room.code);
     if (sockets === undefined) {
       ctx.socketsByRoom.set(room.code, new Set([socket]));
-      return;
+      return token;
     }
     sockets.add(socket);
+    return token;
   }
 
-  function sendWelcome(socket: Socket, room: Room, playerId: string): void {
+  function rotateSeatToken(playerId: string): string | null {
+    const seat = ctx.reconnects.get(playerId);
+    if (seat === undefined) {
+      return null;
+    }
+    return issueToken(seat.roomCode, playerId, seat.awaySinceMs);
+  }
+
+  function sendWelcome(socket: Socket, room: Room, playerId: string, token: string): void {
     const roster: RosterEntry[] = [];
     for (const player of room.players.values()) {
-      roster.push({ id: player.id, displayName: player.displayName });
+      const seat = ctx.reconnects.get(player.id);
+      const away = seat !== undefined && seat.awaySinceMs !== null;
+      roster.push({
+        id: player.id,
+        displayName: player.displayName,
+        ...(away ? { away: true } : {}),
+      });
     }
-    ctx.send(socket, { type: 'welcome', playerId, roomCode: room.code, roster });
+    ctx.send(socket, { type: 'welcome', playerId, roomCode: room.code, roster, token });
   }
 
   /** Sends one player's private loadout; never broadcast. */

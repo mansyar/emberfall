@@ -87,6 +87,7 @@ export const snapshot: SnapshotMessage = {
   enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24, maxHp: 24, burning: false, slowed: false }],
   projectiles: [{ id: 11, x: 500, y: 400, radius: 4 }],
   boss: null,
+  away: [{ id: 'p9', displayName: 'Away Ada', away: true }],
 };
 export const shot: ShotMessage = {
   type: 'shot',
@@ -396,6 +397,8 @@ export function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
     writer.u8(options.bossAttackKind ?? 0);
     writer.u32(0);
   }
+
+  writer.u8(0); // away count: decoder expects the trailing away list
 
   return writer.frame();
 }
