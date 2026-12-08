@@ -1,7 +1,7 @@
 import type { Card } from './schemas.ts';
 
 /**
- * The fourteen dawn cards. Tag 0 is neutral, then 1 fire, 2 pierce, 3 support,
+ * The twenty-two dawn cards. Tag 0 is neutral, then 1 fire, 2 pierce, 3 support,
  * 4 greed; the server only ever tells other players the tag of a pick, never
  * the card.
  */
@@ -121,5 +121,74 @@ export const CARDS_DATA: readonly Card[] = [
     tag: 1,
     maxStacks: 1,
     modifiers: { burnSpreadCount: 1 },
+  },
+  {
+    id: 'w_bell',
+    name: 'Dawn Bell',
+    description: 'A slow bell that heals allies and slows enemies. Equips the Dawn Bell.',
+    tag: 3,
+    maxStacks: 1,
+    replacesWeaponId: 'bell',
+    modifiers: {},
+  },
+  {
+    id: 'deep_pockets',
+    name: 'Deep Pockets',
+    description: 'Carry more before the reload. +50% magazine size per stack.',
+    tag: 0,
+    maxStacks: 2,
+    modifiers: { magazinePct: 0.5 },
+  },
+  {
+    id: 'split_shot',
+    name: 'Split Shot',
+    description: 'More shots, less bite. +1 projectile per stack, -10% damage.',
+    tag: 2,
+    maxStacks: 2,
+    modifiers: { extraProjectiles: 1, damagePct: -0.1 },
+  },
+  {
+    id: 'ember_sight',
+    name: 'Ember Sight',
+    description: 'Find the weak point. +10% crit chance and +50% crit damage per stack.',
+    tag: 2,
+    maxStacks: 3,
+    modifiers: { critChancePct: 0.1, critDamagePct: 0.5 },
+  },
+  {
+    id: 'kind_hands',
+    name: 'Kind Hands',
+    description: 'Lift faster and shield the risen. +40% revive speed, +25% max HP shield for 5 s.',
+    tag: 3,
+    maxStacks: 1,
+    modifiers: { reviveSpeedPct: 0.4, reviveShieldPct: 0.25, reviveShieldMs: 5000 },
+  },
+  {
+    id: 'shared_warmth',
+    name: 'Shared Warmth',
+    description: 'Your fire keeps others standing. +1 HP/s in an 80 px aura, +1 HP/s anywhere.',
+    tag: 3,
+    maxStacks: 1,
+    modifiers: {
+      auraRegenPerSecond: 1,
+      auraRadiusPx: 80,
+      selfRegenAnywherePerSecond: 1,
+    },
+  },
+  {
+    id: 'ember_pact',
+    name: 'Ember Pact',
+    description: 'Bargain with the dark. +25% damage outside the light, -10 max HP.',
+    tag: 4,
+    maxStacks: 1,
+    modifiers: { outsideLightDamagePct: 0.25, maxHpFlat: -10 },
+  },
+  {
+    id: 'second_dawn',
+    name: 'Second Dawn',
+    description: 'One more dawn, one more choice. +1 card in every dawn offer.',
+    tag: 4,
+    maxStacks: 1,
+    modifiers: { extraDawnChoices: 1 },
   },
 ];

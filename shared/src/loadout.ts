@@ -25,6 +25,23 @@ export interface CardModifiers {
   readonly burnDamagePerSecond?: number;
   readonly burnDurationMs?: number;
   readonly burnSpreadCount?: number;
+  /** Deep Pockets: fractional magazine growth per stack. */
+  readonly magazinePct?: number;
+  /** Split Shot: extra pellets, cone angle, or pulse radius growth per stack. */
+  readonly extraProjectiles?: number;
+  /** Ember Sight: additive crit chance and crit damage per stack. */
+  readonly critChancePct?: number;
+  readonly critDamagePct?: number;
+  /** Kind Hands: revive speed and a temporary max-HP shield on the revived. */
+  readonly reviveSpeedPct?: number;
+  readonly reviveShieldPct?: number;
+  readonly reviveShieldMs?: number;
+  /** Shared Warmth: regeneration aura and self-healing outside the light. */
+  readonly auraRegenPerSecond?: number;
+  readonly auraRadiusPx?: number;
+  readonly selfRegenAnywherePerSecond?: number;
+  /** Second Dawn: extra cards in each dawn offer. */
+  readonly extraDawnChoices?: number;
 }
 
 /** The structural card shape `computeStats` needs; content provides the values. */
@@ -49,7 +66,7 @@ export interface WeaponProfile {
   readonly magazineSize: number;
   readonly reloadMs: number;
   /** How the weapon reaches its targets. Defaults to `'projectile'`. */
-  readonly kind?: 'projectile' | 'cone' | 'chain';
+  readonly kind?: 'projectile' | 'cone' | 'chain' | 'pulse';
   /** Full cone angle in degrees, used only by cone weapons. */
   readonly coneAngleDeg?: number;
   /** Chains before card pierce is added, used only by chain weapons. */
@@ -66,6 +83,12 @@ export interface WeaponProfile {
   readonly pellets?: number;
   readonly spreadDeg?: number;
   readonly basePierce?: number;
+  /** Pulse-only fields; omitted by other kinds and resolved to zero. */
+  readonly pulseRadiusPx?: number;
+  readonly healAmount?: number;
+  readonly slowPct?: number;
+  readonly bossSlowPct?: number;
+  readonly slowDurationMs?: number;
 }
 
 /** The unmodified player baseline for one run. */
@@ -92,8 +115,8 @@ export interface PlayerStats {
   readonly range: number;
   readonly projectileSpeed: number;
   readonly projectileRadius: number;
-  /** Active weapon delivery: projectile, cone, or chain. */
-  readonly weaponKind: 'projectile' | 'cone' | 'chain';
+  /** Active weapon delivery: projectile, cone, chain, or pulse. */
+  readonly weaponKind: 'projectile' | 'cone' | 'chain' | 'pulse';
   /** Full cone angle in degrees; zero for non-cone weapons. */
   readonly coneAngleDeg: number;
   /** Chain hops including pierce; zero for non-chain weapons. */
@@ -111,6 +134,25 @@ export interface PlayerStats {
   readonly dashCooldownMs: number;
   readonly outsideLightDamageMultiplier: number;
   readonly outsideLightSpeedMultiplier: number;
+  /** Extra dawn card choices granted by Second Dawn. */
+  readonly extraDawnChoices: number;
+  /** Ember Sight crit chance (clamped to 1) and damage multiplier. */
+  readonly critChance: number;
+  readonly critMultiplier: number;
+  /** Kind Hands revive channel speed and temporary revive overshield. */
+  readonly reviveSpeedPct: number;
+  readonly reviveShieldPct: number;
+  readonly reviveShieldMs: number;
+  /** Shared Warmth aura and self regeneration. */
+  readonly auraRegenPerSecond: number;
+  readonly auraRadiusPx: number;
+  readonly selfRegenAnywherePerSecond: number;
+  /** Pulse-only fields; zero for every other weapon kind. */
+  readonly pulseRadiusPx: number;
+  readonly healAmount: number;
+  readonly slowPct: number;
+  readonly bossSlowPct: number;
+  readonly slowDurationMs: number;
 }
 
 /** Mirrors `EMBER_PISTOL` so `shared` never imports content. */
@@ -165,6 +207,17 @@ export function computeStats(
   let cardBurnDps = 0;
   let cardBurnDurationMs = 0;
   let burnSpreadCount = 0;
+  let magazinePct = 0;
+  let extraProjectiles = 0;
+  let critChancePct = 0;
+  let critDamagePct = 0;
+  let reviveSpeedPct = 0;
+  let reviveShieldPct = 0;
+  let reviveShieldMs = 0;
+  let auraRegenPerSecond = 0;
+  let auraRadiusPx = 0;
+  let selfRegenAnywherePerSecond = 0;
+  let extraDawnChoices = 0;
 
   for (const [cardId, stacks] of Object.entries(loadout)) {
     const card = cardsById.get(cardId);
@@ -189,32 +242,68 @@ export function computeStats(
     // Duration is a property of the effect, not its stacks: two Kindling
     // stacks raise DPS but must not double the three-second burn window.
     cardBurnDurationMs = Math.max(cardBurnDurationMs, modifiers.burnDurationMs ?? 0);
+
+    magazinePct += (modifiers.magazinePct ?? 0) * applied;
+    extraProjectiles += (modifiers.extraProjectiles ?? 0) * applied;
+    critChancePct += (modifiers.critChancePct ?? 0) * applied;
+    critDamagePct += (modifiers.critDamagePct ?? 0) * applied;
+    reviveSpeedPct += (modifiers.reviveSpeedPct ?? 0) * applied;
+    reviveShieldPct += (modifiers.reviveShieldPct ?? 0) * applied;
+    // Duration and radius describe the effect, not its stacks.
+    reviveShieldMs = Math.max(reviveShieldMs, modifiers.reviveShieldMs ?? 0);
+    auraRegenPerSecond += (modifiers.auraRegenPerSecond ?? 0) * applied;
+    auraRadiusPx = Math.max(auraRadiusPx, modifiers.auraRadiusPx ?? 0);
+    selfRegenAnywherePerSecond += (modifiers.selfRegenAnywherePerSecond ?? 0) * applied;
+    extraDawnChoices += (modifiers.extraDawnChoices ?? 0) * applied;
   }
 
   const weaponKind = weapon.kind ?? 'projectile';
   const weaponBurnDps = weapon.burnDamagePerSecond ?? 0;
   const hasBurn = weaponBurnDps > 0 || cardBurnDps > 0;
+  const damageMultiplier = Math.max(0, 1 + damagePct);
+
+  let pellets = weapon.pellets ?? 0;
+  let spreadDeg = weapon.spreadDeg ?? 0;
+  let coneAngleDeg = weaponKind === 'cone' ? (weapon.coneAngleDeg ?? 0) : 0;
+  let pulseRadiusPx = weaponKind === 'pulse' ? (weapon.pulseRadiusPx ?? weapon.range) : 0;
+
+  if (extraProjectiles > 0) {
+    if (weaponKind === 'projectile' || weaponKind === 'chain') {
+      pellets = (weapon.pellets ?? 1) + extraProjectiles;
+      // A single-shot weapon would otherwise keep every new projectile on the
+      // same path, so give the split a small spread.
+      if ((weapon.spreadDeg ?? 0) === 0) {
+        spreadDeg = 8 * extraProjectiles;
+      }
+    } else if (weaponKind === 'cone') {
+      coneAngleDeg = (weapon.coneAngleDeg ?? 0) + 15 * extraProjectiles;
+    } else if (weaponKind === 'pulse') {
+      pulseRadiusPx = (weapon.pulseRadiusPx ?? weapon.range) * (1 + 0.2 * extraProjectiles);
+    }
+  }
 
   return {
-    maxHp: base.maxHp + maxHpFlat,
+    maxHp: Math.max(10, base.maxHp + maxHpFlat),
     moveSpeed: base.moveSpeed,
     weaponId: weapon.id ?? DEFAULT_WEAPON_PROFILE.id ?? 'ember_pistol',
     weaponWireId: weapon.wireId ?? DEFAULT_WEAPON_PROFILE.wireId ?? 1,
-    damage: weapon.damage * (1 + damagePct),
+    damage: weapon.damage * damageMultiplier,
     fireRatePerSecond: weapon.fireRatePerSecond * (1 + fireRatePct),
     pierce: (weapon.basePierce ?? 0) + pierce,
-    magazineSize: weapon.magazineSize,
+    // Pulse weapons run on cooldown and never hold magazines.
+    magazineSize:
+      weaponKind === 'pulse' ? 0 : Math.max(1, Math.round(weapon.magazineSize * (1 + magazinePct))),
     reloadMs: weapon.reloadMs,
-    pellets: weapon.pellets ?? 0,
-    spreadDeg: weapon.spreadDeg ?? 0,
+    pellets,
+    spreadDeg,
     range: weapon.range,
     projectileSpeed: weapon.projectileSpeed ?? 0,
     projectileRadius: weapon.projectileRadius ?? 0,
     weaponKind,
-    coneAngleDeg: weaponKind === 'cone' ? (weapon.coneAngleDeg ?? 0) : 0,
+    coneAngleDeg,
     chainJumps: weaponKind === 'chain' ? (weapon.baseChainCount ?? 0) + pierce : 0,
     chainRangePx: weaponKind === 'chain' ? (weapon.chainRangePx ?? 0) : 0,
-    burnDamagePerSecond: (weaponBurnDps + cardBurnDps) * (1 + damagePct),
+    burnDamagePerSecond: (weaponBurnDps + cardBurnDps) * damageMultiplier,
     burnDurationMs: hasBurn ? Math.max(weapon.burnDurationMs ?? 0, cardBurnDurationMs) || 3000 : 0,
     burnSpreadCount,
     regenInsidePerSecond,
@@ -222,5 +311,19 @@ export function computeStats(
     dashCooldownMs: clampDashCooldown(BASE_DASH_COOLDOWN_MS * (1 + dashCooldownPct)),
     outsideLightDamageMultiplier: 1 + outsideLightDamagePct,
     outsideLightSpeedMultiplier: 1 + outsideLightSpeedPct,
+    extraDawnChoices,
+    critChance: Math.min(1, critChancePct),
+    critMultiplier: 1 + critDamagePct,
+    reviveSpeedPct,
+    reviveShieldPct,
+    reviveShieldMs,
+    auraRegenPerSecond,
+    auraRadiusPx,
+    selfRegenAnywherePerSecond,
+    pulseRadiusPx,
+    healAmount: weaponKind === 'pulse' ? (weapon.healAmount ?? 0) : 0,
+    slowPct: weaponKind === 'pulse' ? (weapon.slowPct ?? 0) : 0,
+    bossSlowPct: weaponKind === 'pulse' ? (weapon.bossSlowPct ?? 0) : 0,
+    slowDurationMs: weaponKind === 'pulse' ? (weapon.slowDurationMs ?? 0) : 0,
   };
 }

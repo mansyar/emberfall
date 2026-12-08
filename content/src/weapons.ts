@@ -1,4 +1,4 @@
-import type { Weapon } from './schemas.ts';
+import type { PulseWeapon, Weapon } from './schemas.ts';
 
 /** The starting sidearm: twelve rounds, a slow reload, and modest damage. */
 export const EMBER_PISTOL = {
@@ -90,5 +90,30 @@ export const CHAIN_SPARK = {
   chainRangePx: 160,
 } satisfies Weapon;
 
+/** A slow cooldown bell that slows enemies and heals allies inside its ring. */
+export const DAWN_BELL = {
+  kind: 'pulse',
+  id: 'bell',
+  wireId: 6,
+  name: 'Dawn Bell',
+  damage: 12,
+  fireRatePerSecond: 1 / 6,
+  range: 160,
+  pulseRadiusPx: 160,
+  healAmount: 12,
+  slowPct: 0.4,
+  bossSlowPct: 0.2,
+  slowDurationMs: 3000,
+  magazineSize: 0,
+  reloadMs: 0,
+} satisfies PulseWeapon;
+
 /** The shipped weapon catalog, in wire-id order. */
-export const WEAPONS: readonly Weapon[] = [EMBER_PISTOL, SCATTER, NEEDLE, FLAME_WAND, CHAIN_SPARK];
+export const WEAPONS: readonly Weapon[] = [
+  EMBER_PISTOL,
+  SCATTER,
+  NEEDLE,
+  FLAME_WAND,
+  CHAIN_SPARK,
+  DAWN_BELL,
+];

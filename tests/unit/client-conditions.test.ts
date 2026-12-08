@@ -33,6 +33,20 @@ const stats: PlayerStats = {
   burnDamagePerSecond: 0,
   burnDurationMs: 0,
   burnSpreadCount: 0,
+  extraDawnChoices: 0,
+  critChance: 0,
+  critMultiplier: 1,
+  reviveSpeedPct: 0,
+  reviveShieldPct: 0,
+  reviveShieldMs: 0,
+  auraRegenPerSecond: 0,
+  auraRadiusPx: 0,
+  selfRegenAnywherePerSecond: 0,
+  pulseRadiusPx: 0,
+  healAmount: 0,
+  slowPct: 0,
+  bossSlowPct: 0,
+  slowDurationMs: 0,
 };
 
 describe('light conditions', () => {

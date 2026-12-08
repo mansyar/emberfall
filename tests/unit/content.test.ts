@@ -7,6 +7,7 @@ import {
   CARDS_PER_BUNDLE,
   CONTENT,
   CHAIN_SPARK,
+  DAWN_BELL,
   DEFAULT_WEAPON_ID,
   EMBER,
   EMBER_PISTOL,
@@ -50,6 +51,13 @@ function coneWeaponWith(overrides: Record<string, unknown>): unknown {
 function chainWeaponWith(overrides: Record<string, unknown>): unknown {
   const weapons = WEAPONS.map((weapon) =>
     weapon.id === CHAIN_SPARK.id ? { ...weapon, ...overrides } : weapon,
+  );
+  return { ...CONTENT, weapons };
+}
+
+function pulseWeaponWith(overrides: Record<string, unknown>): unknown {
+  const weapons = WEAPONS.map((weapon) =>
+    weapon.id === DAWN_BELL.id ? { ...weapon, ...overrides } : weapon,
   );
   return { ...CONTENT, weapons };
 }
@@ -178,10 +186,30 @@ describe('content definitions', () => {
     });
   });
 
-  it('ships five weapons with unique ids and wire ids', () => {
-    expect(WEAPONS).toEqual([EMBER_PISTOL, SCATTER, NEEDLE, FLAME_WAND, CHAIN_SPARK]);
-    expect(new Set(WEAPONS.map((weapon) => weapon.id)).size).toBe(5);
-    expect(WEAPONS.map((weapon) => weapon.wireId)).toEqual([1, 2, 3, 4, 5]);
+  it('defines Dawn Bell with the locked pulse tuning values', () => {
+    expect(DAWN_BELL).toEqual({
+      kind: 'pulse',
+      id: 'bell',
+      wireId: 6,
+      name: 'Dawn Bell',
+      damage: 12,
+      fireRatePerSecond: 1 / 6,
+      range: 160,
+      pulseRadiusPx: 160,
+      healAmount: 12,
+      slowPct: 0.4,
+      bossSlowPct: 0.2,
+      slowDurationMs: 3000,
+      magazineSize: 0,
+      reloadMs: 0,
+    });
+  });
+
+  // AC-1: the catalog stays valid with six unique weapons and wire ids.
+  it('ships six weapons with unique ids and wire ids', () => {
+    expect(WEAPONS).toEqual([EMBER_PISTOL, SCATTER, NEEDLE, FLAME_WAND, CHAIN_SPARK, DAWN_BELL]);
+    expect(new Set(WEAPONS.map((weapon) => weapon.id)).size).toBe(6);
+    expect(WEAPONS.map((weapon) => weapon.wireId)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it('looks weapons up by id and wire id, and defaults to the Ember Pistol', () => {
@@ -194,6 +222,8 @@ describe('content definitions', () => {
     expect(weaponByWireId(4)).toEqual(FLAME_WAND);
     expect(weaponById('spark')).toEqual(CHAIN_SPARK);
     expect(weaponByWireId(5)).toEqual(CHAIN_SPARK);
+    expect(weaponById('bell')).toEqual(DAWN_BELL);
+    expect(weaponByWireId(6)).toEqual(DAWN_BELL);
     expect(weaponById('missing')).toBeUndefined();
     expect(weaponByWireId(99)).toBeUndefined();
   });
@@ -281,7 +311,9 @@ describe('content definitions', () => {
     expect(NIGHTS.map((night) => night.pulsePoints)).toEqual([0, 4, 5, 6, 8, 9, 11, 12, 14, 16]);
   });
 
-  it('carries fourteen cards covering every tag, including neutral', () => {
+  // AC-1: all 22 cards are unique and every tag is represented.
+  it('carries twenty-two cards covering every tag, including neutral', () => {
+    expect(CARDS_PER_BUNDLE).toBe(22);
     expect(CARDS).toHaveLength(CARDS_PER_BUNDLE);
     expect(new Set(CARDS.map((card) => card.id)).size).toBe(CARDS_PER_BUNDLE);
     expect(new Set(CARDS.map((card) => card.tag))).toEqual(new Set([0, 1, 2, 3, 4]));
@@ -339,6 +371,58 @@ describe('content definitions', () => {
       maxStacks: 1,
       replacesWeaponId: 'spark',
       modifiers: {},
+    });
+    expect(cardById('w_bell')).toEqual({
+      id: 'w_bell',
+      name: 'Dawn Bell',
+      description: 'A slow bell that heals allies and slows enemies. Equips the Dawn Bell.',
+      tag: 3,
+      maxStacks: 1,
+      replacesWeaponId: 'bell',
+      modifiers: {},
+    });
+  });
+
+  // AC-1/AC-2: every new card is present with the exact declared modifier set.
+  it('defines the seven new upgrade cards with their locked modifiers', () => {
+    expect(cardById('deep_pockets')).toMatchObject({
+      tag: 0,
+      maxStacks: 2,
+      modifiers: { magazinePct: 0.5 },
+    });
+    expect(cardById('split_shot')).toMatchObject({
+      tag: 2,
+      maxStacks: 2,
+      modifiers: { extraProjectiles: 1, damagePct: -0.1 },
+    });
+    expect(cardById('ember_sight')).toMatchObject({
+      tag: 2,
+      maxStacks: 3,
+      modifiers: { critChancePct: 0.1, critDamagePct: 0.5 },
+    });
+    expect(cardById('kind_hands')).toMatchObject({
+      tag: 3,
+      maxStacks: 1,
+      modifiers: { reviveSpeedPct: 0.4, reviveShieldPct: 0.25, reviveShieldMs: 5000 },
+    });
+    expect(cardById('shared_warmth')).toMatchObject({
+      tag: 3,
+      maxStacks: 1,
+      modifiers: {
+        auraRegenPerSecond: 1,
+        auraRadiusPx: 80,
+        selfRegenAnywherePerSecond: 1,
+      },
+    });
+    expect(cardById('ember_pact')).toMatchObject({
+      tag: 4,
+      maxStacks: 1,
+      modifiers: { outsideLightDamagePct: 0.25, maxHpFlat: -10 },
+    });
+    expect(cardById('second_dawn')).toMatchObject({
+      tag: 4,
+      maxStacks: 1,
+      modifiers: { extraDawnChoices: 1 },
     });
   });
 
@@ -657,8 +741,30 @@ describe('content validation', () => {
     );
   });
 
-  it('rejects a weapon kind other than projectile, cone, or chain', () => {
+  it('rejects a weapon kind other than projectile, cone, chain, or pulse', () => {
     expect(() => validateContent(weaponWith({ kind: 'beam' }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+  });
+
+  it('accepts the pulse weapon and rejects invalid pulse tuning', () => {
+    expect(validateContent(pulseWeaponWith({}))).toBeDefined();
+    expect(() => validateContent(pulseWeaponWith({ pulseRadiusPx: 0 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(pulseWeaponWith({ healAmount: 0 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(pulseWeaponWith({ slowPct: 1.5 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(pulseWeaponWith({ bossSlowPct: -0.1 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(pulseWeaponWith({ slowDurationMs: 0 }))).toThrow(
+      /Invalid Emberfall content/,
+    );
+    expect(() => validateContent(pulseWeaponWith({ magazineSize: -1 }))).toThrow(
       /Invalid Emberfall content/,
     );
   });
@@ -700,12 +806,15 @@ describe('content validation', () => {
     );
   });
 
-  it('rejects duplicate wire ids across projectile, cone, and chain weapons', () => {
+  it('rejects duplicate wire ids across projectile, cone, chain, and pulse weapons', () => {
     expect(() =>
       validateContent({ ...CONTENT, weapons: [EMBER_PISTOL, { ...FLAME_WAND, wireId: 1 }] }),
     ).toThrow(/wire ids/);
     expect(() =>
       validateContent({ ...CONTENT, weapons: [EMBER_PISTOL, { ...CHAIN_SPARK, wireId: 1 }] }),
+    ).toThrow(/wire ids/);
+    expect(() =>
+      validateContent({ ...CONTENT, weapons: [EMBER_PISTOL, { ...DAWN_BELL, wireId: 1 }] }),
     ).toThrow(/wire ids/);
   });
 
@@ -734,7 +843,7 @@ describe('content validation', () => {
     expect(() => validateContent(cardsWith(cards))).toThrow(/Invalid Emberfall content/);
   });
 
-  it('rejects a card bundle without exactly ten cards', () => {
+  it('rejects a card bundle without exactly twenty-two cards', () => {
     expect(() => validateContent(cardsWith(CARDS.slice(0, CARDS_PER_BUNDLE - 1)))).toThrow(
       /Invalid Emberfall content/,
     );

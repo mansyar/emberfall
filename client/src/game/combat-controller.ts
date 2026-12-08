@@ -101,7 +101,8 @@ export class CombatController {
       this.self.vfx?.emit('cone', message.x, message.y, message.aim);
       return;
     }
-    const projectile = weapon;
+    const projectile =
+      weapon?.kind === 'projectile' || weapon?.kind === 'chain' ? weapon : undefined;
     const visual = new ShotTrailVisual(
       message.x,
       message.y,
