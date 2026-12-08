@@ -16,26 +16,30 @@
 - **Covers:** FR-1, FR-2, AC-1, AC-2
 - **Touches:** `shared/src/constants.ts`, `shared/src/math.ts`, `shared/src/index.ts`, `shared/src/geometry.ts`, `client/src/game/constants.ts`, `client/src/game/movement.ts`, `client/src/game/interpolation.ts`, `client/src/render/particles.ts`, `client/src/render/world.ts`, `client/src/dev/frames.ts`, `server/src/rooms.ts`, `server/src/sim/world-helpers.ts`, `server/src/dev.ts`, `tests/unit/shared-contract.test.ts`
 - **Verification:** `bun check -b && bun lint && bun fmt --check && bun run build && bun run test && bun run test:integration && bun run smoke`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Add the shared constants and math modules** - covers: FR-1, FR-2
-  - [ ] **P1.T1.1: Create `shared/src/constants.ts`** with the four contract
+- [x] **P1.T1: Add the shared constants and math modules** - covers: FR-1, FR-2
+  - [x] **P1.T1.1: Create `shared/src/constants.ts`** with the four contract
         constants and one comment naming the package that depends on each.
-  - [ ] **P1.T1.2: Create `shared/src/math.ts`** with `clamp`, `lerp`, and a
+  - [x] **P1.T1.2: Create `shared/src/math.ts`** with `clamp`, `lerp`, and a
         documented inverted-range behavior; export both from `shared/src/index.ts`.
-- [ ] **P1.T2: Repoint consumers and keep re-export shims** - covers: FR-1, FR-2
-  - [ ] **P1.T2.1: Client** - `client/src/game/constants.ts` and
+- [x] **P1.T2: Repoint consumers and keep re-export shims** - covers: FR-1, FR-2
+  - [x] **P1.T2.1: Client** - `client/src/game/constants.ts` and
         `client/src/dev/frames.ts` re-export from shared instead of declaring.
-  - [ ] **P1.T2.2: Server** - `server/src/rooms.ts`, `server/src/sim/world-helpers.ts`,
+  - [x] **P1.T2.2: Server** - `server/src/rooms.ts`, `server/src/sim/world-helpers.ts`,
         and `server/src/dev.ts` do the same.
-  - [ ] **P1.T2.3: Math** - replace the local `clamp`/`lerp` copies in
+  - [x] **P1.T2.3: Math** - replace the local `clamp`/`lerp` copies in
         `shared/src/geometry.ts`, `client/src/game/movement.ts`,
         `client/src/game/interpolation.ts`, `client/src/render/particles.ts`, and
         `client/src/render/world.ts` with imports from the shared module.
-- [ ] **P1.T3: Contract tests** - covers: AC-1, AC-2
-  - [ ] **P1.T3.1: Add `tests/unit/shared-contract.test.ts`** asserting value
+- [x] **P1.T3: Contract tests** - covers: AC-1, AC-2
+  - [x] **P1.T3.1: Add `tests/unit/shared-contract.test.ts`** asserting value
         identity across shared and both former declaration sites, and the
         `clamp`/`lerp` edge cases.
+
+**Result:** verified
+**Checkpoint:** fd885fb
+**Evidence:** conductor/tracks/20261208-core-seams/verification/phase-1.md
 
 ## Phase 2: Server broadcast seam
 

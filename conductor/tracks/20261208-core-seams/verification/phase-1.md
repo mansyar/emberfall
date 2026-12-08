@@ -71,3 +71,41 @@ None. All edits stayed inside the phase `Touches` paths.
 - `clamp`'s inverted-range rule is `min > max` → `min`, which matches the former `Math.min(Math.max(...))` copies for all valid ranges. `NaN` still passes through.
 - Domain-specific helpers (`clamp01`, `clampZoom`, `clampDashCooldown`, etc.) were left alone; they are not copies of the generic `clamp`.
 - E2E was not required for this phase (no protocol, rooms, or sync changes beyond constant re-exports).
+
+## Primary verification
+
+Run by the primary agent after the squash, on checkpoint `fd885fb`
+(`refactor(shared): declare contract constants and math helpers once`).
+
+| Layer | Command | Exit | Result |
+|---|---|---|---|
+| types | `bun check -b` | 0 | No type errors in 218 files |
+| lint | `bun lint` | 0 | oxlint clean |
+| format | `bun fmt --check` | 0 | All 244 files formatted |
+| build | `bun run build` | 0 | Vite client build + Bun server bundle |
+| unit | `bun run test` | 0 | 92 files, 1474 tests passed |
+| integration | `bun run test:integration` | 0 | 15 files, 133 tests passed |
+| smoke | `bun run smoke` | 0 | `/health` 200 on port 56208 |
+
+Guard checks: working tree clean; `git diff --name-only b386a47..HEAD` limited to
+the 14 `Touches` paths plus this evidence file; no state or secret violations;
+squash guard reported no merge or unreported commits.
+
+Independent code review notes:
+
+- Every replaced copy was semantically identical for valid ranges: the three
+  `Math.min(Math.max(...))` copies, the two branch-form copies, and the
+  `Math.max(min, Math.min(...))` form in `client/src/render/world.ts` agree with
+  the shared helper whenever `min <= max`. `NaN` passes through in all of them.
+- Call-site audit for inverted ranges: `clampCircleToArena` guards `maxX < minX`
+  explicitly; `geometry.ts` rect clamps only invert for a negative-width rect;
+  `movement`, `interpolation`, `world.ts` player/shield clamps, and `stoke.ts`'s
+  `ceiling` clamp all use fixed ranges with `min <= max`. `stoke.ts`'s
+  `remaining = maxCharge - flareCharge` is the only computed bound; it can only
+  invert if charge exceeded the cap, which the cap enforcement prevents, and the
+  shared rule (`min`) is the safe reading there.
+- `shared/src/index.ts` keeps the `export *` barrel style; the two new modules
+  add no name collisions (`clamp`/`lerp`/the four constants were previously
+  unexported from the barrel).
+- Re-export shims compile to identical values, so the contract test comparing
+  bindings by identity is a real guard rather than a tautology.

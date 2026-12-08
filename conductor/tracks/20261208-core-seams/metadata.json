@@ -6,7 +6,7 @@
   "priority": "high",
   "depends_on": [],
   "created_at": "2026-12-08T21:20:20+11:00",
-  "updated_at": "2026-12-08T21:22:33+11:00",
+  "updated_at": "2026-12-08T21:32:47+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "refactor/20261208-core-seams",
@@ -14,11 +14,11 @@
   "base_sha": "0c333e7aa0151424cff92bb0d72f9f7df16f5f4f",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 0,
-    "tasks_total": 12,
-    "tasks_done": 0
+    "phases_verified": 1,
+    "tasks_total": 34,
+    "tasks_done": 9
   },
-  "last_checkpoint": null,
+  "last_checkpoint": "fd885fb",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",
