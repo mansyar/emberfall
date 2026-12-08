@@ -87,12 +87,16 @@
 - **Covers:** FR-10, FR-11, FR-12, NFR-2, NFR-4, AC-9
 - **Touches:** `client/src/render/combat.ts`, `client/src/render/vfx.ts`, `client/src/render/actors.ts`, `client/src/render/boss.ts`, `client/src/render/markers.ts`, `client/src/ui/dawn.ts`, `client/src/ui/hud.ts`, `client/src/styles/dawn.css`, `client/src/styles/hud.css`, `client/src/audio/cues.ts`, `client/src/audio/synth.ts`, `client/src/audio/events.ts`, `client/src/dev/autocomplete.ts`, `client/src/game/debug-bridge.ts`, `client/src/game/presentation.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P5.T1: Render Dawn Bell expanding warm-gold pulse ring (`?art=off` fallback), slowed enemy frost/indigo tint + shape marker, Shared Warmth 80 px subtle ring, and crit hit-flash/hit-stop accent** — covers: FR-11, NFR-2
-- [ ] **P5.T2: Add overshield segment to player HP bar/HUD and Dawn Bell cooldown indicator in weapon HUD (omitting ammo count)** — covers: FR-11, NFR-2
-- [ ] **P5.T3: Update Dawn overlay (`dawn.ts`, `dawn.css`) to lay out 3 or 4 cards cleanly at 1280×720 with keyboard shortcuts `1`–`4`** — covers: FR-10, NFR-2
-- [ ] **P5.T4: Add Web Audio Dawn Bell chime and crit accent cues (procedural synth fallback, zero new deps) and update dev-console card autocomplete for all 22 cards** — covers: FR-11, FR-12, NFR-4
+- [x] **P5.T1: Render Dawn Bell expanding warm-gold pulse ring (`?art=off` fallback), slowed enemy frost/indigo tint + shape marker, Shared Warmth 80 px subtle ring, and crit hit-flash/hit-stop accent** — covers: FR-11, NFR-2
+- [x] **P5.T2: Add overshield segment to player HP bar/HUD and Dawn Bell cooldown indicator in weapon HUD (omitting ammo count)** — covers: FR-11, NFR-2
+- [x] **P5.T3: Update Dawn overlay (`dawn.ts`, `dawn.css`) to lay out 3 or 4 cards cleanly at 1280×720 with keyboard shortcuts `1`–`4`** — covers: FR-10, NFR-2
+- [x] **P5.T4: Add Web Audio Dawn Bell chime and crit accent cues (procedural synth fallback, zero new deps) and update dev-console card autocomplete for all 22 cards** — covers: FR-11, FR-12, NFR-4
+
+**Result:** verified
+**Checkpoint:** fae4158
+**Evidence:** conductor/tracks/20261208-dawn-bell-card-pool/verification/phase-5.md
 
 ## Phase 6: Wire E2E Smoke & Coverage Verification
 
