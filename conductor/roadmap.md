@@ -16,7 +16,6 @@
 
 | id     | title                                                              | type     | priority | depends_on | track                     | origin |
 | ------ | ------------------------------------------------------------------ | -------- | -------- | ---------- | ------------------------- | ------ |
-| RM-24  | Refactor: server seams, shared constants, thin client entry        | refactor | high     | —          | 20261208-core-seams      | user   |
 
 ## Next
 
