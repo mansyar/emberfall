@@ -81,6 +81,8 @@ export interface SessionOptions {
   readonly revive?: ReviveSettings;
   /** Dev console gate; resolved once by the caller so it cannot flip at runtime. */
   readonly devTools?: boolean;
+  /** Reconnect window override for deterministic tests; production uses 60 s. */
+  readonly reconnectWindowMs?: number;
 }
 
 /** A disconnected player keeps its seat for this long on the server clock. */
@@ -134,12 +136,14 @@ export interface SessionContext {
   readonly restartedRooms: Set<string>;
   readonly startedAtMs: number;
   readonly devTools: boolean;
+  /** Server-clock window an away seat may still rejoin within. */
+  readonly reconnectWindowMs: number;
   /** Monotonic snapshot counter, advanced by the server's tick loop. */
   tick: number;
 
   readonly send: (socket: Socket, message: ServerMessage) => void;
   readonly sendError: (socket: Socket, code: string, message: string) => void;
-  readonly sendWelcome: (socket: Socket, room: Room, playerId: string) => void;
+  readonly sendWelcome: (socket: Socket, room: Room, playerId: string, token: string) => void;
   readonly sendLoadout: (socket: Socket, world: WorldState, playerId: string) => void;
   readonly sendOffer: (socket: Socket, world: WorldState, playerId: string) => void;
   readonly sendRoomLoadouts: (room: Room, world: WorldState) => void;
@@ -223,7 +227,7 @@ export function markSeatAway(
 export function expireAwaySeats(ctx: SessionContext, nowMs: number): string[] {
   const forfeited: string[] = [];
   for (const [playerId, seat] of ctx.reconnects) {
-    if (seat.awaySinceMs === null || nowMs - seat.awaySinceMs < RECONNECT_WINDOW_MS) {
+    if (seat.awaySinceMs === null || nowMs - seat.awaySinceMs < ctx.reconnectWindowMs) {
       continue;
     }
     const room = ctx.registry.leaveRoom(seat.roomCode, playerId, nowMs);
@@ -275,6 +279,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     restartedRooms: new Set<string>(),
     startedAtMs: Date.now(),
     devTools: options.devTools ?? process.env.DEV_TOOLS === '1',
+    reconnectWindowMs: options.reconnectWindowMs ?? RECONNECT_WINDOW_MS,
     tick: 0,
     send,
     sendError,
@@ -566,12 +571,12 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     return token;
   }
 
-  function sendWelcome(socket: Socket, room: Room, playerId: string): void {
+  function sendWelcome(socket: Socket, room: Room, playerId: string, token: string): void {
     const roster: RosterEntry[] = [];
     for (const player of activePlayers(ctx, room)) {
       roster.push({ id: player.id, displayName: player.displayName });
     }
-    ctx.send(socket, { type: 'welcome', playerId, roomCode: room.code, roster });
+    ctx.send(socket, { type: 'welcome', playerId, roomCode: room.code, roster, token });
   }
 
   /** Sends one player's private loadout; never broadcast. */

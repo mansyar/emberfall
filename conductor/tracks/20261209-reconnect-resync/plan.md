@@ -16,7 +16,7 @@
 - **Covers:** FR-1, FR-2, FR-8, NFR-1, NFR-3, AC-1, AC-2, AC-4, AC-6, AC-10
 - **Touches:** `server/src/session.ts`, `server/src/sim/world.ts`, `server/src/sim/stoke.ts`, `server/src/server.ts`, `tests/unit/*`
 - **Verification:** `bun run test`
-- **Status:** pending
+- **Status:** verified
 
 - [ ] **P1.T1: Issue opaque per-run reconnect token on join; store hash only** — covers: FR-1, AC-1
 - [ ] **P1.T2: Server-owned disconnect path marks seat away: entity out of play, 60s window on server clock, downed timers frozen** — covers: FR-2, AC-2, AC-4
@@ -30,12 +30,12 @@
 - **Covers:** FR-3, FR-4, FR-5, FR-9, FR-10, AC-3, AC-5, AC-6, AC-7, AC-11
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `server/src/handlers.ts`, `server/src/session.ts`, `tests/integration/*`
 - **Verification:** `bun run test && bun run test:integration`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Token-validated rejoin; latest session wins and stale socket is closed/cannot act; invalid or expired tokens rejected server-side** — covers: FR-3, AC-5, AC-6
-- [ ] **P2.T2: Respawn near fire at 50% max HP; downed-drop returns downed at 50% HP** — covers: FR-4, AC-3
-- [ ] **P2.T3: Full snapshot on rejoin via existing channel; protocol fields only if needed, version bump documented per FR-9** — covers: FR-5, FR-9, AC-7
-- [ ] **P2.T4: Integration tests: drop→rejoin happy path, duplicate rejoin, expiry rejection, boss-night rejoin with unchanged boss behaviour** — covers: AC-3, AC-5, AC-6, AC-7, AC-11
+- [x] **P2.T1: Token-validated rejoin; latest session wins and stale socket is closed/cannot act; invalid or expired tokens rejected server-side** — covers: FR-3, AC-5, AC-6
+- [x] **P2.T2: Respawn near fire at 50% max HP; downed-drop returns downed at 50% HP** — covers: FR-4, AC-3
+- [x] **P2.T3: Full snapshot on rejoin via existing channel; protocol fields only if needed, version bump documented per FR-9** — covers: FR-5, FR-9, AC-7
+- [x] **P2.T4: Integration tests: drop→rejoin happy path, duplicate rejoin, expiry rejection, boss-night rejoin with unchanged boss behaviour** — covers: AC-3, AC-5, AC-6, AC-7, AC-11
 
 ## Phase 3: Client reconnect UX
 

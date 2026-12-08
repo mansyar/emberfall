@@ -17,9 +17,11 @@ import type { Vec2 } from './geometry';
  * one-byte wire id on shots, shot events, snapshot players, and loadouts. v9
  * carries enemy/boss burning status flags and the `chainArc` event. v10 adds
  * the `slowed` status flag, the `bellPulse` healing event, player `shield` sync,
- * and four-card dawn offers. An older peer is rejected with `version_mismatch`.
+ * and four-card dawn offers. v11 appends the run-scoped reconnect token to
+ * `join` and `welcome`; an absent token is encoded as an empty string, so old
+ * peers are rejected with `version_mismatch` rather than misreading frames.
  */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -168,19 +170,23 @@ export interface RosterEntry {
   readonly displayName: string;
 }
 
-/** Client → server: ask to join a room. */
+/** Client → server: ask to join a room, or rejoin with a run-scoped token. */
 export interface JoinMessage {
   readonly type: 'join';
   readonly roomCode: string;
   readonly displayName: string;
+  /** Absent for a new seat; a rejoin supplies the token from its last welcome. */
+  readonly token?: string;
 }
 
-/** Server → client: the join succeeded; here is the roster. */
+/** Server → client: the join succeeded; here is the roster and a fresh token. */
 export interface WelcomeMessage {
   readonly type: 'welcome';
   readonly playerId: string;
   readonly roomCode: string;
   readonly roster: readonly RosterEntry[];
+  /** Run-scoped reconnect token; only its SHA-256 hash is kept server-side. */
+  readonly token?: string;
 }
 
 /** Client → server: the client-owned avatar state, sent at 20 Hz. */

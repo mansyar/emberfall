@@ -260,6 +260,8 @@ function payloadByteLength(message: ProtocolMessage): number {
         stringByteLength(message.roomCode, 'roomCode') +
         2 +
         stringByteLength(message.displayName, 'displayName') +
+        2 +
+        stringByteLength(message.token ?? '', 'token') +
         2
       );
     case 'welcome': {
@@ -271,6 +273,7 @@ function payloadByteLength(message: ProtocolMessage): number {
         size += stringByteLength(entry.id, 'roster id') + 2;
         size += stringByteLength(entry.displayName, 'roster displayName') + 2;
       }
+      size += stringByteLength(message.token ?? '', 'token') + 2;
       return size;
     }
     case 'state':
@@ -464,6 +467,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
     case 'join':
       writer.string(message.roomCode);
       writer.string(message.displayName);
+      writer.string(message.token ?? '');
       return;
     case 'welcome':
       writer.string(message.playerId);
@@ -473,6 +477,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.string(entry.id);
         writer.string(entry.displayName);
       }
+      writer.string(message.token ?? '');
       return;
     case 'state':
       writer.string(message.playerId);
@@ -1406,8 +1411,12 @@ function readChainArc(reader: Reader): ChainArcMessage {
 
 function readPayload(reader: Reader, tag: number): ProtocolMessage {
   switch (tag) {
-    case MESSAGE_TAG.join:
-      return { type: 'join', roomCode: reader.string(), displayName: reader.string() };
+    case MESSAGE_TAG.join: {
+      const roomCode = reader.string();
+      const displayName = reader.string();
+      const token = reader.string();
+      return { type: 'join', roomCode, displayName, ...(token === '' ? {} : { token }) };
+    }
     case MESSAGE_TAG.welcome: {
       const playerId = reader.string();
       const roomCode = reader.string();
@@ -1416,7 +1425,8 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       for (let index = 0; index < count; index += 1) {
         roster.push({ id: reader.string(), displayName: reader.string() });
       }
-      return { type: 'welcome', playerId, roomCode, roster };
+      const token = reader.string();
+      return { type: 'welcome', playerId, roomCode, roster, ...(token === '' ? {} : { token }) };
     }
     case MESSAGE_TAG.state:
       return {

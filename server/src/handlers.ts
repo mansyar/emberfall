@@ -24,7 +24,7 @@ import {
   type StateMessage,
   type StokeMessage,
 } from '@emberfall/shared';
-import { CARDS } from '@emberfall/content';
+import { CAMPSITE, CARDS } from '@emberfall/content';
 import { devVerb, executeDevCommand, parseDevFrame, type DevResult } from './dev.ts';
 import { validateJoin } from './rooms.ts';
 import { statsFor } from './sim/loadout.ts';
@@ -49,7 +49,16 @@ import {
   startStoke,
   stopStoke,
 } from './sim/world.ts';
-import { clampShield, wireIdFor, type SessionContext, type Socket } from './session.ts';
+import {
+  clampShield,
+  hashReconnectToken,
+  wireIdFor,
+  type SessionContext,
+  type Socket,
+} from './session.ts';
+
+/** A rejoin comes back at half the seat's max HP, downed or not (GDD §16.3 D63). */
+const REJOIN_HP_FRACTION = 0.5;
 
 /** The socket-facing entry points of the session's message pipeline. */
 export interface MessageHandlers {
@@ -76,13 +85,18 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
 
     const playerId = crypto.randomUUID();
 
+    if (message.token !== undefined && message.token !== '') {
+      handleRejoin(socket, validation.roomCode, message.token);
+      return;
+    }
+
     if (validation.roomCode === '') {
       const { room } = ctx.registry.createRoom(validation.displayName, playerId);
       const world = ctx.worldFor(room);
       ensurePlayer(world, playerId);
       startCombat(world, room.players.values());
-      ctx.attach(socket, room, playerId);
-      ctx.sendWelcome(socket, room, playerId);
+      const token = ctx.attach(socket, room, playerId);
+      ctx.sendWelcome(socket, room, playerId, token);
       ctx.sendLoadout(socket, world, playerId);
       ctx.broadcastSnapshot(room, Date.now());
       return;
@@ -104,14 +118,88 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
     ensurePlayer(world, playerId);
     grantCatchUp(world, playerId);
     startCombat(world, joined.room.players.values());
-    ctx.attach(socket, joined.room, playerId);
-    ctx.sendWelcome(socket, joined.room, playerId);
+    const token = ctx.attach(socket, joined.room, playerId);
+    ctx.sendWelcome(socket, joined.room, playerId, token);
     ctx.sendLoadout(socket, world, playerId);
     if (world.phase === NIGHT_PHASE.dawn) {
       beginDawnOffer(world, playerId);
       ctx.sendOffer(socket, world, playerId);
     }
     ctx.broadcastSnapshot(joined.room, Date.now());
+  }
+
+  /**
+   * Token-validated rejoin. Only the hash is compared, the clock is the server's,
+   * and a successful rejoin retires every earlier socket on the seat before it
+   * issues a fresh token — so a stolen old token cannot act again.
+   */
+  function handleRejoin(socket: Socket, roomCode: string, token: string): void {
+    const nowMs = Date.now();
+    const tokenHash = hashReconnectToken(token);
+    let playerId: string | null = null;
+    for (const [id, seat] of ctx.reconnects) {
+      if (seat.roomCode === roomCode && seat.tokenHash === tokenHash) {
+        playerId = id;
+        break;
+      }
+    }
+
+    const room = ctx.registry.getRoom(roomCode);
+    const player = playerId === null ? undefined : room?.players.get(playerId);
+    const world = room === undefined ? undefined : ctx.worlds.get(room.code);
+    const seat = playerId === null ? undefined : ctx.reconnects.get(playerId);
+    if (
+      playerId === null ||
+      room === undefined ||
+      player === undefined ||
+      world === undefined ||
+      seat === undefined
+    ) {
+      ctx.sendError(socket, 'invalid_token', 'That reconnect token is not valid for this room.');
+      return;
+    }
+    if (seat.awaySinceMs !== null && nowMs - seat.awaySinceMs >= ctx.reconnectWindowMs) {
+      ctx.sendError(socket, 'expired_token', 'The reconnect window has closed.');
+      return;
+    }
+    if (world.ended) {
+      ctx.sendError(socket, 'expired_token', 'This run has already ended.');
+      return;
+    }
+
+    // Clear the old socket's identity before close(): the server's disconnect
+    // path would otherwise mark the freshly reactivated seat away again.
+    const sockets = ctx.socketsByRoom.get(room.code);
+    if (sockets !== undefined) {
+      for (const previous of sockets) {
+        if (previous === socket || previous.data.playerId !== playerId) {
+          continue;
+        }
+        previous.data.playerId = null;
+        previous.data.roomCode = null;
+        sockets.delete(previous);
+        previous.close();
+      }
+    }
+
+    seat.awaySinceMs = null;
+    room.emptySinceMs = null;
+
+    // The seat keeps its loadout and embers; only position and HP reset, and a
+    // downed player stays downed with the existing bleedout clock running.
+    const state = ensurePlayer(world, playerId);
+    const maxHp = statsFor(state.loadout, CARDS, state.weaponId).maxHp;
+    state.hp = Math.floor(maxHp * REJOIN_HP_FRACTION);
+    state.lastPosition = { x: CAMPSITE.fire.x, y: CAMPSITE.fire.y };
+    player.x = CAMPSITE.fire.x;
+    player.y = CAMPSITE.fire.y;
+
+    const freshToken = ctx.attach(socket, room, playerId);
+    ctx.sendWelcome(socket, room, playerId, freshToken);
+    ctx.sendLoadout(socket, world, playerId);
+    // An outstanding dawn offer is restored; sendOffer no-ops when there is none.
+    ctx.sendOffer(socket, world, playerId);
+    ctx.broadcastSnapshot(room, nowMs);
   }
 
   function handleState(socket: Socket, message: StateMessage): void {
