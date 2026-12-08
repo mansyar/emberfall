@@ -14,17 +14,17 @@
 - **Covers:** FR-1, AC-1
 - **Touches:** `tests/unit/protocol.test.ts`, `tests/unit/world.test.ts`, `tests/unit/dev-edits.test.ts`, `tests/unit/content.test.ts`, `tests/integration/dev-console.test.ts`, `tests/unit/protocol-*.test.ts`, `tests/unit/world-*.test.ts`, `tests/unit/dev-edits-*.test.ts`, `tests/unit/content-*.test.ts`, `tests/integration/dev-console-*.test.ts`
 - **Verification:** `bun run verify` + test-count ≥ 1,504 baseline check
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Split protocol.test.ts** — covers: FR-1
-  - [ ] **P1.T1.1: Codec/round-trip/malformed/range/encode describes → `protocol-codec.test.ts`**
-  - [ ] **P1.T1.2: Version-typed message-tag describes (v4–v10) → `protocol-messages.test.ts`**
-- [ ] **P1.T2: Split world.test.ts** — covers: FR-1
-  - [ ] **P1.T2.1: Lifecycle/damage/end/bleedout/revive describes → `world-lifecycle.test.ts`**
-  - [ ] **P1.T2.2: Determinism/stoke/flare/loadout describes → `world-systems.test.ts`**
-- [ ] **P1.T3: Split dev-edits.test.ts and dev-console.test.ts by subject** — covers: FR-1
-- [ ] **P1.T4: Split content.test.ts by subject (weapons/cards/enemies/bosses/nights)** — covers: FR-1
-- [ ] **P1.T5: Confirm identical test count/names vs baseline; shared helpers extracted once, imported by splits** — covers: AC-1
+- [x] **P1.T1: Split protocol.test.ts** — covers: FR-1
+  - [x] **P1.T1.1: Codec/round-trip/malformed/range/encode describes → `protocol-codec.test.ts`**
+  - [x] **P1.T1.2: Version-typed message-tag describes (v4–v10) → `protocol-messages.test.ts`**
+- [x] **P1.T2: Split world.test.ts** — covers: FR-1
+  - [x] **P1.T2.1: Lifecycle/damage/end/bleedout/revive describes → `world-lifecycle.test.ts`**
+  - [x] **P1.T2.2: Determinism/stoke/flare/loadout describes → `world-systems.test.ts`**
+- [x] **P1.T3: Split dev-edits.test.ts and dev-console.test.ts by subject** — covers: FR-1
+- [x] **P1.T4: Split content.test.ts by subject (weapons/cards/enemies/bosses/nights)** — covers: FR-1
+- [x] **P1.T5: Confirm identical test count/names vs baseline; shared helpers extracted once, imported by splits** — covers: AC-1
 
 ## Phase 2: Remove dead exports (RM-29)
 
