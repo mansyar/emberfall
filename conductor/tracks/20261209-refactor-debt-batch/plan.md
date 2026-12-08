@@ -61,12 +61,12 @@
 - **Covers:** FR-4, AC-4
 - **Touches:** `client/src/render/combat.ts`, `client/src/render/arena*.ts`, `client/src/render/fx*.ts`, `client/src/game/combat-controller.ts`, `client/src/game/entity-sync.ts`, `client/src/game/presentation.ts`, `client/src/game/game.ts`
 - **Verification:** `bun run verify` (includes e2e/smoke render checks)
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Inventory combat.ts sections: arena construction vs FX geometry vs shared helpers** — covers: FR-4
-- [ ] **P4.T2: Extract arena-construction module; update importers** — covers: FR-4
-- [ ] **P4.T3: Extract combat-FX geometry module; update remaining importers** — covers: FR-4
-- [ ] **P4.T4: Confirm canvas layer ordering unchanged via e2e/smoke; delete superseded sections** — covers: AC-4
+- [x] **P4.T1: Inventory combat.ts sections: arena construction vs FX geometry vs shared helpers** — covers: FR-4
+- [x] **P4.T2: Extract arena-construction module; update importers** — covers: FR-4
+- [x] **P4.T3: Extract combat-FX geometry module; update remaining importers** — covers: FR-4
+- [x] **P4.T4: Confirm canvas layer ordering unchanged via e2e/smoke; delete superseded sections** — covers: AC-4
 
 ## Phase 5: dev.ts command table (RM-27)
 
