@@ -53,7 +53,19 @@ ubuntu-latest is the clean-environment gate. All other specs pass locally.
   override; `restart.spec.ts` 3/3 passed, including
   "Back to lobby returns the caller to the lobby and shrinks the roster"
 
-## Round 2
+## Round 2 — PASS WITH FINDINGS
 
-Pending: same reviewer re-checks the fix commit against F1–F7 and the
-cross-phase range. Final verdict recorded below when issued.
+Same reviewer re-checked fix commit `1f2753e` against F1–F7 and scanned the
+fix diff for regressions. All seven round-1 fixes verified correct and
+complete; no coverage disagreements; no plan-compliance issues; the `needs`
+adjudication above accepted; the `boss.spec.ts` override accepted as
+non-blocking. No regressions found (codec size accounting matches the writers,
+forfeit-during-dawn and welcome/snapshot away sources consistent).
+
+One new finding, non-blocking:
+
+| ID | Severity | Finding | Disposition |
+|----|----------|---------|-------------|
+| F8 | Low | F1 wiring has no app-level/e2e regression test: only the pure-helper unit test covers it; integration rejoins pass `welcome.roomCode` explicitly (how the bug was masked). | Accepted residual. Filed as https://github.com/mansyar/emberfall/issues/18 (e2e create-room → drop → auto-reconnect). Fix itself verified by reviewer inspection. |
+
+Final verdict: PASS WITH FINDINGS (round 2 of 2). Review closed.

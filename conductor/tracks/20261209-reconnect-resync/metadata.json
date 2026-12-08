@@ -14,8 +14,9 @@
   "created_at": "2026-12-08T20:52:27.247044+00:00",
   "roadmap_id": "RM-6",
   "pr_url": null,
-  "review_verdict": null,
-  "doc_sync": "pending",
-  "phases_verified": 0,
+  "review_verdict": "PASS WITH FINDINGS",
+  "review_rounds": 2,
+  "doc_sync": "none",
+  "phases_verified": 4,
   "updated_at": "2026-12-08T20:53:38.374945+00:00"
 }
