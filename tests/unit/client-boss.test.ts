@@ -5,6 +5,7 @@ import {
   BOSS_STATE,
   type BossAttackMessage,
   type SnapshotBoss,
+  type SnapshotMessage,
 } from '@emberfall/shared';
 import { describe, expect, it } from 'vitest';
 
@@ -34,7 +35,9 @@ import {
   shouldCancelBossAttack,
   synthesizeBossAttack,
 } from '../../client/src/game/boss';
+import { BossController } from '../../client/src/game/boss-controller';
 import { applyDamage, FULL_HEALTH, type HealthState } from '../../client/src/game/health';
+import type { GameInternals } from '../../client/src/game/visuals-types';
 
 function boss(overrides: Partial<SnapshotBoss> = {}): SnapshotBoss {
   return {
@@ -548,5 +551,105 @@ describe('night-seven Gaunt client model (AC-12)', () => {
     expect(plan.body).toBe(true);
     expect(plan.shield).toBe(false);
     expect(bossSpriteForKind(GAUNT.kind)).toBe('actor.gaunt');
+  });
+});
+
+describe('triple grave sequential events on the client (R1-F1)', () => {
+  /** One server event per circle, with the next windup starting at the prior impact. */
+  function grave(attackId: number, startedAtMs: number, impactAtMs: number): BossAttackMessage {
+    return attack({
+      attackId,
+      attackKind: BOSS_ATTACK_KIND.summon,
+      x: 640,
+      y: 360,
+      angle: 0,
+      startedAtMs,
+      impactAtMs,
+      radius: 70,
+      arcDeg: 360,
+      damage: 20,
+      fireDamage: 12,
+      knockback: 0,
+    });
+  }
+
+  it('keeps all three circles live through push, impact, sync and snapshots', () => {
+    const triple = GAUNT.attacks.find((entry) => entry.id === 'triple_grave');
+    expect(triple).toBeDefined();
+    if (triple === undefined || !('intervalMs' in triple)) {
+      throw new Error('Expected the triple_grave attack');
+    }
+    const { windupMs, intervalMs, radiusPx, playerDamage } = triple;
+    const events = [
+      grave(1, 0, windupMs),
+      grave(2, windupMs, windupMs + intervalMs),
+      grave(3, windupMs + intervalMs, windupMs + 2 * intervalMs),
+    ];
+
+    // A stub visual keeps sync() off Pixi while still exercising queue pruning.
+    const fakeVisual = {
+      kind: GAUNT.kind,
+      setState: (): void => {},
+      setAttack: (): void => {},
+      telegraph: { removeFromParent: (): void => {} },
+      container: { removeFromParent: (): void => {} },
+      destroy: (): void => {},
+    };
+    const self = {
+      latestBoss: null,
+      previousBoss: null,
+      latestBossAttack: null,
+      bossVisual: fakeVisual,
+      bossBursts: [],
+      bossLayer: { addChild: (): void => {} },
+      appliedBossAttacks: new Set<number>(),
+      nextLocalBossAttackId: -1,
+      serverTimeOffsetKnown: false,
+      serverTimeOffsetMs: 0,
+      health: FULL_HEALTH,
+      localState: { x: 690, y: 360 },
+      ended: false,
+      debugInvulnerable: false,
+      reducedMotion: false,
+      artLoader: null,
+    } as unknown as GameInternals;
+    const controller = new BossController(self);
+    const snapshot = {
+      type: 'snapshot',
+      boss: boss({
+        kind: GAUNT.kind,
+        x: 640,
+        y: 360,
+        attackKind: BOSS_ATTACK_KIND.summon,
+        attackImpactMs: 0,
+      }),
+      serverTimeMs: 0,
+    } as unknown as SnapshotMessage;
+
+    controller.pushAttack(events[0] as BossAttackMessage, 0);
+    const telegraphed = new Set<number>();
+    for (let nowMs = 0; nowMs <= windupMs + 2 * intervalMs + 50; nowMs += 50) {
+      // The server emits the next circle exactly at the previous impact.
+      if (nowMs === windupMs) {
+        controller.pushAttack(events[1] as BossAttackMessage, nowMs);
+      }
+      if (nowMs === windupMs + intervalMs) {
+        controller.pushAttack(events[2] as BossAttackMessage, nowMs);
+      }
+      controller.noteSnapshot(snapshot);
+      const pending = self.latestBossAttack;
+      if (pending !== null) {
+        const view = bossAttackView(pending.message, nowMs, self.serverTimeOffsetMs);
+        if (view?.visible && view.shape === 'circle' && view.radius === radiusPx) {
+          telegraphed.add(pending.message.attackId);
+        }
+      }
+      controller.applyImpact(nowMs);
+      controller.sync(nowMs);
+    }
+
+    expect([...telegraphed]).toEqual([1, 2, 3]);
+    expect([...self.appliedBossAttacks].sort()).toEqual([1, 2, 3]);
+    expect(FULL_HEALTH.hp - self.health.hp).toBe(3 * playerDamage);
   });
 });

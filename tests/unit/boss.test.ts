@@ -110,6 +110,23 @@ function stepTicks(world: WorldState, ticks: number): void {
   }
 }
 
+type DrainedAttack = NonNullable<WorldState['lastBossAttack']>;
+
+/** Mirrors server.ts: drain the single event slot once per tick. */
+function stepTicksWithEvents(world: WorldState, ticks: number): DrainedAttack[] {
+  const events: DrainedAttack[] = [];
+  let nowMs = world.wallClockMs;
+  for (let tick = 0; tick < ticks; tick += 1) {
+    nowMs += 50;
+    stepWorld(world, rosterFor(['p1']), nowMs, 50);
+    if (world.lastBossAttack !== null) {
+      events.push(world.lastBossAttack);
+      world.lastBossAttack = null;
+    }
+  }
+  return events;
+}
+
 describe('boss content and spawn (FR-2)', () => {
   it('scales max HP linearly with the roster', () => {
     expect(bossHpForPlayers(WARDEN, 1)).toBe(1600);
@@ -1052,6 +1069,41 @@ describe('Gaunt attacks (P2.T2.2)', () => {
     expect(boss.attackResolved).toBe(true);
     stepTicks(world, 21);
     expect(boss.attackKind).toBe(BOSS_ATTACK_KIND.none);
+  });
+
+  it('emits a fresh full telegraph for each triple_grave circle (R1-F1)', () => {
+    const world = gauntWorld();
+    const boss = rangedBoss(world, 50);
+    boss.phase = BOSS_PHASE.two;
+    expect(startBossAttack(world, BOSS_ATTACK_KIND.summon, 0)).toBe(true);
+
+    const events: DrainedAttack[] = [];
+    if (world.lastBossAttack !== null) {
+      events.push(world.lastBossAttack);
+      world.lastBossAttack = null;
+    }
+    // stepWorld resolves at the tick's starting sim time, so the first impact
+    // lands on tick 15 and each later circle starts at the previous impact.
+    events.push(...stepTicksWithEvents(world, 15));
+    events.push(...stepTicksWithEvents(world, 7));
+    events.push(...stepTicksWithEvents(world, 7));
+
+    expect(events).toHaveLength(3);
+    expect(events.map((event) => event.attackId)).toEqual([1, 2, 3]);
+    expect(events.map((event) => event.startedAtSimMs)).toEqual([0, 700, 1050]);
+    expect(events.map((event) => event.impactAtSimMs)).toEqual([700, 1050, 1400]);
+    for (const event of events) {
+      expect(event).toMatchObject({
+        kind: BOSS_ATTACK_KIND.summon,
+        radius: 70,
+        arcDeg: 360,
+        damage: 20,
+        fireDamage: 12,
+        knockback: 0,
+      });
+    }
+    expect(world.fireHp).toBe(CAMPSITE.fire.hp - 3 * 12);
+    expect(boss.attackResolved).toBe(true);
   });
 
   it('shortens cooldowns by 25% at enrage without stopping the Gaunt signature attack', () => {

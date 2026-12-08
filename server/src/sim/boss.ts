@@ -35,8 +35,9 @@ import type { BossAttackEvent, BossEntity, WorldState } from './world-types.ts';
 
 /**
  * Internal mapping from content attack ids to the existing wire kinds. The
- * Gaunt reuses the cone, circle, and third-slot primitives already carried by
- * the protocol; Phase 3 replaces this table with real wire kinds.
+ * Gaunt intentionally reuses the cone, circle, and third-slot primitives
+ * already carried by the protocol; the client mirrors this mapping so its
+ * local tells stay in step with the server event.
  */
 const WIRE_KIND_FOR_ATTACK: Record<BossAttackId, BossAttackKind> = {
   bash: BOSS_ATTACK_KIND.bash,
@@ -506,7 +507,27 @@ export function advanceBoss(
           const firstImpactMs = boss.attackStartedAtMs + attack.windupMs;
           const lastImpactMs = firstImpactMs + (attack.circles - 1) * attack.intervalMs;
           if (boss.attackImpactMs < lastImpactMs) {
+            const previousImpactMs = boss.attackImpactMs;
             boss.attackImpactMs += attack.intervalMs;
+            // Each circle is a separate telegraphed attack event with its own
+            // id, so the client can show a full interval and resolve exactly
+            // one hit per circle. This stays deterministic: ids come from the
+            // world counter and both timestamps come from sim time.
+            world.lastBossAttack = {
+              attackId: world.nextBossAttackId,
+              kind: boss.attackKind,
+              x: boss.x,
+              y: boss.y,
+              angle: 0,
+              startedAtSimMs: previousImpactMs,
+              impactAtSimMs: boss.attackImpactMs,
+              radius: attack.radiusPx,
+              arcDeg: 360,
+              damage: attack.playerDamage,
+              fireDamage: attack.fireDamage,
+              knockback: 0,
+            };
+            world.nextBossAttackId += 1;
           } else {
             boss.attackResolved = true;
           }
