@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 24 -->
+<!-- next-rm-id: 25 -->
 
 > Planned and future work. The roadmap stores **intent** - ordering, priority,
 > and dependencies - not live state. `conductor-status` joins every entry whose
@@ -14,8 +14,9 @@
 
 ## Now
 
-| id     | title                                                              | type    | priority | depends_on | track                     | origin |
-| ------ | ------------------------------------------------------------------ | ------- | -------- | ---------- | ------------------------- | ------ |
+| id     | title                                                              | type     | priority | depends_on | track                     | origin |
+| ------ | ------------------------------------------------------------------ | -------- | -------- | ---------- | ------------------------- | ------ |
+| RM-24  | Refactor: server seams, shared constants, thin client entry        | refactor | high     | —          | —                         | user   |
 
 ## Next
 
