@@ -90,3 +90,17 @@
 - [x] **P4.T2: Determinism and budgets** — covers: AC-3, AC-13, AC-14, NFR-1–NFR-4
   - [x] **P4.T2.1: Same-seed replay equality; snapshot < 2 KB assertion**
   - [x] **P4.T2.2: 20 Hz loop sanity at 4 players + Gaunt + caps (e2e smoke)**
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1, F2 (see review.md).
+- **Depends on:** Phase 4
+- **Covers:** F1, F2
+- **Touches:** `server/src/sim/boss.ts`, `client/src/game/boss-controller.ts`, `client/src/game/boss.ts`, `tests/unit/boss.test.ts`, `tests/unit/client-boss.test.ts`
+- **Verification:** `bun run test && bun run test:integration && bun run test:e2e:smoke`
+- **Status:** pending
+
+- [ ] **R1.T1: Resolve F1** — covers: F1
+  - [ ] **R1.T1.1: Emit one bossAttack event per triple_grave circle server-side (new attackId each, startedAt = previous impact, impactAt = +intervalMs); add sim/controller test asserting 3 damages and a visible telegraph in each interval**
+- [ ] **R1.T2: Resolve F2** — covers: F2
+  - [ ] **R1.T2.1: Reword WIRE_KIND_FOR_ATTACK comment to state intentional primitive reuse with client mirroring**
