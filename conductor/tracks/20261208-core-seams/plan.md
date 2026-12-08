@@ -83,21 +83,25 @@
 - **Covers:** FR-3, AC-3
 - **Touches:** `server/src/handlers.ts`, `server/src/session.ts`, `server/src/server.ts`, `tests/unit/server-handlers.test.ts`
 - **Verification:** `bun check -b && bun lint && bun fmt --check && bun run build && bun run test && bun run test:integration && bun run smoke && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P3.T1: Define the session context and handler module** - covers: FR-3
-  - [ ] **P3.T1.1: Create `server/src/session.ts`** with the context type that
+- [x] **P3.T1: Define the session context and handler module** - covers: FR-3
+  - [x] **P3.T1.1: Create `server/src/session.ts`** with the context type that
         names every map and callback a handler needs.
-  - [ ] **P3.T1.2: Move the message handlers** into `server/src/handlers.ts`,
+  - [x] **P3.T1.2: Move the message handlers** into `server/src/handlers.ts`,
         keeping `SocketData` and the `Bun.serve` generic typing intact.
-- [ ] **P3.T2: Shrink `server.ts` to wiring and lifecycle** - covers: FR-3, AC-3
-  - [ ] **P3.T2.1: Keep** the tick loop, upgrade path, disconnect hook, and room
+- [x] **P3.T2: Shrink `server.ts` to wiring and lifecycle** - covers: FR-3, AC-3
+  - [x] **P3.T2.1: Keep** the tick loop, upgrade path, disconnect hook, and room
         sweep in `server.ts`; delegate message dispatch.
-  - [ ] **P3.T2.2: Verify the file is at or below 400 lines** and that the
+  - [x] **P3.T2.2: Verify the file is at or below 400 lines** and that the
         handler module can be constructed with fakes.
-- [ ] **P3.T3: Test the extracted handlers** - covers: AC-3
-  - [ ] **P3.T3.1: Add `tests/unit/server-handlers.test.ts`** covering join,
+- [x] **P3.T3: Test the extracted handlers** - covers: AC-3
+  - [x] **P3.T3.1: Add `tests/unit/server-handlers.test.ts`** covering join,
         leave, hit, restart, and an unknown tag through the context.
+
+**Result:** verified
+**Checkpoint:** b4c8feb
+**Evidence:** conductor/tracks/20261208-core-seams/verification/phase-3.md
 
 ## Phase 4: Client composition root
 

@@ -102,3 +102,33 @@ code change was made for it.
 - `bun check -b` initially rejected imports of `autoPickPending` and `beginDawnOffer`
   from `@emberfall/shared`; both are exported by `server/src/sim/world.ts` and are now
   imported from there.
+
+## Primary verification
+
+Re-run by the primary agent on the phase head `c33e186` (working tree clean, no
+files outside `Touches` except the reported `vitest.config.ts` deviation).
+
+| Layer | Command | Exit | Result |
+| --- | --- | --- | --- |
+| Types | `bun check -b` | 0 | No type errors in 223 files |
+| Lint | `bun lint` | 0 | oxlint clean |
+| Format | `bun fmt --check` | 0 | All 249 files formatted |
+| Build | `bun run build` | 0 | Vite client + Bun server bundle OK |
+| Unit | `bun run test` | 0 | 94 files / 1500 tests |
+| Integration | `bun run test:integration` | 0 | 15 files / 133 tests |
+| Smoke | `bun run smoke` | 0 | `/health` 200 on an ephemeral port |
+| E2E | `bun run test:e2e:smoke` | 0 | 13 tests across art, audio, boss, dev-console, restart, revive, smoke, stoke |
+
+Guard review:
+
+- Tree clean; `can_squash: true`; no state or secret violations.
+- Sole out-of-`Touches` file is `vitest.config.ts` (reported deviation, +2 lines) and is
+  required by NFR-2, so it is accepted as the smallest necessary change.
+- `server/src/server.ts` is 281 lines (target ≤400) and contains no message handlers or
+  room broadcast loops; the dispatch switch keeps all thirteen tags plus the
+  `invalid_message` default.
+- The maps have one owner (`createSessionContext`); `createServer` destructures them and
+  hands the context to `createHandlers`, so no state is duplicated.
+- Behaviour spot-checks against the phase base: join validation error codes, the
+  sender-excluded shot broadcast, `leave` routing through `ctx.disconnect`, and the idle
+  sweep clearing `socketsByRoom`/`worlds`/`devLogs`/`restartedRooms` all match.
