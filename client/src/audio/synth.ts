@@ -278,9 +278,22 @@ const RECIPES: Record<CueId, VoiceRecipe> = {
     burst(c, v, d, l, 0.05, 4200, 0.3, 'highpass');
     blip(c, v, d, l, 1450, 2400, 0.09, 'square', 0.16, 0.008);
   },
+  'weapon.fire.bell': (c, v, d, l) => {
+    // Struck-bell partials: a low fundamental and two inharmonic overtones with
+    // a long tail, so the cooldown weapon reads without any sample assets.
+    blip(c, v, d, l, 660, 655, 0.9, 'sine', 0.16);
+    blip(c, v, d, l, 990, 982, 0.72, 'sine', 0.1, 0.01);
+    blip(c, v, d, l, 1320, 1308, 0.5, 'triangle', 0.07, 0.02);
+    burst(c, v, d, l, 0.07, 2600, 0.12, 'highpass');
+  },
   'combat.hit': (c, v, d, l) => {
     blip(c, v, d, l, 320, 110, 0.11, 'triangle', 0.34);
     burst(c, v, d, l, 0.05, 900, 0.16);
+  },
+  'combat.crit': (c, v, d, l) => {
+    // Bright two-note accent layered over the normal hit, never a louder hit.
+    blip(c, v, d, l, 1320, 1760, 0.12, 'triangle', 0.16);
+    blip(c, v, d, l, 1980, 2640, 0.09, 'sine', 0.08, 0.02);
   },
   'combat.enemy_death': (c, v, d, l) => {
     blip(c, v, d, l, 240, 60, 0.34, 'sawtooth', 0.26);

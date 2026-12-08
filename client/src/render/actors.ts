@@ -54,6 +54,20 @@ export function playerColorRgb(hex: string): RgbColor {
   };
 }
 
+/** Frost/indigo tint for slowed threats: motion reads before color (NFR-4). */
+export const SLOW_TINT = 0xa9b8ff;
+/** Pale ice color for the dashed ring and diamond marker. */
+export const SLOW_MARK_COLOR = 0xbfefff;
+
+/**
+ * Pixel-snapped ice diamond vertices around an anchor. The diamond is a shape
+ * change, so slowdown still reads without color or art.
+ */
+export function slowMarkerPolygon(radiusPx: number): number[] {
+  const radius = Math.max(2, Math.round(radiusPx));
+  return [0, -radius, radius, 0, 0, radius, -radius, 0];
+}
+
 /** Readability tell priority: fuse beats contact, which beats aim. */
 export type EnemyTell = 'none' | 'fuse' | 'aim' | 'contact';
 

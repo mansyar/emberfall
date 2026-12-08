@@ -10,9 +10,12 @@ import {
   type HitResultMessage,
   type ShotEventMessage,
 } from '@emberfall/shared';
+import { CRIT_CUE } from '../audio/events';
+import { showCritAccent } from './presentation';
 import {
   ChainArcVisual,
   ConeBurstVisual,
+  CRIT_HIT_STOP_MS,
   ProjectileVisual,
   ShotTrailVisual,
 } from '../render/combat';
@@ -143,6 +146,11 @@ export class CombatController {
     // A hitResult is sent only to the reporting client, so every hit is local.
     this.self.audio?.playCue(result.killed ? 'combat.enemy_death' : 'combat.hit');
     const nowMs = performance.now();
+    const crit = this.self.lastHitCrit && nowMs - this.self.lastHitCritAtMs < 1000;
+    if (crit) {
+      this.self.audio?.playCue(CRIT_CUE);
+      this.self.hitStopUntilMs = Math.max(this.self.hitStopUntilMs, nowMs + CRIT_HIT_STOP_MS);
+    }
     if (this.self.latestBoss?.id === result.enemyId) {
       // Boss hits have no enemyVisuals entry; spark at the boss instead of
       // falling through to the local avatar's position.
@@ -151,6 +159,10 @@ export class CombatController {
       const x = this.self.bossVisual?.container.x ?? boss.x;
       const y = this.self.bossVisual?.container.y ?? boss.y;
       this.self.vfx?.emit('hit', x, y);
+      if (crit) {
+        this.self.vfx?.emit('crit', x, y);
+        showCritAccent(this.self, x, y, nowMs);
+      }
       if (result.killed) {
         this.self.hitStopUntilMs = nowMs + KILL_HIT_STOP_MS;
         this.self.shake.addTrauma(0.6);
@@ -164,6 +176,10 @@ export class CombatController {
     visual?.flash(nowMs);
     this.self.vfx?.emit('impact', x, y);
     this.self.vfx?.emit('hit', x, y);
+    if (crit) {
+      this.self.vfx?.emit('crit', x, y);
+      showCritAccent(this.self, x, y, nowMs);
+    }
     if (result.killed) {
       this.self.hitStopUntilMs = nowMs + KILL_HIT_STOP_MS;
       this.self.shake.addTrauma(0.6);
@@ -210,7 +226,10 @@ export class CombatController {
       aim: self.aimRad,
       weaponId: self.stats.weaponWireId,
     });
-    self.audio?.playWeaponFire(self.stats.weaponId);
+    // The confirmed bellPulse plays the chime; firing locally must not double it.
+    if (!cooldownWeapon) {
+      self.audio?.playWeaponFire(self.stats.weaponId);
+    }
 
     if (cooldownWeapon) {
       // No local projectile: the server's `bellPulse` is the source of the heal

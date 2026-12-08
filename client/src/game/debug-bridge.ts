@@ -39,6 +39,8 @@ export function debugStateOf(self: GameInternals): DebugState {
     downed: self.health.downed,
     flareCharge: self.flareCharge,
     stoking: self.stoke.charging,
+    shield: self.health.shield ?? 0,
+    aura: self.stats.auraRegenPerSecond > 0,
     camera: {
       mode: self.camera.mode,
       zoom: self.camera.zoom,
@@ -83,6 +85,7 @@ export function debugEnemiesOf(self: GameInternals): DebugEnemy[] {
     x: enemy.x,
     y: enemy.y,
     hp: enemy.hp,
+    slowed: enemy.slowed,
   }));
 }
 

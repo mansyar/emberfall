@@ -1,12 +1,28 @@
 /**
- * The dawn panel (FR-6): a private three-card offer, stack counts, the tag that
- * teammates will see, a countdown, and Ready. The server owns picks, the
+ * The dawn panel (FR-6): a private up-to-four-card offer, stack counts, the tag
+ * that teammates will see, a countdown, and Ready. The server owns picks, the
  * timeout, and catch-up; this module only reflects what it sent.
  */
 import { cardById } from '@emberfall/content';
 import type { OfferMessage } from '@emberfall/shared';
 
 import { formatClock, tagLabel, tagModifier } from './tags';
+
+/** Four cards fit one 1280×720 screen with the timer and Ready row. */
+export const DAWN_MAX_CARDS = 4;
+
+/** Visible digit key for a card slot; null when there is no slot. */
+export function dawnKeyLabel(index: number): string | null {
+  return Number.isInteger(index) && index >= 0 && index < DAWN_MAX_CARDS ? String(index + 1) : null;
+}
+
+/** Digit shortcut maps to the card in that slot, never to an off-screen card. */
+export function pickByDigit(cards: OfferMessage['cards'], key: string): string | null {
+  const index = [...key].length === 1 ? Number(key) - 1 : Number.NaN;
+  return index >= 0 && index < DAWN_MAX_CARDS && index < cards.length
+    ? (cards[index]?.cardId ?? null)
+    : null;
+}
 
 export interface DawnElements {
   readonly container: HTMLElement;
@@ -102,14 +118,25 @@ export class DawnOverlay {
       return;
     }
 
+    const visible = offer.cards.slice(0, DAWN_MAX_CARDS);
+    this.elements.cards.dataset.columns = String(visible.length);
     const buttons: HTMLButtonElement[] = [];
-    for (const entry of offer.cards.slice(0, 3)) {
+    for (const [index, entry] of visible.entries()) {
       const card = cardById(entry.cardId);
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'dawn-card pixel-panel pixel-panel--compact';
       button.dataset.cardId = entry.cardId;
       button.disabled = this.picking;
+      const key = dawnKeyLabel(index);
+      if (key !== null) {
+        button.setAttribute('aria-keyshortcuts', key);
+      }
+
+      const shortcut = document.createElement('span');
+      shortcut.className = 'dawn-card-key';
+      shortcut.setAttribute('aria-hidden', 'true');
+      shortcut.textContent = key ?? '';
 
       const name = document.createElement('span');
       name.className = 'dawn-card-name';
@@ -131,7 +158,7 @@ export class DawnOverlay {
       tag.textContent = tagLabel(entry.tag);
       tag.title = `${tagLabel(entry.tag)} card`;
 
-      button.append(name, description, stack, tag);
+      button.append(shortcut, name, description, stack, tag);
       button.addEventListener('click', () => this.pick(entry.cardId));
       buttons.push(button);
     }
@@ -202,6 +229,14 @@ export class DawnOverlay {
   }
 
   private readonly handleKeydown = (event: KeyboardEvent): void => {
+    if (!this.picking && !this.elements.container.hidden && this.offer !== null) {
+      const cardId = pickByDigit(this.offer.cards, event.key);
+      if (cardId !== null) {
+        event.preventDefault();
+        this.pick(cardId);
+        return;
+      }
+    }
     if (event.key !== 'Tab') {
       return;
     }

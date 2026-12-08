@@ -169,6 +169,9 @@ export interface DebugState {
   downed: boolean;
   flareCharge: number;
   stoking: boolean;
+  /** Temporary overshield and Shared Warmth aura, for visual E2E checks. */
+  shield?: number;
+  aura?: boolean;
   camera: {
     mode: CameraMode;
     zoom: number;
@@ -192,6 +195,7 @@ export interface DebugEnemy {
   x: number;
   y: number;
   hp: number;
+  slowed?: boolean;
 }
 
 /**

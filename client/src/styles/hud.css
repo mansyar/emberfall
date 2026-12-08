@@ -183,7 +183,29 @@
   background-color: var(--color-danger);
 }
 
+/* Overshield is striped as well as teal: readable without color perception. */
+.hud-meter-fill--shield {
+  margin-left: auto;
+  background-color: var(--color-player-teal);
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0,
+    transparent var(--space-1),
+    var(--color-night) var(--space-1),
+    var(--color-night) 2px
+  );
+}
+
 .hud-meter-fill--flare {
+  background-color: var(--color-fire-core);
+}
+
+.hud-cooldown {
+  height: 4px;
+  margin-top: var(--space-1);
+}
+
+.hud-cooldown .hud-meter-fill {
   background-color: var(--color-fire-core);
 }
 

@@ -21,7 +21,14 @@ import {
   SHOT_TRAIL_LENGTH_PX,
 } from '../game/constants';
 import { pelletAngles } from '../game/projectiles';
-import { enemySpriteIdForKind, spriteScaleForRadius, type EnemyTell } from './actors';
+import {
+  enemySpriteIdForKind,
+  SLOW_MARK_COLOR,
+  SLOW_TINT,
+  slowMarkerPolygon,
+  spriteScaleForRadius,
+  type EnemyTell,
+} from './actors';
 import type { AssetLoader } from './assets';
 import { createFireVisual, type FireVisual } from './fire';
 import { createLightVisual, ShapeLightVisual, type LightVisual } from './light';
@@ -51,6 +58,59 @@ const SPARK_TRAIL_LENGTH_PX = 26;
 const CHAIN_ARC_FADE_MS = 200;
 const CHAIN_ARC_PIXEL_PX = 4;
 const CHAIN_ARC_JAG_PX = 6;
+
+/** Dawn Bell pulse lifetime, shared by the visual and its presentation timer. */
+export const BELL_PULSE_FADE_MS = 400;
+/** Crit hit-spark lifetime and the attacker-only hit-stop budget (FR-12). */
+export const CRIT_SPARK_FADE_MS = 200;
+export const CRIT_HIT_STOP_MS = 40;
+const BELL_PULSE_SNAP_PX = 4;
+
+/**
+ * Expanding bell ring radius. Pure and pixel-snapped so the pulse reads as a
+ * chunky retro ring with or without textures (`?art=off`).
+ */
+export function bellPulseRadius(progress: number, maxRadiusPx: number): number {
+  const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
+  const radius = Math.max(4, maxRadiusPx * clamped);
+  return Math.round(radius / BELL_PULSE_SNAP_PX) * BELL_PULSE_SNAP_PX;
+}
+
+/** Ring opacity fades linearly; reduced motion keeps a static visible ring. */
+export function bellPulseAlpha(progress: number): number {
+  const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
+  return 1 - clamped * 0.8;
+}
+
+/** Evenly spaced spoke angles give the pulse a distinct silhouette. */
+export function bellPulseSpokes(count = 8): number[] {
+  const total = Math.max(2, Math.round(count));
+  return Array.from({ length: total }, (_, index) => (index * 2 * Math.PI) / total);
+}
+
+/** Four-point crit spark outline, pixel-friendly and color-independent. */
+export function critSparkPolygon(outerPx: number, innerPx: number): number[] {
+  const outer = Math.max(2, Math.round(outerPx));
+  const inner = Math.max(1, Math.round(innerPx));
+  return [
+    0,
+    -outer,
+    inner,
+    -inner,
+    outer,
+    0,
+    inner,
+    inner,
+    0,
+    outer,
+    -inner,
+    inner,
+    -outer,
+    0,
+    -inner,
+    -inner,
+  ];
+}
 
 /** Pixel-snapped cone outline, grown from the muzzle along its aim. */
 export function coneBurstPolygon(rangePx: number, halfAngleRad: number): number[] {
@@ -232,6 +292,81 @@ function createObstacleShapes(arena: Arena): Graphics {
 }
 
 /**
+ * Dawn Bell's expanding ring. Drawn from geometry only, so the same pulse shows
+ * with art on and with `?art=off` (NFR-2, FR-10).
+ */
+export class BellPulseVisual {
+  readonly container = new Container();
+  readonly expiresAtMs: number;
+  private readonly ring = new Graphics();
+  private readonly radiusPx: number;
+
+  constructor(x: number, y: number, nowMs: number, radiusPx = 160) {
+    this.radiusPx = radiusPx;
+    this.expiresAtMs = nowMs + BELL_PULSE_FADE_MS;
+    this.container.position.set(x, y);
+    this.container.addChild(this.ring);
+    this.setProgress(0);
+  }
+
+  setProgress(progress: number, reducedMotion = false): void {
+    const shown = reducedMotion ? 0.5 : progress;
+    const radius = bellPulseRadius(shown, this.radiusPx);
+    const alpha = bellPulseAlpha(shown);
+    this.ring.clear();
+    this.ring.circle(0, 0, radius).stroke({ width: 2, color: COLOR_FIRE_MID, alpha });
+    this.ring
+      .circle(0, 0, Math.max(2, radius - BELL_PULSE_SNAP_PX))
+      .stroke({ width: 1, color: COLOR_FIRE_CORE, alpha: alpha * 0.8 });
+    for (const angle of bellPulseSpokes()) {
+      const from = radius * 0.7;
+      this.ring
+        .moveTo(
+          Math.round((Math.cos(angle) * from) / BELL_PULSE_SNAP_PX) * BELL_PULSE_SNAP_PX,
+          Math.round((Math.sin(angle) * from) / BELL_PULSE_SNAP_PX) * BELL_PULSE_SNAP_PX,
+        )
+        .lineTo(
+          Math.round((Math.cos(angle) * radius) / BELL_PULSE_SNAP_PX) * BELL_PULSE_SNAP_PX,
+          Math.round((Math.sin(angle) * radius) / BELL_PULSE_SNAP_PX) * BELL_PULSE_SNAP_PX,
+        )
+        .stroke({ width: 2, color: COLOR_FIRE_CORE, alpha: alpha * 0.7 });
+    }
+  }
+
+  destroy(): void {
+    this.container.destroy({ children: true });
+  }
+}
+
+/** Warm four-point spark on a confirmed crit, independent of textures. */
+export class CritSparkVisual {
+  readonly container = new Container();
+  readonly expiresAtMs: number;
+  private readonly spark = new Graphics();
+
+  constructor(x: number, y: number, nowMs: number) {
+    this.expiresAtMs = nowMs + CRIT_SPARK_FADE_MS;
+    this.container.position.set(x, y);
+    this.container.addChild(this.spark);
+    this.setProgress(0);
+  }
+
+  setProgress(progress: number, reducedMotion = false): void {
+    const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
+    const alpha = 1 - clamped;
+    const size = reducedMotion ? 10 : 6 + clamped * 6;
+    this.spark.clear();
+    this.spark
+      .poly(critSparkPolygon(size, Math.max(2, size * 0.3)))
+      .fill({ color: COLOR_FIRE_CORE, alpha });
+  }
+
+  destroy(): void {
+    this.container.destroy({ children: true });
+  }
+}
+
+/**
  * One trash body. The silhouette and idle motion follow the enemy kind, and the
  * HP bar is damage-only, scaled by that kind's max HP. Identity is the server
  * id; the game rebuilds the visual if a reused id changes kind.
@@ -249,6 +384,7 @@ export class EnemyVisual {
   private readonly shadow = new Graphics();
   private readonly bar = new Graphics();
   private readonly flashRing = new Graphics();
+  private readonly slowMark = new Graphics();
   private readonly tell = new Graphics();
   private readonly reducedMotion: boolean;
   private readonly flashGate = createFlashGate(ENEMY_HIT_FLASH_MIN_INTERVAL_MS);
@@ -262,6 +398,7 @@ export class EnemyVisual {
   private tellKind: EnemyTell = 'none';
   private tellAngleRad = 0;
   private tellDrawn = false;
+  private slowed = false;
 
   constructor(
     kind: number,
@@ -294,7 +431,25 @@ export class EnemyVisual {
       this.drawShape(false);
     }
 
-    this.container.addChild(this.shadow, this.body, this.flashRing, this.bar, this.tell);
+    this.container.addChild(
+      this.shadow,
+      this.body,
+      this.flashRing,
+      this.slowMark,
+      this.bar,
+      this.tell,
+    );
+    this.drawSlowMark();
+  }
+
+  /** Slowdown is shape + tint + motion, never color alone (NFR-4). */
+  setSlowed(slowed: boolean): void {
+    if (this.slowed === slowed) {
+      return;
+    }
+    this.slowed = slowed;
+    this.applySlowTint();
+    this.drawSlowMark();
   }
 
   setState(x: number, y: number, hp: number, maxHp: number): void {
@@ -330,6 +485,7 @@ export class EnemyVisual {
       return;
     }
     this.flashing = true;
+    this.applySlowTint();
     this.flashUntilMs = nowMs + ENEMY_HIT_FLASH_MS;
     if (this.sprite !== null) {
       this.drawFlashRing(true);
@@ -341,6 +497,7 @@ export class EnemyVisual {
   update(nowMs: number): void {
     if (this.flashing && nowMs >= this.flashUntilMs) {
       this.flashing = false;
+      this.applySlowTint();
       if (this.sprite !== null) {
         this.drawFlashRing(false);
       } else {
@@ -405,6 +562,33 @@ export class EnemyVisual {
       .circle(0, 0, radius)
       .fill(flash ? '#ffffff' : COLOR_DEEP_SHADOW)
       .stroke({ width: 1, color: COLOR_COLD_HIGHLIGHT });
+  }
+
+  private applySlowTint(): void {
+    this.body.tint = this.slowed && !this.flashing ? SLOW_TINT : 0xffffff;
+  }
+
+  /** Dashed ice ring plus a diamond above the head: shape reads without color. */
+  private drawSlowMark(): void {
+    this.slowMark.clear();
+    if (!this.slowed) {
+      return;
+    }
+    const ringRadius = this.radiusPx + 4;
+    for (const angle of bellPulseSpokes(6)) {
+      const start = angle;
+      const end = angle + Math.PI / 9;
+      this.slowMark
+        .moveTo(Math.cos(start) * ringRadius, Math.sin(start) * ringRadius)
+        .lineTo(Math.cos(end) * ringRadius, Math.sin(end) * ringRadius)
+        .stroke({ width: 2, color: SLOW_MARK_COLOR, alpha: 0.9 });
+    }
+    const diamondY = -(this.radiusPx + 14);
+    this.slowMark
+      .poly(
+        slowMarkerPolygon(4).map((value, index) => (index % 2 === 0 ? value : value + diamondY)),
+      )
+      .fill(SLOW_MARK_COLOR);
   }
 
   private drawFlashRing(visible: boolean): void {
