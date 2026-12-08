@@ -16,15 +16,12 @@ import type { Server } from 'bun';
 import { statSync } from 'node:fs';
 
 import { createHandlers } from './handlers.ts';
+import { autoPickPending, beginDawnOffer, stepWorld } from './sim/world.ts';
 import {
-  autoPickPending,
-  beginDawnOffer,
-  evaluateEnd,
-  removePlayer,
-  stepWorld,
-} from './sim/world.ts';
-import {
+  activePlayers,
   createSessionContext,
+  expireAwaySeats,
+  markSeatAway,
   type SessionOptions,
   type Socket,
   type SocketData,
@@ -102,13 +99,11 @@ export function createServer(options: ServerOptions = {}): GameServer {
       }
     }
 
-    const room = registry.leaveRoom(roomCode, playerId, Date.now());
+    // The seat and its run token stay reserved for the 60 s away window; the
+    // player leaves play immediately and tick-driven expiry handles forfeit.
+    const room = registry.getRoom(roomCode);
     if (room !== undefined) {
-      const world = worlds.get(room.code);
-      if (world !== undefined) {
-        removePlayer(world, playerId);
-        evaluateEnd(world, room.players.values());
-      }
+      markSeatAway(ctx, playerId, roomCode, Date.now());
       ctx.broadcastSnapshot(room, Date.now());
     }
   }
@@ -121,6 +116,11 @@ export function createServer(options: ServerOptions = {}): GameServer {
       worlds.delete(code);
       devLogs.delete(code);
       ctx.restartedRooms.delete(code);
+      for (const [playerId, seat] of ctx.reconnects) {
+        if (seat.roomCode === code) {
+          ctx.reconnects.delete(playerId);
+        }
+      }
       swept.push(code);
     }
     return swept;
@@ -132,10 +132,16 @@ export function createServer(options: ServerOptions = {}): GameServer {
       const { pathname } = new URL(request.url);
 
       if (pathname === '/health') {
+        // Away seats keep their slot but are not in play, so they are not
+        // reported as players; the room itself still exists for 60 s.
+        let players = 0;
+        for (const room of registry.all()) {
+          players += activePlayers(ctx, room).length;
+        }
         return Response.json({
           status: 'ok',
           rooms: registry.roomCount,
-          players: registry.playerCount,
+          players,
           uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
         });
       }
@@ -215,17 +221,24 @@ export function createServer(options: ServerOptions = {}): GameServer {
   const tickTimer = setInterval(() => {
     ctx.tick = (ctx.tick + 1) >>> 0;
     const nowMs = Date.now();
+    // Away seats expire on the server clock, never on a vanished socket timer.
+    expireAwaySeats(ctx, nowMs);
     for (const room of registry.all()) {
       const world = worlds.get(room.code);
       if (world !== undefined) {
         // Resolve any pending picks just before dawn closes so the timeout pick
         // is recorded in the loadout the player keeps into the next night.
         if (!world.paused && world.phase === NIGHT_PHASE.dawn && world.dawnRemainingMs <= TICK_MS) {
-          autoPickPending(world, room.players.values());
+          autoPickPending(world, activePlayers(ctx, room));
           ctx.sendRoomLoadouts(room, world);
         }
 
-        const contacts = stepWorld(world, room.players.values(), nowMs, TICK_MS * world.timeScale);
+        const contacts = stepWorld(
+          world,
+          activePlayers(ctx, room),
+          nowMs,
+          TICK_MS * world.timeScale,
+        );
         if (contacts.length > 0) {
           ctx.broadcastContacts(room, contacts);
         }

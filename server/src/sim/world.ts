@@ -95,6 +95,7 @@ export {
   bossAttackContains,
   clearBurn,
   clearEnemies,
+  endRun,
   ensurePlayer,
   isBurning,
   isTargetable,
