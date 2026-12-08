@@ -8,6 +8,7 @@
  */
 import { CAMPSITE, PISTOL } from '@emberfall/content';
 import type {
+  BellPulseMessage,
   BossAttackMessage,
   ChainArcMessage,
   EnemyContactMessage,
@@ -52,7 +53,7 @@ import { createAfterimageSink, ParticleSystem } from '../render/particles';
 import { createPlayfieldBackground, PlayerVisual, StokeArcVisual } from '../render/playfield';
 import { AfterimagePool, ScreenShake, VfxSystem } from '../render/vfx';
 import { loadUiFont } from '../ui/font';
-import { createAmmo, reloadProgress } from './ammo';
+import { cooldownStatus, createAmmo, reloadProgress } from './ammo';
 import { BossController } from './boss-controller';
 import { applyLocalContact, CombatController } from './combat-controller';
 import { PLAYFIELD_HEIGHT_PX, PLAYFIELD_WIDTH_PX } from './constants';
@@ -75,6 +76,7 @@ import type {
   ConeBurst,
   DebugEnemy,
   DebugPlayer,
+  BellPulseEvent,
   DebugState,
   FlareBurst,
   GameAudio,
@@ -88,7 +90,7 @@ import type {
   Trail,
   VisualMotion,
 } from './game-types';
-import { FULL_HEALTH, type HealthState } from './health';
+import { FULL_HEALTH, grantShield, healBy, type HealthState } from './health';
 import { KeyboardInput } from './input';
 import { SnapshotTimeline } from './interpolation';
 import { createPlayerColors, type PlayerColors } from './player-color';
@@ -177,6 +179,9 @@ export class Game implements GameInternals {
   latestBoss: SnapshotBoss | null = null;
   previousBoss: SnapshotBoss | null = null;
   latestBossAttack: PendingBossAttack | null = null;
+  readonly bellPulses: BellPulseEvent[] = [];
+  lastHitCrit = false;
+  lastHitCritAtMs = Number.NEGATIVE_INFINITY;
   serverTimeOffsetMs = 0;
   serverTimeOffsetKnown = false;
   lastCarriedEmbers = 0;
@@ -404,18 +409,25 @@ export class Game implements GameInternals {
     return dashCooldownRemainingMs(this.dash, nowMs, this.stats.dashCooldownMs);
   }
 
-  /** What the ammo line shows: rounds left, or reload progress 0..1. */
+  /** What the ammo line shows: rounds left, reload progress, or bell cooldown. */
   getAmmoStatus(nowMs: number): {
     rounds: number;
     magazineSize: number;
     reloading: boolean;
     progress: number;
+    cooldownRemainingMs: number;
+    cooldownTotalMs: number;
+    cooldownProgress: number;
   } {
+    const cooldown = cooldownStatus(nowMs, this.nextFireAtMs, this.conditions.fireRatePerSecond);
     return {
       rounds: this.ammo.rounds,
       magazineSize: this.ammo.magazineSize,
       reloading: this.ammo.reloading,
       progress: reloadProgress(this.ammo, nowMs),
+      cooldownRemainingMs: cooldown.remainingMs,
+      cooldownTotalMs: cooldown.totalMs,
+      cooldownProgress: cooldown.progress,
     };
   }
 
@@ -453,8 +465,34 @@ export class Game implements GameInternals {
   }
 
   /** Phase 4's `revived` handler: the server grants the force-up, we apply it. */
-  applyRevive(hp: number): void {
+  applyRevive(hp: number, shield: number = 0): void {
     applyReviveTo(this, hp);
+    if (shield > 0) {
+      // Kind Hands: the overshield is server-granted at the same moment.
+      this.health = grantShield(this.health, shield, this.stats.maxHp);
+    }
+  }
+
+  /**
+   * Server-confirmed Dawn Bell pulse. The ring is queued for presentation even
+   * when we are out of range; only a living player inside the radius is healed.
+   */
+  handleBellPulse(message: BellPulseMessage): void {
+    this.bellPulses.push({
+      playerId: message.playerId,
+      x: message.x,
+      y: message.y,
+      radius: message.radius,
+      healAmount: message.healAmount,
+      localReceivedAtMs: performance.now(),
+    });
+    if (this.ended || this.health.downed || message.healAmount <= 0) {
+      return;
+    }
+    if (Math.hypot(this.localState.x - message.x, this.localState.y - message.y) > message.radius) {
+      return;
+    }
+    this.health = healBy(this.health, message.healAmount, this.stats.maxHp);
   }
 
   /** In-place reset after the server restarts the run. */

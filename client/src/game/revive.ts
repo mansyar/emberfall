@@ -20,15 +20,24 @@ export const IDLE_REVIVE: ReviveState = Object.freeze({
   locked: false,
 });
 
-/** 2 / 3 / 4+ players channel for 1,500 / 1,250 / 1,000 ms. */
-export function channelDurationMs(partySize: number): number {
-  if (partySize >= 4) {
-    return REVIVE.channelMsByParty.four;
-  }
-  if (partySize === 3) {
-    return REVIVE.channelMsByParty.three;
-  }
-  return REVIVE.channelMsByParty.two;
+/** Kind Hands and Last Ember add together, matching the server (D38). */
+export function reviveSpeedMultiplier(reviveSpeedPct = 0, lastEmber = false): number {
+  return 1 + Math.max(0, reviveSpeedPct) + (lastEmber ? REVIVE.lastEmberSpeedPct : 0);
+}
+
+/** 2 / 3 / 4+ players channel for 1,500 / 1,250 / 1,000 ms, faster with cards. */
+export function channelDurationMs(
+  partySize: number,
+  reviveSpeedPct = 0,
+  lastEmber = false,
+): number {
+  const base =
+    partySize >= 4
+      ? REVIVE.channelMsByParty.four
+      : partySize === 3
+        ? REVIVE.channelMsByParty.three
+        : REVIVE.channelMsByParty.two;
+  return base / reviveSpeedMultiplier(reviveSpeedPct, lastEmber);
 }
 
 /**
@@ -70,11 +79,13 @@ export interface ReviveTick {
   readonly target: { id: string; x: number; y: number } | null;
   readonly partySize: number;
   readonly lastEmber: boolean;
+  /** Kind Hands' additive channel-speed bonus; absent means no bonus. */
+  readonly reviveSpeedPct?: number;
 }
 
 /**
  * Advances the channel one frame. A new target starts at zero, holding
- * accumulates (1.5x during Last Ember), and every non-accumulating frame decays
+ * accumulates in real milliseconds, and every non-accumulating frame decays
  * by 75% of the channel's duration per second. Damage locks the channel until
  * release.
  */
@@ -91,7 +102,7 @@ export function stepRevive(
     current = {
       targetId: selectedId,
       progressMs: 0,
-      durationMs: channelDurationMs(tick.partySize),
+      durationMs: channelDurationMs(tick.partySize, tick.reviveSpeedPct ?? 0, tick.lastEmber),
       locked: state.locked,
     };
   }
@@ -102,8 +113,9 @@ export function stepRevive(
   }
 
   if (tick.held && !locked && selectedId !== null) {
-    const speedMultiplier = tick.lastEmber ? 1 + REVIVE.lastEmberSpeedPct : 1;
-    const progressMs = current.progressMs + dt * speedMultiplier;
+    // The channel's duration already carries the speed bonuses, matching the
+    // server's validation; progress itself stays in real milliseconds.
+    const progressMs = current.progressMs + dt;
     if (progressMs >= current.durationMs) {
       return {
         state: {

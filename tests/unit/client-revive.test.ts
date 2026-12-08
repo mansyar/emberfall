@@ -170,10 +170,23 @@ describe('stepRevive', () => {
     expect(result.state.progressMs).toBe(0);
   });
 
-  it('channels 1.5x faster during Last Ember', () => {
+  it('shortens the channel 1.5x during Last Ember', () => {
     const result = stepRevive(IDLE_REVIVE, tick({ target: TARGET_A, lastEmber: true }), 400);
 
-    expect(result.state.progressMs).toBeCloseTo(600);
+    expect(result.state.durationMs).toBeCloseTo(1_000);
+    // Progress accrues in real milliseconds; the speed bonus shortens the bar.
+    expect(result.state.progressMs).toBeCloseTo(400);
+  });
+
+  it('adds Kind Hands to Last Ember when shortening the bar', () => {
+    const result = stepRevive(
+      IDLE_REVIVE,
+      tick({ target: TARGET_A, lastEmber: true, reviveSpeedPct: 0.4 }),
+      400,
+    );
+
+    expect(result.state.durationMs).toBeCloseTo(1_500 / 1.9);
+    expect(result.state.progressMs).toBeCloseTo(400);
   });
 });
 

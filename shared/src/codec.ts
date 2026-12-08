@@ -30,6 +30,7 @@ import {
   MESSAGE_TAG,
   MIN_WEAPON_WIRE_ID,
   PROTOCOL_VERSION,
+  SNAPSHOT_PLAYER_FLAG,
   type BossPhase,
   type BossState,
   type BossAttackKind,
@@ -503,7 +504,10 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(player.y);
         writer.f32(player.aim);
         writer.f32(player.hp);
-        writer.u8(player.downed ? 1 : 0);
+        writer.u8(
+          (player.downed ? SNAPSHOT_PLAYER_FLAG.downed : 0) |
+            (player.aura === true ? SNAPSHOT_PLAYER_FLAG.aura : 0),
+        );
         writer.u16(player.kills);
         writer.u8(player.embers);
         writer.u8(player.tag);
@@ -840,6 +844,9 @@ function assertBooleanFields(message: ProtocolMessage): void {
     assertBooleanByte(message.ended, 'ended');
     for (const player of message.players) {
       assertBooleanByte(player.downed, 'player downed');
+      if (player.aura !== undefined) {
+        assertBooleanByte(player.aura, 'player aura');
+      }
     }
     for (const enemy of message.enemies) {
       assertBooleanByte(enemy.burning, 'enemy burning');
@@ -1436,13 +1443,27 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       const count = reader.playerCount();
       const players: SnapshotPlayer[] = [];
       for (let index = 0; index < count; index += 1) {
+        const id = reader.string();
+        const x = reader.f32();
+        const y = reader.f32();
+        const aim = reader.f32();
+        const hp = readHp(reader, 'player hp');
+        const playerFlags = reader.boundedU8(
+          SNAPSHOT_PLAYER_FLAG.downed | SNAPSHOT_PLAYER_FLAG.aura,
+          'player flags',
+        );
+        const downed = (playerFlags & SNAPSHOT_PLAYER_FLAG.downed) !== 0;
+        const aura = (playerFlags & SNAPSHOT_PLAYER_FLAG.aura) !== 0;
         players.push({
-          id: reader.string(),
-          x: reader.f32(),
-          y: reader.f32(),
-          aim: reader.f32(),
-          hp: readHp(reader, 'player hp'),
-          downed: reader.booleanByte('player downed'),
+          id,
+          x,
+          y,
+          aim,
+          hp,
+          downed,
+          // Absent means false: fixtures and older senders omit the field, and
+          // the bit carries no information about whether it was ever present.
+          ...(aura ? { aura: true } : {}),
           kills: reader.u16(),
           embers: reader.carriedEmbers(),
           tag: reader.tagValue('player tag'),

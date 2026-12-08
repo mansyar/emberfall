@@ -263,6 +263,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         revives: combat.revives,
         weaponId: wireIdFor(combat),
         shield: clampShield(combat.shield),
+        aura: statsFor(combat.loadout, CARDS, combat.weaponId).auraRegenPerSecond > 0,
       });
     }
 

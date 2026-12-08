@@ -2175,6 +2175,26 @@ describe('v10 dawn bell wire additions', () => {
     }
   });
 
+  it('round-trips the aura bit in the existing player downed byte', () => {
+    const auraSnapshot: SnapshotMessage = {
+      ...snapshot,
+      players: [{ ...snapshot.players[0]!, aura: true }],
+    };
+    const encoded = encodeMessage(auraSnapshot);
+    expect(encoded.byteLength).toBe(encodeMessage(snapshot).byteLength);
+    expect(decodeMessage(encoded)).toEqual({ ok: true, message: auraSnapshot });
+
+    // False is the absence of the bit: senders that omit it round-trip unchanged.
+    expect(
+      decodeMessage(
+        encodeMessage({
+          ...snapshot,
+          players: [{ ...snapshot.players[0]!, aura: false }],
+        }),
+      ),
+    ).toEqual({ ok: true, message: snapshot });
+  });
+
   it('bounds shields to 0..MAX_HP before encoding and on the wire', () => {
     expect(() => encodeMessage({ ...state, shield: MAX_HP + 1 })).toThrow();
     expect(() => encodeMessage({ ...state, shield: -1 })).toThrow();

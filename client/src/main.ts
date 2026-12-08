@@ -275,7 +275,7 @@ const connection = new GameConnection({
       return;
     }
     audio.playCue('player.revive_complete');
-    game.applyRevive(message.hp);
+    game.applyRevive(message.hp, message.shield);
     const health = game.getHealth();
     hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
     hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
@@ -291,6 +291,13 @@ const connection = new GameConnection({
     const by = game?.getPlayerName(message.byId) ?? 'An ally';
     const target = game?.getPlayerName(message.targetId) ?? 'a teammate';
     hud.setToast(`${by} revived ${target}`);
+  },
+  onBellPulse: (message) => {
+    game?.handleBellPulse(message);
+    const health = game?.getHealth();
+    if (health !== undefined && game !== null) {
+      hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+    }
   },
   onHelpPing: (message) => {
     audio.playPing('help');
@@ -736,6 +743,7 @@ function sendState(): void {
     // by the server echo every 50 ms; the client owns HP anyway.
     hp: Math.ceil(health.hp),
     downed: health.downed,
+    shield: Math.max(0, Math.round(health.shield ?? 0)),
   });
 }
 
