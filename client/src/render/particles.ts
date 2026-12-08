@@ -5,6 +5,7 @@
  * overwrites its oldest slot instead of growing. Missing textures are skipped so
  * a broken asset never blocks the rest of the burst.
  */
+import { lerp } from '@emberfall/shared';
 import { Container, Graphics, Sprite, Texture } from 'pixi.js';
 
 import type { AssetLoader } from './assets';
@@ -69,10 +70,6 @@ function mulberry32(seed: number): () => number {
     value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
     return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-function lerp(min: number, max: number, ratio: number): number {
-  return min + (max - min) * ratio;
 }
 
 /** Builds the Pixi side of the afterimage pool: three pooled body discs. */

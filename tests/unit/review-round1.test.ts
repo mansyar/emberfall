@@ -46,7 +46,7 @@ describe('F1 — reviver overshield', () => {
   });
 
   it('applies the burst shield to the reviver and refreshes the HUD', () => {
-    const main = source('src/main.ts');
+    const main = source('src/app.ts');
     expect(main).toContain('game.applyReviverShield(message.shield)');
     expect(main).toContain('message.byId === playerId && message.shield > 0');
     expect(main).toContain(
@@ -179,7 +179,7 @@ describe('F4 — Dawn Bell cooldown bar', () => {
   });
 
   it('passes the cooldown progress through syncAmmo', () => {
-    expect(source('src/main.ts')).toContain(
+    expect(source('src/app.ts')).toContain(
       'progress: isCooldownWeapon(status) ? status.cooldownProgress : status.progress,',
     );
   });
@@ -187,7 +187,7 @@ describe('F4 — Dawn Bell cooldown bar', () => {
 
 describe('F5 — shield HUD stability', () => {
   it('passes the shield to setSelfHp on every 20 Hz state tick', () => {
-    expect(source('src/main.ts')).toContain(
+    expect(source('src/app.ts')).toContain(
       'hud.setSelfHp(hp, session.getMaxHp(), health.downed, health.shield ?? 0)',
     );
   });

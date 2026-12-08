@@ -26,8 +26,8 @@ import type {
   WorldState,
 } from './world-types.ts';
 
-/** Matches the client avatar, so both sides resolve the arena identically. */
-export const PLAYER_RADIUS_PX = 6;
+/** Contract helpers re-exported for existing importers; declared in `@emberfall/shared`. */
+export { clamp, PLAYER_RADIUS_PX } from '@emberfall/shared';
 
 /**
  * Content-owned simulation tuning, aliased here so the sim reads one source of
@@ -90,16 +90,6 @@ export const BURN_SPREAD_RANGE_PX = 120;
 /** True only while a burn is active; an expired or missing burn is not burning. */
 export function isBurning(burn: BurnState | null | undefined): burn is BurnState {
   return burn !== null && burn !== undefined && burn.remainingMs > 0;
-}
-
-export function clamp(value: number, min: number, max: number): number {
-  if (value < min) {
-    return min;
-  }
-  if (value > max) {
-    return max;
-  }
-  return value;
 }
 
 export function distanceSquared(a: Vec2, b: Vec2): number {

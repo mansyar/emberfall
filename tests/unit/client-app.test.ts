@@ -1,0 +1,395 @@
+import { NIGHT_PHASE, type SnapshotMessage, type WelcomeMessage } from '@emberfall/shared';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  createApp,
+  type AppDebug,
+  type AppHandle,
+  type AppHost,
+  type AudioView,
+  type ConnectionView,
+  type DawnView,
+  type ElementLookup,
+  type GameFactoryArgs,
+  type GameView,
+  type HudView,
+  type LobbyView,
+  type VictoryView,
+} from '../../client/src/app';
+import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from '../../client/src/game/constants';
+import type { ConnectionHandlers } from '../../client/src/net/connection';
+
+/** Minimal DOM node: the composition root only reads fields and listeners. */
+class FakeElement {
+  hidden = false;
+  disabled = false;
+  value = '';
+  textContent: string | null = null;
+  focusCalls = 0;
+
+  private readonly attributes = new Map<string, string>();
+  private readonly listeners = new Map<string, Set<() => void>>();
+
+  addEventListener(type: string, listener: () => void): void {
+    let bucket = this.listeners.get(type);
+    if (bucket === undefined) {
+      bucket = new Set();
+      this.listeners.set(type, bucket);
+    }
+    bucket.add(listener);
+  }
+
+  removeEventListener(type: string, listener: () => void): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  fire(type: string): void {
+    for (const listener of Array.from(this.listeners.get(type) ?? [])) {
+      listener();
+    }
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value);
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null;
+  }
+
+  focus(): void {
+    this.focusCalls += 1;
+  }
+}
+
+class FakeHost implements AppHost {
+  search = '';
+  activeElement: unknown = null;
+  reloadCalls = 0;
+  readonly live = new Map<number, { readonly handler: () => void; readonly ms: number }>();
+  readonly cleared: number[] = [];
+  private nextId = 1;
+
+  reload(): void {
+    this.reloadCalls += 1;
+  }
+
+  setInterval(handler: () => void, ms: number): number {
+    const id = this.nextId;
+    this.nextId += 1;
+    this.live.set(id, { handler, ms });
+    return id;
+  }
+
+  clearInterval(id: number): void {
+    this.live.delete(id);
+    this.cleared.push(id);
+  }
+}
+
+/** Socket surface used by the wiring; call assertions use vitest spies. */
+class FakeConnection {
+  handlers: ConnectionHandlers | null = null;
+  isOpen = true;
+  readonly connect = vi.fn();
+  readonly close = vi.fn();
+  readonly sendJoin = vi.fn();
+  readonly sendState = vi.fn();
+  readonly sendPick = vi.fn();
+  readonly sendReady = vi.fn();
+  readonly sendShot = vi.fn();
+  readonly sendHit = vi.fn();
+  readonly sendRevive = vi.fn();
+  readonly sendHelpPing = vi.fn();
+  readonly sendStoke = vi.fn();
+  readonly sendPing = vi.fn();
+  readonly sendRestart = vi.fn();
+  readonly sendLeave = vi.fn();
+  readonly sendDevCommand = vi.fn();
+}
+
+/** Fakes implement only the methods `createApp` calls; casts bridge the rest. */
+function makeViews() {
+  return {
+    hud: {
+      setAmmo: vi.fn(),
+      setWeapon: vi.fn(),
+      updateRoster: vi.fn(),
+      setFire: vi.fn(),
+      setBoss: vi.fn(),
+      setNight: vi.fn(),
+      setSelfHp: vi.fn(),
+      setDownedState: vi.fn(),
+      setRevivePrompt: vi.fn(),
+      setEnemyCount: vi.fn(),
+      setKills: vi.fn(),
+      setEmbers: vi.fn(),
+      setPing: vi.fn(),
+      setEnded: vi.fn(),
+      setDowned: vi.fn(),
+      setToast: vi.fn(),
+      setDash: vi.fn(),
+      setStokeGauge: vi.fn(),
+      setStokePrompt: vi.fn(),
+      setRoomCode: vi.fn(),
+      setStatus: vi.fn(),
+    },
+    lobby: { setBusy: vi.fn(), showError: vi.fn(), clearError: vi.fn() },
+    dawn: {
+      showOffer: vi.fn(),
+      enableReady: vi.fn(),
+      hide: vi.fn(),
+      showWaiting: vi.fn(),
+      setTimer: vi.fn(),
+    },
+    victory: { show: vi.fn(), hide: vi.fn() },
+  };
+}
+
+function makeAudio() {
+  return {
+    bindLifecycle: vi.fn(),
+    playCue: vi.fn(),
+    playWeaponFire: vi.fn(),
+    playPing: vi.fn(),
+    updateMix: vi.fn(),
+    resetForRun: vi.fn(),
+    resetToLobby: vi.fn(),
+    getAudioState: vi.fn(() => ({})),
+    dispose: vi.fn(),
+    getSettings: vi.fn(() => ({
+      master: 0.8,
+      music: 0.55,
+      sfx: 0.85,
+      ambience: 0.65,
+      muted: false,
+    })),
+    setVolume: vi.fn(),
+    toggleMute: vi.fn(),
+    subscribe: vi.fn(() => () => undefined),
+    unlock: vi.fn(),
+  };
+}
+
+function makeGame() {
+  let phase: number = NIGHT_PHASE.night;
+  return {
+    args: null as GameFactoryArgs | null,
+    setPhase(next: number): void {
+      phase = next;
+    },
+    stats: { weaponId: 1 },
+    start: vi.fn(() => Promise.resolve()),
+    destroy: vi.fn(),
+    resetRun: vi.fn(),
+    setRoster: vi.fn(),
+    pushSnapshot: vi.fn(),
+    getAmmoStatus: vi.fn(() => undefined),
+    getHealth: vi.fn(() => ({ hp: 100, downed: false, shield: 0 })),
+    getNight: vi.fn(() => ({ night: 1, phase, remainingMs: 12_000 })),
+    getMaxHp: vi.fn(() => 100),
+    getReviveState: vi.fn(() => ({
+      bleedoutMs: 0,
+      spectating: false,
+      targetId: null,
+      channeling: false,
+      durationMs: 0,
+      progressMs: 0,
+    })),
+    handleShotEvent: vi.fn(),
+    handleChainArc: vi.fn(),
+    handleHitResult: vi.fn(),
+    handleEnemyContact: vi.fn(),
+    pushBossAttack: vi.fn(),
+    applyLoadout: vi.fn(),
+    applyRevive: vi.fn(),
+    applyReviverShield: vi.fn(),
+    getPlayerName: vi.fn(() => 'Ally'),
+    handleBellPulse: vi.fn(),
+    showHelpPing: vi.fn(),
+    showFlareBurst: vi.fn(),
+    showReviveBurst: vi.fn(),
+    getStokeState: vi.fn(() => ({ charge: 0, charging: false })),
+    getStokeEligible: vi.fn(() => false),
+    getLocalState: vi.fn(() => ({ x: 0, y: 0, aim: 0, vx: 0, vy: 0 })),
+    getDashCooldownMs: vi.fn(() => 0),
+    debugSetInvulnerable: vi.fn(),
+  };
+}
+
+function welcome(): WelcomeMessage {
+  return {
+    type: 'welcome',
+    playerId: 'p1',
+    roomCode: 'EMBER',
+    roster: [{ id: 'p1', displayName: 'Runner' }],
+  };
+}
+
+function snapshot(): SnapshotMessage {
+  return {
+    type: 'snapshot',
+    tick: 1,
+    serverTimeMs: 1_000,
+    roomCode: 'EMBER',
+    night: 1,
+    phase: NIGHT_PHASE.night,
+    remainingMs: 12_000,
+    lightRadius: 200,
+    flareCharge: 0,
+    fireHp: 60,
+    fireMaxHp: 60,
+    ended: false,
+    players: [
+      {
+        id: 'p1',
+        name: 'Runner',
+        x: 0,
+        y: 0,
+        aim: 0,
+        hp: 100,
+        downed: false,
+        kills: 3,
+        embers: 1,
+        tag: 0,
+        bleedoutMs: 0,
+        revives: 1,
+        weaponId: 1,
+        shield: 0,
+      },
+    ],
+    embers: [],
+    enemies: [],
+    projectiles: [],
+    boss: null,
+  };
+}
+
+interface Fixture {
+  readonly app: AppHandle;
+  readonly host: FakeHost;
+  readonly connection: FakeConnection;
+  readonly views: ReturnType<typeof makeViews>;
+  readonly audio: ReturnType<typeof makeAudio>;
+  readonly game: ReturnType<typeof makeGame>;
+  readonly elements: Map<string, FakeElement>;
+}
+
+function createFixture(): Fixture {
+  const elements = new Map<string, FakeElement>();
+  const lookup: ElementLookup = <T extends Element>(selector: string): T | null => {
+    let element = elements.get(selector);
+    if (element === undefined) {
+      element = new FakeElement();
+      elements.set(selector, element);
+    }
+    return element as unknown as T;
+  };
+
+  const host = new FakeHost();
+  const connection = new FakeConnection();
+  const views = makeViews();
+  const audio = makeAudio();
+  const game = makeGame();
+  const debug: AppDebug = { install: vi.fn(), remove: vi.fn() };
+
+  const app = createApp({
+    lookup,
+    host,
+    connectionFactory: (handlers) => {
+      connection.handlers = handlers;
+      return connection as unknown as ConnectionView;
+    },
+    gameFactory: (args) => {
+      game.args = args;
+      return game as unknown as GameView;
+    },
+    audioFactory: () => audio as unknown as AudioView,
+    debug,
+    hudFactory: () => views.hud as unknown as HudView,
+    lobbyFactory: () => views.lobby as unknown as LobbyView,
+    dawnFactory: () => views.dawn as unknown as DawnView,
+    victoryFactory: () => views.victory as unknown as VictoryView,
+  });
+
+  return { app, host, connection, views, audio, game, elements };
+}
+
+describe('createApp', () => {
+  it('imports in a node environment without touching the document', () => {
+    expect(typeof createApp).toBe('function');
+    expect(globalThis.document).toBeUndefined();
+  });
+
+  it('joins, sends the pending join on open, and arms timers on welcome', () => {
+    const fixture = createFixture();
+    const { app, host, connection, views, game, audio } = fixture;
+
+    // A bootstrap start is inert: the welcome is what arms the send loop.
+    app.start();
+    expect(host.live.size).toBe(0);
+
+    app.join({ displayName: 'Runner', roomCode: 'EMBER' });
+    expect(views.lobby.setBusy).toHaveBeenCalledWith(true);
+    expect(connection.connect).toHaveBeenCalledTimes(1);
+
+    connection.handlers?.onOpen();
+    expect(connection.sendJoin).toHaveBeenCalledWith('Runner', 'EMBER');
+
+    connection.handlers?.onWelcome(welcome());
+    expect(game.args?.playerId).toBe('p1');
+    expect(views.hud.setRoomCode).toHaveBeenCalledWith('EMBER');
+    expect(views.hud.updateRoster).toHaveBeenCalled();
+    expect(audio.resetForRun).toHaveBeenCalledTimes(1);
+    expect([...host.live.values()].map((entry) => entry.ms)).toEqual([
+      STATE_SEND_INTERVAL_MS,
+      PING_INTERVAL_MS,
+    ]);
+    expect(connection.sendPing).toHaveBeenCalledTimes(1);
+
+    app.stop();
+    expect(host.live.size).toBe(0);
+    expect(host.cleared).toHaveLength(2);
+
+    app.start();
+    expect(host.live.size).toBe(2);
+
+    app.dispose();
+    expect(host.live.size).toBe(0);
+    expect(connection.close).toHaveBeenCalledTimes(1);
+    expect(game.destroy).toHaveBeenCalledTimes(1);
+    expect(audio.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes an authoritative snapshot phase to the end overlays', () => {
+    const fixture = createFixture();
+    const { connection, views, game } = fixture;
+
+    connection.handlers?.onWelcome(welcome());
+    game.setPhase(NIGHT_PHASE.victory);
+    connection.handlers?.onSnapshot(snapshot());
+
+    expect(game.pushSnapshot).toHaveBeenCalledTimes(1);
+    expect(views.dawn.hide).toHaveBeenCalled();
+    expect(views.hud.setEnded).toHaveBeenCalledWith(false, 60);
+    expect(views.victory.show).toHaveBeenCalledWith({
+      night: 1,
+      kills: 3,
+      revives: 1,
+      seed: 'EMBER',
+    });
+  });
+
+  it('shows the waiting dawn card on a dawn phase', () => {
+    const fixture = createFixture();
+    const { connection, views, game } = fixture;
+
+    connection.handlers?.onWelcome(welcome());
+    game.setPhase(NIGHT_PHASE.dawn);
+    connection.handlers?.onSnapshot(snapshot());
+
+    expect(views.victory.hide).toHaveBeenCalled();
+    expect(views.dawn.showWaiting).toHaveBeenCalledTimes(1);
+    expect(views.dawn.setTimer).toHaveBeenCalledWith(12_000);
+  });
+});
