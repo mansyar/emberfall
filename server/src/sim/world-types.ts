@@ -68,6 +68,13 @@ export interface PlayerCombatState {
    * so a state created before the dev console existed stays a valid literal.
    */
   invulnerable?: boolean;
+  /**
+   * Server mirror of the client's overshield. Optional so older test literals
+   * stay valid; `ensurePlayer` always initializes it in the live simulation.
+   */
+  shield?: number;
+  /** Sim time when the current overshield expires, 0 when none is active. */
+  shieldUntilMs?: number;
 }
 
 /**
@@ -99,6 +106,10 @@ export interface EnemyState {
   bossAdd?: boolean;
   /** Active burn; null when the enemy is not burning. */
   burn: BurnState | null;
+  /** Movement slow applied by a Dawn Bell pulse; 0 when untouched. */
+  slowPct?: number;
+  /** Sim time left on that slow; 0 when it has expired. Optional for test literals. */
+  slowRemainingMs?: number;
 }
 
 /**
@@ -141,6 +152,10 @@ export interface BossEntity {
   attackCooldownUntilMs: number[];
   /** Wire id of the running attack, 0 while idle. */
   attackId: number;
+  /** Movement slow applied by a Dawn Bell pulse; attack timing is unaffected. */
+  slowPct?: number;
+  /** Sim time left on that slow; 0 when it has expired. Optional for test literals. */
+  slowRemainingMs?: number;
 }
 
 /**
@@ -230,6 +245,17 @@ export interface ConeTickResult {
   readonly hits: readonly ResolvedHit[];
 }
 
+/** The full result of one server-resolved Dawn Bell pulse. */
+export interface PulseTickResult {
+  readonly accepted: boolean;
+  readonly reason?: ConeRejection;
+  readonly hits: readonly ResolvedHit[];
+  /** Effective pulse radius, for the `bellPulse` VFX frame. */
+  readonly radius: number;
+  /** Heal amount for the wielder and allies inside the radius. */
+  readonly healAmount: number;
+}
+
 /** A player position the simulation may chase, as the room stores it. */
 export interface ChaseablePlayer {
   readonly id: string;
@@ -294,6 +320,8 @@ export interface WorldState {
   hitTimes: Map<string, number[]>;
   /** Accepted cone tick time per player, for the per-player fire-rate guard. */
   coneLastTickAtMs: Map<string, number>;
+  /** Accepted Dawn Bell pulse time per player, for the pulse cooldown. */
+  pulseLastTickAtMs: Map<string, number>;
   random: () => number;
   /** Seed code the random source was built from; reported by the dev console. */
   seed: string;
@@ -356,6 +384,8 @@ export interface StateReport {
   readonly y: number;
   readonly hp: number;
   readonly downed: boolean;
+  /** Client-owned overshield mirror; optional for older report senders. */
+  readonly shield?: number;
 }
 
 /** Why a stoke request was refused; the caller maps this to an error code. */
@@ -368,5 +398,14 @@ export type ReviveRejection =
 
 /** The verdict on one revive intent. A rejection never changes HP or downed. */
 export type ReviveOutcome =
-  | { readonly ok: true; readonly hp: number }
+  | {
+      readonly ok: true;
+      readonly hp: number;
+      /** Overshield granted to the revived player, 0 when Kind Hands is absent. */
+      readonly shield: number;
+      /** Overshield granted to the reviver, 0 when Kind Hands is absent. */
+      readonly reviverShield: number;
+      /** Lifetime of both grants in ms, 0 when no shield was granted. */
+      readonly shieldMs: number;
+    }
   | { readonly ok: false; readonly reason: ReviveRejection };

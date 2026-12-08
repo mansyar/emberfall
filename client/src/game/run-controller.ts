@@ -18,7 +18,7 @@ import { MOVE_SPEED_PX_PER_SEC } from './constants';
 import { resolveConditions } from './conditions';
 import { IDLE_DASH } from './dash';
 import type { GameInternals } from './game-types';
-import { adoptServerHealth, FULL_HEALTH, reviveAt } from './health';
+import { adoptServerHealth, clampShield, FULL_HEALTH, reviveAt } from './health';
 import type { MovementState } from './movement';
 import { IDLE_REVIVE } from './revive';
 import { IDLE_STOKE } from './stoke';
@@ -174,10 +174,21 @@ export function applyLoadout(
     self.loadout,
     CARDS,
   );
-  self.health = {
-    hp: Math.min(self.health.hp, self.stats.maxHp),
-    downed: self.health.downed,
-  };
+  // Deep Pockets changes the magazine size without swapping weapons, so the
+  // live ammo state has to follow the recomputed stats.
+  self.ammo = equipWeapon(self.ammo, {
+    id: self.stats.weaponId,
+    magazineSize: self.stats.magazineSize,
+  });
+  // Ember Pact lowers max HP mid-run: clamp HP immediately and keep any
+  // overshield within the new 25% cap rather than silently dropping it.
+  self.health = clampShield(
+    {
+      ...self.health,
+      hp: Math.min(self.health.hp, self.stats.maxHp),
+    },
+    self.stats.maxHp,
+  );
   self.applyConditions();
 }
 

@@ -45,9 +45,12 @@ export interface HudElements {
   readonly enemyCount: HTMLElement;
   readonly hpFill: HTMLElement;
   readonly hpLabel: HTMLElement;
+  readonly shieldFill: HTMLElement;
   readonly dashLabel: HTMLElement;
   readonly weaponLabel: HTMLElement;
   readonly ammoLabel: HTMLElement;
+  readonly cooldownMeter: HTMLElement;
+  readonly cooldownFill: HTMLElement;
   readonly embersLabel: HTMLElement;
   readonly killsLabel: HTMLElement;
   readonly downed: HTMLElement;
@@ -100,6 +103,61 @@ function barWidth(hp: number, maxHp: number): string {
   }
   const ratio = Math.max(0, Math.min(1, hp / maxHp));
   return `${ratio * 100}%`;
+}
+
+/** HP and overshield are two numbers, not a color-only ring (FR-11). */
+export function formatHpLabel(hp: number, shield: number): string {
+  const health = Math.max(0, Math.round(Number.isFinite(hp) ? hp : 0));
+  const overshield = Math.max(0, Math.round(Number.isFinite(shield) ? shield : 0));
+  return overshield > 0 ? `HP ${health} +${overshield}` : `HP ${health}`;
+}
+
+/** Width of the overshield overlay, capped to the same max HP scale. */
+export function shieldWidth(shield: number, maxHp: number): string {
+  return barWidth(Math.max(0, Number.isFinite(shield) ? shield : 0), maxHp);
+}
+
+export interface WeaponStatusView {
+  readonly text: string;
+  /** Fill increases as the pulse weapon cools down. */
+  readonly fill: string;
+  readonly cooldown: boolean;
+}
+
+/**
+ * Pulse weapons show a cooldown readout and bar instead of an ammo count; the
+ * weapon name stays in its own label, so the ammo line stays terse (FR-12).
+ */
+export function formatWeaponStatus(status: {
+  readonly rounds: number;
+  readonly magazineSize: number;
+  readonly reloading: boolean;
+  readonly progress: number;
+  readonly cooldownWeapon?: boolean;
+  readonly cooldownRemainingMs?: number;
+  readonly cooldownProgress?: number;
+}): WeaponStatusView {
+  if (status.cooldownWeapon === true) {
+    const remainingMs = Math.max(
+      0,
+      Number.isFinite(status.cooldownRemainingMs) ? (status.cooldownRemainingMs ?? 0) : 0,
+    );
+    const rawProgress = status.cooldownProgress ?? status.progress;
+    const progress = Number.isFinite(rawProgress) ? Math.max(0, Math.min(1, rawProgress)) : 0;
+    return {
+      text: remainingMs <= 0 ? 'Ready' : `Cooling ${(remainingMs / 1000).toFixed(1)}s`,
+      fill: barWidth(1 - progress, 1),
+      cooldown: true,
+    };
+  }
+  const percent = Math.round(Math.max(0, Math.min(1, status.progress)) * 100);
+  return {
+    text: status.reloading
+      ? `Reloading ${percent}%`
+      : `Ammo ${status.rounds}/${status.magazineSize}`,
+    fill: '0%',
+    cooldown: false,
+  };
 }
 
 /** Canonical content name for the active weapon; unknown ids keep the starter. */
@@ -299,9 +357,11 @@ export class Hud {
     this.elements.embersLabel.textContent = `Embers ${carried}/${cap}`;
   }
 
-  setSelfHp(hp: number, maxHp: number, downed: boolean): void {
+  setSelfHp(hp: number, maxHp: number, downed: boolean, shield = 0): void {
     this.elements.hpFill.style.setProperty('--meter-fill', barWidth(hp, maxHp));
-    this.elements.hpLabel.textContent = `HP ${hp}`;
+    this.elements.shieldFill.style.setProperty('--meter-fill', shieldWidth(shield, maxHp));
+    this.elements.shieldFill.hidden = shield <= 0;
+    this.elements.hpLabel.textContent = formatHpLabel(hp, shield);
     this.setDowned(downed);
   }
 
@@ -326,17 +386,14 @@ export class Hud {
     }
   }
 
-  /** `Ammo 7/12` while loaded, `Reloading 64%` while the magazine refills. */
-  setAmmo(status: {
-    rounds: number;
-    magazineSize: number;
-    reloading: boolean;
-    progress: number;
-  }): void {
-    const percent = Math.round(Math.max(0, Math.min(1, status.progress)) * 100);
-    this.elements.ammoLabel.textContent = status.reloading
-      ? `Reloading ${percent}%`
-      : `Ammo ${status.rounds}/${status.magazineSize}`;
+  /** `Ammo 7/12`, `Reloading 64%`, or the Dawn Bell cooldown readout. */
+  setAmmo(status: Parameters<typeof formatWeaponStatus>[0]): void {
+    const view = formatWeaponStatus(status);
+    this.elements.ammoLabel.textContent = view.text;
+    this.elements.cooldownMeter.hidden = !view.cooldown;
+    if (view.cooldown) {
+      this.elements.cooldownFill.style.setProperty('--meter-fill', view.fill);
+    }
   }
 
   setDowned(downed: boolean): void {

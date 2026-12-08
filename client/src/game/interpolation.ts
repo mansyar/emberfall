@@ -39,6 +39,8 @@ export interface InterpolatedEnemy {
   readonly maxHp: number;
   /** Set while the Shade is ignited; drives rising ember VFX. */
   readonly burning: boolean;
+  /** Set while the enemy is slowed by the Dawn Bell's purple flame. */
+  readonly slowed: boolean;
 }
 
 /** A few seconds of frames; snapshots arrive at 20 Hz. */
@@ -83,6 +85,7 @@ function projectEnemies(enemies: readonly SnapshotEnemy[] | undefined): Interpol
       hp: enemy.hp,
       maxHp: enemy.maxHp,
       burning: enemy.burning,
+      slowed: enemy.slowed,
     });
   }
   return result;
@@ -190,6 +193,7 @@ function interpolateEnemies(
         hp: current.hp,
         maxHp: current.maxHp,
         burning: current.burning,
+        slowed: current.slowed,
       });
       continue;
     }
@@ -201,6 +205,7 @@ function interpolateEnemies(
       hp: current.hp,
       maxHp: current.maxHp,
       burning: current.burning,
+      slowed: current.slowed,
     });
   }
 
@@ -228,6 +233,7 @@ function extrapolateEnemies(
         hp: current.hp,
         maxHp: current.maxHp,
         burning: current.burning,
+        slowed: current.slowed,
       });
       continue;
     }
@@ -239,6 +245,7 @@ function extrapolateEnemies(
       hp: current.hp,
       maxHp: current.maxHp,
       burning: current.burning,
+      slowed: current.slowed,
     });
   }
 

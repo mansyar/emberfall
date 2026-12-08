@@ -22,7 +22,9 @@ export interface AmmoState {
 export const IN_LIGHT_RELOAD_MULTIPLIER = 0.8;
 
 export function createAmmo(magazineSize: number, weaponId = 'ember_pistol'): AmmoState {
-  const size = Math.max(1, Math.floor(magazineSize));
+  // A pulse weapon has no magazine: zero stays zero so the HUD can hide the
+  // ammo count instead of inventing one round that can never be spent.
+  const size = Math.max(0, Math.floor(magazineSize));
   return {
     rounds: size,
     reloading: false,
@@ -33,8 +35,16 @@ export function createAmmo(magazineSize: number, weaponId = 'ember_pistol'): Amm
   };
 }
 
+/** Cooldown weapons (Dawn Bell) carry no magazine and never reload. */
+export function isCooldownWeapon(ammo: Pick<AmmoState, 'magazineSize'>): boolean {
+  return ammo.magazineSize <= 0;
+}
+
 /** Rounds remain and no unelapsed reload blocks the trigger. */
 export function canFire(ammo: AmmoState, nowMs: number): boolean {
+  if (isCooldownWeapon(ammo)) {
+    return true;
+  }
   if (ammo.rounds <= 0) {
     return false;
   }
@@ -47,7 +57,7 @@ export function canFire(ammo: AmmoState, nowMs: number): boolean {
  * being inside the light.
  */
 export function consumeRound(ammo: AmmoState, nowMs: number, reloadMs: number): AmmoState {
-  if (!canFire(ammo, nowMs)) {
+  if (isCooldownWeapon(ammo) || !canFire(ammo, nowMs)) {
     return ammo;
   }
   const rounds = ammo.rounds - 1;
@@ -123,4 +133,22 @@ export function equipWeapon(
 export function reloadDurationMs(inLight: boolean, reloadMs: number): number {
   const baseMs = Math.max(0, reloadMs);
   return inLight ? baseMs * IN_LIGHT_RELOAD_MULTIPLIER : baseMs;
+}
+
+/** Cooldown between shots, in ms, after card and inside-light bonuses. */
+export function fireCooldownMs(fireRatePerSecond: number): number {
+  return fireRatePerSecond > 0 ? 1000 / fireRatePerSecond : Number.POSITIVE_INFINITY;
+}
+
+/** Remaining cooldown and its 0..1 progress, for the Dawn Bell HUD bar. */
+export function cooldownStatus(
+  nowMs: number,
+  nextFireAtMs: number,
+  fireRatePerSecond: number,
+): { readonly remainingMs: number; readonly totalMs: number; readonly progress: number } {
+  const totalMs = fireCooldownMs(fireRatePerSecond);
+  const remainingMs = Math.max(0, nextFireAtMs - nowMs);
+  const progress =
+    Number.isFinite(totalMs) && totalMs > 0 ? Math.max(0, Math.min(1, remainingMs / totalMs)) : 0;
+  return { remainingMs, totalMs, progress };
 }

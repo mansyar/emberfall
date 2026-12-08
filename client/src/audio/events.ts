@@ -18,6 +18,10 @@ import type { DynamicMixInput, MusicState } from './types';
 /** Dawn, victory and defeat jingles belong to the music controller's state
  * transition, so the snapshot mapper never replays them here. */
 
+/** Card-pool cues fired by confirmed events, not inferred from snapshots. */
+export const BELL_PULSE_CUE: CueId = 'weapon.fire.bell';
+export const CRIT_CUE: CueId = 'combat.crit';
+
 /** Maps the wire phase (and night number) onto one of the six music beds. */
 export function musicStateForSnapshot(night: number, phase: number): MusicState {
   switch (phase) {

@@ -20,6 +20,9 @@ export interface ProjectileWeaponParams {
   readonly radiusPx: number;
   readonly damage: number;
   readonly pierce: number;
+  /** Captured at fire time so a loadout swap mid-flight cannot change a crit. */
+  readonly critChance?: number;
+  readonly critMultiplier?: number;
 }
 
 export interface Projectile {

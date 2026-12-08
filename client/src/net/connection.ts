@@ -7,6 +7,7 @@
 import {
   decodeMessage,
   encodeMessage,
+  type BellPulseMessage,
   type BossAttackMessage,
   type ChainArcMessage,
   type ClientMessage,
@@ -43,8 +44,14 @@ import {
   type DevResultFrame,
 } from '../dev/frames';
 
-/** Everything in a `state` message except the tag; the id is filled by main. */
-export type StateUpload = Omit<StateMessage, 'type'>;
+/**
+ * Everything in a `state` message except the tag; the id is filled by main.
+ * Shield is optional at the upload boundary so older callers send 0 until the
+ * client tracks overshield; the wire message always carries it.
+ */
+export type StateUpload = Omit<StateMessage, 'type' | 'shield'> & {
+  readonly shield?: number;
+};
 export type ShotUpload = Omit<ShotMessage, 'type'>;
 export type HitUpload = Omit<HitMessage, 'type'>;
 
@@ -58,6 +65,8 @@ export interface ConnectionHandlers {
   readonly onBossAttack: (message: BossAttackMessage) => void;
   /** Optional: chain arcs are rendered in a later phase. */
   readonly onChainArc?: (message: ChainArcMessage) => void;
+  /** Optional: bell pulse rings are rendered in a later phase. */
+  readonly onBellPulse?: (message: BellPulseMessage) => void;
   readonly onOffer: (message: OfferMessage) => void;
   readonly onLoadout: (message: LoadoutMessage) => void;
   readonly onError: (message: ErrorMessage) => void;
@@ -133,7 +142,8 @@ export class GameConnection {
   }
 
   sendState(upload: StateUpload): void {
-    const message: StateMessage = { type: 'state', ...upload };
+    const { shield = 0, ...fields } = upload;
+    const message: StateMessage = { type: 'state', ...fields, shield };
     this.send(message);
   }
 
@@ -333,6 +343,9 @@ export class GameConnection {
         return;
       case 'chainArc':
         this.handlers.onChainArc?.(message);
+        return;
+      case 'bellPulse':
+        this.handlers.onBellPulse?.(message);
         return;
       default: {
         const unhandled: never = message;

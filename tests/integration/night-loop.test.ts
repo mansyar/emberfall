@@ -188,6 +188,7 @@ describe('boss night (AC-1, AC-10)', () => {
         vy: 0,
         hp: MAX_HP,
         downed: false,
+        shield: 0,
       });
     }
     await delay(200);

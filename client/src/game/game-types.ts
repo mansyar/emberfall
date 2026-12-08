@@ -119,6 +119,16 @@ export interface PendingBossAttack {
   readonly localReceivedAtMs: number;
 }
 
+/** One confirmed Dawn Bell pulse, queued for the Phase 5 ring/chime renderer. */
+export interface BellPulseEvent {
+  readonly playerId: string;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  readonly healAmount: number;
+  readonly localReceivedAtMs: number;
+}
+
 /** Smoothed rendered velocity for one actor, fed to the pure motion clock. */
 export interface VisualMotion {
   readonly state: MotionState;
@@ -159,6 +169,9 @@ export interface DebugState {
   downed: boolean;
   flareCharge: number;
   stoking: boolean;
+  /** Temporary overshield and Shared Warmth aura, for visual E2E checks. */
+  shield?: number;
+  aura?: boolean;
   camera: {
     mode: CameraMode;
     zoom: number;
@@ -182,6 +195,7 @@ export interface DebugEnemy {
   x: number;
   y: number;
   hp: number;
+  slowed?: boolean;
 }
 
 /**
@@ -246,6 +260,11 @@ export interface GameInternals {
   latestBoss: SnapshotBoss | null;
   previousBoss: SnapshotBoss | null;
   latestBossAttack: PendingBossAttack | null;
+  /** Confirmed pulses awaiting VFX; drained by the presentation layer. */
+  readonly bellPulses: BellPulseEvent[];
+  /** Last locally rolled crit, consumed by the Phase 5 hit-flash accent. */
+  lastHitCrit: boolean;
+  lastHitCritAtMs: number;
   serverTimeOffsetMs: number;
   serverTimeOffsetKnown: boolean;
   lastCarriedEmbers: number;

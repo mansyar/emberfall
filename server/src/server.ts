@@ -11,11 +11,13 @@
  */
 import {
   MAX_FRAME_BYTES,
+  MAX_HP,
   NIGHT_PHASE,
   createRng,
   decodeMessage,
   encodeMessage,
   seedFromString,
+  type BellPulseMessage,
   type BossAttackMessage,
   type CardOffer,
   type ChainArcMessage,
@@ -42,6 +44,7 @@ import {
 } from '@emberfall/shared';
 import {
   cardById,
+  CARDS,
   PISTOL,
   weaponById,
   type LightSettings,
@@ -54,7 +57,7 @@ import { statSync } from 'node:fs';
 
 import { DevLog, executeDevCommand, parseDevFrame, devVerb, type DevResult } from './dev.ts';
 import { RoomRegistry, validateJoin, type Room } from './rooms.ts';
-import { loadoutCards } from './sim/loadout.ts';
+import { loadoutCards, statsFor } from './sim/loadout.ts';
 import {
   acceptHit,
   allPlayersReady,
@@ -70,6 +73,7 @@ import {
   pickCard,
   registerShot,
   removePlayer,
+  resolveBellPulse,
   resolveConeShot,
   REVIVE_STALE_REPORT_GRACE_MS,
   restartRun,
@@ -103,6 +107,14 @@ type Socket = ServerWebSocket<SocketData>;
 /** The wire id of a player's authoritative active weapon, never client-supplied. */
 function wireIdFor(state: { readonly weaponId?: string }): number {
   return weaponById(state.weaponId ?? '')?.wireId ?? PISTOL.wireId;
+}
+
+/** Shield is an integer in 0..MAX_HP on the wire, whatever the client reported. */
+function clampShield(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(MAX_HP, Math.max(0, Math.round(value)));
 }
 
 /** The server handle plus the deterministic cleanup seams used by integration tests. */
@@ -250,6 +262,8 @@ export function createServer(options: ServerOptions = {}): GameServer {
         bleedoutMs: Math.max(0, Math.round(combat.bleedoutMs)),
         revives: combat.revives,
         weaponId: wireIdFor(combat),
+        shield: clampShield(combat.shield),
+        aura: statsFor(combat.loadout, CARDS, combat.weaponId).auraRegenPerSecond > 0,
       });
     }
 
@@ -269,6 +283,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         state: entity.state,
         shieldUp: entity.shieldUp,
         burning: isBurning(entity.burn),
+        slowed: (entity.slowRemainingMs ?? 0) > 0,
         weakPointMs: remaining(entity.weakPointUntilMs),
         enrageMs: remaining(entity.enragedAtMs),
         warningMs: remaining(entity.warningUntilMs),
@@ -311,6 +326,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
         hp: enemy.hp,
         maxHp: enemy.maxHp,
         burning: isBurning(enemy.burn),
+        slowed: (enemy.slowRemainingMs ?? 0) > 0,
       })),
       projectiles: world.projectiles.map((projectile) => ({
         id: projectile.id,
@@ -338,6 +354,28 @@ export function createServer(options: ServerOptions = {}): GameServer {
   }
 
   /** Sends one resolved dawn flare to the whole room, encoded once. */
+  /** The pulse ring belongs to everyone, including the wielder (FR-5). */
+  function broadcastBellPulse(roomCode: string, message: BellPulseMessage): void {
+    const sockets = socketsByRoom.get(roomCode);
+    if (sockets === undefined || sockets.size === 0) {
+      return;
+    }
+    let frame: Uint8Array;
+    try {
+      frame = encodeMessage(message);
+    } catch (error) {
+      console.error(`Could not encode a bell pulse for room ${roomCode}:`, error);
+      return;
+    }
+    for (const socket of sockets) {
+      try {
+        socket.send(frame);
+      } catch (error) {
+        console.warn(`Dropped a bell pulse for room ${roomCode}:`, error);
+      }
+    }
+  }
+
   function broadcastFlare(room: Room, flare: FlareResolution): void {
     const sockets = socketsByRoom.get(room.code);
     if (sockets === undefined || sockets.size === 0) {
@@ -716,6 +754,35 @@ export function createServer(options: ServerOptions = {}): GameServer {
       return;
     }
 
+    // Dawn Bell is an area weapon: the server resolves damage, slow, and the
+    // cooldown, then tells the whole room to draw the ring and apply the heal.
+    if (statsFor(shooter.loadout, CARDS, shooter.weaponId).weaponKind === 'pulse') {
+      const pulse = resolveBellPulse(world, playerId, origin, Date.now());
+      for (const hit of pulse.hits) {
+        send(socket, {
+          type: 'hitResult',
+          seq: message.seq,
+          enemyId: hit.enemyId,
+          accepted: hit.outcome.accepted,
+          enemyHp: hit.outcome.enemyHp,
+          killed: hit.outcome.accepted ? hit.outcome.killed : false,
+        });
+      }
+      if (pulse.reason !== undefined && pulse.reason !== 'weapon') {
+        return;
+      }
+      broadcastBellPulse(room.code, {
+        type: 'bellPulse',
+        playerId,
+        seq: message.seq,
+        x: origin.x,
+        y: origin.y,
+        radius: pulse.radius,
+        healAmount: pulse.healAmount,
+      });
+      return;
+    }
+
     // Cone weapons resolve every struck body on the shot tick; the client never
     // reports these hits itself, so the shooter gets one HitResult per target.
     const cone = resolveConeShot(world, playerId, origin, message.aim, Date.now());
@@ -939,6 +1006,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       byId: playerId,
       byName: requester.displayName,
       hp: outcome.hp,
+      shield: clampShield(outcome.shield),
     };
     for (const target of sockets) {
       if (target.data.playerId === message.targetId) {
@@ -951,6 +1019,7 @@ export function createServer(options: ServerOptions = {}): GameServer {
       type: 'reviveBurst',
       byId: playerId,
       targetId: message.targetId,
+      shield: clampShield(outcome.reviverShield),
     };
     let frame: Uint8Array;
     try {

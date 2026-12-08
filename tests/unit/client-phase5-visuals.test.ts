@@ -20,11 +20,11 @@ import { vfxBurst } from '../../client/src/render/vfx';
 import { formatWeaponName } from '../../client/src/ui/hud';
 
 function enemy(id: number, burning: boolean): SnapshotEnemy {
-  return { id, kind: 1, x: id * 10, y: id * 20, hp: 5, maxHp: 10, burning };
+  return { id, kind: 1, x: id * 10, y: id * 20, hp: 5, maxHp: 10, burning, slowed: false };
 }
 
 function interpolated(id: number, burning: boolean): InterpolatedEnemy {
-  return { id, kind: 1, x: id * 10, y: id * 20, hp: 5, maxHp: 10, burning };
+  return { id, kind: 1, x: id * 10, y: id * 20, hp: 5, maxHp: 10, burning, slowed: false };
 }
 
 function magazineFor(weapon: WeaponProfile, loadout: Loadout = {}): number {

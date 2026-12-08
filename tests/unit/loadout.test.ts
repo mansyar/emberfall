@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { CHAIN_SPARK, EMBER_PISTOL, FLAME_WAND, NEEDLE, SCATTER } from '@emberfall/content';
+import {
+  CHAIN_SPARK,
+  DAWN_BELL,
+  EMBER_PISTOL,
+  FLAME_WAND,
+  NEEDLE,
+  SCATTER,
+} from '@emberfall/content';
 import {
   BASE_DASH_COOLDOWN_MS,
   MIN_DASH_COOLDOWN_MS,
@@ -41,6 +48,43 @@ const cards: readonly CardDefinition[] = [
     modifiers: { burnDamagePerSecond: 3, burnDurationMs: 3000 },
   },
   { id: 'wildfire', tag: 1, maxStacks: 1, modifiers: { burnSpreadCount: 1 } },
+  { id: 'w_bell', tag: 3, maxStacks: 1, replacesWeaponId: 'bell', modifiers: {} },
+  { id: 'deep_pockets', tag: 0, maxStacks: 2, modifiers: { magazinePct: 0.5 } },
+  {
+    id: 'split_shot',
+    tag: 2,
+    maxStacks: 2,
+    modifiers: { extraProjectiles: 1, damagePct: -0.1 },
+  },
+  {
+    id: 'ember_sight',
+    tag: 2,
+    maxStacks: 3,
+    modifiers: { critChancePct: 0.1, critDamagePct: 0.5 },
+  },
+  {
+    id: 'kind_hands',
+    tag: 3,
+    maxStacks: 1,
+    modifiers: { reviveSpeedPct: 0.4, reviveShieldPct: 0.25, reviveShieldMs: 5000 },
+  },
+  {
+    id: 'shared_warmth',
+    tag: 3,
+    maxStacks: 1,
+    modifiers: {
+      auraRegenPerSecond: 1,
+      auraRadiusPx: 80,
+      selfRegenAnywherePerSecond: 1,
+    },
+  },
+  {
+    id: 'ember_pact',
+    tag: 4,
+    maxStacks: 1,
+    modifiers: { outsideLightDamagePct: 0.25, maxHpFlat: -10 },
+  },
+  { id: 'second_dawn', tag: 4, maxStacks: 1, modifiers: { extraDawnChoices: 1 } },
 ];
 
 describe('computeStats', () => {
@@ -72,6 +116,20 @@ describe('computeStats', () => {
       dashCooldownMs: BASE_DASH_COOLDOWN_MS,
       outsideLightDamageMultiplier: 1,
       outsideLightSpeedMultiplier: 1,
+      extraDawnChoices: 0,
+      critChance: 0,
+      critMultiplier: 1,
+      reviveSpeedPct: 0,
+      reviveShieldPct: 0,
+      reviveShieldMs: 0,
+      auraRegenPerSecond: 0,
+      auraRadiusPx: 0,
+      selfRegenAnywherePerSecond: 0,
+      pulseRadiusPx: 0,
+      healAmount: 0,
+      slowPct: 0,
+      bossSlowPct: 0,
+      slowDurationMs: 0,
     });
   });
 
@@ -236,5 +294,141 @@ describe('computeStats', () => {
     expect(stats.burnDamagePerSecond).toBeCloseTo(6);
     expect(stats.burnDurationMs).toBe(3000);
     expect(computeStats(base, {}, cards).burnDurationMs).toBe(0);
+  });
+});
+
+describe('new loadout cards', () => {
+  // AC-2: Deep Pockets scales the magazine additively and clamps to stacks.
+  it('scales magazine size by Deep Pockets stacks', () => {
+    const one = computeStats(base, { deep_pockets: 1 }, cards);
+    const two = computeStats(base, { deep_pockets: 2 }, cards);
+
+    expect(one.magazineSize).toBe(18);
+    expect(two.magazineSize).toBe(24);
+    expect(computeStats(base, { deep_pockets: 9 }, cards).magazineSize).toBe(24);
+  });
+
+  it('never drops the magazine below one round', () => {
+    const stats = computeStats(base, { deep_pockets: 1 }, [
+      { id: 'deep_pockets', tag: 0, maxStacks: 2, modifiers: { magazinePct: -0.99 } },
+    ]);
+
+    expect(stats.magazineSize).toBe(1);
+  });
+
+  // AC-2: Split Shot scales differently for each weapon archetype.
+  it('adds pellets and spread to zero-spread projectile weapons', () => {
+    const one = computeStats(base, { split_shot: 1 }, cards);
+    const two = computeStats(base, { split_shot: 2 }, cards);
+
+    expect(one.pellets).toBe(2);
+    expect(one.spreadDeg).toBe(8);
+    expect(two.pellets).toBe(3);
+    expect(two.spreadDeg).toBe(16);
+    expect(two.damage).toBeCloseTo(8 * 0.8);
+  });
+
+  it('keeps an existing spread and adds pellets to a multi-pellet weapon', () => {
+    const stats = computeStats({ ...base, weapon: SCATTER }, { split_shot: 1 }, cards);
+
+    expect(stats.pellets).toBe(7);
+    expect(stats.spreadDeg).toBe(30);
+  });
+
+  it('adds pellets to chain weapons and widens cone weapons', () => {
+    const chain = computeStats({ ...base, weapon: CHAIN_SPARK }, { split_shot: 1 }, cards);
+    const cone = computeStats({ ...base, weapon: FLAME_WAND }, { split_shot: 2 }, cards);
+
+    expect(chain.weaponKind).toBe('chain');
+    expect(chain.pellets).toBe(2);
+    expect(chain.spreadDeg).toBe(8);
+    expect(cone.weaponKind).toBe('cone');
+    expect(cone.coneAngleDeg).toBe(80);
+    expect(cone.pellets).toBe(0);
+  });
+
+  it('grows the pulse radius and leaves the pulse magazine empty', () => {
+    const one = computeStats({ ...base, weapon: DAWN_BELL }, { split_shot: 1 }, cards);
+    const two = computeStats({ ...base, weapon: DAWN_BELL }, { split_shot: 2 }, cards);
+
+    expect(one.weaponKind).toBe('pulse');
+    expect(one.pulseRadiusPx).toBeCloseTo(192);
+    expect(two.pulseRadiusPx).toBeCloseTo(224);
+    expect(one.magazineSize).toBe(0);
+    expect(computeStats(base, { deep_pockets: 2 }, cards).magazineSize).toBe(24);
+  });
+
+  // AC-2: Ember Sight crit math stacks additively and clamps at 100%.
+  it('resolves Ember Sight crit chance and multiplier', () => {
+    const one = computeStats(base, { ember_sight: 1 }, cards);
+    const three = computeStats(base, { ember_sight: 3 }, cards);
+    const capped = computeStats(base, { ember_sight: 1 }, [
+      { id: 'ember_sight', tag: 2, maxStacks: 3, modifiers: { critChancePct: 2 } },
+    ]);
+
+    expect(one.critChance).toBeCloseTo(0.1);
+    expect(one.critMultiplier).toBeCloseTo(1.5);
+    expect(three.critChance).toBeCloseTo(0.3);
+    expect(three.critMultiplier).toBeCloseTo(2.5);
+    expect(capped.critChance).toBe(1);
+  });
+
+  it('applies Kind Hands revive speed and shield', () => {
+    const stats = computeStats(base, { kind_hands: 1 }, cards);
+
+    expect(stats.reviveSpeedPct).toBeCloseTo(0.4);
+    expect(stats.reviveShieldPct).toBeCloseTo(0.25);
+    expect(stats.reviveShieldMs).toBe(5000);
+  });
+
+  it('applies Shared Warmth aura and self regeneration', () => {
+    const stats = computeStats(base, { shared_warmth: 1 }, cards);
+
+    expect(stats.auraRegenPerSecond).toBe(1);
+    expect(stats.auraRadiusPx).toBe(80);
+    expect(stats.selfRegenAnywherePerSecond).toBe(1);
+  });
+
+  it('adds a dawn choice from Second Dawn', () => {
+    expect(computeStats(base, { second_dawn: 1 }, cards).extraDawnChoices).toBe(1);
+  });
+
+  // FR-9: Ember Pact trades max HP for outside-light damage, floored at 10.
+  it('lowers max HP by Ember Pact but clamps it at ten', () => {
+    const stats = computeStats(base, { ember_pact: 1 }, cards);
+    const clamped = computeStats({ maxHp: 5, moveSpeed: 200 }, { ember_pact: 1 }, cards);
+
+    expect(stats.maxHp).toBe(90);
+    expect(stats.outsideLightDamageMultiplier).toBeCloseTo(1.25);
+    expect(clamped.maxHp).toBe(10);
+  });
+
+  it('keeps damage non-negative under heavy negative modifiers', () => {
+    const stats = computeStats(base, { split_shot: 2 }, [
+      { id: 'split_shot', tag: 2, maxStacks: 2, modifiers: { damagePct: -5 } },
+    ]);
+
+    expect(stats.damage).toBe(0);
+  });
+
+  // AC-2: the w_bell card resolves the full Dawn Bell pulse profile.
+  it('resolves the Dawn Bell pulse profile', () => {
+    const stats = computeStats({ ...base, weapon: DAWN_BELL }, { w_bell: 1 }, cards);
+
+    expect(stats).toMatchObject({
+      weaponId: 'bell',
+      weaponWireId: 6,
+      weaponKind: 'pulse',
+      damage: 12,
+      fireRatePerSecond: 1 / 6,
+      range: 160,
+      pulseRadiusPx: 160,
+      healAmount: 12,
+      slowPct: 0.4,
+      bossSlowPct: 0.2,
+      slowDurationMs: 3000,
+      magazineSize: 0,
+      reloadMs: 0,
+    });
   });
 });

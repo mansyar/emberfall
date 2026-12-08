@@ -14,7 +14,7 @@ import { PLAYER_RADIUS_PX } from './constants';
 import { regenRatePerSecond, resolveConditions } from './conditions';
 import { beginDash, stepDash } from './dash';
 import type { GameInternals } from './game-types';
-import { stepRegen } from './health';
+import { auraRegenPerSecond, stepRegen, stepShield } from './health';
 import { directionFromInput, stepMovement } from './movement';
 import { countDowned, findReviveTarget, lastEmberDamageMultiplier, stepRevive } from './revive';
 import { isStokeAvailable, stepStoke } from './stoke';
@@ -66,6 +66,7 @@ export class SimulationController {
         target,
         partySize: self.latestPlayers.length,
         lastEmber,
+        reviveSpeedPct: self.stats.reviveSpeedPct,
       },
       deltaMS,
     );
@@ -211,9 +212,23 @@ export class SimulationController {
       combat.tryFire(nowMs, conditions, lastEmberDamageMultiplier(lastEmber));
     }
 
-    if (self.phase === NIGHT_PHASE.night && !self.ended && !downed) {
-      const rate = regenRatePerSecond(self.stats, insideLight, nowMs, self.lastDamageAtMs);
-      self.health = stepRegen(self.health, rate, deltaMS, self.stats.maxHp);
+    // The Kind Hands shield ticks down in real time, day or night, even while
+    // downed (though damage would already have cleared it on the down edge).
+    self.health = stepShield(self.health, deltaMS);
+    if (!self.ended && !downed) {
+      // Light regen is night-only; Shared Warmth's own + aura regen works
+      // anywhere, including daytime, and ignores the combat delay.
+      const lightRate =
+        self.phase === NIGHT_PHASE.night
+          ? regenRatePerSecond(self.stats, insideLight, nowMs, self.lastDamageAtMs)
+          : 0;
+      const auraRate = auraRegenPerSecond(
+        self.stats,
+        self.latestPlayers,
+        self.localPlayerId,
+        self.localState,
+      );
+      self.health = stepRegen(self.health, lightRate + auraRate, deltaMS, self.stats.maxHp);
     }
 
     if (!self.ended) {

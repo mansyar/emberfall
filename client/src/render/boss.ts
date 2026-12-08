@@ -24,6 +24,7 @@ import {
   COLOR_MUTED_STONE,
   ENEMY_HIT_FLASH_MIN_INTERVAL_MS,
 } from '../game/constants';
+import { SLOW_MARK_COLOR, SLOW_TINT, slowMarkerPolygon } from './actors';
 import type { AssetLoader } from './assets';
 
 export const BOSS_BURST_MS = 450;
@@ -48,6 +49,7 @@ export class BossVisual {
   private readonly weakPoint = new Graphics();
   private readonly warning = new Graphics();
   private readonly flashRing = new Graphics();
+  private readonly slowMark = new Graphics();
   private readonly bodySprite: Sprite | null;
   private readonly shieldSprite: Sprite | null;
   private readonly reducedMotion: boolean;
@@ -56,6 +58,7 @@ export class BossVisual {
   private pulseKey = -1;
   private weakVisible = false;
   private warningVisible = false;
+  private slowed = false;
   private boss: SnapshotBoss | null = null;
 
   constructor(kind: number, loader: AssetLoader | null, reducedMotion = false) {
@@ -90,7 +93,18 @@ export class BossVisual {
     this.warning.visible = false;
     this.weakPoint.visible = false;
     this.flashRing.visible = false;
-    this.container.addChild(this.body, this.weakPoint, this.warning, this.flashRing);
+    this.container.addChild(this.body, this.weakPoint, this.warning, this.flashRing, this.slowMark);
+    this.drawSlowMark();
+  }
+
+  /** Frost/indigo tint plus a shape marker, so slowdown reads without color. */
+  setSlowed(slowed: boolean): void {
+    if (this.slowed === slowed) {
+      return;
+    }
+    this.slowed = slowed;
+    this.body.tint = slowed ? SLOW_TINT : 0xffffff;
+    this.drawSlowMark();
   }
 
   /** Updates body, weak point, warning marker and hit flash for this frame. */
@@ -157,6 +171,26 @@ export class BossVisual {
   destroy(): void {
     this.container.destroy({ children: true });
     this.telegraph.destroy();
+  }
+
+  private drawSlowMark(): void {
+    this.slowMark.clear();
+    if (!this.slowed) {
+      return;
+    }
+    const radius = RADIUS_PX + 6;
+    for (let index = 0; index < 6; index += 1) {
+      const start = (index * Math.PI) / 3;
+      const end = start + Math.PI / 9;
+      this.slowMark
+        .moveTo(Math.cos(start) * radius, Math.sin(start) * radius)
+        .lineTo(Math.cos(end) * radius, Math.sin(end) * radius)
+        .stroke({ width: 2, color: SLOW_MARK_COLOR, alpha: 0.9 });
+    }
+    const y = -RADIUS_PX - 18;
+    this.slowMark
+      .poly(slowMarkerPolygon(5).map((value, index) => (index % 2 === 0 ? value : value + y)))
+      .fill(SLOW_MARK_COLOR);
   }
 
   private drawBodyShape(): void {

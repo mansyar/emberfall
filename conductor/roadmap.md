@@ -21,7 +21,6 @@
 
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
-| RM-22  | Dawn Bell and the full ~22-card pool                              | feature | medium   | RM-16      | —     | user   |
 | RM-5   | The Gaunt: second boss and its night-7 fight                      | feature | medium   | —          | —     | user   |
 
 ## Later

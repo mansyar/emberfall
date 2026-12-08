@@ -10,6 +10,7 @@ import {
   MAX_EMBERS,
   MAX_ENEMIES,
   MAX_FRAME_BYTES,
+  MAX_HP,
   MAX_PLAYERS,
   MAX_PROJECTILES,
   MAX_STRING_BYTES,
@@ -18,6 +19,7 @@ import {
   PROTOCOL_VERSION,
   decodeMessage,
   encodeMessage,
+  type BellPulseMessage,
   type BossAttackMessage,
   type ChainArcMessage,
   type ErrorMessage,
@@ -67,6 +69,7 @@ const state: StateMessage = {
   vy: 0,
   hp: 100,
   downed: false,
+  shield: 0,
 };
 const snapshot: SnapshotMessage = {
   type: 'snapshot',
@@ -96,10 +99,11 @@ const snapshot: SnapshotMessage = {
       bleedoutMs: 12000,
       revives: 1,
       weaponId: 3,
+      shield: 0,
     },
   ],
   embers: [{ id: 4, x: 700, y: 300 }],
-  enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24, maxHp: 24, burning: false }],
+  enemies: [{ id: 7, kind: 1, x: 640, y: 360, hp: 24, maxHp: 24, burning: false, slowed: false }],
   projectiles: [{ id: 11, x: 500, y: 400, radius: 4 }],
   boss: null,
 };
@@ -144,11 +148,18 @@ const pick: PickMessage = { type: 'pick', playerId: 'p1', cardId: 'sharpened_emb
 const ready: ReadyMessage = { type: 'ready', playerId: 'p1', ready: true };
 const revive: ReviveMessage = { type: 'revive', targetId: 'p2' };
 const helpPing: HelpPingMessage = { type: 'helpPing' };
-const revived: RevivedMessage = { type: 'revived', byId: 'p1', byName: 'Ada', hp: 50 };
+const revived: RevivedMessage = {
+  type: 'revived',
+  byId: 'p1',
+  byName: 'Ada',
+  hp: 50,
+  shield: 20,
+};
 const reviveBurst: ReviveBurstMessage = {
   type: 'reviveBurst',
   byId: 'p1',
   targetId: 'p2',
+  shield: 20,
 };
 const helpPingEvent: HelpPingEventMessage = {
   type: 'helpPingEvent',
@@ -162,6 +173,7 @@ const offer: OfferMessage = {
     { cardId: 'sharpened_embers', tag: 1, stacks: 2 },
     { cardId: 'quick_step', tag: 4, stacks: 0 },
     { cardId: 'thicker_cloak', tag: 3, stacks: 3 },
+    { cardId: 'dawn_bell', tag: 2, stacks: 1 },
   ],
   catchUp: 1,
   expiresInMs: 20000,
@@ -195,6 +207,15 @@ const chainArc: ChainArcMessage = {
     { x: 420, y: 160 },
   ],
 };
+const bellPulse: BellPulseMessage = {
+  type: 'bellPulse',
+  playerId: 'p1',
+  seq: 32,
+  x: 640,
+  y: 360,
+  radius: 180,
+  healAmount: 45,
+};
 
 const messages: readonly ProtocolMessage[] = [
   join,
@@ -222,6 +243,7 @@ const messages: readonly ProtocolMessage[] = [
   stokeStop,
   flareFired,
   chainArc,
+  bellPulse,
 ];
 
 /** Builds a frame by hand so malformed cases do not depend on the encoder. */
@@ -283,6 +305,7 @@ interface RawSnapshotOptions {
   readonly bleedoutMs?: number;
   readonly revives?: number;
   readonly weaponId?: number;
+  readonly shield?: number;
   readonly emberCount?: number;
   readonly enemyCount?: number;
   readonly enemyHp?: number;
@@ -333,6 +356,7 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
   writer.u8(options.revives ?? 0);
   writer.string('Ada');
   writer.u8(options.weaponId ?? 1);
+  writer.u8(options.shield ?? 0);
 
   const emberCount = options.emberCount ?? 0;
   writer.u8(emberCount);
@@ -394,10 +418,15 @@ function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
 /** Builds a state frame whose floats bypass the encoder's validation. */
 function rawStateFrame(
   playerId: string,
-  values: { readonly x: number; readonly hp: number; readonly downed: number },
+  values: {
+    readonly x: number;
+    readonly hp: number;
+    readonly downed: number;
+    readonly shield?: number;
+  },
 ): Uint8Array {
   const id = new TextEncoder().encode(playerId);
-  const body = new Uint8Array(2 + 2 + id.byteLength + 24 + 1);
+  const body = new Uint8Array(2 + 2 + id.byteLength + 24 + 1 + 1);
   const view = new DataView(body.buffer);
   view.setUint8(0, PROTOCOL_VERSION);
   view.setUint8(1, MESSAGE_TAG.state);
@@ -410,6 +439,7 @@ function rawStateFrame(
     offset += 4;
   }
   view.setUint8(offset, values.downed);
+  view.setUint8(offset + 1, values.shield ?? 0);
 
   return rawFrame([...body]);
 }
@@ -565,6 +595,7 @@ describe('protocol codec', () => {
           bleedoutMs: 0,
           revives: index,
           weaponId: 1,
+          shield: 0,
         })),
         embers: Array.from({ length: MAX_EMBERS }, (_, index) => ({
           id: index,
@@ -579,6 +610,7 @@ describe('protocol codec', () => {
           hp: 24,
           maxHp: 24,
           burning: false,
+          slowed: false,
         })),
         projectiles: Array.from({ length: MAX_PROJECTILES }, (_, index) => ({
           id: index,
@@ -612,6 +644,7 @@ describe('protocol codec', () => {
           bleedoutMs: 20000,
           revives: 255,
           weaponId: 1,
+          shield: MAX_HP,
         })),
         embers: [],
         enemies: Array.from({ length: MAX_ENEMIES }, (_, index) => ({
@@ -622,6 +655,7 @@ describe('protocol codec', () => {
           hp: 24,
           maxHp: 24,
           burning: false,
+          slowed: false,
         })),
         projectiles: [],
       };
@@ -646,7 +680,8 @@ describe('protocol codec', () => {
           (message) =>
             message.type !== 'stoke' &&
             message.type !== 'flareFired' &&
-            message.type !== 'chainArc',
+            message.type !== 'chainArc' &&
+            message.type !== 'bellPulse',
         ),
         { type: 'restart' },
         { type: 'leave' },
@@ -850,6 +885,20 @@ describe('protocol codec', () => {
       expect(result.error.receivedVersion).toBe(8);
     });
 
+    it('rejects a v9 frame with version_mismatch', () => {
+      // Protocol v10 added slowed, bellPulse, shield sync, and four-card offers.
+      const encoded = encodeMessage(shot);
+      encoded[4] = 9;
+      const result = decodeMessage(encoded);
+
+      expect(result.ok).toBe(false);
+      if (result.ok) {
+        return;
+      }
+      expect(result.error.code).toBe('version_mismatch');
+      expect(result.error.receivedVersion).toBe(9);
+    });
+
     it('rejects a version mismatch and reports the received version', () => {
       const encoded = encodeMessage(join);
       const nextVersion = PROTOCOL_VERSION + 1;
@@ -998,8 +1047,8 @@ describe('protocol codec', () => {
       expect(tag.ok).toBe(false);
     });
 
-    it('rejects an offer with no cards or more than three', () => {
-      for (const cardCount of [0, 4]) {
+    it('rejects an offer with no cards or more than four', () => {
+      for (const cardCount of [0, 5]) {
         const result = decodeMessage(rawOfferFrame(cardCount));
 
         expect(result.ok).toBe(false);
@@ -1122,7 +1171,16 @@ describe('protocol codec', () => {
     });
 
     it('rejects an enemy id or kind the wire cannot carry', () => {
-      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24, burning: false };
+      const enemy = {
+        id: 7,
+        kind: 1,
+        x: 0,
+        y: 0,
+        hp: 24,
+        maxHp: 24,
+        burning: false,
+        slowed: false,
+      };
 
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, id: 70000 }] })).toThrow(
         /uint16/,
@@ -1133,7 +1191,16 @@ describe('protocol codec', () => {
     });
 
     it('rejects a scaled enemy maxHp outside the wire range', () => {
-      const enemy = { id: 7, kind: 1, x: 0, y: 0, hp: 24, maxHp: 24, burning: false };
+      const enemy = {
+        id: 7,
+        kind: 1,
+        x: 0,
+        y: 0,
+        hp: 24,
+        maxHp: 24,
+        burning: false,
+        slowed: false,
+      };
 
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, maxHp: 0 }] })).toThrow(
         /positive/,
@@ -1144,7 +1211,16 @@ describe('protocol codec', () => {
     });
 
     it('carries enemy hp above the player cap', () => {
-      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600, burning: false };
+      const enemy = {
+        id: 7,
+        kind: 5,
+        x: 0,
+        y: 0,
+        hp: 600,
+        maxHp: 600,
+        burning: false,
+        slowed: false,
+      };
       const scaled = { ...snapshot, enemies: [enemy] };
       const decoded = decodeMessage(encodeMessage(scaled));
       expect(decoded).toEqual({ ok: true, message: scaled });
@@ -1161,7 +1237,16 @@ describe('protocol codec', () => {
     });
 
     it('rejects enemy hp beyond the enemy cap', () => {
-      const enemy = { id: 7, kind: 5, x: 0, y: 0, hp: 600, maxHp: 600, burning: false };
+      const enemy = {
+        id: 7,
+        kind: 5,
+        x: 0,
+        y: 0,
+        hp: 600,
+        maxHp: 600,
+        burning: false,
+        slowed: false,
+      };
 
       expect(() => encodeMessage({ ...snapshot, enemies: [{ ...enemy, hp: 10_001 }] })).toThrow(
         /10000/,
@@ -1190,6 +1275,7 @@ describe('protocol codec', () => {
             hp: 24,
             maxHp: 24,
             burning: false,
+            slowed: false,
           })),
         }),
       ).toThrow();
@@ -1258,7 +1344,7 @@ describe('protocol codec', () => {
       ).toThrow();
     });
 
-    it('rejects an offer outside one to three cards or a catch-up above three', () => {
+    it('rejects an offer outside one to four cards or a catch-up above three', () => {
       expect(() => encodeMessage({ ...offer, cards: [] })).toThrow();
       expect(() =>
         encodeMessage({
@@ -1420,8 +1506,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('keeps the v4 tags under protocol version 9', () => {
-    expect(PROTOCOL_VERSION).toBe(9);
+  it('keeps the v4 tags under protocol version 10', () => {
+    expect(PROTOCOL_VERSION).toBe(10);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -1439,8 +1525,8 @@ describe('v4 revive and help ping messages', () => {
     // The declared length includes the version and tag bytes, then the payload.
     expect(declared(encodeMessage(revive))).toBe(2 + (2 + 2));
     expect(declared(encodeMessage(helpPing))).toBe(2);
-    expect(declared(encodeMessage(revived))).toBe(2 + (2 + 2 + 3 + 2 + 4));
-    expect(declared(encodeMessage(reviveBurst))).toBe(2 + (2 + 2 + 2 + 2));
+    expect(declared(encodeMessage(revived))).toBe(2 + (2 + 2 + 3 + 2 + 4 + 1));
+    expect(declared(encodeMessage(reviveBurst))).toBe(2 + (2 + 2 + 2 + 2 + 1));
     expect(declared(encodeMessage(helpPingEvent))).toBe(2 + (2 + 2 + 4 * 2));
   });
 
@@ -1459,6 +1545,7 @@ describe('v4 revive and help ping messages', () => {
       bleedoutMs: 20000,
       revives: 255,
       weaponId: 255,
+      shield: MAX_HP,
     };
     const message: SnapshotMessage = { ...snapshot, players: [player] };
 
@@ -1487,6 +1574,7 @@ describe('v4 revive and help ping messages', () => {
     writer.string('p1');
     writer.string('Ada');
     writer.f32(-1);
+    writer.u8(0);
 
     const result = decodeMessage(writer.frame());
 
@@ -1512,8 +1600,8 @@ describe('v4 revive and help ping messages', () => {
     }
   });
 
-  it('rejects an unknown tag after the v9 range', () => {
-    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 29]));
+  it('rejects an unknown tag after the v10 range', () => {
+    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 30]));
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -1671,6 +1759,7 @@ describe('v7 boss snapshot and attack messages', () => {
     attackKind: BOSS_ATTACK_KIND.slam,
     attackImpactMs: 150,
     burning: false,
+    slowed: false,
   };
   const bossSnapshot: SnapshotMessage = {
     ...snapshot,
@@ -1729,8 +1818,8 @@ describe('v7 boss snapshot and attack messages', () => {
     return writer.frame();
   }
 
-  it('uses tag 27 under protocol version 9', () => {
-    expect(PROTOCOL_VERSION).toBe(9);
+  it('uses tag 27 under protocol version 10', () => {
+    expect(PROTOCOL_VERSION).toBe(10);
     expect(MESSAGE_TAG.bossAttack).toBe(27);
     expect(encodeMessage(bossAttack).at(4)).toBe(PROTOCOL_VERSION);
     expect(encodeMessage(bossAttack).at(5)).toBe(27);
@@ -1885,10 +1974,11 @@ describe('v7 boss snapshot and attack messages', () => {
 });
 
 describe('v9 burning and chain arcs', () => {
-  it('uses tag 28 for chainArc under protocol version 9', () => {
-    expect(PROTOCOL_VERSION).toBe(9);
+  it('uses tag 28 for chainArc under protocol version 10', () => {
+    expect(PROTOCOL_VERSION).toBe(10);
     expect(MESSAGE_TAG.chainArc).toBe(28);
     expect(ENEMY_STATUS_FLAG.burning).toBe(1);
+    expect(ENEMY_STATUS_FLAG.slowed).toBe(2);
     expect(MAX_CHAIN_ARC_POINTS).toBe(8);
     expect(encodeMessage(chainArc).at(4)).toBe(PROTOCOL_VERSION);
     expect(encodeMessage(chainArc).at(5)).toBe(28);
@@ -1906,6 +1996,7 @@ describe('v9 burning and chain arcs', () => {
       state: BOSS_STATE.active,
       shieldUp: false,
       burning: true,
+      slowed: false,
       weakPointMs: 4000,
       enrageMs: 120000,
       warningMs: 1000,
@@ -1916,7 +2007,7 @@ describe('v9 burning and chain arcs', () => {
       ...snapshot,
       enemies: [
         { ...snapshot.enemies[0]!, burning: true },
-        { id: 8, kind: 2, x: 10, y: 20, hp: 12, maxHp: 12, burning: false },
+        { id: 8, kind: 2, x: 10, y: 20, hp: 12, maxHp: 12, burning: false, slowed: false },
       ],
       boss: burningBoss,
     };
@@ -1929,12 +2020,14 @@ describe('v9 burning and chain arcs', () => {
     expect(enemyFrame.ok).toBe(true);
     if (enemyFrame.ok && enemyFrame.message.type === 'snapshot') {
       expect(enemyFrame.message.enemies[0]?.burning).toBe(true);
+      expect(enemyFrame.message.enemies[0]?.slowed).toBe(true);
     }
 
     const bossFrame = decodeMessage(rawSnapshotFrame({ withBoss: true, bossStatusFlags: 0xfe }));
     expect(bossFrame.ok).toBe(true);
     if (bossFrame.ok && bossFrame.message.type === 'snapshot') {
       expect(bossFrame.message.boss?.burning).toBe(false);
+      expect(bossFrame.message.boss?.slowed).toBe(true);
     }
   });
 
@@ -2011,5 +2104,139 @@ describe('v9 burning and chain arcs', () => {
         expect(result.error.code).toBe('invalid_payload');
       }
     }
+  });
+});
+
+describe('v10 dawn bell wire additions', () => {
+  const declared = (encoded: Uint8Array): number =>
+    new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
+
+  it('uses tag 29 for bellPulse and bit 1 for slowed under protocol version 10', () => {
+    expect(PROTOCOL_VERSION).toBe(10);
+    expect(MESSAGE_TAG.bellPulse).toBe(29);
+    expect(ENEMY_STATUS_FLAG.slowed).toBe(1 << 1);
+    expect(encodeMessage(bellPulse).at(4)).toBe(PROTOCOL_VERSION);
+    expect(encodeMessage(bellPulse).at(5)).toBe(29);
+  });
+
+  it('writes the documented bell pulse payload size', () => {
+    expect(declared(encodeMessage(bellPulse))).toBe(2 + (2 + 2 + 4 + 4 * 4));
+  });
+
+  it('round-trips a bell pulse and a four-card offer', () => {
+    expect(offer.cards).toHaveLength(4);
+    for (const message of [bellPulse, offer]) {
+      expect(decodeMessage(encodeMessage(message))).toEqual({ ok: true, message });
+    }
+  });
+
+  it('rejects invalid bell pulse fields before encoding', () => {
+    expect(() => encodeMessage({ ...bellPulse, seq: 0 })).toThrow();
+    expect(() => encodeMessage({ ...bellPulse, radius: -1 })).toThrow();
+    expect(() => encodeMessage({ ...bellPulse, healAmount: -1 })).toThrow();
+    expect(() => encodeMessage({ ...bellPulse, x: Number.NaN })).toThrow();
+  });
+
+  it('rejects invalid bell pulse fields on the wire', () => {
+    const rawPulse = (radius: number, healAmount: number, seq = 1): Uint8Array => {
+      const writer = new RawWriter();
+      writer.u8(PROTOCOL_VERSION);
+      writer.u8(MESSAGE_TAG.bellPulse);
+      writer.string('p1');
+      writer.u32(seq);
+      writer.f32(640);
+      writer.f32(360);
+      writer.f32(radius);
+      writer.f32(healAmount);
+      return writer.frame();
+    };
+
+    for (const frame of [
+      rawPulse(-1, 45),
+      rawPulse(180, -1),
+      rawPulse(Number.NaN, 45),
+      rawPulse(180, 45, 0),
+    ]) {
+      const result = decodeMessage(frame);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe('invalid_payload');
+      }
+    }
+  });
+
+  it('round-trips shield on state, snapshot players, and revive messages', () => {
+    const shieldedSnapshot: SnapshotMessage = {
+      ...snapshot,
+      players: [{ ...snapshot.players[0]!, shield: MAX_HP }],
+    };
+    for (const message of [state, shieldedSnapshot, revived, reviveBurst]) {
+      expect(decodeMessage(encodeMessage(message))).toEqual({ ok: true, message });
+    }
+  });
+
+  it('round-trips the aura bit in the existing player downed byte', () => {
+    const auraSnapshot: SnapshotMessage = {
+      ...snapshot,
+      players: [{ ...snapshot.players[0]!, aura: true }],
+    };
+    const encoded = encodeMessage(auraSnapshot);
+    expect(encoded.byteLength).toBe(encodeMessage(snapshot).byteLength);
+    expect(decodeMessage(encoded)).toEqual({ ok: true, message: auraSnapshot });
+
+    // False is the absence of the bit: senders that omit it round-trip unchanged.
+    expect(
+      decodeMessage(
+        encodeMessage({
+          ...snapshot,
+          players: [{ ...snapshot.players[0]!, aura: false }],
+        }),
+      ),
+    ).toEqual({ ok: true, message: snapshot });
+  });
+
+  it('bounds shields to 0..MAX_HP before encoding and on the wire', () => {
+    expect(() => encodeMessage({ ...state, shield: MAX_HP + 1 })).toThrow();
+    expect(() => encodeMessage({ ...state, shield: -1 })).toThrow();
+    expect(() =>
+      encodeMessage({ ...snapshot, players: [{ ...snapshot.players[0]!, shield: 201 }] }),
+    ).toThrow();
+    expect(decodeMessage(rawStateFrame('p1', { x: 0, hp: 100, downed: 0, shield: 201 })).ok).toBe(
+      false,
+    );
+    expect(decodeMessage(rawSnapshotFrame({ shield: 201 })).ok).toBe(false);
+  });
+
+  it('round-trips slowed on enemies and the boss in the existing status byte', () => {
+    const slowedBoss: SnapshotBoss = {
+      id: 1,
+      kind: 6,
+      x: 640,
+      y: 360,
+      hp: 1600,
+      maxHp: 2400,
+      phase: BOSS_PHASE.two,
+      state: BOSS_STATE.active,
+      shieldUp: false,
+      burning: true,
+      slowed: true,
+      weakPointMs: 4000,
+      enrageMs: 120000,
+      warningMs: 1000,
+      attackKind: BOSS_ATTACK_KIND.slam,
+      attackImpactMs: 150,
+    };
+    const message: SnapshotMessage = {
+      ...snapshot,
+      enemies: [{ ...snapshot.enemies[0]!, burning: false, slowed: true }],
+      boss: slowedBoss,
+    };
+
+    // The slowed bit reuses the burning status byte: 20 bytes per enemy and
+    // 40 bytes for the boss, with no extra field for the flag.
+    expect(declared(encodeMessage(message))).toBe(
+      declared(encodeMessage({ ...message, boss: null, enemies: [] })) + (20 + 40),
+    );
+    expect(decodeMessage(encodeMessage(message))).toEqual({ ok: true, message });
   });
 });

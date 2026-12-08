@@ -35,6 +35,7 @@ function reportState(
     vy: 0,
     hp: overrides.hp ?? BASE_MAX_HP,
     downed: overrides.downed ?? false,
+    shield: 0,
   });
 }
 

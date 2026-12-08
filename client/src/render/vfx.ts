@@ -12,7 +12,17 @@ import type { ParticleBurst, ParticleGroup, ParticleSystem } from './particles';
 export type { ParticleBurst, ParticleGroup } from './particles';
 
 export type VfxKind =
-  'muzzle' | 'impact' | 'death' | 'dash' | 'spawn' | 'hit' | 'ember' | 'cone' | 'burn';
+  | 'muzzle'
+  | 'impact'
+  | 'death'
+  | 'dash'
+  | 'spawn'
+  | 'hit'
+  | 'ember'
+  | 'cone'
+  | 'burn'
+  | 'bell'
+  | 'crit';
 
 /** Every `fx.*` texture in the manifest is authored at 512x512. */
 export const FX_TEXTURE_PX = 512;
@@ -232,6 +242,41 @@ function groupsFor(kind: VfxKind, angle: number): readonly ParticleGroup[] {
           style: 'flame',
           blend: 'add',
           tint: '#ffe9b0',
+        }),
+      ];
+    case 'bell':
+      // Art-only companion to the geometry ring; never the sole indicator.
+      return [
+        particleGroup({
+          textureId: 'fx.circle_01',
+          count: 1,
+          ttlMinMs: 400,
+          ttlMaxMs: 400,
+          scaleMin: bodyScale(0.6),
+          scaleMax: bodyScale(0.6),
+          scaleEnd: bodyScale(8),
+          motion: 'ring',
+          style: 'ring',
+          blend: 'add',
+          tint: '#ffe9b0',
+        }),
+      ];
+    case 'crit':
+      return [
+        particleGroup({
+          textureId: 'fx.star_01',
+          count: 3,
+          speedMinPxPerSec: 30,
+          speedMaxPxPerSec: 90,
+          ttlMinMs: 140,
+          ttlMaxMs: 200,
+          scaleMin: bodyScale(0.25),
+          scaleMax: bodyScale(0.4),
+          spreadRad: TAU,
+          directionRad: angle,
+          style: 'spark',
+          blend: 'add',
+          tint: '#ffb347',
         }),
       ];
     case 'burn':

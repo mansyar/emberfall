@@ -12,6 +12,7 @@ import {
   type Enemy,
   type Night,
   type ProjectileWeapon,
+  type PulseWeapon,
   type Weapon,
 } from './schemas.ts';
 import { EMBER, LIGHT, REVIVE, RUN, STOKE } from './tuning.ts';
@@ -33,6 +34,15 @@ function firstProjectileById(id: string): ProjectileWeapon {
   const weapon = firstById(CONTENT.weapons, id);
   if (weapon.kind !== 'projectile') {
     throw new Error(`Emberfall content weapon "${id}" is not a projectile.`);
+  }
+  return weapon;
+}
+
+/** Keeps pulse callers typed without widening the other weapon constants. */
+function firstPulseById(id: string): PulseWeapon {
+  const weapon = firstById(CONTENT.weapons, id);
+  if (weapon.kind !== 'pulse') {
+    throw new Error(`Emberfall content weapon "${id}" is not a pulse.`);
   }
   return weapon;
 }
@@ -90,6 +100,9 @@ export const FLAME_WAND: Weapon = firstById(CONTENT.weapons, 'flamewand');
 
 /** The chaining bolt weapon, validated and typed. */
 export const CHAIN_SPARK: Weapon = firstById(CONTENT.weapons, 'spark');
+
+/** The pulsing support weapon, validated and typed. */
+export const DAWN_BELL: PulseWeapon = firstPulseById('bell');
 
 /** The weapon every player starts with. */
 export const DEFAULT_WEAPON_ID = 'ember_pistol';

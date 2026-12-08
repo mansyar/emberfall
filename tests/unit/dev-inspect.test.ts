@@ -16,6 +16,7 @@ import {
   startCombat,
   type PlayerCombatState,
 } from '../../server/src/sim/world.ts';
+import { statsFor } from '../../server/src/sim/loadout.ts';
 
 interface PlayerSummary {
   id: string;
@@ -89,6 +90,7 @@ interface LoadoutData {
     tag: number;
     picksRemaining: number;
     ready: boolean;
+    stats: ReturnType<typeof statsFor>;
   }>;
 }
 
@@ -237,6 +239,7 @@ describe('executeDevCommand', () => {
       tag: combat.tag,
       picksRemaining: combat.picksRemaining,
       ready: combat.ready,
+      stats: statsFor(combat.loadout, CARDS, combat.weaponId),
     });
   });
 

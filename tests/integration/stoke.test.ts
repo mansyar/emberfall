@@ -41,6 +41,7 @@ function reportState(client: TestClient, playerId: string, x: number, y: number)
     vy: 0,
     hp: MAX_HP,
     downed: false,
+    shield: 0,
   });
 }
 

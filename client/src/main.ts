@@ -15,12 +15,13 @@ import {
 } from '@emberfall/shared';
 
 import { createAudioEngine } from './audio';
-import { AudioSnapshotTracker, createDynamicMixInput } from './audio/events';
+import { AudioSnapshotTracker, BELL_PULSE_CUE, createDynamicMixInput } from './audio/events';
 import type { DynamicMixInput } from './audio/types';
 import { installDebugHook, isDebugEnabled, isDevConsoleEnabled, removeDebugHook } from './debug';
 import { DevConsole, isDevToolsDisabledError } from './dev/console';
 import { DomDevConsoleView } from './dev/dom-view';
 import type { DevResultFrame } from './dev/frames';
+import { isCooldownWeapon } from './game/ammo';
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
 import { Game } from './game/game';
 import { createPlayerColors } from './game/player-color';
@@ -98,9 +99,12 @@ const hud = new Hud({
   enemyCount: requireElement<HTMLElement>('#enemy-count'),
   hpFill: requireElement<HTMLElement>('#hp-fill'),
   hpLabel: requireElement<HTMLElement>('#hp-label'),
+  shieldFill: requireElement<HTMLElement>('#shield-fill'),
   dashLabel: requireElement<HTMLElement>('#dash-label'),
   weaponLabel: requireElement<HTMLElement>('#weapon-label'),
   ammoLabel: requireElement<HTMLElement>('#ammo-label'),
+  cooldownMeter: requireElement<HTMLElement>('#cooldown-meter'),
+  cooldownFill: requireElement<HTMLElement>('#cooldown-fill'),
   embersLabel: requireElement<HTMLElement>('#embers-label'),
   killsLabel: requireElement<HTMLElement>('#kills-label'),
   downed: requireElement<HTMLElement>('#downed'),
@@ -117,6 +121,20 @@ const hud = new Hud({
   endedSummary: requireElement<HTMLElement>('#ended-summary'),
   endedRestart: requireElement<HTMLButtonElement>('#ended-restart'),
 });
+
+/** Pulse weapons replace the ammo count with a cooldown bar and readout. */
+function syncAmmo(nowMs: number): void {
+  const status = game?.getAmmoStatus(nowMs);
+  if (status === undefined) {
+    return;
+  }
+  hud.setAmmo({
+    ...status,
+    progress: isCooldownWeapon(status) ? status.cooldownProgress : status.progress,
+    cooldownWeapon: isCooldownWeapon(status),
+    cooldownRemainingMs: status.cooldownRemainingMs,
+  });
+}
 
 const lobby = new LobbyForm(
   {
@@ -220,7 +238,7 @@ const connection = new GameConnection({
     hud.setFire(message.fireHp, message.fireMaxHp);
     hud.setBoss(message.boss);
     hud.setNight(clock.night, clock.remainingMs);
-    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
     const revive = game.getReviveState();
     hud.setDownedState({
       downed: health.downed,
@@ -251,7 +269,7 @@ const connection = new GameConnection({
     }
     game.handleEnemyContact(message);
     const health = game.getHealth();
-    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
   },
   onBossAttack: (message) => {
     audio.playCue('boss.telegraph');
@@ -265,7 +283,7 @@ const connection = new GameConnection({
     game.applyLoadout(message.cards, message.weaponId);
     hud.setWeapon(game.stats.weaponId);
     const health = game.getHealth();
-    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
     dawn.enableReady();
   },
   onError: handleError,
@@ -275,14 +293,20 @@ const connection = new GameConnection({
       return;
     }
     audio.playCue('player.revive_complete');
-    game.applyRevive(message.hp);
+    game.applyRevive(message.hp, message.shield);
     const health = game.getHealth();
-    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed);
+    hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
     hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
     hud.setToast(`${message.byName} revived you — ${message.hp} HP`);
   },
   onReviveBurst: (message) => {
     game?.showReviveBurst(message.targetId);
+    if (game !== null && message.byId === playerId && message.shield > 0) {
+      // Reviver shield arrives on the burst, not on a personal `revived` event.
+      game.applyReviverShield(message.shield);
+      const health = game.getHealth();
+      hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
+    }
     if (message.targetId === playerId) {
       // The target already got the personal cue and toast; never double-fire.
       return;
@@ -291,6 +315,14 @@ const connection = new GameConnection({
     const by = game?.getPlayerName(message.byId) ?? 'An ally';
     const target = game?.getPlayerName(message.targetId) ?? 'a teammate';
     hud.setToast(`${by} revived ${target}`);
+  },
+  onBellPulse: (message) => {
+    audio.playCue(BELL_PULSE_CUE);
+    game?.handleBellPulse(message);
+    const health = game?.getHealth();
+    if (health !== undefined && game !== null) {
+      hud.setSelfHp(Math.round(health.hp), game.getMaxHp(), health.downed, health.shield ?? 0);
+    }
   },
   onHelpPing: (message) => {
     audio.playPing('help');
@@ -493,7 +525,7 @@ function handleWelcome(message: WelcomeMessage): void {
   session.setRoster(message.roster);
   game = session;
   hud.setWeapon(session.stats.weaponId);
-  hud.setAmmo(session.getAmmoStatus(performance.now()));
+  syncAmmo(performance.now());
 
   const devEnabled = isDevConsoleEnabled(window.location.search);
 
@@ -610,7 +642,7 @@ function handleRunRestarted(): void {
   hud.setStokePrompt(false);
   hud.setSelfHp(Math.round(session.getHealth().hp), session.getMaxHp(), false);
   hud.setWeapon(session.stats.weaponId);
-  hud.setAmmo(session.getAmmoStatus(performance.now()));
+  syncAmmo(performance.now());
   hud.setDash(0);
   hud.setNight(1, session.getNight().remainingMs);
   hud.setBoss(null);
@@ -721,9 +753,9 @@ function sendState(): void {
   const local = session.getLocalState();
   const health = session.getHealth();
   const hp = Math.round(health.hp);
-  hud.setSelfHp(hp, session.getMaxHp(), health.downed);
+  hud.setSelfHp(hp, session.getMaxHp(), health.downed, health.shield ?? 0);
   hud.setDash(session.getDashCooldownMs(performance.now()));
-  hud.setAmmo(session.getAmmoStatus(performance.now()));
+  syncAmmo(performance.now());
   refreshStoke(performance.now());
   connection.sendState({
     playerId: id,
@@ -736,6 +768,7 @@ function sendState(): void {
     // by the server echo every 50 ms; the client owns HP anyway.
     hp: Math.ceil(health.hp),
     downed: health.downed,
+    shield: Math.max(0, Math.round(health.shield ?? 0)),
   });
 }
 

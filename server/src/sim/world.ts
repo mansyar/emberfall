@@ -110,7 +110,7 @@ export {
   startStoke,
   stopStoke,
 } from './stoke.ts';
-export { evaluateEnd, revivePlayer, tickBleedout } from './revive.ts';
+export { evaluateEnd, revivePlayer, reviveSpeedMultiplier, tickBleedout } from './revive.ts';
 export {
   applyBurnToBoss,
   applyBurnToEnemy,
@@ -118,7 +118,13 @@ export {
   spreadBurnOnDeath,
   stepBurn,
 } from './burn.ts';
-export { acceptHit, clampShotOrigin, registerShot, resolveConeShot } from './combat.ts';
+export {
+  acceptHit,
+  clampShotOrigin,
+  registerShot,
+  resolveBellPulse,
+  resolveConeShot,
+} from './combat.ts';
 export { spawnBoss, startBossAttack } from './boss.ts';
 export { spawnEnemy, spawnEnemyAt, startCombat } from './enemies.ts';
 export {
@@ -150,6 +156,7 @@ export type {
   HitRejection,
   PlayerCombatState,
   ProjectileState,
+  PulseTickResult,
   ResolvedHit,
   ReviveOutcome,
   ReviveRejection,
@@ -194,6 +201,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     hitBodies: new Map(),
     hitTimes: new Map(),
     coneLastTickAtMs: new Map(),
+    pulseLastTickAtMs: new Map(),
     random,
     seed: options.seed ?? '',
     night: 1,
@@ -235,6 +243,7 @@ export function removePlayer(world: WorldState, playerId: string): void {
   world.hitBodies.delete(playerId);
   world.hitTimes.delete(playerId);
   world.coneLastTickAtMs.delete(playerId);
+  world.pulseLastTickAtMs.delete(playerId);
 }
 
 /**
@@ -315,8 +324,16 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
 
   state.lastPosition = position;
 
+  // The client owns the shield number; the server keeps a bounded mirror so
+  // snapshots agree without letting a stale report resurrect an expired grant.
+  if ((state.shieldUntilMs ?? 0) > world.simTimeMs && typeof report.shield === 'number') {
+    state.shield = Number.isFinite(report.shield) ? clamp(report.shield, 0, MAX_HP) : 0;
+  }
+
   if (state.downed) {
     if (!wasDowned) {
+      state.shield = 0;
+      state.shieldUntilMs = 0;
       dropCarriedEmbers(world, state, position);
     }
     return position;
@@ -374,6 +391,7 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
   world.hitBodies.clear();
   world.hitTimes.clear();
   world.coneLastTickAtMs.clear();
+  world.pulseLastTickAtMs.clear();
   for (const state of world.players.values()) {
     state.stokeStartMs = null;
   }
@@ -469,6 +487,13 @@ export function stepWorld(
 
   const simNowMs = world.simTimeMs;
   world.simTimeMs += dtMs;
+
+  for (const state of world.players.values()) {
+    if ((state.shield ?? 0) > 0 && (state.shieldUntilMs ?? 0) <= world.simTimeMs) {
+      state.shield = 0;
+      state.shieldUntilMs = 0;
+    }
+  }
 
   if (world.phase === NIGHT_PHASE.dawn) {
     world.dawnRemainingMs -= dtMs;

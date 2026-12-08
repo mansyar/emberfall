@@ -68,6 +68,7 @@ async function placeShooter(member: Member): Promise<void> {
     vy: 0,
     hp: 100,
     downed: false,
+    shield: 0,
   });
   await snapshotMatching(member.client, (snapshot) =>
     snapshot.players.some((player) => player.id === member.playerId && player.x === 640),

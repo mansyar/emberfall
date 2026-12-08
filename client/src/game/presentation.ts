@@ -4,11 +4,42 @@
  * night's draw order and pointer math can be reasoned about on their own.
  */
 import { CAMPSITE, STOKE } from '@emberfall/content';
+import {
+  BELL_PULSE_FADE_MS,
+  BellPulseVisual,
+  CRIT_SPARK_FADE_MS,
+  CritSparkVisual,
+} from '../render/combat';
+import { createAuraRingMarker, type AuraRingMarker } from '../render/markers';
 import { FlareBurstVisual, FLARE_BURST_MS } from '../render/playfield';
 
 import { PLAYFIELD_HEIGHT_PX, PLAYFIELD_WIDTH_PX } from './constants';
 import type { GameInternals } from './game-types';
 import { attachFlareBurst } from './world-layers';
+
+interface TimedVisual<T> {
+  readonly visual: T;
+  readonly untilMs: number;
+}
+
+interface PresentationFx {
+  readonly pulses: TimedVisual<BellPulseVisual>[];
+  readonly crits: TimedVisual<CritSparkVisual>[];
+  readonly auraRings: Map<string, AuraRingMarker>;
+}
+
+/** Transient presentation state lives beside the game, not inside its save data. */
+const fxByGame = new WeakMap<GameInternals, PresentationFx>();
+
+function fxOf(self: GameInternals): PresentationFx {
+  const existing = fxByGame.get(self);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const created: PresentationFx = { pulses: [], crits: [], auraRings: new Map() };
+  fxByGame.set(self, created);
+  return created;
+}
 
 /** A dawn flare fired: show one fire-anchored ring on the ground layer. */
 export function showFlareBurst(self: GameInternals, charge: number, tier: number): void {
@@ -50,6 +81,112 @@ export function clearFlareBursts(self: GameInternals): void {
   self.flareBursts.length = 0;
 }
 
+/** Turns confirmed bell pulses into expanding geometry rings (FR-10). */
+export function updateBellPulseVisuals(self: GameInternals, nowMs: number): void {
+  const fx = fxOf(self);
+  for (const pulse of self.bellPulses.splice(0)) {
+    const visual = new BellPulseVisual(pulse.x, pulse.y, pulse.localReceivedAtMs, pulse.radius);
+    visual.container.label = 'bellPulse';
+    self.groundEffectLayer.addChild(visual.container);
+    fx.pulses.push({ visual, untilMs: visual.expiresAtMs });
+  }
+  for (let index = fx.pulses.length - 1; index >= 0; index -= 1) {
+    const pulse = fx.pulses[index];
+    if (pulse === undefined) {
+      continue;
+    }
+    const progress = 1 - (pulse.untilMs - nowMs) / BELL_PULSE_FADE_MS;
+    if (progress >= 1) {
+      pulse.visual.container.removeFromParent();
+      pulse.visual.destroy();
+      fx.pulses.splice(index, 1);
+      continue;
+    }
+    pulse.visual.setProgress(progress, self.reducedMotion);
+  }
+}
+
+/** One short warm spark on an accepted crit; called from the hit path. */
+export function showCritAccent(self: GameInternals, x: number, y: number, nowMs: number): void {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    return;
+  }
+  const visual = new CritSparkVisual(x, y, nowMs);
+  visual.container.label = 'critSpark';
+  self.effectLayer.addChild(visual.container);
+  fxOf(self).crits.push({ visual, untilMs: visual.expiresAtMs });
+}
+
+export function updateCritAccents(self: GameInternals, nowMs: number): void {
+  const fx = fxOf(self);
+  for (let index = fx.crits.length - 1; index >= 0; index -= 1) {
+    const spark = fx.crits[index];
+    if (spark === undefined) {
+      continue;
+    }
+    const progress = 1 - (spark.untilMs - nowMs) / CRIT_SPARK_FADE_MS;
+    if (progress >= 1) {
+      spark.visual.container.removeFromParent();
+      spark.visual.destroy();
+      fx.crits.splice(index, 1);
+      continue;
+    }
+    spark.visual.setProgress(progress, self.reducedMotion);
+  }
+}
+
+/** Frost marker on every slowed enemy and on the boss (NFR-4). */
+export function updateSlowedActors(self: GameInternals): void {
+  const slowedIds = new Set(
+    self.latestEnemies.filter((enemy) => enemy.slowed).map((enemy) => enemy.id),
+  );
+  for (const [id, visual] of self.enemyVisuals) {
+    visual.setSlowed(slowedIds.has(id));
+  }
+  self.bossVisual?.setSlowed(self.latestBoss?.slowed === true);
+}
+
+/** 80 px dashed rings on the local and remote holders of Shared Warmth. */
+export function updateAuraRings(self: GameInternals, nowMs: number): void {
+  const fx = fxOf(self);
+  const holders = new Map<string, { x: number; y: number }>();
+  if (self.stats.auraRegenPerSecond > 0 && !self.health.downed) {
+    holders.set(self.localPlayerId, { x: self.localState.x, y: self.localState.y });
+  }
+  const sampled = new Map(
+    self.timeline.sample(nowMs, self.localPlayerId).map((player) => [player.id, player]),
+  );
+  for (const player of self.latestPlayers) {
+    if (player.id === self.localPlayerId || player.aura !== true || player.downed) {
+      continue;
+    }
+    const position = sampled.get(player.id);
+    holders.set(player.id, {
+      x: position?.x ?? player.x,
+      y: position?.y ?? player.y,
+    });
+  }
+
+  for (const [id, marker] of fx.auraRings) {
+    if (holders.has(id)) {
+      continue;
+    }
+    marker.container.removeFromParent();
+    marker.destroy();
+    fx.auraRings.delete(id);
+  }
+  for (const [id, position] of holders) {
+    let marker = fx.auraRings.get(id);
+    if (marker === undefined) {
+      marker = createAuraRingMarker();
+      marker.container.label = 'auraRing';
+      self.groundEffectLayer.addChild(marker.container);
+      fx.auraRings.set(id, marker);
+    }
+    marker.container.position.set(position.x, position.y);
+  }
+}
+
 /** Draws one frame: effects, actors, fire, camera, and shake in that order. */
 export function renderWorld(self: GameInternals, nowMs: number, deltaMS: number): void {
   for (const [id, untilMs] of self.reviveBursts) {
@@ -59,6 +196,9 @@ export function renderWorld(self: GameInternals, nowMs: number, deltaMS: number)
   }
 
   updateFlareBursts(self, nowMs);
+  updateBellPulseVisuals(self, nowMs);
+  updateCritAccents(self, nowMs);
+  updateAuraRings(self, nowMs);
 
   const stoke = self.getStokeState(nowMs);
   self.stokeArc.setProgress(stoke.charge / STOKE.maxCharge, stoke.charging || self.stokeEligible);
@@ -70,6 +210,7 @@ export function renderWorld(self: GameInternals, nowMs: number, deltaMS: number)
   self.boss.applyImpact(nowMs);
   self.entities.syncEnemies(nowMs);
   self.boss.sync(nowMs);
+  updateSlowedActors(self);
   self.boss.updateBursts(nowMs);
   self.entities.syncEmbers(nowMs);
   self.entities.syncGlobs();

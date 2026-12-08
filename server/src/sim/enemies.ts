@@ -202,7 +202,8 @@ function moveAlongField(
     return;
   }
 
-  const stepPx = (speed * dtMs) / 1000;
+  const slowFactor = Math.max(0, 1 - (enemy.slowPct ?? 0));
+  const stepPx = (speed * slowFactor * dtMs) / 1000;
   const resolved = resolveCircleObstacles(
     { x: enemy.x + direction.x * stepPx, y: enemy.y + direction.y * stepPx },
     enemy,
@@ -231,7 +232,8 @@ function moveAwayFrom(
     return;
   }
 
-  const stepPx = (speed * dtMs) / 1000;
+  const slowFactor = Math.max(0, 1 - (enemy.slowPct ?? 0));
+  const stepPx = (speed * slowFactor * dtMs) / 1000;
   const resolved = resolveCircleObstacles(
     { x: enemy.x + (dx / length) * stepPx, y: enemy.y + (dy / length) * stepPx },
     enemy,
@@ -385,6 +387,14 @@ export function advanceEnemies(
     if (world.ended) {
       return;
     }
+    const remaining = (enemy.slowRemainingMs ?? 0) - dtMs;
+    if (remaining <= 0) {
+      enemy.slowRemainingMs = 0;
+      enemy.slowPct = 0;
+    } else {
+      enemy.slowRemainingMs = remaining;
+    }
+
     const config = enemyByKind(enemy.kind);
     if (config === undefined) {
       continue;

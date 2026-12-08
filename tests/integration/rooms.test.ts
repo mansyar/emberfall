@@ -298,6 +298,7 @@ describe('client state', () => {
       vy: 0,
       hp: 100,
       downed: false,
+      shield: 0,
     });
 
     const snapshot = asSnapshot(
@@ -322,6 +323,7 @@ describe('client state', () => {
       vy: 0,
       hp: 100,
       downed: false,
+      shield: 0,
     });
 
     const error = asError(await client.waitForType('error'));
@@ -347,6 +349,7 @@ describe('client state', () => {
       vy: 0,
       hp: 100,
       downed: false,
+      shield: 0,
     });
 
     const after = asSnapshot(

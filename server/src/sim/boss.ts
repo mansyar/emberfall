@@ -294,8 +294,12 @@ function marchBoss(
     return;
   }
 
+  const slowFactor = Math.max(0, 1 - (boss.slowPct ?? 0));
   const speed =
-    config.speed * (boss.phase === BOSS_PHASE.two ? 1 + config.phase2SpeedPct : 1) * speedPct;
+    config.speed *
+    (boss.phase === BOSS_PHASE.two ? 1 + config.phase2SpeedPct : 1) *
+    speedPct *
+    slowFactor;
   const stepPx = Math.min((speed * dtMs) / 1000, distance - config.standoffPx);
   const resolved = resolveCircleObstacles(
     { x: boss.x + direction.x * stepPx, y: boss.y + direction.y * stepPx },
@@ -385,6 +389,16 @@ export function advanceBoss(
   simNowMs: number,
   dtMs: number,
 ): void {
+  // A Dawn Bell slow drains here and scales only `marchBoss`; windups, attack
+  // deadlines, and telegraphs keep their original simulated timing.
+  const remaining = (boss.slowRemainingMs ?? 0) - dtMs;
+  if (remaining <= 0) {
+    boss.slowRemainingMs = 0;
+    boss.slowPct = 0;
+  } else {
+    boss.slowRemainingMs = remaining;
+  }
+
   if (boss.state === BOSS_STATE.warning) {
     if (simNowMs >= boss.warningUntilMs) {
       boss.state = BOSS_STATE.active;

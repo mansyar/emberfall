@@ -13,9 +13,9 @@ export const MIN_ARENA_OBSTACLES = 5;
 export const MAX_ARENA_OBSTACLES = 7;
 export const ARENA_SPAWN_POINTS = 8;
 
-/** A run is ten nights, and a bundle carries exactly fourteen upgrade cards. */
+/** A run is ten nights, and a bundle carries exactly twenty-two upgrade cards. */
 export const NIGHTS_PER_RUN = 10;
-export const CARDS_PER_BUNDLE = 14;
+export const CARDS_PER_BUNDLE = 22;
 
 /** A run carries at most three embers at once, matching the wire field. */
 export const MAX_CARRIED_EMBERS = 3;
@@ -103,6 +103,30 @@ export const chainWeaponSchema = z.strictObject({
   chainRangePx: positiveNumber,
 });
 
+/** A cooldown pulse that damages, slows, and heals within a radius. */
+export const pulseWeaponSchema = z.strictObject({
+  kind: z.literal('pulse'),
+  id: idSchema,
+  wireId: wireIdSchema,
+  name: textSchema,
+  damage: positiveNumber,
+  fireRatePerSecond: positiveNumber,
+  range: positiveNumber,
+  /** Radius of each damaging and healing pulse, in pixels. */
+  pulseRadiusPx: positiveNumber,
+  /** Health each pulse restores to the wielder and allies in range. */
+  healAmount: positiveNumber,
+  /** Movement slow applied to ordinary enemies, as a fraction. */
+  slowPct: percentFraction,
+  /** Reduced slow applied to bosses, as a fraction. */
+  bossSlowPct: percentFraction,
+  /** How long a slow lasts, in milliseconds; reapplication refreshes it. */
+  slowDurationMs: positiveNumber,
+  /** Pulse weapons fire on cooldown and never reload. */
+  magazineSize: z.number().int().min(0),
+  reloadMs: nonNegativeNumber,
+});
+
 /**
  * Weapons are discriminated by `kind` so new archetypes can be added later
  * without loosening the projectile contract.
@@ -111,6 +135,7 @@ export const weaponSchema = z.discriminatedUnion('kind', [
   projectileWeaponSchema,
   coneWeaponSchema,
   chainWeaponSchema,
+  pulseWeaponSchema,
 ]);
 
 export const enemyBehaviorSchema = z.enum(['chase', 'ranged', 'charger']);
@@ -283,6 +308,23 @@ export const cardModifiersSchema = z.strictObject({
   burnDamagePerSecond: nonNegativeNumber.optional(),
   burnDurationMs: nonNegativeNumber.optional(),
   burnSpreadCount: nonNegativeNumber.optional(),
+  /** Deep Pockets: fractional magazine growth per stack. */
+  magazinePct: finiteNumber.optional(),
+  /** Split Shot: extra pellets, cone angle, or pulse radius growth per stack. */
+  extraProjectiles: nonNegativeNumber.optional(),
+  /** Ember Sight: additive crit chance and crit damage per stack. */
+  critChancePct: finiteNumber.optional(),
+  critDamagePct: finiteNumber.optional(),
+  /** Kind Hands: revive channel speed and the temporary revive overshield. */
+  reviveSpeedPct: finiteNumber.optional(),
+  reviveShieldPct: finiteNumber.optional(),
+  reviveShieldMs: nonNegativeNumber.optional(),
+  /** Shared Warmth: aura and self regeneration. */
+  auraRegenPerSecond: finiteNumber.optional(),
+  auraRadiusPx: nonNegativeNumber.optional(),
+  selfRegenAnywherePerSecond: finiteNumber.optional(),
+  /** Second Dawn: extra cards in each dawn offer. */
+  extraDawnChoices: nonNegativeNumber.optional(),
 });
 
 export const cardSchema = z.strictObject({
@@ -580,6 +622,7 @@ export const contentSchema = z
 export type ProjectileWeapon = z.infer<typeof projectileWeaponSchema>;
 export type ConeWeapon = z.infer<typeof coneWeaponSchema>;
 export type ChainWeapon = z.infer<typeof chainWeaponSchema>;
+export type PulseWeapon = z.infer<typeof pulseWeaponSchema>;
 export type Weapon = z.infer<typeof weaponSchema>;
 export type Enemy = z.infer<typeof enemySchema>;
 export type EnemyBehavior = z.infer<typeof enemyBehaviorSchema>;

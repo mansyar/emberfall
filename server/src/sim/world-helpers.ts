@@ -175,6 +175,8 @@ export function ensurePlayer(world: WorldState, playerId: string): PlayerCombatS
 
   const state: PlayerCombatState = {
     hp: BASE_PLAYER_MAX_HP,
+    shield: 0,
+    shieldUntilMs: 0,
     downed: false,
     bleedoutMs: 0,
     revives: 0,
