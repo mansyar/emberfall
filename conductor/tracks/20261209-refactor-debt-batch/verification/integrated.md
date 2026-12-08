@@ -39,6 +39,7 @@ own `bun run verify`) before its checkpoint. Full branch diff vs base: 64 files.
 | `bun run smoke` | PASS — `smoke: ok — /health 200` |
 | `bun run test:integration` | PASS — 19 files / 133 tests (run during Phase 5 close-out) |
 | `bun run test:e2e:smoke` | PASS — Phase 4 evidence (8 specs, 14 tests) |
+| `bun run test:coverage` | PASS (review F-1, run 2026-12-09 at HEAD) — statements 89.32%, branches 81.52%, functions 91.54%, lines 89.27%; `server/src/dev.ts` 81.64/76.85/91.13/81.73 |
 
 ## Known flake (pre-existing, not introduced by this track)
 
