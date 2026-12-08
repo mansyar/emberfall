@@ -2,7 +2,7 @@
 
 - **ID:** 20261209-reconnect-resync
 - **Type / Priority:** feature / medium (roadmap RM-6)
-- **Branch:** feat/20261209-reconnect-resync (base: main @ b4ff412)
+- **Branch:** t3/complete-reconnect-resync (base: main @ b4ff412)
 - **Spec:** [spec.md](./spec.md)
 - **Plan:** [plan.md](./plan.md)
 
