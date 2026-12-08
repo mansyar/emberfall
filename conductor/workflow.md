@@ -59,7 +59,7 @@ pr:
   watch_timeout_minutes: 15
   merge_method: "merge"
 agents:
-  phase: "opencode:opencode-go/hy4-flash"
+  phase: "opencode:opencode/muse-ember-1.1-free"
   reviewer: "inherit"
 ```
 
