@@ -60,7 +60,9 @@ export function buildOffer(
   cards: readonly CardDefinition[],
   loadout: Loadout,
   random: () => number,
+  size: number = OFFER_SIZE,
 ): readonly string[] {
+  const offerSize = Math.max(1, size);
   // A picked weapon card stays in `loadout` at `maxStacks: 1` as permanent
   // per-run exclusion history: `stacksOf < maxStacks` keeps that card out of
   // later offers while other, unpicked weapon cards remain eligible.
@@ -79,9 +81,9 @@ export function buildOffer(
     choice.push(guaranteed.id);
   }
 
-  if (valid.length >= OFFER_SIZE) {
+  if (valid.length >= offerSize) {
     const remaining = valid.filter((card) => card.id !== guaranteed?.id);
-    while (choice.length < OFFER_SIZE) {
+    while (choice.length < offerSize) {
       const pick = remaining[randomIndex(remaining.length, random)];
       if (pick === undefined) {
         break;
@@ -92,7 +94,7 @@ export function buildOffer(
     return choice;
   }
 
-  while (choice.length < OFFER_SIZE) {
+  while (choice.length < offerSize) {
     const pick = valid[randomIndex(valid.length, random)];
     if (pick === undefined) {
       break;

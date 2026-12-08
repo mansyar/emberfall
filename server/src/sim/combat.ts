@@ -41,6 +41,7 @@ import type {
   HitOutcome,
   HitOutcomeWithChain,
   PlayerCombatState,
+  PulseTickResult,
   ResolvedHit,
   WorldState,
 } from './world-types.ts';
@@ -237,7 +238,8 @@ function applyResolvedDamage(
  *    accepted hits per {@link HIT_RATE_WINDOW_MS}; only accepted hits count.
  * 5. `no_enemy` — the id must still name a live enemy.
  * 6. `damage` — finite, positive, and no more than the shooter's loadout
- *    ceiling: `stats.damage * stats.outsideLightDamageMultiplier`, lifted by
+ *    ceiling: `stats.damage * stats.critMultiplier * stats.outsideLightDamageMultiplier`,
+ *    lifted by
  *    `revive.lastEmberDamagePct` only while two or more roster players are
  *    downed. Night Eyes is trusted outside the light, so the outside-light
  *    multiplier is the cap rather than a penalty the server re-checks; the
@@ -288,7 +290,10 @@ export function acceptHit(
   // ceiling, by the same bonus the client applies to its damage report.
   const downedCount = [...world.players.values()].filter((player) => player.downed).length;
   const lastEmber = downedCount >= 2 ? 1 + world.revive.lastEmberDamagePct : 1;
-  const maxDamage = stats.damage * stats.outsideLightDamageMultiplier * lastEmber;
+  // Ember Sight rolls a crit on the client, so the ceiling must include the
+  // resolved crit multiplier. Burn DoT never reports a hit, so it stays non-crit.
+  const maxDamage =
+    stats.damage * stats.critMultiplier * stats.outsideLightDamageMultiplier * lastEmber;
 
   if (seq !== undefined) {
     const bodies = world.hitBodies.get(playerId)?.get(seq);
@@ -540,4 +545,97 @@ function coneContains(
   const slackRad = distance > radius ? Math.asin(Math.min(1, radius / distance)) : Math.PI;
   const arcDeg = coneAngleDeg + (2 * slackRad * 180) / Math.PI;
   return withinArc(Math.atan2(dy, dx), aimRad, arcDeg);
+}
+
+/** Applies (or refreshes) a movement slow; attack timing is never touched. */
+function applySlow(target: EnemyState | BossEntity, pct: number, durationMs: number): void {
+  if (pct <= 0 || durationMs <= 0) {
+    return;
+  }
+  target.slowPct = pct;
+  target.slowRemainingMs = durationMs;
+}
+
+/**
+ * Resolves a Dawn Bell pulse entirely on the server, mirroring the cone path:
+ * one cooldown per wielder, one area damage pass, and one slow apply per body.
+ * The pulse ring and its heal amount are returned for the room broadcast; the
+ * client owns avatar HP and applies the heal locally (FR-5).
+ */
+export function resolveBellPulse(
+  world: WorldState,
+  playerId: string,
+  origin: Vec2,
+  nowMs: number,
+): PulseTickResult {
+  const shooter = world.players.get(playerId);
+  if (shooter === undefined || !isTargetable(shooter)) {
+    return { accepted: false, reason: 'downed', hits: [], radius: 0, healAmount: 0 };
+  }
+  const stats = statsFor(shooter.loadout, CARDS, shooter.weaponId);
+  if (stats.weaponKind !== 'pulse') {
+    return { accepted: false, reason: 'weapon', hits: [], radius: 0, healAmount: 0 };
+  }
+  if (world.ended || world.phase !== NIGHT_PHASE.night) {
+    return { accepted: false, reason: 'phase', hits: [], radius: 0, healAmount: 0 };
+  }
+
+  // Quick Hands is already folded into stats.fireRatePerSecond; inside-light
+  // grants the shared +10% bonus. Unlike the cone guard, a pulse has no magazine
+  // headroom: its cooldown is exactly one fire-rate interval.
+  const ceiling = stats.fireRatePerSecond * (1 + world.light.fireRateBonusPct);
+  const minIntervalMs = Math.floor(1000 / Math.max(ceiling, 0.001));
+  const lastTickAtMs = world.pulseLastTickAtMs.get(playerId);
+  if (lastTickAtMs !== undefined && nowMs - lastTickAtMs < minIntervalMs) {
+    return {
+      accepted: false,
+      reason: 'rate',
+      hits: [],
+      radius: stats.pulseRadiusPx,
+      healAmount: stats.healAmount,
+    };
+  }
+  world.pulseLastTickAtMs.set(playerId, nowMs);
+
+  const from = clampShotOrigin(origin, shooter.lastPosition);
+  const downedCount = [...world.players.values()].filter((player) => player.downed).length;
+  const lastEmber = downedCount >= 2 ? 1 + world.revive.lastEmberDamagePct : 1;
+  const insideLight = isInsideLight(shooter.lastPosition, CAMPSITE.fire, world.lightRadius);
+  const damage = stats.damage * (insideLight ? 1 : stats.outsideLightDamageMultiplier) * lastEmber;
+
+  const hits: ResolvedHit[] = [];
+  // A lethal hit splices world.enemies, so iterate a snapshot.
+  for (const enemy of world.enemies.slice()) {
+    if (enemy.hp <= 0 || !circleContains(from, enemy, bodyRadius(enemy), stats.pulseRadiusPx)) {
+      continue;
+    }
+    applySlow(enemy, stats.slowPct, stats.slowDurationMs);
+    hits.push({
+      enemyId: enemy.id,
+      outcome: applyResolvedDamage(world, playerId, shooter, stats, enemy, null, damage),
+    });
+  }
+
+  const boss = world.boss;
+  if (
+    boss !== null &&
+    boss.hp > 0 &&
+    boss.state !== BOSS_STATE.warning &&
+    circleContains(from, boss, bodyRadius(boss), stats.pulseRadiusPx)
+  ) {
+    applySlow(boss, stats.bossSlowPct, stats.slowDurationMs);
+    const outcome = shieldBlocks(world, boss, from)
+      ? ({ accepted: false, reason: 'shield', enemyHp: boss.hp } satisfies HitOutcome)
+      : applyResolvedDamage(world, playerId, shooter, stats, undefined, boss, damage);
+    hits.push({ enemyId: boss.id, outcome });
+  }
+
+  return { accepted: true, hits, radius: stats.pulseRadiusPx, healAmount: stats.healAmount };
+}
+
+/** True when a body's radius intersects the pulse circle. */
+function circleContains(from: Vec2, target: Vec2, radius: number, pulseRadiusPx: number): boolean {
+  const dx = target.x - from.x;
+  const dy = target.y - from.y;
+  return Math.hypot(dx, dy) <= pulseRadiusPx + radius;
 }

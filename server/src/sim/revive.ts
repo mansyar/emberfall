@@ -4,7 +4,7 @@
  * Sim clocks only: no wall clock and no sockets, so the rules are directly
  * testable and deterministic for a given tick sequence.
  */
-import { CAMPSITE, CARDS } from '@emberfall/content';
+import { CAMPSITE, CARDS, REVIVE } from '@emberfall/content';
 import { NIGHT_PHASE } from '@emberfall/shared';
 
 import { statsFor } from './loadout.ts';
@@ -88,15 +88,47 @@ export function revivePlayer(
     return { ok: false, reason: 'range' };
   }
 
-  const hp = Math.floor(
-    statsFor(target.loadout, CARDS, target.weaponId).maxHp * world.run.reviveHpPercent,
-  );
+  const targetStats = statsFor(target.loadout, CARDS, target.weaponId);
+  const requesterStats = statsFor(requester.loadout, CARDS, requester.weaponId);
+  const hp = Math.floor(targetStats.maxHp * world.run.reviveHpPercent);
   target.downed = false;
   target.hp = hp;
   target.bleedoutMs = 0;
   target.reviveGraceUntilMs = world.simTimeMs + REVIVE_STALE_REPORT_GRACE_MS;
   requester.revives = Math.min(255, requester.revives + 1);
-  return { ok: true, hp };
+
+  // Kind Hands grants both participants a 25% max-HP overshield. Each value is
+  // derived from its own max HP, and a later revive refreshes both amount and
+  // duration rather than stacking.
+  const shieldPct = requesterStats.reviveShieldPct;
+  const shield = shieldPct > 0 ? Math.floor(targetStats.maxHp * shieldPct) : 0;
+  const reviverShield = shieldPct > 0 ? Math.floor(requesterStats.maxHp * shieldPct) : 0;
+  const shieldMs = shield > 0 || reviverShield > 0 ? requesterStats.reviveShieldMs : 0;
+  if (shield > 0) {
+    target.shield = shield;
+    target.shieldUntilMs = world.simTimeMs + shieldMs;
+  }
+  if (reviverShield > 0) {
+    requester.shield = reviverShield;
+    requester.shieldUntilMs = world.simTimeMs + shieldMs;
+  }
+
+  return { ok: true, hp, shield, reviverShield, shieldMs };
+}
+
+/**
+ * Additive revive channel multiplier: Kind Hands and Last Ember sum rather than
+ * multiply (design decision D38). The client drives the channel, so this is the
+ * authoritative value for validation and tests on the server side.
+ */
+export function reviveSpeedMultiplier(world: WorldState, playerId: string): number {
+  const state = world.players.get(playerId);
+  if (state === undefined) {
+    return 1;
+  }
+  const downedCount = [...world.players.values()].filter((player) => player.downed).length;
+  const lastEmber = downedCount >= 2 ? REVIVE.lastEmberSpeedPct : 0;
+  return 1 + statsFor(state.loadout, CARDS, state.weaponId).reviveSpeedPct + lastEmber;
 }
 
 /**

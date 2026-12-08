@@ -83,6 +83,8 @@ function revivablePositions(): ReadonlyMap<string, { x: number; y: number }> {
 function freshPlayer(): PlayerCombatState {
   return {
     hp: BASE_PLAYER_MAX_HP,
+    shield: 0,
+    shieldUntilMs: 0,
     downed: false,
     bleedoutMs: 0,
     revives: 0,
@@ -639,6 +641,9 @@ describe('revivePlayer', () => {
     expect(outcome).toEqual({
       ok: true,
       hp: Math.floor(BASE_PLAYER_MAX_HP * world.run.reviveHpPercent),
+      shield: 0,
+      reviverShield: 0,
+      shieldMs: 0,
     });
     expect(world.players.get('p2')).toMatchObject({ hp: 50, downed: false, bleedoutMs: 0 });
     expect(world.players.get('p1')?.revives).toBe(1);

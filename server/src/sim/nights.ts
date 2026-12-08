@@ -16,7 +16,7 @@ import {
 import { awardKillEmbers, emberWeightForKill } from './embers.ts';
 import { spawnEnemy } from './enemies.ts';
 import { spawnBoss } from './boss.ts';
-import { autoPickCard, buildOffer, statsFor, CATCH_UP_PICKS_CAP } from './loadout.ts';
+import { autoPickCard, buildOffer, statsFor, CATCH_UP_PICKS_CAP, OFFER_SIZE } from './loadout.ts';
 import {
   CARRIED_POINTS_CAP,
   NIGHT_PULSE_MS,
@@ -209,7 +209,10 @@ export function beginDawnOffer(world: WorldState, playerId: string): void {
     return;
   }
 
-  state.offer = [...buildOffer(CARDS, state.loadout, world.random)];
+  // Second Dawn widens the private offer by one card per stack; the pool and
+  // tag-synergy rules stay identical to the normal three-card offer.
+  const size = OFFER_SIZE + statsFor(state.loadout, CARDS, state.weaponId).extraDawnChoices;
+  state.offer = [...buildOffer(CARDS, state.loadout, world.random, size)];
   if (state.offer.length === 0) {
     state.picksRemaining = 0;
   }
@@ -232,6 +235,10 @@ export function applyPickedCard(state: PlayerCombatState, cardId: string): boole
   }
 
   state.loadout = { ...state.loadout, [cardId]: stacks + 1 };
+  // Ember Pact can lower max HP; clamp the current value in the same mutation so
+  // a dev grant and a dawn pick follow the identical rule. The floor of 10 keeps
+  // the player alive even when the pick lands at one HP.
+  state.hp = Math.min(state.hp, statsFor(state.loadout, CARDS, state.weaponId).maxHp);
   if (card.replacesWeaponId !== undefined) {
     state.weaponId = card.replacesWeaponId;
   }

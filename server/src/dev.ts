@@ -942,6 +942,7 @@ export function executeDevCommand(command: string, context: DevContext): DevResu
         tag: player.tag,
         picksRemaining: player.picksRemaining,
         ready: player.ready,
+        stats: statsFor(player.loadout, CARDS, player.weaponId),
       }));
       return { ok: true, output: `${players.length} loadout(s).`, data: { players } };
     }
