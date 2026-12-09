@@ -66,3 +66,10 @@ intentionally unchanged (P2.T5 audit).
 - The `bun run check` → `bun check -b --no-script -b` and `bun fmt --check` →
   `bun fmt --no-script --check` expansions in the output are Bun's script
   resolution; both are pre-existing behavior.
+
+## Primary verification
+
+- Guard: ok except generic conductor-state flag on `conductor/workflow.md`, which is an explicit Phase 2 Touches file (not primary-owned state); accepted with that documented reason. No secret/touches violations; squashable.
+- Diff reviewed: `test:unit` added; `verify` = static + unit + build; workflow.md single-run layering + FLAKE-1/FLAKE-2 registry + rerun protocol; ci.yml untouched after audit (no renamed references).
+- Independently re-ran `bun run verify`: exit 0.
+- Squashed 3b186f4+94a6ad7+d3fa615 to 31140e2.

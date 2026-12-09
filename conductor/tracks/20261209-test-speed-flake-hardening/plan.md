@@ -35,13 +35,16 @@
 - **Covers:** FR-4, FR-5, FR-7, AC-3, AC-5
 - **Touches:** `package.json`, `conductor/workflow.md`, `.github/workflows/ci.yml`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 31140e2
+- **Evidence:** `conductor/tracks/20261209-test-speed-flake-hardening/verification/phase-2.md`
 
-- [ ] **P2.T1: Add `test:unit` script (tests/unit only)** — covers: FR-4
-- [ ] **P2.T2: Restructure `verify` to static + unit + build** — covers: FR-4
-- [ ] **P2.T3: Update workflow verification commands (single-run integration/coverage layering)** — covers: FR-5
-- [ ] **P2.T4: Add known-flake registry + targeted-rerun protocol to workflow.md** — covers: FR-7
-- [ ] **P2.T5: Audit ci.yml script references; touch only if renames require it** — covers: FR-5
+- [x] **P2.T1: Add `test:unit` script (tests/unit only)** — covers: FR-4
+- [x] **P2.T2: Restructure `verify` to static + unit + build** — covers: FR-4
+- [x] **P2.T3: Update workflow verification commands (single-run integration/coverage layering)** — covers: FR-5
+- [x] **P2.T4: Add known-flake registry + targeted-rerun protocol to workflow.md** — covers: FR-7
+- [x] **P2.T5: Audit ci.yml script references; touch only if renames require it** — covers: FR-5
 
 ## Phase 3: Smoke Runner Parallel Isolation
 
