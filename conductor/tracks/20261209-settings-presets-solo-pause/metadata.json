@@ -2,16 +2,16 @@
   "id": "20261209-settings-presets-solo-pause",
   "title": "Settings, three difficulty presets, and solo pause",
   "type": "feature",
-  "status": "new",
+  "status": "in_progress",
   "priority": "medium",
   "depends_on": [
     "20261206-audio-foundation"
   ],
   "created_at": "2026-12-09T02:56:09+00:00",
-  "updated_at": "2026-12-09T02:56:09+00:00",
+  "updated_at": "2026-12-09T02:57:41+00:00",
   "spec": "spec.md",
   "plan": "plan.md",
-  "branch": "feat/20261209-settings-presets-solo-pause",
+  "branch": "t3/conductor-implement-settings-presets-solo-pause",
   "base_branch": "main",
   "base_sha": "257069e4b61ddfdc49a60e1af36feb9713635fb7",
   "progress": {
