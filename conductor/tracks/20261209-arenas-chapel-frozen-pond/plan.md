@@ -14,22 +14,18 @@
 - **Covers:** FR-1, AC-1
 - **Touches:** `content/src/arenas/chapel.ts`, `content/src/arenas/pond.ts`, `content/src/index.ts`, `tests/unit/content-arenas.test.ts`
 - **Verification:** `bun run test:unit`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** af5eefd
+- **Evidence:** conductor/tracks/20261209-arenas-chapel-frozen-pond/verification/phase-1.md
 
-- [ ] **P1.T1: Arena registry export** — covers: FR-1
-  - [ ] **P1.T1.1: Add `ARENAS` record keyed by id plus a by-id lookup with campsite fallback in `content/src/index.ts`; keep the existing `CAMPSITE` export working**
-- [ ] **P1.T2: Chapel and Frozen Pond data** — covers: FR-1
-  - [ ] **P1.T2.1: Author `chapel.ts` — 6-pillar ring + 1 pews rect (≤7 obstacles), 8 spawn points ≥220px from fire, fire near center, 1280×720**
-  - [ ] **P1.T2.2: Author `pond.ts` — 4 boulders + 2 frozen trees (6 obstacles), 8 spawn points ≥220px from fire, fire near center**
-- [ ] **P1.T3: Content unit tests** — covers: AC-1
-  - [ ] **P1.T3.1: Assert every registered arena passes `arenaSchema.parse`, ids are exactly `{campsite, chapel, pond}`, and campsite deep-equals its pre-track data**
-
-<!--
-The primary appends after acceptance:
-**Result:** verified
-**Checkpoint:** <short-sha>
-**Evidence:** conductor/tracks/<track-id>/verification/phase-1.md
--->
+- [x] **P1.T1: Arena registry export** — covers: FR-1
+  - [x] **P1.T1.1: Add `ARENAS` record keyed by id plus a by-id lookup with campsite fallback in `content/src/index.ts`; keep the existing `CAMPSITE` export working**
+- [x] **P1.T2: Chapel and Frozen Pond data** — covers: FR-1
+  - [x] **P1.T2.1: Author `chapel.ts` — 6-pillar ring + 1 pews rect (≤7 obstacles), 8 spawn points ≥220px from fire, fire near center, 1280×720**
+  - [x] **P1.T2.2: Author `pond.ts` — 4 boulders + 2 frozen trees (6 obstacles), 8 spawn points ≥220px from fire, fire near center**
+- [x] **P1.T3: Content unit tests** — covers: AC-1
+  - [x] **P1.T3.1: Assert every registered arena passes `arenaSchema.parse`, ids are exactly `{campsite, chapel, pond}`, and campsite deep-equals its pre-track data**
 
 ## Phase 2: Protocol, server generalization, and hazard simulation
 

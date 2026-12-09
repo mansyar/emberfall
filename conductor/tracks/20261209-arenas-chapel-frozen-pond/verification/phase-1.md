@@ -142,3 +142,7 @@ Commits (on top of the primary's squashed round-0 commit `06e3edc`):
 
 This evidence amendment is committed separately on top; its SHA is recorded in
 the phase report to the primary.
+
+## Primary verification
+
+Primary agent independently re-ran un run test:unit on the reworked head: 97 files / 1529 tests passed (exit 0). Rework round 1 corrected the pond obstacle count to 6 per plan P1.T2.2. Phase commits squashed to f5eefd (eat(content): add chapel and frozen pond arenas with registry); guard (phase_guard.py --phase-base 2a10d53) reported clean tree, no state/secret violations, no files outside Touches, can_squash true.
