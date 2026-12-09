@@ -235,6 +235,8 @@ export class Game implements GameInternals {
   constructor(localPlayerId: string, callbacks: GameCallbacks, options: GameOptions = {}) {
     this.localPlayerId = localPlayerId;
     this.callbacks = callbacks;
+    this.input.onEscape = () => callbacks.onEscape?.();
+    this.input.onHidden = () => callbacks.onHidden?.();
     this.playerColors = options.playerColors ?? createPlayerColors();
     this.audio = options.audio;
     this.localMotion = createLocalMotionTracker(localPlayerId);
@@ -350,6 +352,8 @@ export class Game implements GameInternals {
   }
 
   pushSnapshot(message: SnapshotMessage): void {
+    // A solo pause (snapshot flag) suppresses local gameplay input.
+    this.input.setPaused(message.paused === true);
     pushSnapshotTo(this, message);
   }
 

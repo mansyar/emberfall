@@ -116,6 +116,11 @@ test('Lobby volume and mute persist across reloads, M is suppressed while typing
     await expect(page.locator('#hud-audio-popover')).toBeHidden();
     await expect(page.locator('#hud-audio-toggle')).toHaveAttribute('aria-expanded', 'false');
 
+    // Solo Esc also opens the pause menu (FR-5); dismiss it before canvas input.
+    await expect(page.locator('#esc-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#esc-menu')).toBeHidden();
+
     await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
     await page.keyboard.press('m');
     await expect(page.locator('#hud-audio-mute')).toHaveAttribute('aria-pressed', 'true');

@@ -220,6 +220,11 @@ export class GameConnection {
     this.send(message);
   }
 
+  /** Solo pause intent (set semantics); the server gate decides acceptance. */
+  sendPause(paused: boolean): void {
+    this.send({ type: 'pause', paused });
+  }
+
   /**
    * Sends one `dev` verb as a JSON text frame. Returns false (without sending)
    * when the socket is closed or the command is empty or too long. The `?dev=1`
@@ -364,6 +369,9 @@ export class GameConnection {
         return;
       case 'bellPulse':
         this.handlers.onBellPulse?.(message);
+        return;
+      case 'pause':
+        // Client-only intent; a server frame of this type is ignored.
         return;
       default: {
         const unhandled: never = message;

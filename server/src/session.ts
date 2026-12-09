@@ -449,6 +449,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       serverTimeMs: Math.max(0, nowMs - ctx.startedAtMs) >>> 0,
       boss,
       preset: room.preset,
+      ...(world.paused ? { paused: true } : {}),
       away: awayRoster(ctx, room),
       roomCode: room.code,
       night: world.night,

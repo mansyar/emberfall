@@ -179,8 +179,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('keeps the v4 tags under protocol version 13', () => {
-    expect(PROTOCOL_VERSION).toBe(13);
+  it('keeps the v4 tags under protocol version 14', () => {
+    expect(PROTOCOL_VERSION).toBe(14);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -273,8 +273,32 @@ describe('v4 revive and help ping messages', () => {
     }
   });
 
+  it('round-trips a pause intent with set semantics', () => {
+    expect(decodeMessage(encodeMessage({ type: 'pause', paused: true }))).toEqual({
+      ok: true,
+      message: { type: 'pause', paused: true },
+    });
+    expect(decodeMessage(encodeMessage({ type: 'pause', paused: false }))).toEqual({
+      ok: true,
+      message: { type: 'pause', paused: false },
+    });
+  });
+
+  it('decodes a paused snapshot byte and omits the field when false', () => {
+    const paused = decodeMessage(rawSnapshotFrame({ paused: true }));
+    expect(paused.ok).toBe(true);
+    if (paused.ok && paused.message.type === 'snapshot') {
+      expect(paused.message.paused).toBe(true);
+    }
+    const live = decodeMessage(rawSnapshotFrame({ paused: false }));
+    expect(live.ok).toBe(true);
+    if (live.ok && live.message.type === 'snapshot') {
+      expect(live.message.paused).toBeUndefined();
+    }
+  });
+
   it('rejects an unknown tag after the v10 range', () => {
-    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 30]));
+    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 31]));
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -493,8 +517,8 @@ describe('v7 boss snapshot and attack messages', () => {
     return writer.frame();
   }
 
-  it('uses tag 27 under protocol version 13', () => {
-    expect(PROTOCOL_VERSION).toBe(13);
+  it('uses tag 27 under protocol version 14', () => {
+    expect(PROTOCOL_VERSION).toBe(14);
     expect(MESSAGE_TAG.bossAttack).toBe(27);
     expect(encodeMessage(bossAttack).at(4)).toBe(PROTOCOL_VERSION);
     expect(encodeMessage(bossAttack).at(5)).toBe(27);
@@ -649,8 +673,8 @@ describe('v7 boss snapshot and attack messages', () => {
 });
 
 describe('v9 burning and chain arcs', () => {
-  it('uses tag 28 for chainArc under protocol version 13', () => {
-    expect(PROTOCOL_VERSION).toBe(13);
+  it('uses tag 28 for chainArc under protocol version 14', () => {
+    expect(PROTOCOL_VERSION).toBe(14);
     expect(MESSAGE_TAG.chainArc).toBe(28);
     expect(ENEMY_STATUS_FLAG.burning).toBe(1);
     expect(ENEMY_STATUS_FLAG.slowed).toBe(2);
@@ -786,8 +810,8 @@ describe('v10 dawn bell wire additions', () => {
   const declared = (encoded: Uint8Array): number =>
     new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
 
-  it('uses tag 29 for bellPulse and bit 1 for slowed under protocol version 13', () => {
-    expect(PROTOCOL_VERSION).toBe(13);
+  it('uses tag 29 for bellPulse and bit 1 for slowed under protocol version 14', () => {
+    expect(PROTOCOL_VERSION).toBe(14);
     expect(MESSAGE_TAG.bellPulse).toBe(29);
     expect(ENEMY_STATUS_FLAG.slowed).toBe(1 << 1);
     expect(encodeMessage(bellPulse).at(4)).toBe(PROTOCOL_VERSION);

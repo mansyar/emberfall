@@ -49,6 +49,7 @@ import {
   type HudElements,
 } from './ui/hud';
 import { LobbyForm, type JoinRequest, type LobbyElements } from './ui/lobby';
+import { EscMenu, type EscMenuCallbacks, type EscMenuElements } from './ui/menu';
 import type { VictoryElements } from './ui/victory';
 import { VictoryOverlay } from './ui/victory';
 
@@ -59,6 +60,7 @@ import type {
   AppOptions,
   GameFactoryArgs,
   GameView,
+  MenuView,
 } from './app-types';
 
 export type {
@@ -74,6 +76,7 @@ export type {
   GameView,
   HudView,
   LobbyView,
+  MenuView,
   VictoryView,
 } from './app-types';
 
@@ -136,6 +139,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
     ((elements: DawnElements, callbacks: DawnCallbacks) => new DawnOverlay(elements, callbacks));
   const victoryFactory =
     options.victoryFactory ?? ((elements: VictoryElements) => new VictoryOverlay(elements));
+  const menuFactory =
+    options.menuFactory ??
+    ((elements: EscMenuElements, callbacks: EscMenuCallbacks) => new EscMenu(elements, callbacks));
 
   function requireElement<T extends Element>(selector: string): T {
     const element = lookup<T>(selector);
@@ -239,6 +245,34 @@ export function createApp(options: AppOptions = {}): AppHandle {
     copy: requireElement<HTMLButtonElement>('#victory-copy'),
   });
 
+  // The Esc menu is optional-tolerant: pages/tests without its markup simply
+  // have no menu, and every menu operation below no-ops.
+  const escMenuContainer = lookup<HTMLElement>('#esc-menu');
+  const escMenuTitle = lookup<HTMLElement>('#esc-menu-title');
+  const escMenuResume = lookup<HTMLButtonElement>('#esc-menu-resume');
+  const escMenuLeave = lookup<HTMLButtonElement>('#esc-menu-leave');
+  const escMenuSettings = lookup<HTMLElement>('#esc-menu-settings');
+  const menu: MenuView | null =
+    escMenuContainer !== null &&
+    escMenuTitle !== null &&
+    escMenuResume !== null &&
+    escMenuLeave !== null &&
+    escMenuSettings !== null
+      ? menuFactory(
+          {
+            container: escMenuContainer,
+            title: escMenuTitle,
+            resume: escMenuResume,
+            leave: escMenuLeave,
+            settingsSlot: escMenuSettings,
+          },
+          {
+            onResume: () => closeEscMenu(),
+            onLeave: () => leaveRoom(),
+          },
+        )
+      : null;
+
   /** Both mounts share one engine; either one's changes render in the other. */
   function mountAudioControls(prefix: 'lobby' | 'hud'): void {
     new AudioControls(audio, {
@@ -277,6 +311,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
   let leaving = false;
   let restartInFlight = false;
   let endShown = false;
+  /** Esc menu intent (solo pause overlay, or co-op menu only). */
+  let menuOpen = false;
+  /** Latest snapshot `paused` flag: the server froze a solo run. */
+  let snapshotPaused = false;
+  /** Active (non-away) players in the latest snapshot; 1 means solo. */
+  let activePlayerCount = 0;
   let reconnecting = false;
   let reconnectStartedAt = 0;
   let reconnectTimer: number | null = null;
@@ -313,6 +353,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
         return;
       }
       game.pushSnapshot(message);
+      snapshotPaused = message.paused === true;
+      activePlayerCount = message.players.length;
       hud.setWeapon(game.stats.weaponId);
       for (const cueId of snapshotTracker.observe(message, dynamicMixInput)) {
         audio.playCue(cueId);
@@ -383,6 +425,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
       hud.setKills(localPlayer?.kills ?? 0);
       hud.setEmbers(localPlayer?.embers ?? 0, EMBER.carryCap);
       applyPhase(clock, message, localPlayer?.kills ?? 0, localPlayer?.revives ?? 0);
+      syncEscMenu();
     },
     onShotEvent: (message) => game?.handleShotEvent(message),
     onChainArc: (message) => game?.handleChainArc(message),
@@ -664,6 +707,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setToast('');
     dawn.hide();
     victory.hide();
+    menuOpen = false;
+    snapshotPaused = false;
+    activePlayerCount = message.roster.filter((entry) => entry.away !== true).length;
+    syncEscMenu();
     hud.updateRoster(
       message.roster.map((entry, slot) => ({
         id: entry.id,
@@ -693,6 +740,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
         sendRevive: (targetId) => connection.sendRevive(targetId),
         sendHelpPing: () => connection.sendHelpPing(),
         sendStoke: (phase, charge) => connection.sendStoke(phase, charge),
+        onEscape: () => toggleEscMenu(),
+        onHidden: () => autoPauseSolo(),
       },
       options: {
         playerColors,
@@ -795,12 +844,65 @@ export function createApp(options: AppOptions = {}): AppHandle {
     }
   }
 
+  /** Renders the Esc menu from intent + the latest snapshot pause flag. */
+  function syncEscMenu(): void {
+    if (menu === null) {
+      return;
+    }
+    if (menuOpen || snapshotPaused) {
+      menu.show(snapshotPaused);
+    } else {
+      menu.hide();
+    }
+  }
+
+  function closeEscMenu(): void {
+    menuOpen = false;
+    if (snapshotPaused) {
+      connection.sendPause(false);
+    }
+    syncEscMenu();
+  }
+
+  /**
+   * Esc toggles the menu. Solo (exactly one active player) also sends pause
+   * intent, which the server gate either freezes or — in co-op — refuses;
+   * co-op Esc therefore opens the menu without ever pausing (FR-5).
+   */
+  function toggleEscMenu(): void {
+    if (!joined || endShown) {
+      return;
+    }
+    if (menuOpen || snapshotPaused) {
+      closeEscMenu();
+      return;
+    }
+    menuOpen = true;
+    if (activePlayerCount === 1) {
+      connection.sendPause(true);
+    }
+    syncEscMenu();
+  }
+
+  /** A hidden tab auto-pauses a solo run (FR-5); co-op is never paused. */
+  function autoPauseSolo(): void {
+    if (!joined || endShown || snapshotPaused || activePlayerCount !== 1) {
+      return;
+    }
+    menuOpen = true;
+    connection.sendPause(true);
+    syncEscMenu();
+  }
+
   /** Leaves in place; the server removes the player and closes the socket. */
   function leaveRoom(): void {
     if (!joined) {
       return;
     }
     leaving = true;
+    menuOpen = false;
+    snapshotPaused = false;
+    syncEscMenu();
     // Explicit leave forfeits the seat server-side; the token must not survive.
     clearReconnectToken();
     connection.sendLeave();
@@ -850,6 +952,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setToast('');
     dawn.hide();
     victory.hide();
+    menuOpen = false;
+    snapshotPaused = false;
+    syncEscMenu();
     disconnectOverlay.hidden = true;
   }
 
@@ -876,6 +981,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setToast('');
     dawn.hide();
     victory.hide();
+    menuOpen = false;
+    snapshotPaused = false;
+    syncEscMenu();
     lobby.clearError();
     lobby.setBusy(false);
     requireElement<HTMLInputElement>('#room-code').value = '';
@@ -1055,6 +1163,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setDash(session.getDashCooldownMs(performance.now()));
     syncAmmo(performance.now());
     refreshStoke(performance.now());
+    if (snapshotPaused) {
+      // A solo pause freezes the run; sending state would fight the freeze.
+      return;
+    }
     connection.sendState({
       playerId: id,
       x: local.x,

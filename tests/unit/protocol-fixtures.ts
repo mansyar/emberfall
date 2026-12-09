@@ -314,6 +314,7 @@ export interface RawSnapshotOptions {
   readonly bossAttackKind?: number;
   readonly preset?: 'ember' | 'blaze' | 'inferno';
   readonly presetByte?: number;
+  readonly paused?: boolean;
 }
 
 /** Builds a one-player snapshot frame whose ranges bypass the encoder. */
@@ -406,6 +407,7 @@ export function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
   writer.u8(
     options.presetByte ?? (options.preset === 'ember' ? 1 : options.preset === 'inferno' ? 3 : 2),
   );
+  writer.u8(options.paused ? 1 : 0); // v14 paused byte
 
   return writer.frame();
 }

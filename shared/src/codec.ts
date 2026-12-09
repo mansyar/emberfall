@@ -339,6 +339,7 @@ function payloadByteLength(message: ProtocolMessage): number {
         size += stringByteLength(entry.displayName, 'away displayName') + 2;
       }
       size += 1; // locked preset
+      size += 1; // paused (v14, always on the wire)
       return size;
     }
     case 'bossAttack':
@@ -423,6 +424,8 @@ function payloadByteLength(message: ProtocolMessage): number {
       return stringByteLength(message.playerId, 'playerId') + 2 + 4 * 2;
     case 'stoke':
       return 2;
+    case 'pause':
+      return 1;
     case 'flareFired':
       return 1 + 1 + 2 + 1;
     case 'error':
@@ -598,6 +601,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.string(entry.displayName);
       }
       writer.u8(lockedPresetByte(message.preset));
+      writer.u8(message.paused === true ? 1 : 0);
       return;
     case 'bossAttack':
       writer.u16(message.attackId);
@@ -727,6 +731,9 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
     case 'stoke':
       writer.u8(message.phase === 'start' ? 0 : 1);
       writer.u8(message.charge);
+      return;
+    case 'pause':
+      writer.u8(message.paused ? 1 : 0);
       return;
     case 'flareFired':
       writer.u8(message.charge);
@@ -896,8 +903,14 @@ function assertBooleanFields(message: ProtocolMessage): void {
   if (message.type === 'ready') {
     assertBooleanByte(message.ready, 'ready');
   }
+  if (message.type === 'pause') {
+    assertBooleanByte(message.paused, 'paused');
+  }
   if (message.type === 'snapshot') {
     assertBooleanByte(message.ended, 'ended');
+    if (message.paused !== undefined) {
+      assertBooleanByte(message.paused, 'paused');
+    }
     for (const player of message.players) {
       assertBooleanByte(player.downed, 'player downed');
       if (player.aura !== undefined) {
@@ -1628,6 +1641,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         away.push({ id: reader.string(), displayName: reader.string(), away: true });
       }
       const preset = reader.preset(false);
+      const paused = reader.booleanByte('paused');
       return {
         type: 'snapshot',
         tick,
@@ -1648,6 +1662,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         boss,
         away,
         ...(preset === undefined ? {} : { preset }),
+        ...(paused ? { paused } : {}),
       };
     }
     case MESSAGE_TAG.chainArc:
@@ -1782,6 +1797,8 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       const token = reader.string();
       return { type: 'runRestarted', ...(token === '' ? {} : { token }) };
     }
+    case MESSAGE_TAG.pause:
+      return { type: 'pause', paused: reader.booleanByte('paused') };
     case MESSAGE_TAG.stoke: {
       const phaseByte = reader.boundedU8(MAX_STOKE_PHASE, 'stoke phase');
       const charge = reader.boundedU8(MAX_CHARGE, 'stoke charge');

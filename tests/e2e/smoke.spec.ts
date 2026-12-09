@@ -279,3 +279,42 @@ test('creator difficulty preset locks for joiners and shows in the HUD', async (
     await guestContext.close();
   }
 });
+
+test('solo Esc opens the pause overlay and freezes the night clock', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+
+  try {
+    await page.goto('/?dev=1');
+    await page.getByLabel('Name').fill('Solo');
+    await page.getByRole('button', { name: 'Create room' }).click();
+    await expect(page.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#esc-menu')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#esc-menu-title')).toHaveText('Paused');
+    await expect(page.locator('#esc-menu-settings')).toBeAttached();
+    await expect(page.locator('#esc-menu-resume')).toBeVisible();
+    await expect(page.locator('#esc-menu-leave')).toBeVisible();
+
+    const frozenAt = (await debugState(page))?.remainingMs ?? Number.NaN;
+    expect(Number.isFinite(frozenAt)).toBe(true);
+    await page.waitForTimeout(600);
+    expect((await debugState(page))?.remainingMs).toBe(frozenAt);
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#esc-menu')).toBeHidden({ timeout: 10_000 });
+    await expect
+      .poll(async () => (await debugState(page))?.remainingMs ?? Number.POSITIVE_INFINITY, {
+        timeout: 10_000,
+      })
+      .toBeLessThan(frozenAt);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

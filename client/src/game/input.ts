@@ -37,12 +37,18 @@ export class KeyboardInput {
   private dashQueued = false;
   private interactHeld = false;
   private pingQueued = false;
+  private paused = false;
+  /** Fired on Escape keydown (also while paused, so Esc can resume). */
+  onEscape: (() => void) | null = null;
+  /** Fired when the document becomes hidden (tab/window switch). */
+  onHidden: (() => void) | null = null;
 
   constructor(target: Window) {
     this.target = target;
     target.addEventListener('keydown', this.handleKeyDown);
     target.addEventListener('keyup', this.handleKeyUp);
     target.addEventListener('blur', this.handleBlur);
+    target.document.addEventListener('visibilitychange', this.handleVisibility);
   }
 
   read(): MovementInput {
@@ -66,6 +72,17 @@ export class KeyboardInput {
     return this.interactHeld;
   }
 
+  /**
+   * Suppress gameplay input while the server reports a solo pause. Escape
+   * still reaches {@link onEscape} so the player can resume.
+   */
+  setPaused(paused: boolean): void {
+    this.paused = paused;
+    if (paused) {
+      this.handleBlur();
+    }
+  }
+
   /** True once per Q press; the game consumes it for the Help ping. */
   consumePing(): boolean {
     const queued = this.pingQueued;
@@ -74,7 +91,16 @@ export class KeyboardInput {
   }
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      this.onEscape?.();
+      return;
+    }
+
     if (isTextEntry(document.activeElement)) {
+      return;
+    }
+
+    if (this.paused) {
       return;
     }
 
@@ -127,9 +153,17 @@ export class KeyboardInput {
     this.pingQueued = false;
   };
 
+  private readonly handleVisibility = (): void => {
+    if (this.target.document.hidden) {
+      this.handleBlur();
+      this.onHidden?.();
+    }
+  };
+
   destroy(): void {
     this.target.removeEventListener('keydown', this.handleKeyDown);
     this.target.removeEventListener('keyup', this.handleKeyUp);
     this.target.removeEventListener('blur', this.handleBlur);
+    this.target.document.removeEventListener('visibilitychange', this.handleVisibility);
   }
 }

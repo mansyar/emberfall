@@ -24,9 +24,10 @@ import type { Vec2 } from './geometry';
  * per-entry flag on welcome rosters) and a fresh reconnect token on
  * `runRestarted`, so a restart re-scopes every seat's token. v13 adds the
  * room-creation difficulty preset (`join`, create-only) and carries the locked
- * preset on `welcome` and `snapshot`.
+ * preset on `welcome` and `snapshot`. v14 adds the solo `pause` intent
+ * (client → server, set semantics) and a trailing `paused` byte on `snapshot`.
  */
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -185,6 +186,7 @@ export const MESSAGE_TAG = {
   bossAttack: 27,
   chainArc: 28,
   bellPulse: 29,
+  pause: 30,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -373,6 +375,12 @@ export interface SnapshotMessage {
   readonly away?: readonly RosterEntry[];
   /** The room's locked difficulty preset; the server always sends it (v13). */
   readonly preset?: DifficultyPreset;
+  /**
+   * True while the server sim is frozen by the solo pause gate (v14). The byte
+   * is always on the wire; decoding a false byte omits the field, so fixtures
+   * that never pause stay unchanged.
+   */
+  readonly paused?: boolean;
 }
 
 /** Client → server: the active weapon fired; the server fans it out to the room. */
@@ -558,6 +566,16 @@ export interface LeaveMessage {
   readonly type: 'leave';
 }
 
+/**
+ * Client → server: solo pause intent (v14). Set semantics: `paused` states the
+ * desired state, never a toggle. The server accepts it only with exactly one
+ * active player; in co-op the request is ignored and the sim keeps running.
+ */
+export interface PauseMessage {
+  readonly type: 'pause';
+  readonly paused: boolean;
+}
+
 /** Server → everyone in the room: the run is back at night one. */
 export interface RunRestartedMessage {
   readonly type: 'runRestarted';
@@ -596,6 +614,7 @@ export type ClientMessage =
   | StokeMessage
   | RestartMessage
   | LeaveMessage
+  | PauseMessage
   | PingMessage
   | PongMessage;
 

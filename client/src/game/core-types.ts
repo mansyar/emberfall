@@ -34,6 +34,10 @@ export interface GameCallbacks {
   readonly sendHelpPing?: () => void;
   /** Edge-triggered dawn-flare channel: one start and one stop per hold. */
   readonly sendStoke?: (phase: 'start' | 'stop', charge: number) => void;
+  /** Esc pressed: the app toggles its menu (and solo pause intent). */
+  readonly onEscape?: () => void;
+  /** The tab/window became hidden: the app auto-pauses a solo run. */
+  readonly onHidden?: () => void;
 }
 
 /** Narrow audio surface the game needs; `AudioEngine` satisfies it structurally. */

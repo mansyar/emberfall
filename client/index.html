@@ -375,6 +375,36 @@
             </div>
 
             <div
+              class="hud-overlay hud-overlay--ended"
+              id="esc-menu"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="esc-menu-title"
+              hidden
+            >
+              <div class="hud-overlay-panel pixel-panel pixel-panel--cool">
+                <p class="hud-overlay-title" id="esc-menu-title">Menu</p>
+                <div id="esc-menu-settings"></div>
+                <div class="hud-overlay-actions">
+                  <button
+                    class="button pixel-panel pixel-panel--compact"
+                    id="esc-menu-leave"
+                    type="button"
+                  >
+                    Leave
+                  </button>
+                  <button
+                    class="button button--primary pixel-panel pixel-panel--compact"
+                    id="esc-menu-resume"
+                    type="button"
+                  >
+                    Resume
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div
               class="dawn"
               id="dawn"
               role="dialog"
