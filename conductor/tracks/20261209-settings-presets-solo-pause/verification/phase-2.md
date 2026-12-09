@@ -66,12 +66,12 @@ Verification command from the brief (`bun run verify && bun run test:integration
 
 ## Primary Verification (independent re-run, 2026-12-09)
 
-Re-ran on head \99ea667\ after rebuilding the serve image from head (exit 0):
+Re-ran on head `99ea667` after rebuilding the serve image from head (exit 0):
 
 | Layer | Command | Exit | Summary |
 | --- | --- | --- | --- |
-| verify | \un run verify\ | 0 | green |
-| integration | \un run test:integration\ | 0 | 21 files, 153 tests passed |
-| e2e smoke | \un run test:e2e:smoke\ | 0 | smoke incl. solo Esc pause test + stoke passed |
+| verify | `bun run verify` | 0 | green |
+| integration | `bun run test:integration` | 0 | 21 files, 153 tests passed |
+| e2e smoke | `bun run test:e2e:smoke` | 0 | smoke incl. solo Esc pause test + stoke passed |
 
 Guard: ok, can_squash true. Deviations (index.html menu markup, connection/app-types sendPause plumbing, audio.spec solo-menu dismissal) are minimal and accepted. Phase commits squashed to one by primary.
