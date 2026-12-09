@@ -109,3 +109,9 @@ Base: `95f6f44` (Phase 1 verified)
    +arena byte +hazards count byte) and budget fixture gains `arenaId`.
 
 No `client/`, `content/`, GDD, or Conductor state files were modified.
+
+## Primary verification
+
+- Primary independently re-ran `bun run test:integration` at the reported head 9a6ce71 — 23 files, 174 passed. Phase guard: ok, can_squash true; outside-touches limited to the six deviation test files above.
+- Round-0 commits squashed into checkpoint `53d5893` (`feat(server): lock arena per room, generalize sim, add debris and thin-ice hazards`).
+- Design points accepted: protocol bump is v15→v16 (base already shipped 15; spec wording predates v15 — FR-11 doc-sync in Phase 4 records this); tolerant join-byte decode per AC-2; hazard contacts use sentinel enemyId 0 with client rendering delegated to Phase 3; dev.ts keeps extent-only CAMPSITE clamps (all arenas 1280×720).

@@ -34,19 +34,22 @@
 - **Covers:** FR-2, FR-3, FR-4, FR-7, FR-8, FR-9 (server), AC-2, AC-3, AC-4, AC-5
 - **Touches:** `shared/src/**`, `server/src/**`, `tests/integration/**`
 - **Verification:** `bun run test:integration`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 53d5893
+- **Evidence:** conductor/tracks/20261209-arenas-chapel-frozen-pond/verification/phase-2.md
 
-- [ ] **P2.T1: Protocol `arenaId`** — covers: FR-2, FR-3
-  - [ ] **P2.T1.1: Add create-only optional `arenaId` (absent/unknown → campsite); carry locked arena on welcome + snapshot; additive protocol version bump (v14 → v15)**
-- [ ] **P2.T2: Server/sim generalization** — covers: FR-4
-  - [ ] **P2.T2.1: Thread the room arena through rooms/handlers into `World`; replace hardcoded `CAMPSITE` in movement collision, flow field, spawns, projectile blocking, fire, and boss edge entry**
-- [ ] **P2.T3: Hazard simulation** — covers: FR-7, FR-8, FR-9
-  - [ ] **P2.T3.1: Chapel debris cycle (18–22s, 3× 48px telegraphed circles near pillars, 20 dmg + slow via contact pipeline, enemy per-activation cap, bosses immune)**
-  - [ ] **P2.T3.2: Pond thin-ice cycle (3× 64px patches, crack 1.5s → open 3s at 5 dmg/s, enemy per-activation cap, bosses immune), seed-deterministic scheduling**
-  - [ ] **P2.T3.3: Encode hazard telegraph state (anchor, radius, phase/timing) into snapshots**
-- [ ] **P2.T4: Integration tests** — covers: AC-2, AC-3, AC-4, AC-5
-  - [ ] **P2.T4.1: Arena lock/fallback/joiner-convergence protocol tests**
-  - [ ] **P2.T4.2: Chapel blocking/spawn/flow tests; debris and thin-ice phase, damage, cap, boss-immunity, and same-seed determinism tests**
+- [x] **P2.T1: Protocol `arenaId`** — covers: FR-2, FR-3
+  - [x] **P2.T1.1: Add create-only optional `arenaId` (absent/unknown → campsite); carry locked arena on welcome + snapshot; additive protocol version bump (v14 → v15; implemented as v15 → v16 — base already shipped 15)**
+- [x] **P2.T2: Server/sim generalization** — covers: FR-4
+  - [x] **P2.T2.1: Thread the room arena through rooms/handlers into `World`; replace hardcoded `CAMPSITE` in movement collision, flow field, spawns, projectile blocking, fire, and boss edge entry**
+- [x] **P2.T3: Hazard simulation** — covers: FR-7, FR-8, FR-9
+  - [x] **P2.T3.1: Chapel debris cycle (18–22s, 3× 48px telegraphed circles near pillars, 20 dmg + slow via contact pipeline, enemy per-activation cap, bosses immune)**
+  - [x] **P2.T3.2: Pond thin-ice cycle (3× 64px patches, crack 1.5s → open 3s at 5 dmg/s, enemy per-activation cap, bosses immune), seed-deterministic scheduling**
+  - [x] **P2.T3.3: Encode hazard telegraph state (anchor, radius, phase/timing) into snapshots**
+- [x] **P2.T4: Integration tests** — covers: AC-2, AC-3, AC-4, AC-5
+  - [x] **P2.T4.1: Arena lock/fallback/joiner-convergence protocol tests**
+  - [x] **P2.T4.2: Chapel blocking/spawn/flow tests; debris and thin-ice phase, damage, cap, boss-immunity, and same-seed determinism tests**
 
 <!--
 The primary appends after acceptance:
