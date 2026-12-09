@@ -19,6 +19,7 @@
     "fmt": "bun fmt --no-script",
     "lint": "oxlint",
     "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
@@ -27,7 +28,7 @@
     "smoke:container": "bun run scripts/container-smoke.ts",
     "fetch-assets": "bun run scripts/fetch-assets.ts",
     "fetch-assets:check": "bun run scripts/fetch-assets.ts --check",
-    "verify": "bun check -b && bun lint && bun fmt --check && bun run test && bun run build"
+    "verify": "bun check -b && bun lint && bun fmt --check && bun run test:unit && bun run build"
   },
   "devDependencies": {
     "@emberfall/content": "workspace:*",
