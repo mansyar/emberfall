@@ -8,7 +8,14 @@
  * Time is always passed in as `nowMs`; this module never reads the clock, which
  * keeps the sweep deterministic under test.
  */
-import { MAX_DISPLAY_NAME_LENGTH, MAX_PLAYERS, ROOM_CODE_LENGTH } from '@emberfall/shared';
+import {
+  DEFAULT_DIFFICULTY_PRESET,
+  MAX_DISPLAY_NAME_LENGTH,
+  MAX_PLAYERS,
+  ROOM_CODE_LENGTH,
+  isDifficultyPreset,
+  type DifficultyPreset,
+} from '@emberfall/shared';
 
 /** Contract values re-exported for existing importers; declared in `@emberfall/shared`. */
 export { MAX_DISPLAY_NAME_LENGTH, ROOM_CODE_LENGTH };
@@ -33,6 +40,8 @@ export interface RoomPlayer {
 
 export interface Room {
   readonly code: string;
+  /** Difficulty preset locked at creation; inherited by joiners and restarts. */
+  readonly preset: DifficultyPreset;
   /** Insertion order is join order, which is the roster order clients see. */
   readonly players: Map<string, RoomPlayer>;
   /** Wall-clock ms when the last player left, or null while someone is present. */
@@ -119,7 +128,13 @@ export class RoomRegistry {
   createRoom(
     displayName: string,
     playerId: string,
+    preset: DifficultyPreset = DEFAULT_DIFFICULTY_PRESET,
   ): { readonly room: Room; readonly player: RoomPlayer } {
+    if (!isDifficultyPreset(preset)) {
+      throw new Error(
+        `Unknown difficulty preset ${String(preset)}; expected ember, blaze, or inferno`,
+      );
+    }
     for (let attempt = 0; attempt < ROOM_CODE_ATTEMPTS; attempt += 1) {
       const code = randomRoomCode();
       if (this.rooms.has(code)) {
@@ -127,7 +142,12 @@ export class RoomRegistry {
       }
 
       const player = createPlayer(playerId, displayName);
-      const room: Room = { code, players: new Map([[playerId, player]]), emptySinceMs: null };
+      const room: Room = {
+        code,
+        preset,
+        players: new Map([[playerId, player]]),
+        emptySinceMs: null,
+      };
       this.rooms.set(code, room);
       return { room, player };
     }

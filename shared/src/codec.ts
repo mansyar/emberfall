@@ -16,6 +16,7 @@ import {
   BOSS_ATTACK_KIND,
   BOSS_PHASE,
   BOSS_STATE,
+  DEFAULT_DIFFICULTY_PRESET,
   ENEMY_STATUS_FLAG,
   MAX_BOSS_HP,
   MAX_CHAIN_ARC_POINTS,
@@ -30,11 +31,13 @@ import {
   MESSAGE_TAG,
   MIN_WEAPON_WIRE_ID,
   PROTOCOL_VERSION,
+  isDifficultyPreset,
   SNAPSHOT_PLAYER_FLAG,
   type BossPhase,
   type BossState,
   type BossAttackKind,
   type CardOffer,
+  type DifficultyPreset,
   type ChainArcMessage,
   type DecodeResult,
   type LoadoutCard,
@@ -93,6 +96,28 @@ class DecodeError extends Error {
 
 function assertNever(message: never): never {
   throw new Error(`Unhandled protocol message: ${String(message)}`);
+}
+
+/** Wire preset byte: 0 absent (join only), then 1/2/3 for ember/blaze/inferno. */
+const PRESET_BYTE: Readonly<Record<DifficultyPreset, number>> = {
+  ember: 1,
+  blaze: 2,
+  inferno: 3,
+};
+
+function presetByte(preset: DifficultyPreset | undefined, field: string): number {
+  if (preset === undefined) {
+    throw new Error(`${field} preset must be a known difficulty preset`);
+  }
+  if (!isDifficultyPreset(preset)) {
+    throw new Error(`${field} preset must be ember, blaze, or inferno, received ${String(preset)}`);
+  }
+  return PRESET_BYTE[preset];
+}
+
+/** Encodes an optional welcome/snapshot preset; absent means Blaze (v13 default). */
+function lockedPresetByte(preset: DifficultyPreset | undefined): number {
+  return presetByte(preset ?? DEFAULT_DIFFICULTY_PRESET, 'locked');
 }
 
 function stringByteLength(value: string, field: string): number {
@@ -262,7 +287,8 @@ function payloadByteLength(message: ProtocolMessage): number {
         stringByteLength(message.displayName, 'displayName') +
         2 +
         stringByteLength(message.token ?? '', 'token') +
-        2
+        2 +
+        1 // create-only preset byte (0 absent)
       );
     case 'welcome': {
       assertPlayerCount(message.roster.length);
@@ -275,6 +301,7 @@ function payloadByteLength(message: ProtocolMessage): number {
         size += 1; // away flag
       }
       size += stringByteLength(message.token ?? '', 'token') + 2;
+      size += 1; // locked preset
       return size;
     }
     case 'state':
@@ -311,6 +338,7 @@ function payloadByteLength(message: ProtocolMessage): number {
         size += stringByteLength(entry.id, 'away id') + 2;
         size += stringByteLength(entry.displayName, 'away displayName') + 2;
       }
+      size += 1; // locked preset
       return size;
     }
     case 'bossAttack':
@@ -477,6 +505,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.string(message.roomCode);
       writer.string(message.displayName);
       writer.string(message.token ?? '');
+      writer.u8(message.preset === undefined ? 0 : presetByte(message.preset, 'join'));
       return;
     case 'welcome':
       writer.string(message.playerId);
@@ -488,6 +517,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.u8(entry.away === true ? 1 : 0);
       }
       writer.string(message.token ?? '');
+      writer.u8(lockedPresetByte(message.preset));
       return;
     case 'state':
       writer.string(message.playerId);
@@ -567,6 +597,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.string(entry.id);
         writer.string(entry.displayName);
       }
+      writer.u8(lockedPresetByte(message.preset));
       return;
     case 'bossAttack':
       writer.u16(message.attackId);
@@ -1124,6 +1155,31 @@ class Reader {
     return value === 1;
   }
 
+  /**
+   * Reads a difficulty preset byte (1 ember, 2 blaze, 3 inferno). Zero is an
+   * absent create preset on `join` only; on locked-preset fields it means Blaze
+   * for tolerance. Anything else is a bad payload.
+   */
+  preset(allowAbsent: boolean): DifficultyPreset | undefined {
+    const value = this.u8();
+    if (value === 1) {
+      return 'ember';
+    }
+    if (value === 2 || (value === 0 && !allowAbsent)) {
+      return 'blaze';
+    }
+    if (value === 3) {
+      return 'inferno';
+    }
+    if (value === 0 && allowAbsent) {
+      return undefined;
+    }
+    throw new DecodeError(
+      'invalid_payload',
+      `preset must be ember, blaze, or inferno, received ${value}`,
+    );
+  }
+
   /** Reads a status bitmask; bits outside ENEMY_STATUS_FLAG are reserved. */
   statusFlags(): number {
     return this.u8() & (ENEMY_STATUS_FLAG.burning | ENEMY_STATUS_FLAG.slowed);
@@ -1432,7 +1488,14 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       const roomCode = reader.string();
       const displayName = reader.string();
       const token = reader.string();
-      return { type: 'join', roomCode, displayName, ...(token === '' ? {} : { token }) };
+      const preset = reader.preset(true);
+      return {
+        type: 'join',
+        roomCode,
+        displayName,
+        ...(token === '' ? {} : { token }),
+        ...(preset === undefined ? {} : { preset }),
+      };
     }
     case MESSAGE_TAG.welcome: {
       const playerId = reader.string();
@@ -1446,7 +1509,15 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         roster.push({ id, displayName, ...(away ? { away: true } : {}) });
       }
       const token = reader.string();
-      return { type: 'welcome', playerId, roomCode, roster, ...(token === '' ? {} : { token }) };
+      const preset = reader.preset(false);
+      return {
+        type: 'welcome',
+        playerId,
+        roomCode,
+        roster,
+        ...(token === '' ? {} : { token }),
+        ...(preset === undefined ? {} : { preset }),
+      };
     }
     case MESSAGE_TAG.state:
       return {
@@ -1556,6 +1627,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       for (let index = 0; index < awayCount; index += 1) {
         away.push({ id: reader.string(), displayName: reader.string(), away: true });
       }
+      const preset = reader.preset(false);
       return {
         type: 'snapshot',
         tick,
@@ -1575,6 +1647,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         projectiles,
         boss,
         away,
+        ...(preset === undefined ? {} : { preset }),
       };
     }
     case MESSAGE_TAG.chainArc:

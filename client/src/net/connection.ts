@@ -13,6 +13,7 @@ import {
   type BossAttackMessage,
   type ChainArcMessage,
   type ClientMessage,
+  type DifficultyPreset,
   type EnemyContactMessage,
   type ErrorMessage,
   type FlareFiredMessage,
@@ -144,11 +145,17 @@ export class GameConnection {
    * An absent token is encoded as no field so a fresh join never carries a
    * stale one (v11 protocol).
    */
-  sendJoin(displayName: string, roomCode: string, token?: string): void {
-    const message: JoinMessage =
-      token === undefined || token === ''
-        ? { type: 'join', displayName, roomCode }
-        : { type: 'join', displayName, roomCode, token };
+  sendJoin(displayName: string, roomCode: string, token?: string, preset?: DifficultyPreset): void {
+    const creating = roomCode.trim() === '' && (token === undefined || token === '');
+    const message: JoinMessage = {
+      type: 'join',
+      displayName,
+      roomCode,
+      ...(token === undefined || token === '' ? {} : { token }),
+      // Create-only: a join by code (or token rejoin) never carries a preset,
+      // so the room's locked preset cannot be disturbed.
+      ...(creating && preset !== undefined ? { preset } : {}),
+    };
     this.send(message);
   }
 

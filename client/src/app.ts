@@ -6,10 +6,11 @@
  * calls the factory, and starts/stops the returned handle. Every collaborator
  * is injectable so a node-only unit test can drive the same handlers with fakes.
  */
-import { CAMPSITE, EMBER } from '@emberfall/content';
+import { EMBER, PRESETS } from '@emberfall/content';
 import {
   BASE_MAX_HP,
   NIGHT_PHASE,
+  type DifficultyPreset,
   type ErrorMessage,
   type RosterEntry,
   type RunRestartedMessage,
@@ -154,6 +155,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     rosterList: requireElement<HTMLElement>('#roster-list'),
     rosterCount: requireElement<HTMLElement>('#roster-count'),
     roomCode: requireElement<HTMLElement>('#room-code-display'),
+    preset: lookup<HTMLElement>('#hud-preset') ?? undefined,
     ping: requireElement<HTMLElement>('#hud-ping'),
     status: requireElement<HTMLElement>('#hud-status'),
     fireFill: requireElement<HTMLElement>('#fire-fill'),
@@ -210,6 +212,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
       codeInput: requireElement<HTMLInputElement>('#room-code'),
       error: requireElement<HTMLElement>('#lobby-error'),
       createButton: requireElement<HTMLButtonElement>('#create-room'),
+      presetSelect: lookup<HTMLSelectElement>('#difficulty-preset') ?? undefined,
       joinButton: requireElement<HTMLButtonElement>('#join-room'),
     },
     requestJoin,
@@ -266,6 +269,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
   let playerId: string | null = null;
   const playerColors = createPlayerColors();
   let pendingJoin: JoinRequest | null = null;
+  /** Locked preset from the latest welcome/snapshot; summaries keep showing it. */
+  let currentPreset: DifficultyPreset | undefined = undefined;
   /** Kept across welcomes so a drop can rejoin with the same name and code. */
   let lastJoin: JoinRequest | null = null;
   let joined = false;
@@ -294,7 +299,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
         return;
       }
       if (pendingJoin !== null) {
-        connection.sendJoin(pendingJoin.displayName, pendingJoin.roomCode);
+        connection.sendJoin(
+          pendingJoin.displayName,
+          pendingJoin.roomCode,
+          undefined,
+          pendingJoin.preset,
+        );
       }
     },
     onWelcome: handleWelcome,
@@ -345,6 +355,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
       );
 
       const localPlayer = message.players.find((player) => player.id === playerId);
+      if (message.preset !== undefined) {
+        currentPreset = message.preset;
+      }
+      hud.setPreset(currentPreset);
       hud.setFire(message.fireHp, message.fireMaxHp);
       hud.setBoss(message.boss);
       hud.setNight(clock.night, clock.remainingMs);
@@ -532,7 +546,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
     kills: number,
     revives: number,
   ): void {
-    const summary = { night: clock.night, kills, revives };
+    const summary = {
+      night: clock.night,
+      kills,
+      revives,
+      preset: message.preset ?? currentPreset,
+    };
     const ended = clock.phase === NIGHT_PHASE.victory || clock.phase === NIGHT_PHASE.defeat;
     if (ended && !endShown) {
       // A fresh end state is a new chance to press Restart; the run's token
@@ -619,8 +638,11 @@ export function createApp(options: AppOptions = {}): AppHandle {
     }
 
     hud.setRoomCode(message.roomCode);
+    currentPreset = message.preset;
+    hud.setPreset(currentPreset);
     hud.setStatus('');
-    hud.setFire(CAMPSITE.fire.hp, CAMPSITE.fire.hp);
+    const welcomeFireHp = PRESETS[currentPreset ?? 'blaze'].fireHp;
+    hud.setFire(welcomeFireHp, welcomeFireHp);
     hud.setSelfHp(BASE_MAX_HP, BASE_MAX_HP, false);
     hud.setEnemyCount(0);
     hud.setKills(0);
@@ -633,7 +655,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
     hud.setStokeGauge(0);
     hud.setStokePrompt(false);
-    hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
+    hud.setEnded(false, PRESETS[currentPreset ?? 'blaze'].fireHp, {
+      night: 1,
+      kills: 0,
+      revives: 0,
+      preset: currentPreset,
+    });
     hud.setToast('');
     dawn.hide();
     victory.hide();
@@ -801,7 +828,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
     endShown = false;
     setEndActionsBusy(false);
     hud.setStatus('');
-    hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
+    hud.setEnded(false, PRESETS[currentPreset ?? 'blaze'].fireHp, {
+      night: 1,
+      kills: 0,
+      revives: 0,
+      preset: currentPreset,
+    });
     hud.setDowned(false);
     hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
     hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
@@ -832,6 +864,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     lobbySection.hidden = false;
     gameSection.hidden = true;
     disconnectOverlay.hidden = true;
+    currentPreset = undefined;
     hud.setRoomCode('');
     hud.setStatus('');
     hud.setBoss(null);

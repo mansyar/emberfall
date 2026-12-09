@@ -3,7 +3,7 @@
  * dash, firing, regeneration, and projectile advancement. The client owns this
  * state (GDD §16) and reports shots/hits back to the server.
  */
-import { CAMPSITE, STOKE } from '@emberfall/content';
+import { CAMPSITE, STOKE, presetSettings } from '@emberfall/content';
 import { DASH_SPEED, isInsideLight, NIGHT_PHASE } from '@emberfall/shared';
 import type { FollowCamera } from '../render/camera';
 
@@ -67,6 +67,7 @@ export class SimulationController {
         partySize: self.latestPlayers.length,
         lastEmber,
         reviveSpeedPct: self.stats.reviveSpeedPct,
+        presetReviveRateMultiplier: presetSettings(self.preset).reviveRateMultiplier,
       },
       deltaMS,
     );

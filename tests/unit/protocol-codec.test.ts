@@ -72,6 +72,7 @@ describe('protocol codec', () => {
         type: 'welcome',
         playerId: 'p1',
         roomCode: 'K7QP',
+        preset: 'blaze',
         roster: [],
       };
       const emptySnapshot: SnapshotMessage = {
@@ -80,6 +81,7 @@ describe('protocol codec', () => {
         serverTimeMs: 0,
         boss: null,
         roomCode: 'K7QP',
+        preset: 'blaze',
         night: 1,
         phase: NIGHT_PHASE.dawn,
         remainingMs: 0,

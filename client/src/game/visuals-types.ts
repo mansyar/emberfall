@@ -8,6 +8,7 @@
  * ripple into simulation type modules. Depends on `core-types.ts`.
  */
 import type {
+  DifficultyPreset,
   Loadout,
   PlayerStats,
   RosterEntry,
@@ -232,6 +233,8 @@ export interface GameInternals {
   lastCarriedEmbers: number;
   lightRadiusPx: number;
   night: number;
+  /** Locked difficulty preset from the latest snapshot; drives revive rate. */
+  preset: DifficultyPreset;
   phase: number;
   remainingMs: number;
   loadout: Loadout;

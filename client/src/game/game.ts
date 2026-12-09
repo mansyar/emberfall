@@ -9,6 +9,7 @@
 import { CAMPSITE, PISTOL } from '@emberfall/content';
 import type {
   BellPulseMessage,
+  DifficultyPreset,
   BossAttackMessage,
   ChainArcMessage,
   EnemyContactMessage,
@@ -183,6 +184,7 @@ export class Game implements GameInternals {
   lastCarriedEmbers = 0;
   lightRadiusPx = 0;
   night = 0;
+  preset: DifficultyPreset = 'blaze';
   phase: number = NIGHT_PHASE.night;
   remainingMs = 0;
   loadout: Loadout = {};

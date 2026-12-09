@@ -3,6 +3,8 @@
  * and the room code as the shareable seed. Copy confirms visibly and falls back
  * to a selectable line when the clipboard is unavailable.
  */
+import type { DifficultyPreset } from '@emberfall/shared';
+
 import { formatSummary } from './hud';
 
 export interface VictoryElements {
@@ -17,6 +19,8 @@ export interface VictorySummary {
   readonly kills: number;
   readonly revives: number;
   readonly seed: string;
+  /** Locked difficulty preset, shown in the victory summary when known. */
+  readonly preset?: DifficultyPreset;
 }
 
 export class VictoryOverlay {
@@ -31,7 +35,7 @@ export class VictoryOverlay {
   show(summary: VictorySummary): void {
     // Snapshots arrive 20×/s; only re-render when the summary changes so the
     // `Copied` confirmation is not wiped immediately.
-    const signature = `${summary.night}:${summary.kills}:${summary.revives}:${summary.seed}`;
+    const signature = `${summary.night}:${summary.kills}:${summary.revives}:${summary.seed}:${summary.preset ?? ''}`;
     if (!this.elements.container.hidden && signature === this.signature) {
       return;
     }

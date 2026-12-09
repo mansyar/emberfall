@@ -10,7 +10,9 @@ import {
   PISTOL,
   SHADE,
   SIM,
+  presetSettings,
   type Boss,
+  type PresetSettings,
   type BossAttack,
 } from '@emberfall/content';
 import { MAX_EMBERS, NIGHT_PHASE, circleIntersectsRect, type Vec2 } from '@emberfall/shared';
@@ -86,6 +88,11 @@ export const REVIVE_STALE_REPORT_GRACE_MS = 1000;
 
 /** Maximum distance a burning death or Wildfire apply may jump, in pixels. */
 export const BURN_SPREAD_RANGE_PX = 120;
+
+/** The locked preset's tuning row for a world (Blaze when unset, as in older literals). */
+export function presetSettingsFor(world: WorldState): PresetSettings {
+  return presetSettings(world.preset);
+}
 
 /** True only while a burn is active; an expired or missing burn is not burning. */
 export function isBurning(burn: BurnState | null | undefined): burn is BurnState {

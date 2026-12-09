@@ -35,6 +35,7 @@ export const welcome: WelcomeMessage = {
   type: 'welcome',
   playerId: 'p1',
   roomCode: 'K7QP',
+  preset: 'blaze',
   roster: [
     { id: 'p1', displayName: 'Ada' },
     { id: 'p2', displayName: 'Bo' },
@@ -88,6 +89,7 @@ export const snapshot: SnapshotMessage = {
   projectiles: [{ id: 11, x: 500, y: 400, radius: 4 }],
   boss: null,
   away: [{ id: 'p9', displayName: 'Away Ada', away: true }],
+  preset: 'blaze',
 };
 export const shot: ShotMessage = {
   type: 'shot',
@@ -310,6 +312,8 @@ export interface RawSnapshotOptions {
   readonly bossShieldUp?: number;
   readonly bossStatusFlags?: number;
   readonly bossAttackKind?: number;
+  readonly preset?: 'ember' | 'blaze' | 'inferno';
+  readonly presetByte?: number;
 }
 
 /** Builds a one-player snapshot frame whose ranges bypass the encoder. */
@@ -399,6 +403,9 @@ export function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
   }
 
   writer.u8(0); // away count: decoder expects the trailing away list
+  writer.u8(
+    options.presetByte ?? (options.preset === 'ember' ? 1 : options.preset === 'inferno' ? 3 : 2),
+  );
 
   return writer.frame();
 }

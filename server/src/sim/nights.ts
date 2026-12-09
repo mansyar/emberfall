@@ -24,6 +24,7 @@ import {
   PULSE_POINTS_PER_PLAYER,
   REVIVE_STALE_REPORT_GRACE_MS,
   ensurePlayer,
+  presetSettingsFor,
 } from './world-helpers.ts';
 import { closeStokeChannel, flareTier, kindsClearedByTier, settleStoke } from './stoke.ts';
 import type { BossEntity, ChaseablePlayer, PlayerCombatState, WorldState } from './world-types.ts';
@@ -82,9 +83,16 @@ export function spendPulse(world: WorldState, players: Iterable<ChaseablePlayer>
   // While the Warden lives, its night spends only a fraction of its threat budget.
   const boss = world.boss;
   const pressurePct = boss === null ? 1 : (bossByKind(boss.kind)?.bossNightPressurePct ?? 1);
+  // Preset scaling applies to this pulse's fresh points only; carried points
+  // were already scaled when earned. Blaze (×1.0) spends exactly as before.
   let budget =
     world.carriedPoints +
-    Math.floor(pulsePoints * pressurePct * (1 + PULSE_POINTS_PER_PLAYER * (playerCount - 1)));
+    Math.floor(
+      pulsePoints *
+        pressurePct *
+        (1 + PULSE_POINTS_PER_PLAYER * (playerCount - 1)) *
+        presetSettingsFor(world).scalingMultiplier,
+    );
 
   const eligible = ENEMIES.filter((enemy) => enemy.firstNight <= world.night);
   while (budget > 0) {

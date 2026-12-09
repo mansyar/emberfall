@@ -1,3 +1,9 @@
+import {
+  DEFAULT_DIFFICULTY_PRESET,
+  isDifficultyPreset,
+  type DifficultyPreset,
+} from '@emberfall/shared';
+
 import type {
   EmberSettings,
   LightSettings,
@@ -107,3 +113,56 @@ export const REVIVE: ReviveSettings = {
   pingCooldownMs: 2000,
   pingTtlMs: 3000,
 };
+
+/** One difficulty preset's tuning row (GDD §14.3). Boss HP is never preset-scaled. */
+export interface PresetSettings {
+  /** Fire HP at run start and the cap dawn/ember healing runs to. */
+  readonly fireHp: number;
+  /** Light radius lost per night, in pixels. */
+  readonly lightShrinkPerNightPx: number;
+  /** Revive channel rate multiplier; Ember channels 20% faster. */
+  readonly reviveRateMultiplier: number;
+  /** Non-boss enemy HP and spawn-count scaling multiplier. */
+  readonly scalingMultiplier: number;
+}
+
+/**
+ * The preset table (GDD §14.3). Blaze is the pre-track tuning exactly: the
+ * campsite fire's 100 HP, `LIGHT`'s 5 px shrink, baseline revive, and ×1.0
+ * scaling. Spawn-count scaling applies to each pulse's fresh points; points
+ * carried over were already scaled when earned.
+ */
+export const PRESETS: Readonly<Record<DifficultyPreset, PresetSettings>> = {
+  ember: {
+    fireHp: 150,
+    lightShrinkPerNightPx: 3,
+    reviveRateMultiplier: 1.2,
+    scalingMultiplier: 0.85,
+  },
+  blaze: {
+    fireHp: 100,
+    lightShrinkPerNightPx: 5,
+    reviveRateMultiplier: 1,
+    scalingMultiplier: 1,
+  },
+  inferno: {
+    fireHp: 75,
+    lightShrinkPerNightPx: 8,
+    reviveRateMultiplier: 1,
+    scalingMultiplier: 1.2,
+  },
+};
+
+/** The preset a create with no preset (or an absent locked preset) resolves to. */
+export const DEFAULT_PRESET: DifficultyPreset = DEFAULT_DIFFICULTY_PRESET;
+
+/** Tuning for a preset, defaulting an absent value to Blaze and rejecting unknowns. */
+export function presetSettings(preset: DifficultyPreset | undefined): PresetSettings {
+  const resolved = preset ?? DEFAULT_PRESET;
+  if (!isDifficultyPreset(resolved)) {
+    throw new Error(
+      `Unknown difficulty preset ${String(resolved)}; expected ember, blaze, or inferno`,
+    );
+  }
+  return PRESETS[resolved];
+}

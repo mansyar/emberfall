@@ -243,3 +243,39 @@ test('two players share a room, see each other move, kill the same Shade, and se
     await contextB.close();
   }
 });
+
+test('creator difficulty preset locks for joiners and shows in the HUD', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const creatorContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const guestContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const creator = await creatorContext.newPage();
+  const guest = await guestContext.newPage();
+  const pageErrors: string[] = [];
+  for (const page of [creator, guest]) {
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+  }
+
+  try {
+    await Promise.all([creator.goto('/?dev=1'), guest.goto('/?dev=1')]);
+
+    await creator.getByLabel('Name').fill('Aria');
+    await creator.locator('#difficulty-preset').selectOption('inferno');
+    await creator.getByRole('button', { name: 'Create room' }).click();
+    await expect(creator.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
+    await expect(creator.locator('#hud-preset')).toHaveText('Inferno');
+    await expect(creator.locator('#room-code-display')).toHaveText(/^[A-Z2-9]{4}$/);
+    const code = (await creator.locator('#room-code-display').textContent())?.trim() ?? '';
+
+    await guest.getByLabel('Name').fill('Bram');
+    await guest.locator('#room-code').fill(code);
+    await guest.getByRole('button', { name: 'Join room' }).click();
+    await expect(guest.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
+    await expect(guest.locator('#room-code-display')).toHaveText(code);
+    await expect(guest.locator('#hud-preset')).toHaveText('Inferno');
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await creatorContext.close();
+    await guestContext.close();
+  }
+});

@@ -259,6 +259,71 @@ describe('creating and joining rooms', () => {
   });
 });
 
+describe('difficulty presets', () => {
+  it('creates a room locked to the creator preset on welcome and snapshot', async () => {
+    const client = await connect();
+    client.send({ type: 'join', roomCode: '', displayName: 'Ada', preset: 'ember' });
+
+    const welcome = asWelcome(await client.waitForType('welcome'));
+    expect(welcome.preset).toBe('ember');
+
+    const snapshot = asSnapshot(await client.waitForType('snapshot'));
+    expect(snapshot.preset).toBe('ember');
+    expect(snapshot.fireMaxHp).toBe(150);
+  });
+
+  it('defaults a create with no preset to Blaze', async () => {
+    const { welcome } = await join('Ada');
+
+    expect(welcome.preset).toBe('blaze');
+  });
+
+  it('ignores a preset sent when joining by code', async () => {
+    const creator = await connect();
+    creator.send({ type: 'join', roomCode: '', displayName: 'Ada', preset: 'inferno' });
+    const created = asWelcome(await creator.waitForType('welcome'));
+    expect(created.preset).toBe('inferno');
+
+    const guest = await connect();
+    guest.send({
+      type: 'join',
+      roomCode: created.roomCode,
+      displayName: 'Bo',
+      preset: 'ember',
+    });
+    const welcomed = asWelcome(await guest.waitForType('welcome'));
+    expect(welcomed.preset).toBe('inferno');
+
+    const snapshot = asSnapshot(await guest.waitForType('snapshot'));
+    expect(snapshot.preset).toBe('inferno');
+    expect(snapshot.fireMaxHp).toBe(75);
+  });
+
+  it('rejects an unknown preset byte and creates no room', async () => {
+    const writer = (value: string) => {
+      const encoded = new TextEncoder().encode(value);
+      return [encoded.length & 0xff, encoded.length >> 8, ...encoded];
+    };
+    const body = new Uint8Array([
+      PROTOCOL_VERSION,
+      MESSAGE_TAG.join,
+      ...writer(''),
+      ...writer('Ada'),
+      ...writer(''),
+      9,
+    ]);
+    const frame = new Uint8Array(4 + body.byteLength);
+    new DataView(frame.buffer).setUint32(0, body.byteLength, true);
+    frame.set(body, 4);
+
+    const client = await connect();
+    client.sendRaw(frame);
+    const error = asError(await client.waitForType('error'));
+    expect(error.code).toBe('invalid_payload');
+    expect(await readHealth()).toMatchObject({ rooms: 0, players: 0 });
+  });
+});
+
 describe('leaving a room', () => {
   it('broadcasts a smaller roster when a player disconnects', async () => {
     const first = await join('Ada');

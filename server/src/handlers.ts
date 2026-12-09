@@ -10,6 +10,7 @@ import {
   NIGHT_PHASE,
   decodeMessage,
   encodeMessage,
+  isDifficultyPreset,
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
@@ -93,7 +94,14 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
     }
 
     if (validation.roomCode === '') {
-      const { room } = ctx.registry.createRoom(validation.displayName, playerId);
+      // Create-only preset: an unknown value rejects the create (no room), an
+      // absent one defaults to Blaze in the registry. A preset on join-by-code
+      // below is ignored — the room's locked preset wins.
+      if (message.preset !== undefined && !isDifficultyPreset(message.preset)) {
+        ctx.sendError(socket, 'invalid_preset', 'Choose Ember, Blaze, or Inferno for a new room.');
+        return;
+      }
+      const { room } = ctx.registry.createRoom(validation.displayName, playerId, message.preset);
       const world = ctx.worldFor(room);
       ensurePlayer(world, playerId);
       startCombat(world, room.players.values());

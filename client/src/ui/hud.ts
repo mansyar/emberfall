@@ -4,7 +4,7 @@
  * only when its visible state changes.
  */
 import { PISTOL, REVIVE, STOKE, weaponById } from '@emberfall/content';
-import { MAX_PLAYERS, type SnapshotBoss } from '@emberfall/shared';
+import { MAX_PLAYERS, type DifficultyPreset, type SnapshotBoss } from '@emberfall/shared';
 
 import { bossHudModel } from '../game/boss';
 import { playerColor } from '../game/player-color';
@@ -48,6 +48,8 @@ export interface HudElements {
   readonly rosterList: HTMLElement;
   readonly rosterCount: HTMLElement;
   readonly roomCode: HTMLElement;
+  /** Locked preset line under the room code; absent in older fixtures. */
+  readonly preset?: HTMLElement;
   readonly ping: HTMLElement;
   readonly status: HTMLElement;
   readonly fireFill: HTMLElement;
@@ -117,6 +119,24 @@ export interface RunSummary {
   readonly night: number;
   readonly kills: number;
   readonly revives: number;
+  /** Locked difficulty preset; shown in the end-of-run summary when known. */
+  readonly preset?: DifficultyPreset;
+}
+
+/** Player-facing preset name (GDD §14.3), capitalized for HUD/summary lines. */
+export function formatPresetName(preset: DifficultyPreset): string {
+  switch (preset) {
+    case 'ember':
+      return 'Ember';
+    case 'blaze':
+      return 'Blaze';
+    case 'inferno':
+      return 'Inferno';
+    default: {
+      const unhandled: never = preset;
+      throw new Error(`Unhandled difficulty preset: ${String(unhandled)}`);
+    }
+  }
 }
 
 function barWidth(hp: number, maxHp: number): string {
@@ -225,7 +245,8 @@ export function formatRevivePrompt(state: RevivePromptState): RevivePromptView {
 }
 
 export function formatSummary(summary: RunSummary): string {
-  return `Nights ${summary.night} · Kills ${summary.kills} · Revives ${summary.revives}`;
+  const preset = summary.preset === undefined ? '' : ` · ${formatPresetName(summary.preset)}`;
+  return `Nights ${summary.night} · Kills ${summary.kills} · Revives ${summary.revives}${preset}`;
 }
 
 export interface FlareResult {
@@ -517,6 +538,14 @@ export class Hud {
 
   setRoomCode(roomCode: string): void {
     this.elements.roomCode.textContent = roomCode;
+  }
+
+  /** The locked preset for this run; an absent value keeps the last shown name. */
+  setPreset(preset: DifficultyPreset | undefined): void {
+    if (preset === undefined || this.elements.preset === undefined) {
+      return;
+    }
+    this.elements.preset.textContent = formatPresetName(preset);
   }
 
   setPing(rttMs: number | null): void {

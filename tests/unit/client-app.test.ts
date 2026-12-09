@@ -132,6 +132,7 @@ function makeViews() {
       setStokeGauge: vi.fn(),
       setStokePrompt: vi.fn(),
       setRoomCode: vi.fn(),
+      setPreset: vi.fn(),
       setStatus: vi.fn(),
     },
     lobby: { setBusy: vi.fn(), showError: vi.fn(), clearError: vi.fn() },
@@ -334,7 +335,7 @@ describe('createApp', () => {
     expect(connection.connect).toHaveBeenCalledTimes(1);
 
     connection.handlers?.onOpen();
-    expect(connection.sendJoin).toHaveBeenCalledWith('Runner', 'EMBER');
+    expect(connection.sendJoin).toHaveBeenCalledWith('Runner', 'EMBER', undefined, undefined);
 
     connection.handlers?.onWelcome(welcome());
     expect(game.args?.playerId).toBe('p1');

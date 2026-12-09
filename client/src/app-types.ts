@@ -49,6 +49,7 @@ export type HudView = Pick<
   | 'setStokeGauge'
   | 'setStokePrompt'
   | 'setRoomCode'
+  | 'setPreset'
   | 'setStatus'
 >;
 

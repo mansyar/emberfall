@@ -46,7 +46,7 @@ export function roomPlayer(id: string, displayName: string, x = 120, y = 140): R
 
 export function makeContext(names: readonly [string, string][] = [['p1', 'Ada']]): DevContext {
   const world = createWorld(createRng(7), { seed: 'TEST' });
-  const room: Room = { code: 'TEST', players: new Map(), emptySinceMs: null };
+  const room: Room = { code: 'TEST', preset: 'blaze', players: new Map(), emptySinceMs: null };
 
   for (const [id, displayName] of names) {
     room.players.set(id, roomPlayer(id, displayName));

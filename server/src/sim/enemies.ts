@@ -32,6 +32,7 @@ import {
   killEnemy,
   livingPlayers,
   nearestPlayer,
+  presetSettingsFor,
 } from './world-helpers.ts';
 import type {
   ChaseablePlayer,
@@ -53,7 +54,9 @@ function createEnemy(
 ): EnemyState {
   const playerScale = 1 + ENEMY_HP_PER_PLAYER * Math.max(0, rosterSize - 1);
   const nightScale = 1 + ENEMY_HP_PER_NIGHT * (world.night - 1);
-  const hp = config.hp * nightScale * playerScale;
+  // Preset scaling covers every non-boss enemy (boss adds included); the boss
+  // entity itself is spawned from boss content and never scaled here.
+  const hp = config.hp * nightScale * playerScale * presetSettingsFor(world).scalingMultiplier;
 
   const enemy: EnemyState = {
     id: world.nextEnemyId,

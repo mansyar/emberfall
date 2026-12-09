@@ -51,6 +51,17 @@
             />
           </div>
 
+          <div class="lobby-field">
+            <label class="lobby-label" for="difficulty-preset">
+              Difficulty <span class="lobby-optional">(new room)</span>
+            </label>
+            <select class="lobby-input pixel-inset" id="difficulty-preset" name="preset">
+              <option value="ember">Ember</option>
+              <option value="blaze" selected>Blaze</option>
+              <option value="inferno">Inferno</option>
+            </select>
+          </div>
+
           <p class="lobby-hint">Leave the code empty to create a new room.</p>
 
           <div class="lobby-actions">
@@ -175,7 +186,7 @@
             </div>
 
             <div class="hud-room pixel-backing">
-              <p class="hud-room-label">Room</p>
+              <p class="hud-room-label">Room · <span id="hud-preset">Blaze</span></p>
               <p class="hud-room-code" id="room-code-display">----</p>
             </div>
 
