@@ -414,6 +414,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
         weaponId: wireIdFor(combat),
         shield: clampShield(combat.shield),
         aura: statsFor(combat.loadout, CARDS, combat.weaponId).auraRegenPerSecond > 0,
+        isHost: player.id === room.hostId,
       });
     }
 

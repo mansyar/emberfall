@@ -61,12 +61,13 @@ export const ENEMY_STATUS_FLAG = {
 
 /**
  * Bit positions in the one-byte snapshot-player flag field. Reusing the downed
- * byte keeps the frame layout (and PROTOCOL_VERSION) unchanged. Bits 2–7 are
+ * byte keeps the frame layout (and PROTOCOL_VERSION) unchanged. Bits 3–7 are
  * reserved.
  */
 export const SNAPSHOT_PLAYER_FLAG = {
   downed: 1 << 0,
   aura: 1 << 1,
+  host: 1 << 2,
 } as const;
 
 /** Chain arcs carry at most this many points, including the origin. */
@@ -265,6 +266,8 @@ export interface SnapshotPlayer {
   readonly shield: number;
   /** Whether this player owns Shared Warmth; packed into the downed byte. */
   readonly aura?: boolean;
+  /** Whether this player is the room's current host; packed into the downed byte. */
+  readonly isHost?: boolean;
 }
 
 /**

@@ -554,7 +554,8 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(player.hp);
         writer.u8(
           (player.downed ? SNAPSHOT_PLAYER_FLAG.downed : 0) |
-            (player.aura === true ? SNAPSHOT_PLAYER_FLAG.aura : 0),
+            (player.aura === true ? SNAPSHOT_PLAYER_FLAG.aura : 0) |
+            (player.isHost === true ? SNAPSHOT_PLAYER_FLAG.host : 0),
         );
         writer.u16(player.kills);
         writer.u8(player.embers);
@@ -915,6 +916,9 @@ function assertBooleanFields(message: ProtocolMessage): void {
       assertBooleanByte(player.downed, 'player downed');
       if (player.aura !== undefined) {
         assertBooleanByte(player.aura, 'player aura');
+      }
+      if (player.isHost !== undefined) {
+        assertBooleanByte(player.isHost, 'player isHost');
       }
     }
     for (const enemy of message.enemies) {
@@ -1566,11 +1570,12 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         const aim = reader.f32();
         const hp = readHp(reader, 'player hp');
         const playerFlags = reader.boundedU8(
-          SNAPSHOT_PLAYER_FLAG.downed | SNAPSHOT_PLAYER_FLAG.aura,
+          SNAPSHOT_PLAYER_FLAG.downed | SNAPSHOT_PLAYER_FLAG.aura | SNAPSHOT_PLAYER_FLAG.host,
           'player flags',
         );
         const downed = (playerFlags & SNAPSHOT_PLAYER_FLAG.downed) !== 0;
         const aura = (playerFlags & SNAPSHOT_PLAYER_FLAG.aura) !== 0;
+        const isHost = (playerFlags & SNAPSHOT_PLAYER_FLAG.host) !== 0;
         players.push({
           id,
           x,
@@ -1581,6 +1586,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           // Absent means false: fixtures and older senders omit the field, and
           // the bit carries no information about whether it was ever present.
           ...(aura ? { aura: true } : {}),
+          ...(isHost ? { isHost: true } : {}),
           kills: reader.u16(),
           embers: reader.carriedEmbers(),
           tag: reader.tagValue('player tag'),
