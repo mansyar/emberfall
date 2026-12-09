@@ -5,7 +5,7 @@
 - **Branch:** `t3/conductor-implement-settings-presets-solo-pause`
 - **Range:** `257069e4b61ddfdc49a60e1af36feb9713635fb7..26ec7e954b49cea4106a1eb8a74a90b0dcd5088b`
 - **Date:** `2026-12-09`
-- **Verdict:** `BLOCK`
+- **Verdict:** `PASS`
 
 ## Summary
 
@@ -113,7 +113,12 @@ All four phases verified with checkpoints and evidence; 57/57 tasks checked. Dev
 
 ## Debt
 
-- <none yet — F-1…F-6 assigned to Review Fixes phase R1>
+- <none — F-1…F-6 fixed in R1 (`dc53be8`, delta re-review confirmed each fixed with behavioral tests); F-7/F-8 (Low, from delta re-review) fixed in R2 fast path (`d26366b`)>
+
+### Round 2 delta findings (fixed in R2)
+
+- **F-7 — Blank interact label when heal leaves `interact` unbound** (`client/src/ui/hud.ts` `setControlsHint`, `client/src/app.ts` stoke prompt): prompts rendered "hold  beside you". Fixed with `|| 'your interact key'` fallback; test in `client-keybindings.test.ts`.
+- **F-8 — Co-op Esc could not open the menu during a dev pause** (`client/src/app.ts` `toggleEscMenu`): close-intent now gated like the force-show (`snapshotPaused && activePlayerCount === 1`); test in `client-app.test.ts`.
 
 ## Doc sync
 
@@ -124,3 +129,4 @@ All four phases verified with checkpoints and evidence; 57/57 tasks checked. Dev
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 1 | 1 | 4 | 0 |
+| 2 (delta re-review of R1) | PASS | 0 | 0 | 0 | 2 (F-7, F-8 new) | F-1…F-6 all fixed; F-7/F-8 fixed in R2 fast path, `bun run verify` exit 0 (1660 tests) |
