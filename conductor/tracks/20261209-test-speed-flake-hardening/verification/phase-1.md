@@ -100,3 +100,13 @@ to the failing test.
 - The final required verification command (`bun run test:integration`) passed
   on runs 1 and 3; run 2 was an extra load check, not a retry of a failed fix.
 - Commits: `c44d2a7` (config + test); evidence commit follows.
+
+## Primary verification
+
+- Guard `phase_guard.py --phase 1 --reported-commits c44d2a7,0668ecd`: `ok: true`, clean tree, no state/secret/touches violations, squashable.
+- Diff reviewed: `vitest.config.ts` (`maxWorkers` via `VITEST_MAX_WORKERS` fallback 4; unit 5s / integration 30s projects; coverage root unchanged) and `restart-leave.test.ts` (fixed 1200ms delay replaced by downed-flag condition wait, 12s budget, assertions unchanged). Semantically correct against server sim-clock grace (1000ms sim time).
+- Independently re-ran `bun run test:integration`: exit 0, 21 files / 153 tests, 22.02s.
+- Independently re-ran `bun run verify`: exit 0 (typecheck/lint/format/unit+integration/build).
+- Squashed c44d2a7+0668ecd to e5b08ef `test(config): Bound Vitest workers and harden integration timeouts`.
+- Known non-regression flake recorded by subagent: `dawn-cards` explicit 7000ms frame waits expired once under load (also failed in baseline). Deferred to Phase 4 gauntlet; if it recurs there, smallest load-sized wait fix will be scoped explicitly in the Phase 4 brief as a documented deviation.
+- AC-1/AC-2 gauntlets remain Phase 4-owned per plan.

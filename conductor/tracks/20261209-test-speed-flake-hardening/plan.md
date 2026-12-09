@@ -14,15 +14,18 @@
 - **Covers:** FR-1, FR-2, FR-3, AC-1, AC-2
 - **Touches:** `vitest.config.ts`, `tests/integration/restart-leave.test.ts`, `tests/integration/helpers.ts`, `conductor/tracks/20261209-test-speed-flake-hardening/verification/phase-1.md`
 - **Verification:** `bun run test:integration`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** e5b08ef
+- **Evidence:** `conductor/tracks/20261209-test-speed-flake-hardening/verification/phase-1.md`
 
-- [ ] **P1.T1: Record baseline timings and flake repro** — covers: FR-1
+- [x] **P1.T1: Record baseline timings and flake repro** — covers: FR-1
   - Time `bun run verify` and `bun run test:integration` on a clean tree; attempt one parallel-load reproduction (concurrent integration runs) and record which files time out. Write results to `verification/phase-1.md`.
-- [ ] **P1.T2: Bound Vitest workers via `VITEST_MAX_WORKERS`** — covers: FR-1
-  - [ ] **P1.T2.1: Invalid env values fall back to default 4** — non-integer/zero/negative `VITEST_MAX_WORKERS` parses to 4.
-- [ ] **P1.T3: Load-sized integration timeouts** — covers: FR-2
-  - [ ] **P1.T3.1: Confirm Vitest projects API live; fall back to single-config include-scoped settings if awkward** — unit keeps 5s default either way.
-- [ ] **P1.T4: Fix restart-leave grace race with condition waits** — covers: FR-3
+- [x] **P1.T2: Bound Vitest workers via `VITEST_MAX_WORKERS`** — covers: FR-1
+  - [x] **P1.T2.1: Invalid env values fall back to default 4** — non-integer/zero/negative `VITEST_MAX_WORKERS` parses to 4.
+- [x] **P1.T3: Load-sized integration timeouts** — covers: FR-2
+  - [x] **P1.T3.1: Confirm Vitest projects API live; fall back to single-config include-scoped settings if awkward** — unit keeps 5s default either way.
+- [x] **P1.T4: Fix restart-leave grace race with condition waits** — covers: FR-3
   - Replace the fixed wall-clock grace assertion with a wait on the downed-flag transition (generous budget); assertion semantics unchanged.
 
 ## Phase 2: Script Restructure and Workflow Docs
