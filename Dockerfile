@@ -29,6 +29,10 @@ COPY --from=build --chown=bun:bun /app/server/dist server/dist
 COPY --from=build --chown=bun:bun /app/client/dist client/dist
 COPY --chown=bun:bun package.json ./
 
+# The run-history store's default DATABASE_PATH is data/emberfall.sqlite;
+# the bun user must be able to create it on first boot.
+RUN mkdir -p data && chown bun:bun data
+
 USER bun
 
 EXPOSE 3000

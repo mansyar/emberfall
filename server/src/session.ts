@@ -322,6 +322,23 @@ export function clampShield(value: number | undefined): number {
  * context; patching it in place with overrides gives tests a fakeable seam
  * because every helper closes over this same object.
  */
+/**
+ * Open the run-history store, degrading to no persistence (with a loud
+ * warning) when the path is unusable — a bad `DATABASE_PATH` must never
+ * crash-loop the game server; records simply answer empty while it lasts.
+ */
+function openStoreOrNull(databasePath: string): RunStore | null {
+  try {
+    return openRunStore(databasePath);
+  } catch (error) {
+    console.error(
+      `Run-history store disabled (could not open "${databasePath}"); continuing without persistence:`,
+      error,
+    );
+    return null;
+  }
+}
+
 export function createSessionContext(options: SessionOptions = {}): SessionContext {
   // Per-room last-recorded run id: the in-memory half of exactly-once (the
   // store's INSERT OR IGNORE is the authority across restarts).
@@ -340,7 +357,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     store:
       options.databasePath === undefined || options.databasePath === ''
         ? null
-        : openRunStore(options.databasePath),
+        : openStoreOrNull(options.databasePath),
     send,
     sendError,
     sendWelcome,
