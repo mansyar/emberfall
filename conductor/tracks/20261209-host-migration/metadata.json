@@ -2,16 +2,16 @@
   "id": "20261209-host-migration",
   "title": "Host migration",
   "type": "feature",
-  "status": "new",
+  "status": "in_progress",
   "priority": "medium",
   "depends_on": [
     "20261209-reconnect-resync"
   ],
   "created_at": "2026-12-09T12:00:00+00:00",
-  "updated_at": "2026-12-09T12:00:00+00:00",
+  "updated_at": "2026-12-09T11:10:55+00:00",
   "spec": "spec.md",
   "plan": "plan.md",
-  "branch": "feat/20261209-host-migration",
+  "branch": "t3/complete-host-migration-track",
   "base_branch": "main",
   "base_sha": "49592a94b15dc9cf6a7513973c58da34ddd6c211",
   "progress": {

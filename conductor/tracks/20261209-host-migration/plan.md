@@ -1,6 +1,6 @@
 # Host migration (RM-23) — Implementation Plan
 
-> **Branch:** `feat/20261209-host-migration`
+> **Branch:** `t3/complete-host-migration-track`
 > **Base:** `main` @ `49592a94b15dc9cf6a7513973c58da34ddd6c211`
 >
 > Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.

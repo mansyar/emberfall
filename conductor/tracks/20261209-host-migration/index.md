@@ -6,7 +6,7 @@
 
 **Type:** `feature`
 **Priority:** `medium`
-**Branch:** `feat/20261209-host-migration`
+**Branch:** `t3/complete-host-migration-track`
 **Depends on:** `20261209-reconnect-resync` (RM-6)
 
 ## Artifacts
