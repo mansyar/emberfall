@@ -625,6 +625,7 @@ test('the four-player Gaunt snapshot stays under 2 KB (AC-3/NFR-1)', async () =>
       slowed: false,
     })),
     projectiles: [],
+    away: [],
     boss: {
       id: 1,
       kind: GAUNT.kind,
