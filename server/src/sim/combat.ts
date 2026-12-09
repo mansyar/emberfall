@@ -180,7 +180,9 @@ function applyResolvedDamage(
   }
 
   const weakPoint = boss !== null && boss.weakPointUntilMs > world.simTimeMs ? 2 : 1;
-  target.hp -= Math.min(damage * weakPoint, target.hp);
+  const applied = Math.max(0, Math.min(damage * weakPoint, target.hp));
+  target.hp -= applied;
+  shooter.damage = (shooter.damage ?? 0) + applied;
   const killed = target.hp <= 0;
   if (killed) {
     const lastPosition = { x: target.x, y: target.y };

@@ -315,6 +315,7 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
   if (!wasDowned && state.downed) {
     settleStoke(world, state);
     state.bleedoutMs = world.revive.bleedoutMs;
+    state.downs = (state.downs ?? 0) + 1;
   }
 
   const arena = arenaOf(world);

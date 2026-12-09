@@ -36,6 +36,19 @@ export interface PlayerCombatState {
   /** Sim time until which a stale down report is absorbed, 0 when inactive. */
   reviveGraceUntilMs: number;
   kills: number;
+  /**
+   * Total enemy HP this player has removed with accepted hits and their burn
+   * ticks, clamped to the HP actually removed per hit. Ambient damage (arena
+   * hazards, the dawn flare) credits nobody. Optional so older test literals
+   * stay valid; `ensurePlayer` always initializes it in the live simulation.
+   */
+  damage?: number;
+  /**
+   * Times this player has transitioned from alive to downed during the run.
+   * Optional so older test literals stay valid; `ensurePlayer` always
+   * initializes it in the live simulation.
+   */
+  downs?: number;
   /** Embers currently carried, never above `EMBER.carryCap`. */
   embers: number;
   /** Weighted kills since the last dropped ember. */
