@@ -61,7 +61,7 @@ pr:
   watch_timeout_minutes: 15
   merge_method: "merge"
 agents:
-  phase: "opencode:opencode/muse-ember-1.1-free"
+  phase: "opencode:opencode-go/muse-ember-1.1-free"
   reviewer: "inherit"
 tower:
   enabled: true
