@@ -3,9 +3,9 @@
 - **Track:** `20261209-host-migration`
 - **Type:** `feature`
 - **Branch:** `t3/complete-host-migration-track`
-- **Range:** `49592a94b15dc9cf6a7513973c58da34ddd6c211..a445634`
+- **Range:** `49592a94b15dc9cf6a7513973c58da34ddd6c211..8757d98`
 - **Date:** `2026-12-09`
-- **Verdict:** `BLOCK`
+- **Verdict:** `PASS`
 
 ## Summary
 
@@ -21,6 +21,13 @@ correct host while the host is away (FR-5) and promotion to an
 away-but-unexpired seat-holder, an explicit spec edge case, produces no
 badge or toast (FR-6). The AFK half of AC-4 is also only argued by absence
 of any AFK mechanism rather than behaviorally tested (F2, Medium).
+
+**Round 2 (delta re-review, `608a344..83d9576`): PASS.** Phase R1 resolved
+F1–F4: away roster entries (snapshot and welcome) now carry `isHost`
+(protocol v15), the server stamps it, and the client badges an away host
+and toasts promotion to an away seat-holder; idle-host retention and the
+hostless registry state are pinned by behavioral tests; the badge CSS is
+grouped. No new findings. See "Round 2" below.
 
 ## Verification
 
@@ -42,9 +49,9 @@ Freshness reuse: `verification/integrated.md` passed all required layers at
 | FR-1 | P1.T2 | `tests/integration/host-migration.test.ts` + `verification/phase-1.md` | covered |
 | FR-2 | P1.T3 | `tests/integration/host-migration.test.ts` (leave + expiry promotion) | covered |
 | FR-3 | P1.T3 | `tests/integration/host-migration.test.ts` (in-window keeps host; expired rejoin non-host) | covered |
-| FR-4 | P1.T3 | downed half `tests/integration/host-migration.test.ts:188`; AFK half has no test and no AFK mechanism exists — F2 | partial |
-| FR-5 | P1.T1 | integration + e2e late-joiner for active hosts; away-host case missing — F1 | partial |
-| FR-6 | P2.T1-T3 | `tests/unit/client-host.test.ts` + `tests/e2e/host.spec.ts`; promotion to an away seat-holder is silent — F1 | partial |
+| FR-4 | P1.T3, R1.T2 | downed half `tests/integration/host-migration.test.ts:188`; idle half R1 test `:311` (F2 resolved) | covered |
+| FR-5 | P1.T1, R1.T1 | integration + e2e late-joiner for active hosts; away-host flagged on snapshot + welcome rosters (F1 resolved) | covered |
+| FR-6 | P2.T1-T3, R1.T1 | `tests/unit/client-host.test.ts` + `tests/e2e/host.spec.ts`; away-host badge + promotion toast (F1 resolved) | covered |
 | FR-7 | P1.T3 | `tests/integration/host-migration.test.ts:207` + `server/src/rooms.ts:226-228` (weak intermediate assertion — F3) | covered |
 | NFR-1 | P1.T1-T3 | diff confined to shared/server/client metadata paths; `verification/integrated.md` | covered |
 | NFR-2 | P1.T1 | `shared/src/protocol.ts` + `codec.ts` flags bit; version convention — see F1 fix | covered |
@@ -52,8 +59,8 @@ Freshness reuse: `verification/integrated.md` passed all required layers at
 | AC-1 | P1.T4 | integration leave-promotion test | covered |
 | AC-2 | P1.T4 | integration window-keeps-host + rejoin test | covered |
 | AC-3 | P1.T4 | integration expiry-promotion + no-reclaim test | covered |
-| AC-4 | P1.T3, P1.T4 | downed half only; AFK half reasoning-only in `verification/phase-1.md:37` — F2 | partial |
-| AC-5 | P3.T1 | `tests/e2e/host.spec.ts` for active-host scenarios; away-host scenarios missing — F1 | partial |
+| AC-4 | P1.T3, P1.T4, R1.T2 | downed half + idle-host behavioral test (F2 resolved) | covered |
+| AC-5 | P3.T1, R1.T1 | `tests/e2e/host.spec.ts` active-host scenarios + R1 integration/unit away-host scenarios (F1 resolved) | covered |
 | AC-6 | P1.T4, P3.T2 | integration creator + last-leave tests; `verification/integrated.md` | covered |
 
 ## Findings
@@ -126,14 +133,28 @@ from code review.
 
 ## Debt
 
-- <none yet — F1-F4 routed to Review Fixes Phase R1>
+- <none — F1-F4 resolved in Review Fixes Phase R1 (checkpoint `83d9576`)>
 
 ## Doc sync
 
-`pending` — post-review sync after fixes (currently `none` in metadata: product-guidelines already describe D79 promotion; no product/tech-stack/README changes identified).
+`none` — post-review sync complete: `conductor/product-guidelines.md` already describes D79 host promotion; no product/tech-stack/README changes required (recorded in `verification/integrated.md` and metadata `doc_sync`).
+
+## Round 2
+
+Delta re-review of `608a344..83d9576` (fresh reviewer, round 2 of 2): **PASS**, no new findings.
+
+| Finding | Resolution | Evidence |
+| --- | --- | --- |
+| F1 (High) | resolved | `server/src/session.ts` stamps `isHost` on away + welcome rosters; `shared/src/codec.ts` away flags byte + welcome bitmask (protocol v15); client `[Host]` badge for away hosts and `detectHostChange` toasts away promotion. Tests: `tests/integration/host-migration.test.ts:237,272`, `tests/unit/protocol-codec.test.ts:111`, `tests/unit/client-host.test.ts:79-103` |
+| F2 (Medium) | resolved | Idle-host retention integration test `tests/integration/host-migration.test.ts:311` |
+| F3 (Low) | resolved | Hostless registry pin `tests/unit/reconnect-session.test.ts:228` |
+| F4 (Low) | resolved | Grouped badge CSS `client/src/styles/hud.css:322-333` |
+
+Verification freshness: orchestrator `bun run verify` exit 0 at the identical code tree; `verification/phase-R1.md` records integration (162 passed) and coverage (88.27% statements) at that head.
 
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | BLOCK | 0 | 1 | 1 | 2 | 0 |
+| 2 | PASS | 0 | 0 | 0 | 0 | 4 |
