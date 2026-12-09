@@ -14,9 +14,9 @@
   "base_sha": "4bd82c4092b87aa39f429ee17d1fd040a46fd62a",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 3,
+    "phases_verified": 4,
     "tasks_total": 20,
-    "tasks_done": 16,
+    "tasks_done": 20,
     "last_checkpoint": "d2acf2f test(e2e): Isolate smoke runner image per worktree"
   },
   "phases_verified": 3,

@@ -38,3 +38,9 @@ None. Conditional FLAKE-2 fix did not apply; no `conductor/workflow.md` change.
 ## Notes
 
 No product or test code changed in this phase; only the two evidence files were added. FLAKE-1 resolved (Phase 1) confirmed by the 10× loop; FLAKE-2 known transient and did not recur in nine full integration runs.
+
+## Primary verification
+
+- Guard: `phase_guard.py --phase 4 --reported-commits a5b1002` — clean tree, squashable; the `integrated.md` state-violation flag is a false positive (explicit Phase 4 Touches evidence file, same class as Phase 2 `workflow.md`), out-of-touches empty, no secret violations.
+- Primary independently re-ran `bun run verify && bun run test:integration && bun run test:coverage` on the squashed checkpoint `53e9a52`: exit 0 — 1507 unit tests, 153 integration tests (29.02s), 1660 coverage tests, 88.18/80.19/91.45/88.11% (gate 80 intact).
+- Squashed to `53e9a52` (`test(conductor): Record integrated verification for track 'Test speed and flake hardening'`); tree identical to the subagent's verified state.
