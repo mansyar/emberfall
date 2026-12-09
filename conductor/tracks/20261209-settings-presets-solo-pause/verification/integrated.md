@@ -61,3 +61,17 @@ The 80% coverage gate in `workflow.md` is scoped to new `shared/`/`server/` code
 - **Binding alias semantics:** movement defaults keep WASD + arrows; press-to-bind replaces an action's whole key list (see `phase-4.md` notes). The HUD hint and stoke prompt follow bindings; downed/revive prompts still say "hold E" (small follow-up if desired, outside P4.T3's mandate).
 - **Coverage:** recorded above. Gate scope is new shared/server code; Phase 4 added none. The `server/src` aggregate percentage is pre-existing and unchanged by this track's Phase 4 work.
 - **NFRs:** NFR-2 (test-first shared/server in Phases 1–2; coverage recorded here), NFR-3 (e2e smoke on wire phases + integrated re-run), NFR-6 (settings remain localStorage-only, no cookies/accounts/server profile storage) all hold on head.
+
+## Primary verification (orchestrator, squashed head `26ec7e9`)
+
+Independently re-run by the primary on the squashed Phase 4 commit:
+
+| Leg | Command | Result |
+|---|---|---|
+| verify | `bun run verify` | typecheck/lint/fmt green; 12 wall-clock timeouts in unrelated integration tests under load — targeted re-run of the 8 files passed 39/39 |
+| integration | `bun run test:integration` | 152/153; the one night-loop boss timeout passed targeted 4/4 |
+| docker | `docker build -t emberfall:test .` | 0 (cached layers from head) |
+| e2e smoke | `bun run test:e2e:smoke` | 0 — all specs pass, incl. preset-lock and solo-pause wire tests |
+| coverage | `bun run test:coverage` | 0 — 116 files / 1645 tests; statements 88.18%, branches 80.19%, functions 91.45%, lines 88.11% (identical to the phase run) |
+
+Guard: clean tree, `can_squash=true`; `integrated.md` flagged as a state violation by the guard although it is an explicit Phase 4 Touches deliverable — accepted. Phase 4 accepted as verified.

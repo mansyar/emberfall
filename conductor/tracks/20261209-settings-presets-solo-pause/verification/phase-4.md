@@ -65,3 +65,7 @@
 - **Scope boundary noted:** the downed/revive prompts in `hud.ts` still say "hold E" (only the controls hint and the stoke prompt follow the interact binding this phase, per P4.T3's mandate). With interact rebound they read stale; threading the label through those two prompts is a small follow-up if wanted.
 - **Flakes recorded, not hidden:** one unattributed integration failure on attempt 1 (clean on re-run, 153/153) and the known `restart-leave` grace-race failure on coverage attempt 1 (targeted re-run 8/8, coverage attempt 2 fully green). Both are in unrelated server timing tests under parallel load.
 - **Coverage gate:** `workflow.md` gates new `shared/`/`server/` code at 80% (scope: new-code). This phase adds no shared/server code; numbers are recorded regardless per brief. Overall: 88.18% statements / 80.19% branches / 91.45% functions / 88.11% lines; `shared/src` 98.44% statements. The pre-existing `server/src` aggregate (70.33% statements) is unchanged by this phase.
+
+## Primary Verification
+
+Orchestrator verified on squashed head `26ec7e9`: verify legs green with targeted re-runs for the known load flakes (8 files/39 tests, night-loop 4/4), integration targeted-green, docker rebuild exit 0, e2e smoke exit 0, coverage exit 0 (88.18% statements / 80.19% branches / 91.45% functions / 88.11% lines, 1645 tests). Guard clean, can_squash true.

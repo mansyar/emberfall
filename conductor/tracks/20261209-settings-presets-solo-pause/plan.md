@@ -15,6 +15,8 @@
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `shared/src/constants.ts`, `content/src/tuning.ts`, `content/src/index.ts`, `server/src/rooms.ts`, `server/src/session.ts`, `server/src/handlers.ts`, `server/src/broadcast.ts`, `server/src/sim/world.ts`, `server/src/sim/nights.ts`, `server/src/sim/enemies.ts`, `server/src/sim/world-helpers.ts`, `server/src/sim/revive.ts`, `client/src/app.ts`, `client/src/net/connection.ts`, `client/src/ui/lobby.ts`, `client/src/ui/hud.ts`, `client/src/ui/victory.ts`, `tests/unit/*.test.ts`, `tests/integration/*.test.ts`, `tests/e2e/*.spec.ts`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
 - **Status:** verified
+- **Checkpoint:** `26ec7e9` feat(settings): remappable key bindings, capture UI, HUD hint (protocol v14 unchanged)
+- **Evidence:** `verification/phase-4.md` (primary re-runs green; flakes targeted-pass) + `verification/integrated.md`
 - **Checkpoint:** `8252470` feat(presets): lock difficulty preset at room creation (protocol v13)
 - **Evidence:** `verification/phase-1.md` (primary independent re-run green: verify 0, integration 149/149, e2e smoke 0 on rebuilt image)
 
@@ -68,8 +70,10 @@
 - **Covers:** FR-7, FR-8, FR-10, AC-9, AC-10, AC-12
 - **Touches:** `client/src/settings/settings.ts`, `client/src/ui/settings.ts`, `client/src/ui/menu.ts`, `client/src/ui/audio-controls.ts`, `client/src/app.ts`, `client/src/game/feedback.ts`, `client/src/render/vfx.ts`, `client/src/render/actors.ts`, `client/src/styles/*.css`, `tests/unit/*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** verified
-- **Checkpoint:** `6bf1fc2` feat(settings): forgiving store, settings panel, shake/UI-scale/outlines (no protocol change)
+- **Status:** verified
+
+- **Checkpoint:** `6bf1fc2` feat(settings): forgiving store, settings panel, shake/UI-scale/outlines (no protocol change)
+
 - **Evidence:** `verification/phase-3.md` (primary independent re-run green: bun run verify exit 0)
 
 - [x] **P3.T1: Settings store** — covers: FR-7, AC-9
@@ -95,17 +99,17 @@
 - **Covers:** FR-9, AC-11, AC-12 (integrated), NFR-2, NFR-3
 - **Touches:** `client/src/game/input.ts`, `client/src/ui/settings.ts`, `client/src/ui/hud.ts`, `client/src/settings/settings.ts`, `client/src/app.ts`, `tests/unit/*.test.ts`, `conductor/tracks/20261209-settings-presets-solo-pause/verification/integrated.md`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke && bun run test:coverage`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Input binding-map refactor** — covers: FR-9, AC-11
-  - [ ] **P4.T1.1: Replace hardcoded keys with a binding map for move ×4, dash, interact, help-ping; fixed keys (Esc, mouse fire, dawn 1/2/3, dev backtick) unchanged**
-  - [ ] **P4.T1.2: Bindings load from the settings store and apply live without restarting input**
-- [ ] **P4.T2: Press-to-bind capture UI** — covers: FR-9, AC-11
-  - [ ] **P4.T2.1: Capture flow in Settings (press a key to bind; discrete presses only, auto-repeat ignored; Escape itself refused)**
-  - [ ] **P4.T2.2: Conflict rejected keeping old binding; Esc cancels capture without opening the menu**
-- [ ] **P4.T3: HUD hint reflects bindings** — covers: FR-9, AC-11
-  - [ ] **P4.T3.1: Controls hint renders current bindings and updates on rebind**
-- [ ] **P4.T4: Remap unit coverage** — covers: AC-11
-  - [ ] **P4.T4.1: Binding dispatch, conflict/cancel, and persistence round-trip tests**
-- [ ] **P4.T5: Integrated verification** — covers: NFR-2, NFR-3
-  - [ ] **P4.T5.1: Run full verification (verify, integration, e2e smoke, coverage) and record integrated evidence**
+- [x] **P4.T1: Input binding-map refactor** — covers: FR-9, AC-11
+  - [x] **P4.T1.1: Replace hardcoded keys with a binding map for move ×4, dash, interact, help-ping; fixed keys (Esc, mouse fire, dawn 1/2/3, dev backtick) unchanged**
+  - [x] **P4.T1.2: Bindings load from the settings store and apply live without restarting input**
+- [x] **P4.T2: Press-to-bind capture UI** — covers: FR-9, AC-11
+  - [x] **P4.T2.1: Capture flow in Settings (press a key to bind; discrete presses only, auto-repeat ignored; Escape itself refused)**
+  - [x] **P4.T2.2: Conflict rejected keeping old binding; Esc cancels capture without opening the menu**
+- [x] **P4.T3: HUD hint reflects bindings** — covers: FR-9, AC-11
+  - [x] **P4.T3.1: Controls hint renders current bindings and updates on rebind**
+- [x] **P4.T4: Remap unit coverage** — covers: AC-11
+  - [x] **P4.T4.1: Binding dispatch, conflict/cancel, and persistence round-trip tests**
+- [x] **P4.T5: Integrated verification** — covers: NFR-2, NFR-3
+  - [x] **P4.T5.1: Run full verification (verify, integration, e2e smoke, coverage) and record integrated evidence**
