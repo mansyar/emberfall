@@ -9,7 +9,7 @@ import {
   stepHazardMovement,
 } from '../../client/src/game/hazards';
 import { stepMovement, type MovementState } from '../../client/src/game/movement';
-import { hazardDrawParams } from '../../client/src/render/hazards';
+import { HazardVisual, hazardDrawParams, isSameHazard } from '../../client/src/render/hazards';
 import { LobbyForm, type JoinRequest } from '../../client/src/ui/lobby';
 import { Game } from '../../client/src/game/game';
 
@@ -189,6 +189,54 @@ describe('hazard sentinel contact radius', () => {
       damage: 10,
     });
     expect(apart.health.hp).toBe(100);
+  });
+});
+
+describe('hazard visual redraw caching', () => {
+  const debris = hazard({
+    kind: 'debris',
+    phase: 'telegraph',
+    xPx: 400,
+    yPx: 300,
+    radiusPx: 24,
+    phaseRemainingMs: 1500,
+  });
+
+  it('compares hazards by every drawn field', () => {
+    expect(isSameHazard(null, null)).toBe(true);
+    expect(isSameHazard(debris, null)).toBe(false);
+    expect(isSameHazard(null, debris)).toBe(false);
+    expect(isSameHazard(debris, { ...debris })).toBe(true);
+    expect(isSameHazard(debris, { ...debris, phaseRemainingMs: 1400 })).toBe(false);
+    expect(isSameHazard(debris, { ...debris, xPx: 401 })).toBe(false);
+    expect(isSameHazard(debris, { ...debris, radiusPx: 32 })).toBe(false);
+    expect(isSameHazard(debris, { ...debris, kind: 'thinIce' })).toBe(false);
+  });
+
+  it('does not redraw when the same snapshot hazard is set twice', () => {
+    const visual = new HazardVisual();
+    const graphics = (
+      visual as unknown as { graphics: { clear: () => unknown } }
+    ).graphics;
+    const clear = vi.spyOn(graphics, 'clear');
+
+    visual.setHazard(debris);
+    expect(clear).toHaveBeenCalledTimes(1);
+    expect(visual.currentHazard).toEqual(debris);
+
+    // The identical snapshot re-presented next frame reuses the drawing.
+    visual.setHazard({ ...debris });
+    expect(clear).toHaveBeenCalledTimes(1);
+
+    // A stepped phaseRemainingMs is a new drawing.
+    visual.setHazard({ ...debris, phaseRemainingMs: 1400 });
+    expect(clear).toHaveBeenCalledTimes(2);
+
+    // Hiding twice clears once.
+    visual.setHazard(null);
+    visual.setHazard(null);
+    expect(clear).toHaveBeenCalledTimes(3);
+    expect(visual.currentHazard).toBeNull();
   });
 });
 

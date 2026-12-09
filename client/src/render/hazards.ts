@@ -179,7 +179,29 @@ function drawThinIceOpen(graphics: Graphics, params: HazardDrawParams): void {
   graphics.stroke({ width: 2, color: COLOR_COLD_HIGHLIGHT, alpha: alpha * 0.8 });
 }
 
-/** One snapshot hazard, redrawn each frame from its draw parameters. */
+/**
+ * True when two snapshot hazards draw identically: same kind, phase,
+ * position, radius, and remaining phase time. `phaseRemainingMs` steps at
+ * snapshot cadence, so between snapshots this stays true frame after frame.
+ */
+export function isSameHazard(
+  a: SnapshotHazard | null,
+  b: SnapshotHazard | null,
+): boolean {
+  if (a === null || b === null) {
+    return a === b;
+  }
+  return (
+    a.kind === b.kind &&
+    a.phase === b.phase &&
+    a.xPx === b.xPx &&
+    a.yPx === b.yPx &&
+    a.radiusPx === b.radiusPx &&
+    a.phaseRemainingMs === b.phaseRemainingMs
+  );
+}
+
+/** One snapshot hazard, redrawn only when its drawn fields change. */
 export class HazardVisual {
   readonly container = new Container();
   private readonly graphics = new Graphics();
@@ -190,9 +212,13 @@ export class HazardVisual {
     this.container.visible = false;
   }
 
-  /** Replaces the drawn hazard; `null` hides the visual. */
+  /** Replaces the drawn hazard; `null` hides the visual. Unchanged hazards are not redrawn. */
   setHazard(hazard: SnapshotHazard | null): void {
-    this.hazard = hazard;
+    if (isSameHazard(this.hazard, hazard)) {
+      return;
+    }
+    // Store a copy so a caller mutating its object cannot alias our cache.
+    this.hazard = hazard === null ? null : { ...hazard };
     this.graphics.clear();
     if (hazard === null) {
       this.container.visible = false;

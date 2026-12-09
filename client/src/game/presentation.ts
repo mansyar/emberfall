@@ -191,10 +191,12 @@ export function updateAuraRings(self: GameInternals, nowMs: number): void {
 }
 
 /**
- * Redraws the pooled hazard telegraphs from the latest snapshot each frame,
- * so `phaseRemainingMs` motion (shrinking debris ring, growing cracks) stays
- * smooth between snapshots. The snapshot carries at most 3 hazards; the pool
- * grows to that count and surplus visuals are hidden, never leaked.
+ * Presents the pooled hazard telegraphs from the latest snapshot each frame.
+ * `HazardVisual.setHazard` caches the last drawn hazard and skips the redraw
+ * while it is unchanged, so `phaseRemainingMs` motion (shrinking debris ring,
+ * growing cracks) steps at snapshot cadence rather than being interpolated
+ * between snapshots. The snapshot carries at most 3 hazards; the pool grows
+ * to that count and surplus visuals are hidden, never leaked.
  */
 function updateHazardVisuals(self: GameInternals): void {
   const fx = fxOf(self);
