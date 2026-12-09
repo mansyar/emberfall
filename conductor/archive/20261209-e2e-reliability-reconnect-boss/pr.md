@@ -6,9 +6,9 @@ test-only track: adds a real-client e2e regression for the create-room drop → 
 
 - **ID:** `20261209-e2e-reliability-reconnect-boss`
 - **Type:** `chore`
-- **Spec:** [`conductor/tracks/20261209-e2e-reliability-reconnect-boss/spec.md`](conductor/tracks/20261209-e2e-reliability-reconnect-boss/spec.md)
-- **Plan:** [`conductor/tracks/20261209-e2e-reliability-reconnect-boss/plan.md`](conductor/tracks/20261209-e2e-reliability-reconnect-boss/plan.md)
-- **Review:** [`conductor/tracks/20261209-e2e-reliability-reconnect-boss/review.md`](conductor/tracks/20261209-e2e-reliability-reconnect-boss/review.md) (PASS WITH FINDINGS; fix round 1 complete)
+- **Spec:** [`conductor/archive/20261209-e2e-reliability-reconnect-boss/spec.md`](conductor/archive/20261209-e2e-reliability-reconnect-boss/spec.md)
+- **Plan:** [`conductor/archive/20261209-e2e-reliability-reconnect-boss/plan.md`](conductor/archive/20261209-e2e-reliability-reconnect-boss/plan.md)
+- **Review:** [`conductor/archive/20261209-e2e-reliability-reconnect-boss/review.md`](conductor/archive/20261209-e2e-reliability-reconnect-boss/review.md) (PASS WITH FINDINGS; fix round 1 complete)
 
 ## What happened
 

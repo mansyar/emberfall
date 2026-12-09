@@ -60,3 +60,4 @@ All findings addressed or dispositioned above. Verdict stands: **PASS WITH FINDI
 | Mutation re-run / full smoke | attested in phase evidence; CI confirmation pending on PR (F1) |
 | Review-fix round 1 (`65b7b04`, `890e28e`, `0120751`) | targeted spec + check/lint/fmt green; verify red only on known flakes |
 | Post-merge `origin/main` (`7d02be8`) | `bun run verify` green; reconnect spec green (5.6 s, fresh server) |
+| PR CI (run 48261307090, head `b3f5858`) | static/unit/docker pass, deploy skipped; docker smoke step **skipped** (wire-change gate: no `shared/`/`client/`/`server/` changes) — F1 boss-in-CI confirmation not exercised on this PR, remains the gate on the next wire-touching run |
