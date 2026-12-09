@@ -4,10 +4,16 @@
  * only when its visible state changes.
  */
 import { PISTOL, REVIVE, STOKE, weaponById } from '@emberfall/content';
-import { MAX_PLAYERS, type SnapshotBoss } from '@emberfall/shared';
+import { MAX_PLAYERS, type DifficultyPreset, type SnapshotBoss } from '@emberfall/shared';
 
 import { bossHudModel } from '../game/boss';
 import { playerColor } from '../game/player-color';
+import {
+  formatBindingKeys,
+  formatControlsHint,
+  healBindings,
+  type KeyBindings,
+} from '../settings/settings';
 import { formatClock, tagModifier, tagName } from './tags';
 
 export interface HudRosterEntry {
@@ -48,6 +54,8 @@ export interface HudElements {
   readonly rosterList: HTMLElement;
   readonly rosterCount: HTMLElement;
   readonly roomCode: HTMLElement;
+  /** Locked preset line under the room code; absent in older fixtures. */
+  readonly preset?: HTMLElement;
   readonly ping: HTMLElement;
   readonly status: HTMLElement;
   readonly fireFill: HTMLElement;
@@ -88,6 +96,8 @@ export interface HudElements {
   readonly endedTitle: HTMLElement;
   readonly endedSummary: HTMLElement;
   readonly endedRestart: HTMLButtonElement;
+  /** Controls hint line; absent in older fixtures (the static text then stays). */
+  readonly controlsHint?: HTMLElement;
 }
 
 export interface DownedState {
@@ -117,6 +127,24 @@ export interface RunSummary {
   readonly night: number;
   readonly kills: number;
   readonly revives: number;
+  /** Locked difficulty preset; shown in the end-of-run summary when known. */
+  readonly preset?: DifficultyPreset;
+}
+
+/** Player-facing preset name (GDD §14.3), capitalized for HUD/summary lines. */
+export function formatPresetName(preset: DifficultyPreset): string {
+  switch (preset) {
+    case 'ember':
+      return 'Ember';
+    case 'blaze':
+      return 'Blaze';
+    case 'inferno':
+      return 'Inferno';
+    default: {
+      const unhandled: never = preset;
+      throw new Error(`Unhandled difficulty preset: ${String(unhandled)}`);
+    }
+  }
 }
 
 function barWidth(hp: number, maxHp: number): string {
@@ -193,7 +221,7 @@ export function formatBleedout(ms: number): string {
   return `Bleedout ${(remainingMs / 1000).toFixed(1)}s`;
 }
 
-export function formatDownedState(state: DownedState): DownedView | null {
+export function formatDownedState(state: DownedState, interactKeyLabel = 'E'): DownedView | null {
   if (!state.downed) {
     return null;
   }
@@ -206,12 +234,15 @@ export function formatDownedState(state: DownedState): DownedView | null {
   }
   return {
     title: 'You are down',
-    text: 'An ally can revive you — hold E beside you.',
+    text: `An ally can revive you — hold ${interactKeyLabel} beside you.`,
     timer: formatBleedout(state.bleedoutMs),
   };
 }
 
-export function formatRevivePrompt(state: RevivePromptState): RevivePromptView {
+export function formatRevivePrompt(
+  state: RevivePromptState,
+  interactKeyLabel = 'E',
+): RevivePromptView {
   if (state.name === null) {
     return { text: '', visible: false };
   }
@@ -219,13 +250,14 @@ export function formatRevivePrompt(state: RevivePromptState): RevivePromptView {
     return { text: `Reviving ${state.name}`, visible: true };
   }
   if (state.ratio > 0) {
-    return { text: 'Revive interrupted — hold E', visible: true };
+    return { text: `Revive interrupted — hold ${interactKeyLabel}`, visible: true };
   }
-  return { text: `Hold E to revive ${state.name}`, visible: true };
+  return { text: `Hold ${interactKeyLabel} to revive ${state.name}`, visible: true };
 }
 
 export function formatSummary(summary: RunSummary): string {
-  return `Nights ${summary.night} · Kills ${summary.kills} · Revives ${summary.revives}`;
+  const preset = summary.preset === undefined ? '' : ` · ${formatPresetName(summary.preset)}`;
+  return `Nights ${summary.night} · Kills ${summary.kills} · Revives ${summary.revives}${preset}`;
 }
 
 export interface FlareResult {
@@ -247,18 +279,28 @@ export function formatFlareToast(result: FlareResult): string {
 
 export const DEFAULT_STOKE_PROMPT = 'Hold E to stoke the fire';
 
-/** Idle holds show the action; charging holds show the integer gauge. */
-export function formatStokePrompt(state: {
-  readonly charging: boolean;
-  readonly charge: number;
-}): string {
-  return state.charging ? `Stoking — ${state.charge}%` : DEFAULT_STOKE_PROMPT;
+/**
+ * Idle holds show the action; charging holds show the integer gauge. The key
+ * label follows the interact binding (FR-9) and defaults to the pre-remap `E`.
+ */
+export function formatStokePrompt(
+  state: {
+    readonly charging: boolean;
+    readonly charge: number;
+  },
+  interactKeyLabel = 'E',
+): string {
+  return state.charging
+    ? `Stoking — ${state.charge}%`
+    : `Hold ${interactKeyLabel} to stoke the fire`;
 }
 
 export class Hud {
   private readonly elements: HudElements;
 
   private rosterSignature = '';
+  /** Current interact key label for the downed/revive prompts (FR-9); `E` until hinted. */
+  private interactKeyLabel = 'E';
   private bossPresent = false;
   private ended = false;
   private endedFocusReturn: Element | null = null;
@@ -447,7 +489,7 @@ export class Hud {
 
   /** Refines the downed panel: wisp timer or the spectate-until-dawn copy. */
   setDownedState(state: DownedState): void {
-    const view = formatDownedState(state);
+    const view = formatDownedState(state, this.interactKeyLabel);
     if (view === null) {
       this.elements.downed.hidden = true;
       return;
@@ -461,9 +503,9 @@ export class Hud {
     this.elements.downed.hidden = this.ended;
   }
 
-  /** The hold-E prompt for the nearest downed ally, with its channel bar. */
+  /** The hold-interact prompt for the nearest downed ally, with its channel bar. */
   setRevivePrompt(state: RevivePromptState): void {
-    const view = formatRevivePrompt(state);
+    const view = formatRevivePrompt(state, this.interactKeyLabel);
     this.elements.promptText.textContent = view.text;
     this.elements.promptFill.style.setProperty('--meter-fill', barWidth(state.ratio, 1));
     this.elements.prompt.hidden = !view.visible || this.ended;
@@ -517,6 +559,28 @@ export class Hud {
 
   setRoomCode(roomCode: string): void {
     this.elements.roomCode.textContent = roomCode;
+  }
+
+  /** The locked preset for this run; an absent value keeps the last shown name. */
+  setPreset(preset: DifficultyPreset | undefined): void {
+    if (preset === undefined || this.elements.preset === undefined) {
+      return;
+    }
+    this.elements.preset.textContent = formatPresetName(preset);
+  }
+
+  /**
+   * Controls hint rendered from the current bindings; updates on rebind
+   * (FR-9). Also refreshes the interact label the downed/revive prompts use,
+   * so they follow a rebind live like the hint does.
+   */
+  setControlsHint(bindings: KeyBindings): void {
+    this.interactKeyLabel =
+      formatBindingKeys(healBindings(bindings).interact) || 'your interact key';
+    if (this.elements.controlsHint === undefined) {
+      return;
+    }
+    this.elements.controlsHint.textContent = formatControlsHint(bindings);
   }
 
   setPing(rttMs: number | null): void {

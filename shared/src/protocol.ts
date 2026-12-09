@@ -22,9 +22,12 @@ import type { Vec2 } from './geometry';
  * peers are rejected with `version_mismatch` rather than misreading frames.
  * v12 adds the explicitly away roster (a trailing snapshot list plus a
  * per-entry flag on welcome rosters) and a fresh reconnect token on
- * `runRestarted`, so a restart re-scopes every seat's token.
+ * `runRestarted`, so a restart re-scopes every seat's token. v13 adds the
+ * room-creation difficulty preset (`join`, create-only) and carries the locked
+ * preset on `welcome` and `snapshot`. v14 adds the solo `pause` intent
+ * (client → server, set semantics) and a trailing `paused` byte on `snapshot`.
  */
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 14;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -132,6 +135,26 @@ export const CARD_TAG = {
 
 export type CardTag = (typeof CARD_TAG)[keyof typeof CARD_TAG];
 
+/** Difficulty presets chosen by the room creator at creation (GDD §14.3). */
+export const DIFFICULTY_PRESET = {
+  ember: 'ember',
+  blaze: 'blaze',
+  inferno: 'inferno',
+} as const;
+
+export type DifficultyPreset = (typeof DIFFICULTY_PRESET)[keyof typeof DIFFICULTY_PRESET];
+
+/** Every valid preset, in picker order. */
+export const DIFFICULTY_PRESETS: readonly DifficultyPreset[] = ['ember', 'blaze', 'inferno'];
+
+/** A create with no preset, and any absent welcome/snapshot preset, means Blaze. */
+export const DEFAULT_DIFFICULTY_PRESET: DifficultyPreset = DIFFICULTY_PRESET.blaze;
+
+/** The schema/protocol boundary check for an untrusted preset value. */
+export function isDifficultyPreset(value: unknown): value is DifficultyPreset {
+  return value === 'ember' || value === 'blaze' || value === 'inferno';
+}
+
 /** One-byte type tags. They are never sent without the version byte before them. */
 export const MESSAGE_TAG = {
   join: 1,
@@ -163,6 +186,7 @@ export const MESSAGE_TAG = {
   bossAttack: 27,
   chainArc: 28,
   bellPulse: 29,
+  pause: 30,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -182,6 +206,12 @@ export interface JoinMessage {
   readonly displayName: string;
   /** Absent for a new seat; a rejoin supplies the token from its last welcome. */
   readonly token?: string;
+  /**
+   * Create-only: the creator's difficulty preset. Absent on create defaults to
+   * Blaze; present on a join by code (or a rejoin) it is ignored and the room's
+   * locked preset wins.
+   */
+  readonly preset?: DifficultyPreset;
 }
 
 /** Server → client: the join succeeded; here is the roster and a fresh token. */
@@ -192,6 +222,8 @@ export interface WelcomeMessage {
   readonly roster: readonly RosterEntry[];
   /** Run-scoped reconnect token; only its SHA-256 hash is kept server-side. */
   readonly token?: string;
+  /** The room's locked difficulty preset; the server always sends it (v13). */
+  readonly preset?: DifficultyPreset;
 }
 
 /** Client → server: the client-owned avatar state, sent at 20 Hz. */
@@ -341,6 +373,14 @@ export interface SnapshotMessage {
   readonly boss: SnapshotBoss | null;
   /** Seats inside their reconnect window: held, out of play, and still rostered. */
   readonly away?: readonly RosterEntry[];
+  /** The room's locked difficulty preset; the server always sends it (v13). */
+  readonly preset?: DifficultyPreset;
+  /**
+   * True while the server sim is frozen by the solo pause gate (v14). The byte
+   * is always on the wire; decoding a false byte omits the field, so fixtures
+   * that never pause stay unchanged.
+   */
+  readonly paused?: boolean;
 }
 
 /** Client → server: the active weapon fired; the server fans it out to the room. */
@@ -526,6 +566,16 @@ export interface LeaveMessage {
   readonly type: 'leave';
 }
 
+/**
+ * Client → server: solo pause intent (v14). Set semantics: `paused` states the
+ * desired state, never a toggle. The server accepts it only with exactly one
+ * active player; in co-op the request is ignored and the sim keeps running.
+ */
+export interface PauseMessage {
+  readonly type: 'pause';
+  readonly paused: boolean;
+}
+
 /** Server → everyone in the room: the run is back at night one. */
 export interface RunRestartedMessage {
   readonly type: 'runRestarted';
@@ -564,6 +614,7 @@ export type ClientMessage =
   | StokeMessage
   | RestartMessage
   | LeaveMessage
+  | PauseMessage
   | PingMessage
   | PongMessage;
 

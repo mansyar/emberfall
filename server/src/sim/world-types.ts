@@ -16,6 +16,7 @@ import type {
   BossPhase,
   BossState,
   ChainArcMessage,
+  DifficultyPreset,
   Vec2,
 } from '@emberfall/shared';
 
@@ -269,6 +270,8 @@ export interface WorldOptions {
   readonly run?: RunSettings;
   readonly light?: LightSettings;
   readonly revive?: ReviveSettings;
+  /** Difficulty preset locked for the run; absent means Blaze. */
+  readonly preset?: DifficultyPreset;
   /** Seed code the supplied random source came from. */
   readonly seed?: string;
 }
@@ -375,6 +378,8 @@ export interface WorldState {
   readonly light: LightSettings;
   /** Down, bleedout, and revive tuning this room was created with. */
   readonly revive: ReviveSettings;
+  /** Difficulty preset locked for this run; restarts keep it. */
+  readonly preset: DifficultyPreset;
 }
 
 /** The parts of a client `state` report this module needs. */

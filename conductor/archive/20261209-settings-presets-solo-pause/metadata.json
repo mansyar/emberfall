@@ -1,0 +1,39 @@
+{
+  "id": "20261209-settings-presets-solo-pause",
+  "title": "Settings, three difficulty presets, and solo pause",
+  "type": "feature",
+  "status": "complete",
+  "priority": "medium",
+  "depends_on": [
+    "20261206-audio-foundation"
+  ],
+  "created_at": "2026-12-09T02:56:09+00:00",
+  "updated_at": "2026-12-09T05:37:54+00:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "t3/conductor-implement-settings-presets-solo-pause",
+  "base_branch": "main",
+  "base_sha": "257069e4b61ddfdc49a60e1af36feb9713635fb7",
+  "progress": {
+    "phases_total": 4,
+    "phases_verified": 4,
+    "tasks_total": 57,
+    "tasks_done": 57,
+    "last_checkpoint": "d26366b fix(conductor): Resolve review findings F-7, F-8 (R2)"
+  },
+  "phases_total": 4,
+  "phases_verified": 4,
+  "tasks_total": 57,
+  "tasks_done": 57,
+  "roadmap_id": "RM-17",
+  "last_checkpoint": "d26366b",
+  "review_verdict": "PASS",
+  "review_rounds": 2,
+  "doc_sync": "updated",
+  "pr_url": "https://github.com/mansyar/emberfall/pull/21",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-09T05:37:54+00:00",
+  "archive_path": "conductor/archive/20261209-settings-presets-solo-pause"
+}

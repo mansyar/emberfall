@@ -284,9 +284,11 @@ through the existing proxy. The published GHCR tags are available for pulls as w
   shapes with `?art=off`. Night 7 remains a trash placeholder; the Gaunt and all audio
   are absent, and no four-player clear is claimed here.
 - One arena (`campsite`), one weapon (the pistol), and eight cards.
-- No difficulty presets. The stoke/flare channel is live: one shared charge,
-  three tiers, and an ember payload for every cleared enemy.
-- No settings, audio, reconnect, meta-progression, run history, or Summary screen;
+- Three difficulty presets (Ember/Blaze/Inferno) lock at room creation and tune
+  fire HP, night shrink, revival speed, and scaling. The stoke/flare channel is
+  live: one shared charge, three tiers, and an ember payload for every cleared enemy.
+- Settings (volume, shake, UI scale, outlines, remappable keys) are stored
+  locally per browser; solo runs pause with Esc. No accounts or meta-progression;
   the only view control is the `?camera=fixed` fallback.
 - Desktop browsers at 1280×720 or larger; identity is a display name per session.
 - Damage is client-reported: each client resolves its own projectiles and sends hit

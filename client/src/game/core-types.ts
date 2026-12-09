@@ -9,6 +9,7 @@ import type { BossAttackMessage, HitMessage, ShotMessage } from '@emberfall/shar
 import type { CueId } from '../audio/cues';
 import type { PlayCueOptions } from '../audio/types';
 import type { CameraMode } from '../render/camera';
+import type { KeyBindings } from '../settings/settings';
 
 import type { PlayerColors } from './player-color';
 import type { Projectile } from './projectiles';
@@ -34,6 +35,10 @@ export interface GameCallbacks {
   readonly sendHelpPing?: () => void;
   /** Edge-triggered dawn-flare channel: one start and one stop per hold. */
   readonly sendStoke?: (phase: 'start' | 'stop', charge: number) => void;
+  /** Esc pressed: the app toggles its menu (and solo pause intent). */
+  readonly onEscape?: () => void;
+  /** The tab/window became hidden: the app auto-pauses a solo run. */
+  readonly onHidden?: () => void;
 }
 
 /** Narrow audio surface the game needs; `AudioEngine` satisfies it structurally. */
@@ -50,6 +55,12 @@ export interface GameOptions {
   readonly cameraMode?: CameraMode;
   /** Optional so headless unit callers can construct a `Game` without audio. */
   readonly audio?: GameAudio;
+  /** Shake intensity 0..1 from settings; defaults to full shake. */
+  readonly shakeScale?: number;
+  /** High-contrast enemy outlines from settings; defaults off. */
+  readonly highContrastOutlines?: boolean;
+  /** Remappable keyboard bindings from settings; defaults to WASD/arrows etc. */
+  readonly keyBindings?: KeyBindings;
 }
 
 export interface PendingBossAttack {

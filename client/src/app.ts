@@ -6,10 +6,11 @@
  * calls the factory, and starts/stops the returned handle. Every collaborator
  * is injectable so a node-only unit test can drive the same handlers with fakes.
  */
-import { CAMPSITE, EMBER } from '@emberfall/content';
+import { EMBER, PRESETS } from '@emberfall/content';
 import {
   BASE_MAX_HP,
   NIGHT_PHASE,
+  type DifficultyPreset,
   type ErrorMessage,
   type RosterEntry,
   type RunRestartedMessage,
@@ -36,6 +37,12 @@ import {
   withAuthoritativeRoomCode,
 } from './net/reconnect-token';
 import { readCameraMode } from './render/camera';
+import {
+  applyUiScale,
+  formatBindingKeys,
+  SettingsStore,
+  shakeScaleForPercent,
+} from './settings/settings';
 import { AudioControls, bindAudioMuteShortcut } from './ui/audio-controls';
 import { formatReconnectCountdown, reconnectExpired, RECONNECT_WINDOW_MS } from './ui/reconnect';
 import type { DawnCallbacks, DawnElements } from './ui/dawn';
@@ -48,6 +55,8 @@ import {
   type HudElements,
 } from './ui/hud';
 import { LobbyForm, type JoinRequest, type LobbyElements } from './ui/lobby';
+import { EscMenu, type EscMenuCallbacks, type EscMenuElements } from './ui/menu';
+import { SettingsPanel } from './ui/settings';
 import type { VictoryElements } from './ui/victory';
 import { VictoryOverlay } from './ui/victory';
 
@@ -58,6 +67,7 @@ import type {
   AppOptions,
   GameFactoryArgs,
   GameView,
+  MenuView,
 } from './app-types';
 
 export type {
@@ -73,6 +83,7 @@ export type {
   GameView,
   HudView,
   LobbyView,
+  MenuView,
   VictoryView,
 } from './app-types';
 
@@ -135,6 +146,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
     ((elements: DawnElements, callbacks: DawnCallbacks) => new DawnOverlay(elements, callbacks));
   const victoryFactory =
     options.victoryFactory ?? ((elements: VictoryElements) => new VictoryOverlay(elements));
+  const menuFactory =
+    options.menuFactory ??
+    ((elements: EscMenuElements, callbacks: EscMenuCallbacks) => new EscMenu(elements, callbacks));
 
   function requireElement<T extends Element>(selector: string): T {
     const element = lookup<T>(selector);
@@ -146,6 +160,15 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
   const audio = audioFactory();
   audio.bindLifecycle();
+  // The audio store stays authoritative for volume; the settings store mirrors
+  // it so one persisted settings record carries the full player preferences.
+  const settingsStore = new SettingsStore();
+  settingsStore.mirrorAudioVolume(audio.getSettings());
+  const unsubscribeAudioMirror = audio.subscribe(() => {
+    settingsStore.mirrorAudioVolume(audio.getSettings());
+  });
+  const appRoot = lookup<HTMLElement>('#app');
+  applyUiScale(appRoot, settingsStore.get().uiScale);
   const snapshotTracker = new AudioSnapshotTracker();
   /** Reused on every snapshot so the 20 Hz mix update allocates no objects. */
   const dynamicMixInput: DynamicMixInput = createDynamicMixInput();
@@ -154,6 +177,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     rosterList: requireElement<HTMLElement>('#roster-list'),
     rosterCount: requireElement<HTMLElement>('#roster-count'),
     roomCode: requireElement<HTMLElement>('#room-code-display'),
+    preset: lookup<HTMLElement>('#hud-preset') ?? undefined,
     ping: requireElement<HTMLElement>('#hud-ping'),
     status: requireElement<HTMLElement>('#hud-status'),
     fireFill: requireElement<HTMLElement>('#fire-fill'),
@@ -194,6 +218,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     endedTitle: requireElement<HTMLElement>('#ended-title'),
     endedSummary: requireElement<HTMLElement>('#ended-summary'),
     endedRestart: requireElement<HTMLButtonElement>('#ended-restart'),
+    controlsHint: lookup<HTMLElement>('#hud-controls-hint') ?? undefined,
   });
 
   const lobbySection = requireElement<HTMLElement>('#lobby');
@@ -210,6 +235,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
       codeInput: requireElement<HTMLInputElement>('#room-code'),
       error: requireElement<HTMLElement>('#lobby-error'),
       createButton: requireElement<HTMLButtonElement>('#create-room'),
+      presetSelect: lookup<HTMLSelectElement>('#difficulty-preset') ?? undefined,
       joinButton: requireElement<HTMLButtonElement>('#join-room'),
     },
     requestJoin,
@@ -235,6 +261,34 @@ export function createApp(options: AppOptions = {}): AppHandle {
     seed: requireElement<HTMLElement>('#victory-seed'),
     copy: requireElement<HTMLButtonElement>('#victory-copy'),
   });
+
+  // The Esc menu is optional-tolerant: pages/tests without its markup simply
+  // have no menu, and every menu operation below no-ops.
+  const escMenuContainer = lookup<HTMLElement>('#esc-menu');
+  const escMenuTitle = lookup<HTMLElement>('#esc-menu-title');
+  const escMenuResume = lookup<HTMLButtonElement>('#esc-menu-resume');
+  const escMenuLeave = lookup<HTMLButtonElement>('#esc-menu-leave');
+  const escMenuSettings = lookup<HTMLElement>('#esc-menu-settings');
+  const menu: MenuView | null =
+    escMenuContainer !== null &&
+    escMenuTitle !== null &&
+    escMenuResume !== null &&
+    escMenuLeave !== null &&
+    escMenuSettings !== null
+      ? menuFactory(
+          {
+            container: escMenuContainer,
+            title: escMenuTitle,
+            resume: escMenuResume,
+            leave: escMenuLeave,
+            settingsSlot: escMenuSettings,
+          },
+          {
+            onResume: () => closeEscMenu(),
+            onLeave: () => leaveRoom(),
+          },
+        )
+      : null;
 
   /** Both mounts share one engine; either one's changes render in the other. */
   function mountAudioControls(prefix: 'lobby' | 'hud'): void {
@@ -262,16 +316,103 @@ export function createApp(options: AppOptions = {}): AppHandle {
   mountAudioControls('hud');
   bindAudioMuteShortcut(audio);
 
+  /** Settings panels share one store; both mounts stay in sync through it. */
+  const settingsPanels: SettingsPanel[] = [];
+  function mountSettingsPanel(prefix: 'lobby' | 'esc'): void {
+    // Optional-tolerant like the Esc menu: pages without the markup get none.
+    if (lookup(`#${prefix}-settings-toggle`) === null) {
+      return;
+    }
+    // Bind buttons are all-or-nothing: a mount missing any of them gets the
+    // panel without capture UI rather than a half-working remap.
+    const bindMoveUp = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-moveUp`);
+    const bindMoveDown = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-moveDown`);
+    const bindMoveLeft = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-moveLeft`);
+    const bindMoveRight = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-moveRight`);
+    const bindDash = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-dash`);
+    const bindInteract = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-interact`);
+    const bindHelpPing = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-helpPing`);
+    const panel = new SettingsPanel(
+      { store: settingsStore, audio },
+      {
+        toggleButton: requireElement<HTMLButtonElement>(`#${prefix}-settings-toggle`),
+        panel: requireElement<HTMLElement>(`#${prefix}-settings-panel`),
+        shakeSlider: requireElement<HTMLInputElement>(`#${prefix}-settings-shake`),
+        shakeValue: requireElement<HTMLElement>(`#${prefix}-settings-shake-value`),
+        uiScaleSelect: requireElement<HTMLSelectElement>(`#${prefix}-settings-ui-scale`),
+        outlinesToggle: requireElement<HTMLInputElement>(`#${prefix}-settings-outlines`),
+        creditsToggle: requireElement<HTMLButtonElement>(`#${prefix}-settings-credits-toggle`),
+        creditsPanel: requireElement<HTMLElement>(`#${prefix}-settings-credits`),
+        bindings:
+          bindMoveUp !== null &&
+          bindMoveDown !== null &&
+          bindMoveLeft !== null &&
+          bindMoveRight !== null &&
+          bindDash !== null &&
+          bindInteract !== null &&
+          bindHelpPing !== null
+            ? {
+                moveUp: bindMoveUp,
+                moveDown: bindMoveDown,
+                moveLeft: bindMoveLeft,
+                moveRight: bindMoveRight,
+                dash: bindDash,
+                interact: bindInteract,
+                helpPing: bindHelpPing,
+              }
+            : undefined,
+        bindingStatus: lookup<HTMLElement>(`#${prefix}-settings-bind-status`) ?? undefined,
+        audio: {
+          container: requireElement<HTMLElement>(`#${prefix}-settings-audio`),
+          muteButton: requireElement<HTMLButtonElement>(`#${prefix}-settings-audio-mute`),
+          toggleButton: requireElement<HTMLButtonElement>(`#${prefix}-settings-audio-toggle`),
+          popover: requireElement<HTMLElement>(`#${prefix}-settings-audio-popover`),
+          sliders: {
+            master: requireElement<HTMLInputElement>(`#${prefix}-settings-audio-master`),
+            music: requireElement<HTMLInputElement>(`#${prefix}-settings-audio-music`),
+            sfx: requireElement<HTMLInputElement>(`#${prefix}-settings-audio-sfx`),
+            ambience: requireElement<HTMLInputElement>(`#${prefix}-settings-audio-ambience`),
+          },
+          values: {
+            master: requireElement<HTMLElement>(`#${prefix}-settings-audio-master-value`),
+            music: requireElement<HTMLElement>(`#${prefix}-settings-audio-music-value`),
+            sfx: requireElement<HTMLElement>(`#${prefix}-settings-audio-sfx-value`),
+            ambience: requireElement<HTMLElement>(`#${prefix}-settings-audio-ambience-value`),
+          },
+        },
+      },
+    );
+    settingsPanels.push(panel);
+  }
+
+  mountSettingsPanel('lobby');
+  mountSettingsPanel('esc');
+
   let game: GameView | null = null;
+  settingsStore.subscribe((settings) => {
+    applyUiScale(appRoot, settings.uiScale);
+    game?.setShakeScale?.(shakeScaleForPercent(settings.shakePercent));
+    game?.setHighContrastOutlines?.(settings.highContrastOutlines);
+    game?.setKeyBindings?.(settings.bindings);
+    hud.setControlsHint?.(settings.bindings);
+  });
   let playerId: string | null = null;
   const playerColors = createPlayerColors();
   let pendingJoin: JoinRequest | null = null;
+  /** Locked preset from the latest welcome/snapshot; summaries keep showing it. */
+  let currentPreset: DifficultyPreset | undefined = undefined;
   /** Kept across welcomes so a drop can rejoin with the same name and code. */
   let lastJoin: JoinRequest | null = null;
   let joined = false;
   let leaving = false;
   let restartInFlight = false;
   let endShown = false;
+  /** Esc menu intent (solo pause overlay, or co-op menu only). */
+  let menuOpen = false;
+  /** Latest snapshot `paused` flag: the server froze a solo run. */
+  let snapshotPaused = false;
+  /** Active (non-away) players in the latest snapshot; 1 means solo. */
+  let activePlayerCount = 0;
   let reconnecting = false;
   let reconnectStartedAt = 0;
   let reconnectTimer: number | null = null;
@@ -294,7 +435,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
         return;
       }
       if (pendingJoin !== null) {
-        connection.sendJoin(pendingJoin.displayName, pendingJoin.roomCode);
+        connection.sendJoin(
+          pendingJoin.displayName,
+          pendingJoin.roomCode,
+          undefined,
+          pendingJoin.preset,
+        );
       }
     },
     onWelcome: handleWelcome,
@@ -303,6 +449,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
         return;
       }
       game.pushSnapshot(message);
+      snapshotPaused = message.paused === true;
+      activePlayerCount = message.players.length;
       hud.setWeapon(game.stats.weaponId);
       for (const cueId of snapshotTracker.observe(message, dynamicMixInput)) {
         audio.playCue(cueId);
@@ -345,6 +493,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
       );
 
       const localPlayer = message.players.find((player) => player.id === playerId);
+      if (message.preset !== undefined) {
+        currentPreset = message.preset;
+      }
+      hud.setPreset(currentPreset);
       hud.setFire(message.fireHp, message.fireMaxHp);
       hud.setBoss(message.boss);
       hud.setNight(clock.night, clock.remainingMs);
@@ -369,6 +521,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
       hud.setKills(localPlayer?.kills ?? 0);
       hud.setEmbers(localPlayer?.embers ?? 0, EMBER.carryCap);
       applyPhase(clock, message, localPlayer?.kills ?? 0, localPlayer?.revives ?? 0);
+      syncEscMenu();
     },
     onShotEvent: (message) => game?.handleShotEvent(message),
     onChainArc: (message) => game?.handleChainArc(message),
@@ -483,6 +636,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
   }
 
   hud.setPing(null);
+  hud.setControlsHint?.(settingsStore.get().bindings);
 
   /** Pulse weapons replace the ammo count with a cooldown bar and readout. */
   function syncAmmo(nowMs: number): void {
@@ -532,7 +686,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
     kills: number,
     revives: number,
   ): void {
-    const summary = { night: clock.night, kills, revives };
+    const summary = {
+      night: clock.night,
+      kills,
+      revives,
+      preset: message.preset ?? currentPreset,
+    };
     const ended = clock.phase === NIGHT_PHASE.victory || clock.phase === NIGHT_PHASE.defeat;
     if (ended && !endShown) {
       // A fresh end state is a new chance to press Restart; the run's token
@@ -608,6 +767,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
     audio.resetForRun();
     audio.playCue('progression.night_start');
 
+    // The lobby (and its settings panel) is going away: disarm any capture
+    // so it cannot swallow gameplay keys invisibly after the game starts.
+    disarmSettingsCaptures();
     lobbySection.hidden = true;
     gameSection.hidden = false;
     disconnectOverlay.hidden = true;
@@ -619,8 +781,11 @@ export function createApp(options: AppOptions = {}): AppHandle {
     }
 
     hud.setRoomCode(message.roomCode);
+    currentPreset = message.preset;
+    hud.setPreset(currentPreset);
     hud.setStatus('');
-    hud.setFire(CAMPSITE.fire.hp, CAMPSITE.fire.hp);
+    const welcomeFireHp = PRESETS[currentPreset ?? 'blaze'].fireHp;
+    hud.setFire(welcomeFireHp, welcomeFireHp);
     hud.setSelfHp(BASE_MAX_HP, BASE_MAX_HP, false);
     hud.setEnemyCount(0);
     hud.setKills(0);
@@ -633,10 +798,19 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
     hud.setStokeGauge(0);
     hud.setStokePrompt(false);
-    hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
+    hud.setEnded(false, PRESETS[currentPreset ?? 'blaze'].fireHp, {
+      night: 1,
+      kills: 0,
+      revives: 0,
+      preset: currentPreset,
+    });
     hud.setToast('');
     dawn.hide();
     victory.hide();
+    menuOpen = false;
+    snapshotPaused = false;
+    activePlayerCount = message.roster.filter((entry) => entry.away !== true).length;
+    syncEscMenu();
     hud.updateRoster(
       message.roster.map((entry, slot) => ({
         id: entry.id,
@@ -666,11 +840,16 @@ export function createApp(options: AppOptions = {}): AppHandle {
         sendRevive: (targetId) => connection.sendRevive(targetId),
         sendHelpPing: () => connection.sendHelpPing(),
         sendStoke: (phase, charge) => connection.sendStoke(phase, charge),
+        onEscape: () => toggleEscMenu(),
+        onHidden: () => autoPauseSolo(),
       },
       options: {
         playerColors,
         cameraMode: readCameraMode(host.search),
         audio,
+        shakeScale: shakeScaleForPercent(settingsStore.get().shakePercent),
+        highContrastOutlines: settingsStore.get().highContrastOutlines,
+        keyBindings: settingsStore.get().bindings,
       },
     });
     session.setRoster(message.roster);
@@ -768,12 +947,83 @@ export function createApp(options: AppOptions = {}): AppHandle {
     }
   }
 
+  /**
+   * Disarms any in-flight bind capture in both settings panels. Called on
+   * every external hide path so a capture can never stay invisibly armed
+   * after its panel is gone and swallow the next gameplay keypress.
+   */
+  function disarmSettingsCaptures(): void {
+    for (const panel of settingsPanels) {
+      panel.cancelCapture();
+    }
+  }
+
+  /**
+   * Renders the Esc menu from intent + the latest snapshot pause flag. A
+   * snapshot pause alone only forces the menu in a solo run (exactly one
+   * active player, the same gate `toggleEscMenu` uses to send pause): in
+   * co-op a server-side dev pause must not keep trapping the menu open
+   * after Resume clears the open intent but before the next snapshot.
+   */
+  function syncEscMenu(): void {
+    if (menu === null) {
+      return;
+    }
+    if (menuOpen || (snapshotPaused && activePlayerCount === 1)) {
+      menu.show(snapshotPaused);
+    } else {
+      disarmSettingsCaptures();
+      menu.hide();
+    }
+  }
+
+  function closeEscMenu(): void {
+    menuOpen = false;
+    if (snapshotPaused) {
+      connection.sendPause(false);
+    }
+    syncEscMenu();
+  }
+
+  /**
+   * Esc toggles the menu. Solo (exactly one active player) also sends pause
+   * intent, which the server gate either freezes or — in co-op — refuses;
+   * co-op Esc therefore opens the menu without ever pausing (FR-5).
+   */
+  function toggleEscMenu(): void {
+    if (!joined || endShown) {
+      return;
+    }
+    if (menuOpen || (snapshotPaused && activePlayerCount === 1)) {
+      closeEscMenu();
+      return;
+    }
+    menuOpen = true;
+    if (activePlayerCount === 1) {
+      connection.sendPause(true);
+    }
+    syncEscMenu();
+  }
+
+  /** A hidden tab auto-pauses a solo run (FR-5); co-op is never paused. */
+  function autoPauseSolo(): void {
+    if (!joined || endShown || snapshotPaused || activePlayerCount !== 1) {
+      return;
+    }
+    menuOpen = true;
+    connection.sendPause(true);
+    syncEscMenu();
+  }
+
   /** Leaves in place; the server removes the player and closes the socket. */
   function leaveRoom(): void {
     if (!joined) {
       return;
     }
     leaving = true;
+    menuOpen = false;
+    snapshotPaused = false;
+    syncEscMenu();
     // Explicit leave forfeits the seat server-side; the token must not survive.
     clearReconnectToken();
     connection.sendLeave();
@@ -801,7 +1051,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
     endShown = false;
     setEndActionsBusy(false);
     hud.setStatus('');
-    hud.setEnded(false, CAMPSITE.fire.hp, { night: 1, kills: 0, revives: 0 });
+    hud.setEnded(false, PRESETS[currentPreset ?? 'blaze'].fireHp, {
+      night: 1,
+      kills: 0,
+      revives: 0,
+      preset: currentPreset,
+    });
     hud.setDowned(false);
     hud.setDownedState({ downed: false, bleedoutMs: 0, spectating: false });
     hud.setRevivePrompt({ name: null, channeling: false, ratio: 0 });
@@ -818,6 +1073,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setToast('');
     dawn.hide();
     victory.hide();
+    menuOpen = false;
+    snapshotPaused = false;
+    syncEscMenu();
     disconnectOverlay.hidden = true;
   }
 
@@ -832,6 +1090,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     lobbySection.hidden = false;
     gameSection.hidden = true;
     disconnectOverlay.hidden = true;
+    currentPreset = undefined;
     hud.setRoomCode('');
     hud.setStatus('');
     hud.setBoss(null);
@@ -843,6 +1102,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setToast('');
     dawn.hide();
     victory.hide();
+    menuOpen = false;
+    snapshotPaused = false;
+    syncEscMenu();
     lobby.clearError();
     lobby.setBusy(false);
     requireElement<HTMLInputElement>('#room-code').value = '';
@@ -994,6 +1256,11 @@ export function createApp(options: AppOptions = {}): AppHandle {
     devConsole = null;
     debug.remove();
     connection.close();
+    unsubscribeAudioMirror();
+    for (const panel of settingsPanels) {
+      panel.destroy();
+    }
+    settingsPanels.length = 0;
     audio.dispose();
   }
 
@@ -1005,7 +1272,13 @@ export function createApp(options: AppOptions = {}): AppHandle {
     }
     const stoke = session.getStokeState(nowMs);
     hud.setStokeGauge(stoke.charge);
-    hud.setStokePrompt(stoke.charging || session.getStokeEligible(), formatStokePrompt(stoke));
+    hud.setStokePrompt(
+      stoke.charging || session.getStokeEligible(),
+      formatStokePrompt(
+        stoke,
+        formatBindingKeys(settingsStore.get().bindings.interact) || 'your interact key',
+      ),
+    );
   }
 
   function sendState(): void {
@@ -1022,6 +1295,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setDash(session.getDashCooldownMs(performance.now()));
     syncAmmo(performance.now());
     refreshStoke(performance.now());
+    if (snapshotPaused) {
+      // A solo pause freezes the run; sending state would fight the freeze.
+      return;
+    }
     connection.sendState({
       playerId: id,
       x: local.x,

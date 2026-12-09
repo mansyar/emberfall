@@ -37,6 +37,8 @@
   --text-md: 14px;
   --text-lg: 20px;
   --text-xl: 32px;
+  /* Live UI scale (1 / 1.5 / 2), set inline on #app by the settings store. */
+  --ui-scale: 1;
 
   /* Pixel chrome: 9-slice geometry, warm/cool border variants, and the tint
      that turns the white CC0 slices into night-palette panels. */

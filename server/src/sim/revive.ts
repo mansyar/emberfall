@@ -13,6 +13,7 @@ import {
   distanceSquared,
   endRun,
   isTargetable,
+  presetSettingsFor,
 } from './world-helpers.ts';
 import type { ChaseablePlayer, ReviveOutcome, WorldState } from './world-types.ts';
 
@@ -118,8 +119,9 @@ export function revivePlayer(
 
 /**
  * Additive revive channel multiplier: Kind Hands and Last Ember sum rather than
- * multiply (design decision D38). The client drives the channel, so this is the
- * authoritative value for validation and tests on the server side.
+ * multiply (design decision D38), then the preset rate multiplies the total.
+ * The client drives the channel, so this is the authoritative value for
+ * validation and tests on the server side.
  */
 export function reviveSpeedMultiplier(world: WorldState, playerId: string): number {
   const state = world.players.get(playerId);
@@ -128,7 +130,10 @@ export function reviveSpeedMultiplier(world: WorldState, playerId: string): numb
   }
   const downedCount = [...world.players.values()].filter((player) => player.downed).length;
   const lastEmber = downedCount >= 2 ? REVIVE.lastEmberSpeedPct : 0;
-  return 1 + statsFor(state.loadout, CARDS, state.weaponId).reviveSpeedPct + lastEmber;
+  // Kind Hands and Last Ember add (D38); the preset then multiplies the whole
+  // channel rate — Ember ×1.2, Blaze/Inferno ×1.0 (GDD §14.3).
+  const cardRate = 1 + statsFor(state.loadout, CARDS, state.weaponId).reviveSpeedPct + lastEmber;
+  return cardRate * presetSettingsFor(world).reviveRateMultiplier;
 }
 
 /**

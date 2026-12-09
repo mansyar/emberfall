@@ -12,6 +12,7 @@ import type { ConnectionHandlers, GameConnection } from './net/connection';
 import type { DawnCallbacks, DawnElements, DawnOverlay } from './ui/dawn';
 import type { Hud, HudElements } from './ui/hud';
 import type { JoinRequest, LobbyElements, LobbyForm } from './ui/lobby';
+import type { EscMenu, EscMenuCallbacks, EscMenuElements } from './ui/menu';
 import type { VictoryElements, VictoryOverlay } from './ui/victory';
 
 /** Injectable element lookup; `client/src/main.ts` supplies `document.querySelector`. */
@@ -49,7 +50,9 @@ export type HudView = Pick<
   | 'setStokeGauge'
   | 'setStokePrompt'
   | 'setRoomCode'
+  | 'setPreset'
   | 'setStatus'
+  | 'setControlsHint'
 >;
 
 export type LobbyView = Pick<LobbyForm, 'setBusy' | 'showError' | 'clearError'>;
@@ -58,6 +61,7 @@ export type DawnView = Pick<
   'showOffer' | 'enableReady' | 'hide' | 'showWaiting' | 'setTimer'
 >;
 export type VictoryView = Pick<VictoryOverlay, 'show' | 'hide'>;
+export type MenuView = Pick<EscMenu, 'show' | 'hide'>;
 
 /** Everything the app sends through the socket. */
 export type ConnectionView = Pick<
@@ -77,6 +81,7 @@ export type ConnectionView = Pick<
   | 'sendPing'
   | 'sendRestart'
   | 'sendLeave'
+  | 'sendPause'
   | 'sendDevCommand'
 >;
 
@@ -133,6 +138,9 @@ export type GameView = Pick<
   | 'getStokeEligible'
   | 'getLocalState'
   | 'getDashCooldownMs'
+  | 'setShakeScale'
+  | 'setHighContrastOutlines'
+  | 'setKeyBindings'
   | 'debugSetInvulnerable'
 >;
 
@@ -167,6 +175,7 @@ export interface AppOptions {
   ) => LobbyView;
   readonly dawnFactory?: (elements: DawnElements, callbacks: DawnCallbacks) => DawnView;
   readonly victoryFactory?: (elements: VictoryElements) => VictoryView;
+  readonly menuFactory?: (elements: EscMenuElements, callbacks: EscMenuCallbacks) => MenuView;
 }
 
 export interface AppHandle {

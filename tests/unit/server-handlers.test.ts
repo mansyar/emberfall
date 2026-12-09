@@ -115,6 +115,7 @@ describe('session message handlers', () => {
       roomCode: h.fake.socket.data.roomCode,
       roster: [{ id: expect.any(String), displayName: 'Ada' }],
       token: expect.stringMatching(/^[0-9a-f]{64}$/),
+      preset: 'blaze',
     });
     expect(h.sent.some((message) => message.type === 'loadout')).toBe(true);
   });

@@ -19,7 +19,18 @@ import { EMBER, LIGHT, REVIVE, RUN, STOKE } from './tuning.ts';
 import { WEAPONS as WEAPONS_DATA } from './weapons.ts';
 
 export * from './schemas.ts';
-export { EMBER, LIGHT, REVIVE, RUN, SIM, STOKE } from './tuning.ts';
+export {
+  DEFAULT_PRESET,
+  EMBER,
+  LIGHT,
+  PRESETS,
+  REVIVE,
+  RUN,
+  SIM,
+  STOKE,
+  presetSettings,
+  type PresetSettings,
+} from './tuning.ts';
 
 function firstById<T extends { readonly id: string }>(items: readonly T[], id: string): T {
   const match = items.find((item) => item.id === id);
