@@ -7,7 +7,7 @@
  */
 import { Database } from 'bun:sqlite';
 
-import { openRunStore } from '../../server/src/store.ts';
+import { openRunStore, type RunRecord } from '../../server/src/store.ts';
 
 interface Dump {
   players: unknown[];
@@ -51,7 +51,7 @@ if (mode === 'read') {
   // A later join refreshes the name only; created_at is preserved.
   store.upsertPlayer('token-ada', 'Ada Lovelace', '2026-12-11T00:00:00.000Z');
 
-  const run = {
+  const run: RunRecord = {
     id: 'run-1',
     endedAtIso: '2026-12-10T01:00:00.000Z',
     difficulty: 'blaze',

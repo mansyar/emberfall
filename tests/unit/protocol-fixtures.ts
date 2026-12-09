@@ -329,6 +329,8 @@ export interface RawSnapshotOptions {
   }[];
   /** Overrides the hazard count byte without writing entries (cap/truncation cases). */
   readonly hazardCountByte?: number;
+  /** Trailing v17 run identity string (empty = omitted on decode). */
+  readonly runId?: string;
 }
 
 /** Builds a one-player snapshot frame whose ranges bypass the encoder. */
@@ -435,6 +437,10 @@ export function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
     }
   } else {
     writer.u8(options.hazardCountByte ?? 0); // v16 hazard count
+  }
+  // Truncation-case frames (hazardCountByte override) omit the trailing string.
+  if (options.hazardCountByte === undefined) {
+    writer.string(options.runId ?? ''); // v17 trailing run identity
   }
 
   return writer.frame();

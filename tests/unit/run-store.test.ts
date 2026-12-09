@@ -117,8 +117,24 @@ const EXPECTED_RUNS: RunRow[] = [
 ];
 
 const EXPECTED_RUN_PLAYERS: RunPlayerRow[] = [
-  { runId: 'run-1', token: 'token-ada', name: 'Ada Lovelace', kills: 12, revives: 1, damage: 3456, downs: 2 },
-  { runId: 'run-1', token: 'token-bram', name: 'Bram', kills: 3, revives: 0, damage: 120, downs: 0 },
+  {
+    runId: 'run-1',
+    token: 'token-ada',
+    name: 'Ada Lovelace',
+    kills: 12,
+    revives: 1,
+    damage: 3456,
+    downs: 2,
+  },
+  {
+    runId: 'run-1',
+    token: 'token-bram',
+    name: 'Bram',
+    kills: 3,
+    revives: 0,
+    damage: 120,
+    downs: 0,
+  },
   { runId: 'run-2', token: 'token-bram', name: 'Bram', kills: 1, revives: 0, damage: 55, downs: 1 },
 ];
 

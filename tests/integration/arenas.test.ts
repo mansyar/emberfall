@@ -91,7 +91,7 @@ async function readRoomCount(): Promise<number> {
   return rooms;
 }
 
-/** A raw v16 join frame: empty code/name/token strings, preset byte, arena byte. */
+/** A raw v17 join frame: empty code/name/token strings, preset byte, arena byte, identity string. */
 function rawJoinFrame(presetByte: number, arenaByte: number): Uint8Array {
   const writer = (value: string) => {
     const encoded = new TextEncoder().encode(value);
@@ -105,6 +105,7 @@ function rawJoinFrame(presetByte: number, arenaByte: number): Uint8Array {
     ...writer(''),
     presetByte,
     arenaByte,
+    ...writer(''),
   ]);
   const frame = new Uint8Array(4 + body.byteLength);
   new DataView(frame.buffer).setUint32(0, body.byteLength, true);

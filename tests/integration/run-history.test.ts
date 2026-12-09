@@ -249,15 +249,11 @@ describe('run history recording', { timeout: 30_000 }, () => {
     expect(secondVictory.ended).toBe(true);
 
     const afterRestart = await waitForRunCount(2);
-    expect(afterRestart.runs.map((row) => row.id).sort()).toEqual(
-      [firstRunId, secondRunId].sort(),
-    );
+    expect(afterRestart.runs.map((row) => row.id).sort()).toEqual([firstRunId, secondRunId].sort());
     // Players are upserted identities: still two rows, not four.
     expect(afterRestart.players).toHaveLength(2);
     expect(afterRestart.runPlayers).toHaveLength(4);
-    expect(
-      afterRestart.runPlayers.filter((row) => row.run_id === secondRunId),
-    ).toHaveLength(2);
+    expect(afterRestart.runPlayers.filter((row) => row.run_id === secondRunId)).toHaveLength(2);
   });
 
   it('writes no run rows for an aborted run (AC-5)', async () => {
