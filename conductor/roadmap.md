@@ -21,7 +21,6 @@
 
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
-| RM-30  | E2E reliability: reconnect regression test and boss-spec deflake | chore   | medium   | —                           | —                                   | user   |
 
 ## Later
 
