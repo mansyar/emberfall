@@ -41,3 +41,7 @@
 - `bun run verify` passed on the first synchronous run — no retries, no flakes observed.
 - F-2's hide-branch disarm is a guarded no-op when nothing is capturing, so calling it on every `syncEscMenu` hide (i.e. per snapshot) does not force panel re-renders.
 - F-1 needed no panel-side change: the capture handler already swallows and ignores repeats; the guard closes the leak into `KeyboardInput`.
+
+## Primary Verification
+
+Orchestrator verified on squashed head `fix R1`: `bun run verify` exit 0 on first synchronous run (typecheck/lint/fmt clean, 116 files / 1659 tests, client+server build). Squashed to one commit (branch unpushed).
