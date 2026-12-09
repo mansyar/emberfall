@@ -154,7 +154,7 @@ describe('creating and joining rooms', () => {
 
     expect(welcome.roomCode).toMatch(ROOM_CODE_PATTERN);
     expect(welcome.playerId).toHaveLength(36);
-    expect(welcome.roster).toEqual([{ id: welcome.playerId, displayName: 'Ada' }]);
+    expect(welcome.roster).toEqual([{ id: welcome.playerId, displayName: 'Ada', isHost: true }]);
   });
 
   it('sends a snapshot to the creator immediately', async () => {

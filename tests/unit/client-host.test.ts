@@ -23,6 +23,13 @@ describe('host badge roster signature', () => {
     );
   });
 
+  it('distinguishes an away host from an away non-host in the signature', () => {
+    const hostAway = { ...seat('a', 'Aria', true), hp: 0, away: true };
+    const plainAway = { ...seat('a', 'Aria', false), hp: 0, away: true };
+    expect(buildRosterSignature([hostAway])).not.toBe(buildRosterSignature([plainAway]));
+    expect(buildRosterSignature([hostAway])).toBe(buildRosterSignature([hostAway]));
+  });
+
   it('keeps the host flag on the active entry through the away merge, never on away seats', () => {
     const merged = mergeAwayRoster(
       [seat('a', 'Aria', true)],
@@ -67,5 +74,31 @@ describe('detectHostChange', () => {
 
   it('keeps the tracker at null while no host is present', () => {
     expect(detectHostChange(null, [aria, bram])).toEqual({ hostId: null, toast: null });
+  });
+
+  it('toasts when promotion lands on an away seat-holder, naming the away holder', () => {
+    expect(detectHostChange('a', [aria], [{ ...bram, isHost: true }])).toEqual({
+      hostId: 'b',
+      toast: 'Bram is now the host',
+    });
+  });
+
+  it('stays silent while the flagged away host is the same host', () => {
+    expect(detectHostChange('b', [aria], [{ ...bram, isHost: true }])).toEqual({
+      hostId: 'b',
+      toast: null,
+    });
+  });
+
+  it('stays silent when the away host returns to active play', () => {
+    const away = detectHostChange('b', [aria], [{ ...bram, isHost: true }]);
+    expect(detectHostChange(away.hostId, [aria, { ...bram, isHost: true }], []).toast).toBeNull();
+  });
+
+  it('never toasts or clears the tracker when no entry anywhere is flagged host', () => {
+    expect(detectHostChange('a', [bram], [{ ...aria, isHost: false }])).toEqual({
+      hostId: 'a',
+      toast: null,
+    });
   });
 });

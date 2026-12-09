@@ -319,7 +319,8 @@
   text-shadow: 1px 1px 0 var(--color-night);
 }
 
-.hud-roster-tag {
+.hud-roster-tag,
+.hud-roster-host {
   padding: 0 var(--space-1);
   font-size: var(--text-sm);
   line-height: 1.4;
@@ -328,12 +329,7 @@
 }
 
 .hud-roster-host {
-  padding: 0 var(--space-1);
-  font-size: var(--text-sm);
-  line-height: 1.4;
   color: var(--color-fire-mid);
-  border: 1px solid currentcolor;
-  border-radius: 2px;
 }
 
 .hud-roster-embers {

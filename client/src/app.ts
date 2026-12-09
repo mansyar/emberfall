@@ -492,11 +492,20 @@ export function createApp(options: AppOptions = {}): AppHandle {
             embers: 0,
             color: playerColors.colorFor(entry.id, message.players.length + slot),
             away: entry.away === true,
+            isHost: entry.isHost === true,
           })),
         ),
       );
 
-      const hostChange = detectHostChange(lastKnownHostId, message.players);
+      const hostChange = detectHostChange(
+        lastKnownHostId,
+        message.players,
+        away.map((entry) => ({
+          id: entry.id,
+          name: entry.displayName,
+          isHost: entry.isHost === true,
+        })),
+      );
       lastKnownHostId = hostChange.hostId;
       if (hostChange.toast !== null) {
         hud.setToast(hostChange.toast);
@@ -832,6 +841,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
         embers: 0,
         color: playerColors.colorFor(entry.id, slot),
         away: entry.away === true,
+        isHost: entry.isHost === true,
       })),
     );
 

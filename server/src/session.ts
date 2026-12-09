@@ -197,7 +197,12 @@ export function awayRoster(ctx: SessionContext, room: Room): RosterEntry[] {
   for (const player of room.players.values()) {
     const seat = ctx.reconnects.get(player.id);
     if (seat !== undefined && seat.awaySinceMs !== null) {
-      away.push({ id: player.id, displayName: player.displayName, away: true });
+      away.push({
+        id: player.id,
+        displayName: player.displayName,
+        away: true,
+        ...(player.id === room.hostId ? { isHost: true } : {}),
+      });
     }
   }
   return away;
@@ -628,6 +633,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
         id: player.id,
         displayName: player.displayName,
         ...(away ? { away: true } : {}),
+        ...(player.id === room.hostId ? { isHost: true } : {}),
       });
     }
     ctx.send(socket, {

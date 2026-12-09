@@ -57,13 +57,19 @@ export function mergeAwayRoster(
  * host id, not the instantaneous snapshot host: a host absent from `players[]`
  * while away yields no toast and does not clear the tracker, so the same host
  * returning to play stays silent. The first host seen is recorded silently so
- * late joiners and room creators get no spurious toast.
+ * late joiners and room creators get no spurious toast. An away seat-holder
+ * can be the current host (flagged on `away`), so the away list is consulted
+ * when no active player is flagged; a promotion to an away holder toasts.
+ * A hostless snapshot (no flagged entry anywhere) never toasts and never
+ * clears the tracker.
  */
 export function detectHostChange(
   lastKnownHostId: string | null,
   players: readonly { readonly id: string; readonly name: string; readonly isHost?: boolean }[],
+  away: readonly { readonly id: string; readonly name: string; readonly isHost?: boolean }[] = [],
 ): { hostId: string | null; toast: string | null } {
-  const current = players.find((player) => player.isHost === true);
+  const current =
+    players.find((player) => player.isHost === true) ?? away.find((entry) => entry.isHost === true);
   if (current === undefined) {
     return { hostId: lastKnownHostId, toast: null };
   }
@@ -391,6 +397,13 @@ export class Hud {
         away.textContent = '[Away]';
         away.title = 'This player is away and may rejoin';
         item.append(away);
+        if (entry.isHost === true) {
+          const host = document.createElement('span');
+          host.className = 'hud-roster-host';
+          host.textContent = '[Host]';
+          host.title = 'Room host';
+          item.append(host);
+        }
         items.push(item);
         continue;
       }

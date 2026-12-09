@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { CAMPSITE } from '@emberfall/content';
 import { MAX_PLAYERS, NIGHT_PHASE } from '@emberfall/shared';
 
-import { type Room } from '../../server/src/rooms.ts';
+import { RoomRegistry, type Room } from '../../server/src/rooms.ts';
 import {
   RECONNECT_WINDOW_MS,
   activePlayers,
@@ -221,5 +221,21 @@ describe('expiry and forfeit (FR-8, AC-6, AC-10)', () => {
     expect(expireAwaySeats(ctx, 1000 + RECONNECT_WINDOW_MS)).toEqual(['p1']);
     expect(world.ended).toBe(true);
     expect(world.phase).toBe(NIGHT_PHASE.defeat);
+  });
+});
+
+describe('hostless room state (FR-7)', () => {
+  it('pins hostId null and emptySinceMs at the leave time after a solo host leaves', () => {
+    const registry = new RoomRegistry();
+    const { room } = registry.createRoom('Ada', 'p1');
+    expect(room.hostId).toBe('p1');
+    expect(room.emptySinceMs).toBeNull();
+
+    const left = registry.leaveRoom(room.code, 'p1', 1234);
+
+    expect(left).toBe(room);
+    expect(room.hostId).toBeNull();
+    expect(room.emptySinceMs).toBe(1234);
+    expect(room.players.size).toBe(0);
   });
 });

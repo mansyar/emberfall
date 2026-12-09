@@ -14,6 +14,7 @@ import {
   asError,
   asSnapshot,
   asWelcome,
+  delay,
   startServer,
   type RunningServer,
 } from './helpers.ts';
@@ -53,6 +54,14 @@ function playerIn(snapshot: SnapshotMessage, playerId: string) {
 
 function hostIds(snapshot: SnapshotMessage): string[] {
   return snapshot.players.filter((player) => player.isHost === true).map((player) => player.id);
+}
+
+function awayEntry(snapshot: SnapshotMessage, playerId: string) {
+  return (snapshot.away ?? []).find((entry) => entry.id === playerId);
+}
+
+function awayHostIds(snapshot: SnapshotMessage): string[] {
+  return (snapshot.away ?? []).filter((entry) => entry.isHost === true).map((entry) => entry.id);
 }
 
 async function dev(client: TestClient, command: string): Promise<void> {
@@ -223,5 +232,119 @@ describe('host identity and promotion (FR-1..FR-5, FR-7)', () => {
       (candidate) => playerIn(candidate, rejoined.welcome.playerId) !== undefined,
     );
     expect(hostIds(snapshot)).toEqual([rejoined.welcome.playerId]);
+  });
+
+  it('flags the away host for a late joiner while the host is inside the window', async () => {
+    const ada = await join('Ada');
+    const bo = await join('Bo', ada.welcome.roomCode);
+    const adaId = ada.welcome.playerId;
+    const boId = bo.welcome.playerId;
+
+    await snapshotWhere(
+      bo.client,
+      (candidate) => candidate.players.length === 2 && hostIds(candidate).length === 1,
+    );
+
+    ada.client.close();
+    const away = await snapshotWhere(
+      bo.client,
+      (candidate) => awayEntry(candidate, adaId) !== undefined,
+    );
+    expect(awayHostIds(away)).toEqual([adaId]);
+    expect(hostIds(away)).toEqual([]);
+    expect(playerIn(away, boId)?.isHost).toBeFalsy();
+
+    // A late joiner learns the away host from the welcome roster and snapshots.
+    const cid = await join('Cid', ada.welcome.roomCode);
+    const welcomeAda = cid.welcome.roster.find((entry) => entry.id === adaId);
+    expect(welcomeAda?.away).toBe(true);
+    expect(welcomeAda?.isHost).toBe(true);
+
+    const snapshot = await snapshotWhere(
+      cid.client,
+      (candidate) => awayEntry(candidate, adaId)?.isHost === true,
+    );
+    expect(hostIds(snapshot)).toEqual([]);
+    expect(awayHostIds(snapshot)).toEqual([adaId]);
+    expect(playerIn(snapshot, cid.welcome.playerId)?.isHost).toBeFalsy();
+  });
+
+  it('promotes an away seat-holder when the host leaves, then promotes on expiry', async () => {
+    await harness.close();
+    harness = await startServer(SHORT_WINDOW_ENTRY, { DEV_TOOLS: '1' });
+
+    const ada = await join('Ada');
+    const bo = await join('Bo', ada.welcome.roomCode);
+    const cid = await join('Cid', ada.welcome.roomCode);
+    const adaId = ada.welcome.playerId;
+    const boId = bo.welcome.playerId;
+    const cidId = cid.welcome.playerId;
+
+    await snapshotWhere(
+      cid.client,
+      (candidate) => candidate.players.length === 3 && hostIds(candidate).length === 1,
+    );
+
+    bo.client.close();
+    await snapshotWhere(cid.client, (candidate) => awayEntry(candidate, boId) !== undefined);
+
+    ada.client.send({ type: 'leave' });
+    await expect(ada.client.closed()).resolves.toBeUndefined();
+
+    const awayHost = await snapshotWhere(
+      cid.client,
+      (candidate) => awayEntry(candidate, boId)?.isHost === true,
+    );
+    expect(awayHostIds(awayHost)).toEqual([boId]);
+    expect(hostIds(awayHost)).toEqual([]);
+    expect(playerIn(awayHost, cidId)?.isHost).toBeFalsy();
+    expect(awayEntry(awayHost, adaId)).toBeUndefined();
+
+    const promoted = await snapshotWhere(
+      cid.client,
+      (candidate) => awayEntry(candidate, boId) === undefined && hostIds(candidate).includes(cidId),
+    );
+    expect(hostIds(promoted)).toEqual([cidId]);
+    expect(awayHostIds(promoted)).toEqual([]);
+  });
+
+  it('retains an idle active host while peers stay active (no AFK demotion)', async () => {
+    const ada = await join('Ada');
+    const bo = await join('Bo', ada.welcome.roomCode);
+    const adaId = ada.welcome.playerId;
+    const boId = bo.welcome.playerId;
+
+    const initial = await snapshotWhere(
+      bo.client,
+      (candidate) => candidate.players.length === 2 && hostIds(candidate).length === 1,
+    );
+    expect(hostIds(initial)).toEqual([adaId]);
+
+    // Ada sends no input/state at all while Bo keeps reporting state for
+    // ~1.5 s (30 rounds at the 20 Hz tick cadence).
+    for (let round = 1; round <= 30; round += 1) {
+      bo.client.send({
+        type: 'state',
+        playerId: boId,
+        x: round,
+        y: 0,
+        aim: 0,
+        vx: 0,
+        vy: 0,
+        hp: 100,
+        downed: false,
+        shield: 0,
+      });
+      await delay(50);
+    }
+
+    const settled = await snapshotWhere(
+      bo.client,
+      (candidate) => candidate.tick >= initial.tick + 25,
+    );
+    expect(settled.tick).toBeGreaterThan(initial.tick + 20);
+    expect(hostIds(settled)).toEqual([adaId]);
+    expect(playerIn(settled, boId)?.isHost).toBeFalsy();
+    expect(awayHostIds(settled)).toEqual([]);
   });
 });
