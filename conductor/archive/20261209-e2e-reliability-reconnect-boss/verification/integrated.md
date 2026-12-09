@@ -56,3 +56,12 @@ After review (fix round 1: `65b7b04`, `890e28e`, `0120751`), `origin/main` had a
 
 - F2: `tests/e2e/reconnect.spec.ts` now gives the `localPlayerId` poll, `#disconnect` visibility and `opened() > 1` poll explicit `{ timeout: REJOIN_TIMEOUT_MS }` budgets. F3: `sever()` captures then clears `active.page` before awaiting close. Code commit `65b7b04`.
 - Verification: `bun run test:e2e -- tests/e2e/reconnect.spec.ts` exit 0 (1 passed, 10.8 s); `bun check -b`, `bun lint`, `bun fmt --check` exit 0; `bun run verify` exit 1 on the two known load-sensitive integration flakes in untouched files (`night-loop.test.ts:149` timeout, `restart-leave.test.ts:282` assertion), 1561/1563 passing.
+
+## Addendum — tower rework: merge RM-31 (test-speed/flake hardening)
+
+PR #23 went CONFLICTING after RM-31 merged to main (PR #22). Tower decision: rework — merge `origin/main` (no force-push), preserve both tracks' intent, re-verify, push new head, do not merge.
+
+- Merge commit `28fbbfb` (on top of completion `b520502`). Conflicts only in `conductor/roadmap.md` (both RM-30 and RM-31 rows removed — both tracks complete) and `conductor/tracks.md` (union: gaunt, settings, this track, test-speed — all `[x]` archived). Code auto-merged: vs `origin/main` the only diffs are this track's `tests/e2e/boss.spec.ts`, `tests/e2e/fixtures.ts`, `tests/e2e/reconnect.spec.ts`; RM-31's `tests/e2e/run-smoke.ts`, `package.json` scripts, and `vitest.config.ts` are byte-identical to main (no revert).
+- Re-verification on the merged tree: `bun run verify` (RM-31 slim layer: check/lint/fmt/unit/build) exit 0 after one flaky unit red that passed on rerun; reconnect spec green targeted (6.4 s); boss spec green targeted (7/7, 1.6 m); full `bun run test:e2e:smoke` through RM-31's per-worktree runner exit 0 — boss 7/7 (2.1 m) and reconnect 1/1 inside the checkout-built docker image, all other specs green.
+- FR-2 mutation re-checked post-merge: removing the 5-line `withAuthoritativeRoomCode` adoption in `handleWelcome`, rebuilding the client, and re-running the reconnect spec fails with the original signature (`That reconnect token is not valid for this room.`); after `git restore` + rebuild the spec is green (6.2 s). Mutation not committed; `client/src/app.ts` diff vs merged HEAD is empty.
+- F1 note: this local smoke run used a checkout-built image (protocol versions match), so boss green here is the normal-path confirmation; CI's wire-gated smoke remains the standing gate.
