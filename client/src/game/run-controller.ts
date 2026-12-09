@@ -85,6 +85,8 @@ export function pushSnapshot(self: GameInternals, message: SnapshotMessage): voi
   }
   self.boss.noteSnapshot(message);
   self.night = message.night;
+  // Absent on pre-v13 snapshots only; the server always sends the locked preset.
+  self.preset = message.preset ?? self.preset;
   self.remainingMs = message.remainingMs;
   const wasNight = self.phase === NIGHT_PHASE.night;
   self.phase = message.phase;

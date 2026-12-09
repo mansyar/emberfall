@@ -3,11 +3,22 @@
  * Validation mirrors the server (`server/src/rooms.ts`) but the server remains
  * the authority; its error message is shown verbatim.
  */
+import {
+  DEFAULT_DIFFICULTY_PRESET,
+  isDifficultyPreset,
+  type DifficultyPreset,
+} from '@emberfall/shared';
+
 import { MAX_DISPLAY_NAME_LENGTH, ROOM_CODE_LENGTH } from '../game/constants';
 
 export interface JoinRequest {
   readonly displayName: string;
   readonly roomCode: string;
+  /**
+   * The creator's difficulty pick; only a create carries it. Joining by code
+   * never sends one (the room's locked preset wins server-side).
+   */
+  readonly preset?: DifficultyPreset;
 }
 
 export interface LobbyElements {
@@ -17,6 +28,8 @@ export interface LobbyElements {
   readonly error: HTMLElement;
   readonly createButton: HTMLButtonElement;
   readonly joinButton: HTMLButtonElement;
+  /** Creator difficulty picker; absent in older markup/tests means Blaze. */
+  readonly presetSelect?: HTMLSelectElement;
 }
 
 type LobbyAction = 'create' | 'join';
@@ -47,6 +60,9 @@ export class LobbyForm {
   setBusy(isBusy: boolean): void {
     this.elements.createButton.disabled = isBusy;
     this.elements.joinButton.disabled = isBusy;
+    if (this.elements.presetSelect !== undefined) {
+      this.elements.presetSelect.disabled = isBusy;
+    }
     this.elements.form.setAttribute('aria-busy', String(isBusy));
   }
 
@@ -95,6 +111,12 @@ export class LobbyForm {
       return;
     }
 
-    this.onJoin({ displayName, roomCode: action === 'join' ? roomCode : '' });
+    const selected = this.elements.presetSelect?.value;
+    const preset = isDifficultyPreset(selected) ? selected : DEFAULT_DIFFICULTY_PRESET;
+    this.onJoin({
+      displayName,
+      roomCode: action === 'join' ? roomCode : '',
+      ...(action === 'create' ? { preset } : {}),
+    });
   }
 }

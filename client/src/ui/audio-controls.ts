@@ -164,6 +164,11 @@ function clampPercent(value: number): number {
   return Math.min(100, Math.max(0, Math.round(value)));
 }
 
+export interface AudioControlsOptions {
+  /** Start with the popover open (the Settings housing shows sliders inline). */
+  readonly initiallyOpen?: boolean;
+}
+
 /** One mount of the controls; Lobby and HUD each get their own instance. */
 export class AudioControls {
   private readonly audio: AudioControlTarget;
@@ -178,10 +183,12 @@ export class AudioControls {
     audio: AudioControlTarget,
     elements: AudioControlsElements,
     host: AudioControlHost = defaultAudioControlHost(),
+    options: AudioControlsOptions = {},
   ) {
     this.audio = audio;
     this.elements = elements;
     this.host = host;
+    this.isOpen = options.initiallyOpen === true;
 
     elements.muteButton.addEventListener('click', this.handleMuteClick);
     elements.toggleButton.addEventListener('click', this.handleToggleClick);

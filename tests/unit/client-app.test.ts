@@ -18,6 +18,7 @@ import {
 } from '../../client/src/app';
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from '../../client/src/game/constants';
 import type { ConnectionHandlers } from '../../client/src/net/connection';
+import type { EscMenuCallbacks } from '../../client/src/ui/menu';
 
 /** Minimal DOM node: the composition root only reads fields and listeners. */
 class FakeElement {
@@ -104,6 +105,7 @@ class FakeConnection {
   readonly sendStoke = vi.fn();
   readonly sendPing = vi.fn();
   readonly sendRestart = vi.fn();
+  readonly sendPause = vi.fn();
   readonly sendLeave = vi.fn();
   readonly sendDevCommand = vi.fn();
 }
@@ -132,6 +134,7 @@ function makeViews() {
       setStokeGauge: vi.fn(),
       setStokePrompt: vi.fn(),
       setRoomCode: vi.fn(),
+      setPreset: vi.fn(),
       setStatus: vi.fn(),
     },
     lobby: { setBusy: vi.fn(), showError: vi.fn(), clearError: vi.fn() },
@@ -143,6 +146,7 @@ function makeViews() {
       setTimer: vi.fn(),
     },
     victory: { show: vi.fn(), hide: vi.fn() },
+    menu: { show: vi.fn(), hide: vi.fn() },
   };
 }
 
@@ -273,6 +277,7 @@ interface Fixture {
   readonly audio: ReturnType<typeof makeAudio>;
   readonly game: ReturnType<typeof makeGame>;
   readonly elements: Map<string, FakeElement>;
+  readonly menuCallbacks: { current: EscMenuCallbacks | null };
 }
 
 function createFixture(): Fixture {
@@ -291,6 +296,7 @@ function createFixture(): Fixture {
   const views = makeViews();
   const audio = makeAudio();
   const game = makeGame();
+  const menuCallbacks: { current: EscMenuCallbacks | null } = { current: null };
   const debug: AppDebug = { install: vi.fn(), remove: vi.fn() };
 
   const app = createApp({
@@ -310,9 +316,92 @@ function createFixture(): Fixture {
     lobbyFactory: () => views.lobby as unknown as LobbyView,
     dawnFactory: () => views.dawn as unknown as DawnView,
     victoryFactory: () => views.victory as unknown as VictoryView,
+    menuFactory: (_elements, callbacks) => {
+      menuCallbacks.current = callbacks;
+      return views.menu as unknown as { show(paused: boolean): void; hide(): void };
+    },
   });
 
-  return { app, host, connection, views, audio, game, elements };
+  return { app, host, connection, views, audio, game, elements, menuCallbacks };
+}
+
+/**
+ * Dispatchable stand-in for the global window, installed so the real settings
+ * panels register their capture listeners where a test can press keys.
+ */
+class FakeCaptureWindow {
+  private readonly listeners = new Map<string, Set<(event: FakeCaptureKeyEvent) => void>>();
+
+  addEventListener(type: string, listener: (event: FakeCaptureKeyEvent) => void): void {
+    let bucket = this.listeners.get(type);
+    if (bucket === undefined) {
+      bucket = new Set();
+      this.listeners.set(type, bucket);
+    }
+    bucket.add(listener);
+  }
+
+  removeEventListener(type: string, listener: (event: FakeCaptureKeyEvent) => void): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  /** Dispatch a keydown; returns the event so tests can assert capture handling. */
+  press(key: string): FakeCaptureKeyEvent {
+    const event: FakeCaptureKeyEvent = {
+      key,
+      repeat: false,
+      defaultPrevented: false,
+      propagationStopped: false,
+      preventDefault(): void {
+        this.defaultPrevented = true;
+      },
+      stopPropagation(): void {
+        this.propagationStopped = true;
+      },
+    };
+    for (const listener of Array.from(this.listeners.get('keydown') ?? [])) {
+      listener(event);
+    }
+    return event;
+  }
+}
+
+interface FakeCaptureKeyEvent {
+  readonly key: string;
+  readonly repeat: boolean;
+  defaultPrevented: boolean;
+  propagationStopped: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+}
+
+function installFakeWindow(): {
+  readonly window: FakeCaptureWindow;
+  readonly restore: () => void;
+} {
+  const fake = new FakeCaptureWindow();
+  const host = globalThis as { window?: unknown };
+  host.window = fake;
+  return {
+    window: fake,
+    restore(): void {
+      delete host.window;
+    },
+  };
+}
+
+/** Snapshot with the given roster and pause flag (server dev-pause shape). */
+function snapshotWithPlayers(playerIds: readonly string[], paused: boolean): SnapshotMessage {
+  const base = snapshot();
+  const first = base.players[0];
+  if (first === undefined) {
+    throw new Error('snapshot fixture needs a player');
+  }
+  return {
+    ...base,
+    paused,
+    players: playerIds.map((id) => ({ ...first, id, name: id })),
+  };
 }
 
 describe('createApp', () => {
@@ -334,7 +423,7 @@ describe('createApp', () => {
     expect(connection.connect).toHaveBeenCalledTimes(1);
 
     connection.handlers?.onOpen();
-    expect(connection.sendJoin).toHaveBeenCalledWith('Runner', 'EMBER');
+    expect(connection.sendJoin).toHaveBeenCalledWith('Runner', 'EMBER', undefined, undefined);
 
     connection.handlers?.onWelcome(welcome());
     expect(game.args?.playerId).toBe('p1');
@@ -391,5 +480,106 @@ describe('createApp', () => {
     expect(views.victory.hide).toHaveBeenCalled();
     expect(views.dawn.showWaiting).toHaveBeenCalledTimes(1);
     expect(views.dawn.setTimer).toHaveBeenCalledWith(12_000);
+  });
+
+  it('does not force the Esc menu open for a co-op dev pause, but a solo pause still shows it', () => {
+    const fixture = createFixture();
+    const { connection, views } = fixture;
+    connection.handlers?.onWelcome(welcome());
+
+    views.menu.show.mockClear();
+    views.menu.hide.mockClear();
+    connection.handlers?.onSnapshot(snapshotWithPlayers(['p1', 'p2'], true));
+    expect(views.menu.show).not.toHaveBeenCalled();
+    expect(views.menu.hide).toHaveBeenCalled();
+
+    connection.handlers?.onSnapshot(snapshotWithPlayers(['p1'], true));
+    expect(views.menu.show).toHaveBeenCalledWith(true);
+  });
+
+  it('lets Resume close the Esc menu during a co-op dev pause', () => {
+    const fixture = createFixture();
+    const { connection, views, game } = fixture;
+    connection.handlers?.onWelcome(welcome());
+    connection.handlers?.onSnapshot(snapshotWithPlayers(['p1', 'p2'], false));
+
+    game.args?.callbacks.onEscape?.();
+    expect(views.menu.show).toHaveBeenCalledWith(false);
+
+    connection.handlers?.onSnapshot(snapshotWithPlayers(['p1', 'p2'], true));
+
+    views.menu.show.mockClear();
+    views.menu.hide.mockClear();
+    fixture.menuCallbacks.current?.onResume();
+    expect(connection.sendPause).toHaveBeenCalledWith(false);
+    expect(views.menu.show).not.toHaveBeenCalled();
+    expect(views.menu.hide).toHaveBeenCalled();
+  });
+
+  it('opens the Esc menu on Esc during a co-op dev pause without sending pause', () => {
+    const fixture = createFixture();
+    const { connection, views, game } = fixture;
+    connection.handlers?.onWelcome(welcome());
+    connection.handlers?.onSnapshot(snapshotWithPlayers(['p1', 'p2'], true));
+
+    views.menu.show.mockClear();
+    views.menu.hide.mockClear();
+    connection.sendPause.mockClear();
+    game.args?.callbacks.onEscape?.();
+    expect(views.menu.show).toHaveBeenCalledWith(true);
+    expect(connection.sendPause).not.toHaveBeenCalled();
+  });
+
+  it('disarms an armed Esc-menu settings capture when Resume hides the menu', () => {
+    const installed = installFakeWindow();
+    try {
+      const fixture = createFixture();
+      const { app, connection, views, elements, game } = fixture;
+      connection.handlers?.onWelcome(welcome());
+
+      game.args?.callbacks.onEscape?.();
+      expect(views.menu.show).toHaveBeenCalled();
+
+      const button = elements.get('#esc-settings-bind-moveUp');
+      expect(button).toBeDefined();
+      button?.fire('click');
+      expect(button?.textContent).not.toBe('W, ↑');
+
+      fixture.menuCallbacks.current?.onResume();
+      expect(views.menu.hide).toHaveBeenCalled();
+
+      const event = installed.window.press('i');
+      expect(event.defaultPrevented).toBe(false);
+      expect(event.propagationStopped).toBe(false);
+      expect(button?.textContent).toBe('W, ↑');
+
+      app.dispose();
+    } finally {
+      installed.restore();
+    }
+  });
+
+  it('disarms an armed lobby settings capture when a welcome starts the game', () => {
+    const installed = installFakeWindow();
+    try {
+      const fixture = createFixture();
+      const { app, connection, elements } = fixture;
+
+      const button = elements.get('#lobby-settings-bind-moveUp');
+      expect(button).toBeDefined();
+      button?.fire('click');
+      expect(button?.textContent).not.toBe('W, ↑');
+
+      connection.handlers?.onWelcome(welcome());
+
+      const event = installed.window.press('i');
+      expect(event.defaultPrevented).toBe(false);
+      expect(event.propagationStopped).toBe(false);
+      expect(button?.textContent).toBe('W, ↑');
+
+      app.dispose();
+    } finally {
+      installed.restore();
+    }
   });
 });

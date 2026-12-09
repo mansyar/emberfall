@@ -6,6 +6,7 @@
  * absent loader degrades to nothing; it never blocks the shape renderer.
  */
 import { PLAYER_VISUAL_RADIUS_PX, SHAKE_AMPLITUDE_PX } from '../game/constants';
+import { clampShakeScale } from '../game/feedback';
 import type { AssetLoader } from './assets';
 import type { ParticleBurst, ParticleGroup, ParticleSystem } from './particles';
 
@@ -387,13 +388,24 @@ export class ScreenShake {
   private trauma = 0;
   private readonly offset: ShakeOffset = { x: 0, y: 0 };
   private readonly reducedMotion: boolean;
+  private shakeScale = 1;
 
-  constructor(reducedMotion = false) {
+  constructor(reducedMotion = false, shakeScale = 1) {
     this.reducedMotion = reducedMotion;
+    this.shakeScale = clampShakeScale(shakeScale);
   }
 
   get level(): number {
     return this.trauma;
+  }
+
+  /** Intensity multiplier from the shake setting; 0 disables shake entirely. */
+  get scale(): number {
+    return this.shakeScale;
+  }
+
+  setScale(scale: number): void {
+    this.shakeScale = clampShakeScale(scale);
   }
 
   addTrauma(amount: number): void {
@@ -411,13 +423,13 @@ export class ScreenShake {
   }
 
   sample(nowMs: number): ShakeOffset {
-    if (this.reducedMotion || this.trauma <= 0) {
+    if (this.reducedMotion || this.trauma <= 0 || this.shakeScale <= 0) {
       this.offset.x = 0;
       this.offset.y = 0;
       return this.offset;
     }
     const timeMs = Number.isFinite(nowMs) ? nowMs : 0;
-    const magnitude = SHAKE_AMPLITUDE_PX * this.trauma * this.trauma;
+    const magnitude = SHAKE_AMPLITUDE_PX * this.shakeScale * this.trauma * this.trauma;
     this.offset.x = Math.sin(timeMs * 0.09) * magnitude;
     this.offset.y = Math.cos(timeMs * 0.13) * magnitude;
     return this.offset;

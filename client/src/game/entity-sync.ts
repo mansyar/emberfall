@@ -175,6 +175,7 @@ export class EntitySync {
           definition.radius,
           self.artLoader,
           self.reducedMotion,
+          self.highContrastOutlines,
         );
         self.enemyVisualMaxHp.set(visual, enemy.maxHp);
         self.enemyVisuals.set(enemy.id, visual);

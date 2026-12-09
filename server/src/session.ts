@@ -377,6 +377,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       run: options.run,
       light: options.light,
       revive: options.revive,
+      preset: room.preset,
       seed: room.code,
     });
     ctx.worlds.set(room.code, world);
@@ -447,6 +448,8 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       // u32 milliseconds since this server booted; sim deadlines use sim time.
       serverTimeMs: Math.max(0, nowMs - ctx.startedAtMs) >>> 0,
       boss,
+      preset: room.preset,
+      ...(world.paused ? { paused: true } : {}),
       away: awayRoster(ctx, room),
       roomCode: room.code,
       night: world.night,
@@ -626,7 +629,14 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
         ...(away ? { away: true } : {}),
       });
     }
-    ctx.send(socket, { type: 'welcome', playerId, roomCode: room.code, roster, token });
+    ctx.send(socket, {
+      type: 'welcome',
+      playerId,
+      roomCode: room.code,
+      roster,
+      token,
+      preset: room.preset,
+    });
   }
 
   /** Sends one player's private loadout; never broadcast. */

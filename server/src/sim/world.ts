@@ -17,7 +17,17 @@
  * Domain rules live in sibling modules; this file keeps room lifecycle and a
  * backward-compatible barrel so no caller outside `sim/` needs to change.
  */
-import { CAMPSITE, EMBER, LIGHT, NIGHTS, RUN, REVIVE, bossByKind } from '@emberfall/content';
+import {
+  CAMPSITE,
+  DEFAULT_PRESET,
+  EMBER,
+  LIGHT,
+  NIGHTS,
+  RUN,
+  REVIVE,
+  bossByKind,
+  presetSettings,
+} from '@emberfall/content';
 import {
   MAX_HP,
   NIGHT_PHASE,
@@ -176,9 +186,16 @@ export type {
 export function createWorld(random: () => number, options: WorldOptions = {}): WorldState {
   const nights = options.nights ?? NIGHTS;
   const run = options.run ?? RUN;
-  const light = options.light ?? LIGHT;
+  const preset = options.preset ?? DEFAULT_PRESET;
+  const presetTuning = presetSettings(preset);
+  // The preset owns fire HP and shrink; Blaze reproduces the campsite values
+  // (100 HP, `LIGHT`'s 5 px) exactly. Other light fields keep the caller's.
+  const light = {
+    ...(options.light ?? LIGHT),
+    shrinkPerNightPx: presetTuning.lightShrinkPerNightPx,
+  };
   const revive = options.revive ?? REVIVE;
-  const fireHp = CAMPSITE.fire.hp;
+  const fireHp = presetTuning.fireHp;
 
   return {
     fireHp,
@@ -229,6 +246,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     run,
     light,
     revive,
+    preset,
   };
 }
 

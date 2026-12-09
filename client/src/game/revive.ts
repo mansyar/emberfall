@@ -25,11 +25,16 @@ export function reviveSpeedMultiplier(reviveSpeedPct = 0, lastEmber = false): nu
   return 1 + Math.max(0, reviveSpeedPct) + (lastEmber ? REVIVE.lastEmberSpeedPct : 0);
 }
 
-/** 2 / 3 / 4+ players channel for 1,500 / 1,250 / 1,000 ms, faster with cards. */
+/**
+ * 2 / 3 / 4+ players channel for 1,500 / 1,250 / 1,000 ms, faster with cards.
+ * The preset rate multiplies the whole channel rate (Ember ×1.2), matching the
+ * server's `reviveSpeedMultiplier`.
+ */
 export function channelDurationMs(
   partySize: number,
   reviveSpeedPct = 0,
   lastEmber = false,
+  presetReviveRateMultiplier = 1,
 ): number {
   const base =
     partySize >= 4
@@ -37,7 +42,10 @@ export function channelDurationMs(
       : partySize === 3
         ? REVIVE.channelMsByParty.three
         : REVIVE.channelMsByParty.two;
-  return base / reviveSpeedMultiplier(reviveSpeedPct, lastEmber);
+  const presetRate = Number.isFinite(presetReviveRateMultiplier)
+    ? Math.max(0, presetReviveRateMultiplier)
+    : 1;
+  return base / (reviveSpeedMultiplier(reviveSpeedPct, lastEmber) * presetRate);
 }
 
 /**
@@ -81,6 +89,8 @@ export interface ReviveTick {
   readonly lastEmber: boolean;
   /** Kind Hands' additive channel-speed bonus; absent means no bonus. */
   readonly reviveSpeedPct?: number;
+  /** Locked preset's revive rate (Ember 1.2); absent means Blaze's 1.0. */
+  readonly presetReviveRateMultiplier?: number;
 }
 
 /**
@@ -102,7 +112,12 @@ export function stepRevive(
     current = {
       targetId: selectedId,
       progressMs: 0,
-      durationMs: channelDurationMs(tick.partySize, tick.reviveSpeedPct ?? 0, tick.lastEmber),
+      durationMs: channelDurationMs(
+        tick.partySize,
+        tick.reviveSpeedPct ?? 0,
+        tick.lastEmber,
+        tick.presetReviveRateMultiplier ?? 1,
+      ),
       locked: state.locked,
     };
   }

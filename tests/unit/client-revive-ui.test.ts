@@ -38,6 +38,16 @@ describe('formatDownedState', () => {
     });
   });
 
+  it('names the current interact binding when one is given', () => {
+    expect(formatDownedState({ downed: true, bleedoutMs: 12_400, spectating: false }, 'F')).toEqual(
+      {
+        title: 'You are down',
+        text: 'An ally can revive you — hold F beside you.',
+        timer: 'Bleedout 12.4s',
+      },
+    );
+  });
+
   it('describes spectating once the bleedout expires', () => {
     expect(formatDownedState({ downed: true, bleedoutMs: 0, spectating: true })).toEqual({
       title: 'Spectating',
@@ -72,6 +82,21 @@ describe('formatRevivePrompt', () => {
   it('shows the interrupted state when progress remains after release', () => {
     expect(formatRevivePrompt({ name: 'Ash', channeling: false, ratio: 0.4 })).toEqual({
       text: 'Revive interrupted — hold E',
+      visible: true,
+    });
+  });
+
+  it('names the current interact binding when one is given', () => {
+    expect(formatRevivePrompt({ name: 'Ash', channeling: false, ratio: 0 }, 'F')).toEqual({
+      text: 'Hold F to revive Ash',
+      visible: true,
+    });
+    expect(formatRevivePrompt({ name: 'Ash', channeling: false, ratio: 0.4 }, 'F')).toEqual({
+      text: 'Revive interrupted — hold F',
+      visible: true,
+    });
+    expect(formatRevivePrompt({ name: 'Ash', channeling: true, ratio: 0.4 }, 'F')).toEqual({
+      text: 'Reviving Ash',
       visible: true,
     });
   });

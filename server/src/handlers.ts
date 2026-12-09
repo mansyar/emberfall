@@ -10,9 +10,11 @@ import {
   NIGHT_PHASE,
   decodeMessage,
   encodeMessage,
+  isDifficultyPreset,
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
+  type PauseMessage,
   type PickMessage,
   type ProtocolMessage,
   type ReadyMessage,
@@ -93,7 +95,14 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
     }
 
     if (validation.roomCode === '') {
-      const { room } = ctx.registry.createRoom(validation.displayName, playerId);
+      // Create-only preset: an unknown value rejects the create (no room), an
+      // absent one defaults to Blaze in the registry. A preset on join-by-code
+      // below is ignored — the room's locked preset wins.
+      if (message.preset !== undefined && !isDifficultyPreset(message.preset)) {
+        ctx.sendError(socket, 'invalid_preset', 'Choose Ember, Blaze, or Inferno for a new room.');
+        return;
+      }
+      const { room } = ctx.registry.createRoom(validation.displayName, playerId, message.preset);
       const world = ctx.worldFor(room);
       ensurePlayer(world, playerId);
       startCombat(world, room.players.values());
@@ -121,6 +130,10 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
     grantCatchUp(world, playerId);
     startCombat(world, joined.room.players.values());
     const token = ctx.attach(socket, joined.room, playerId);
+    // A second active player ends any solo pause (FR-6).
+    if (activePlayers(ctx, joined.room).length > 1) {
+      world.paused = false;
+    }
     ctx.sendWelcome(socket, joined.room, playerId, token);
     ctx.sendLoadout(socket, world, playerId);
     if (world.phase === NIGHT_PHASE.dawn) {
@@ -186,6 +199,11 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
 
     seat.awaySinceMs = null;
     room.emptySinceMs = null;
+    // A rejoin that makes the room co-op ends any solo pause; a rejoin into a
+    // still-solo paused room stays paused (FR-6).
+    if (activePlayers(ctx, room).length > 1) {
+      world.paused = false;
+    }
 
     // The seat keeps its loadout and embers; only position and HP reset, and a
     // downed player stays downed with the existing bleedout clock running.
@@ -625,6 +643,38 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
    * Restarts the finished run in place for the whole room. Any attached player
    * may ask, including one who is downed or spectating; there is no host vote.
    */
+  /**
+   * Solo pause gate (FR-5): set semantics, accepted only with exactly one
+   * active player. The sim freezes via the existing `world.paused` step skip
+   * while snapshots keep flowing with the paused flag. A co-op pause intent
+   * is refused and never freezes the run.
+   */
+  function handlePause(socket: Socket, message: PauseMessage): void {
+    const { playerId, roomCode } = socket.data;
+    if (playerId === null || roomCode === null) {
+      ctx.sendError(socket, 'invalid_message', 'Join a room before pausing.');
+      return;
+    }
+    const room = ctx.registry.getRoom(roomCode);
+    const world = room === undefined ? undefined : ctx.worlds.get(room.code);
+    if (room === undefined || world === undefined || !room.players.has(playerId)) {
+      ctx.sendError(socket, 'invalid_message', 'Join a room before pausing.');
+      return;
+    }
+    if (activePlayers(ctx, room).length !== 1) {
+      if (message.paused) {
+        ctx.sendError(socket, 'invalid_phase', 'Pause is only available in a solo run.');
+      }
+      return;
+    }
+    if (world.ended) {
+      ctx.sendError(socket, 'invalid_phase', 'The run has already ended.');
+      return;
+    }
+    world.paused = message.paused;
+    ctx.broadcastSnapshot(room, Date.now());
+  }
+
   function handleRestart(socket: Socket): void {
     const { playerId, roomCode } = socket.data;
     if (playerId === null || roomCode === null) {
@@ -721,6 +771,9 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
         return;
       case 'helpPing':
         handleHelpPing(socket);
+        return;
+      case 'pause':
+        handlePause(socket, message);
         return;
       case 'restart':
         handleRestart(socket);

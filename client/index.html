@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/base.css" />
     <link rel="stylesheet" href="/src/styles/audio.css" />
+    <link rel="stylesheet" href="/src/styles/settings.css" />
     <link rel="stylesheet" href="/src/styles/lobby.css" />
     <link rel="stylesheet" href="/src/styles/hud.css" />
     <link rel="stylesheet" href="/src/styles/dawn.css" />
@@ -51,6 +52,17 @@
             />
           </div>
 
+          <div class="lobby-field">
+            <label class="lobby-label" for="difficulty-preset">
+              Difficulty <span class="lobby-optional">(new room)</span>
+            </label>
+            <select class="lobby-input pixel-inset" id="difficulty-preset" name="preset">
+              <option value="ember">Ember</option>
+              <option value="blaze" selected>Blaze</option>
+              <option value="inferno">Inferno</option>
+            </select>
+          </div>
+
           <p class="lobby-hint">Leave the code empty to create a new room.</p>
 
           <div class="lobby-actions">
@@ -68,6 +80,246 @@
 
           <p class="lobby-error" id="lobby-error" role="alert"></p>
         </form>
+
+        <div
+          class="settings-control settings-control--lobby"
+          id="lobby-settings"
+          aria-label="Settings"
+        >
+          <button
+            class="button button--compact pixel-panel pixel-panel--compact settings-control-toggle"
+            id="lobby-settings-toggle"
+            type="button"
+            aria-controls="lobby-settings-panel"
+            aria-expanded="false"
+          >
+            Settings
+          </button>
+          <div
+            class="settings-panel pixel-panel pixel-panel--compact"
+            id="lobby-settings-panel"
+            role="group"
+            aria-label="Settings"
+            hidden
+          >
+            <label class="settings-row" for="lobby-settings-shake">
+              <span class="settings-label">Screen shake</span>
+              <input
+                class="settings-slider"
+                id="lobby-settings-shake"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="100"
+                aria-label="Screen shake amount"
+              />
+              <output class="settings-value" id="lobby-settings-shake-value">100%</output>
+            </label>
+            <label class="settings-row" for="lobby-settings-ui-scale">
+              <span class="settings-label">UI scale</span>
+              <select
+                class="settings-select pixel-inset"
+                id="lobby-settings-ui-scale"
+                aria-label="UI scale"
+              >
+                <option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+            </label>
+            <label class="settings-row" for="lobby-settings-outlines">
+              <span class="settings-label">Enemy outlines</span>
+              <input
+                class="settings-checkbox"
+                id="lobby-settings-outlines"
+                type="checkbox"
+                aria-label="High-contrast enemy outlines"
+              />
+            </label>
+            <div class="settings-bindings" aria-label="Keyboard bindings">
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Move up</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-moveUp"
+                  type="button"
+                >
+                  W, ↑
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Move down</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-moveDown"
+                  type="button"
+                >
+                  S, ↓
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Move left</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-moveLeft"
+                  type="button"
+                >
+                  A, ←
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Move right</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-moveRight"
+                  type="button"
+                >
+                  D, →
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Dash</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-dash"
+                  type="button"
+                >
+                  Space
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Interact</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-interact"
+                  type="button"
+                >
+                  E
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Help ping</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-helpPing"
+                  type="button"
+                >
+                  Q
+                </button>
+              </div>
+              <p class="settings-bind-status" id="lobby-settings-bind-status" role="status"></p>
+            </div>
+            <div
+              class="audio-control audio-control--settings"
+              id="lobby-settings-audio"
+              aria-label="Audio controls"
+            >
+              <button
+                class="button button--compact pixel-panel pixel-panel--compact audio-control-mute"
+                id="lobby-settings-audio-mute"
+                type="button"
+                aria-label="Mute"
+                aria-pressed="false"
+              >
+                Mute
+              </button>
+              <button
+                class="button button--compact pixel-panel pixel-panel--compact audio-control-toggle"
+                id="lobby-settings-audio-toggle"
+                type="button"
+                aria-label="Volume"
+                aria-controls="lobby-settings-audio-popover"
+                aria-expanded="true"
+              >
+                Volume
+              </button>
+              <div
+                class="audio-control-popover pixel-panel pixel-panel--compact audio-control-popover--inline"
+                id="lobby-settings-audio-popover"
+                role="group"
+                aria-label="Volume"
+              >
+                <label class="audio-control-row" for="lobby-settings-audio-master">
+                  <span class="audio-control-label">Master</span>
+                  <input
+                    class="audio-control-slider"
+                    id="lobby-settings-audio-master"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="Master volume"
+                  />
+                  <output class="audio-control-value" id="lobby-settings-audio-master-value"
+                    >80%</output
+                  >
+                </label>
+                <label class="audio-control-row" for="lobby-settings-audio-music">
+                  <span class="audio-control-label">Music</span>
+                  <input
+                    class="audio-control-slider"
+                    id="lobby-settings-audio-music"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="Music volume"
+                  />
+                  <output class="audio-control-value" id="lobby-settings-audio-music-value"
+                    >55%</output
+                  >
+                </label>
+                <label class="audio-control-row" for="lobby-settings-audio-sfx">
+                  <span class="audio-control-label">SFX</span>
+                  <input
+                    class="audio-control-slider"
+                    id="lobby-settings-audio-sfx"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="SFX volume"
+                  />
+                  <output class="audio-control-value" id="lobby-settings-audio-sfx-value"
+                    >85%</output
+                  >
+                </label>
+                <label class="audio-control-row" for="lobby-settings-audio-ambience">
+                  <span class="audio-control-label">Ambience</span>
+                  <input
+                    class="audio-control-slider"
+                    id="lobby-settings-audio-ambience"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="Ambience volume"
+                  />
+                  <output class="audio-control-value" id="lobby-settings-audio-ambience-value"
+                    >65%</output
+                  >
+                </label>
+              </div>
+            </div>
+            <button
+              class="button button--compact pixel-panel pixel-panel--compact settings-credits-toggle"
+              id="lobby-settings-credits-toggle"
+              type="button"
+              aria-controls="lobby-settings-credits"
+              aria-expanded="false"
+            >
+              Credits
+            </button>
+            <div class="settings-credits" id="lobby-settings-credits" hidden>
+              <p>
+                Art: Kenney Tiny Dungeon, Tiny Town, Particle Pack, Pixel UI, and Kenney Fonts (CC0
+                1.0), plus Tiny Creatures by Clint Bellanger (CC0 1.0).
+              </p>
+              <p>Audio: Kenney audio packs (CC0 1.0).</p>
+            </div>
+          </div>
+        </div>
 
         <div
           class="audio-control audio-control--lobby"
@@ -175,7 +427,7 @@
             </div>
 
             <div class="hud-room pixel-backing">
-              <p class="hud-room-label">Room</p>
+              <p class="hud-room-label">Room · <span id="hud-preset">Blaze</span></p>
               <p class="hud-room-code" id="room-code-display">----</p>
             </div>
 
@@ -364,6 +616,282 @@
             </div>
 
             <div
+              class="hud-overlay hud-overlay--ended"
+              id="esc-menu"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="esc-menu-title"
+              hidden
+            >
+              <div class="hud-overlay-panel pixel-panel pixel-panel--cool">
+                <p class="hud-overlay-title" id="esc-menu-title">Menu</p>
+                <div id="esc-menu-settings">
+                  <div
+                    class="settings-control settings-control--esc"
+                    id="esc-settings"
+                    aria-label="Settings"
+                  >
+                    <button
+                      class="button button--compact pixel-panel pixel-panel--compact settings-control-toggle"
+                      id="esc-settings-toggle"
+                      type="button"
+                      aria-controls="esc-settings-panel"
+                      aria-expanded="false"
+                    >
+                      Settings
+                    </button>
+                    <div
+                      class="settings-panel pixel-panel pixel-panel--compact"
+                      id="esc-settings-panel"
+                      role="group"
+                      aria-label="Settings"
+                      hidden
+                    >
+                      <label class="settings-row" for="esc-settings-shake">
+                        <span class="settings-label">Screen shake</span>
+                        <input
+                          class="settings-slider"
+                          id="esc-settings-shake"
+                          type="range"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value="100"
+                          aria-label="Screen shake amount"
+                        />
+                        <output class="settings-value" id="esc-settings-shake-value">100%</output>
+                      </label>
+                      <label class="settings-row" for="esc-settings-ui-scale">
+                        <span class="settings-label">UI scale</span>
+                        <select
+                          class="settings-select pixel-inset"
+                          id="esc-settings-ui-scale"
+                          aria-label="UI scale"
+                        >
+                          <option value="1" selected>1×</option>
+                          <option value="1.5">1.5×</option>
+                          <option value="2">2×</option>
+                        </select>
+                      </label>
+                      <label class="settings-row" for="esc-settings-outlines">
+                        <span class="settings-label">Enemy outlines</span>
+                        <input
+                          class="settings-checkbox"
+                          id="esc-settings-outlines"
+                          type="checkbox"
+                          aria-label="High-contrast enemy outlines"
+                        />
+                      </label>
+                      <div class="settings-bindings" aria-label="Keyboard bindings">
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Move up</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-moveUp"
+                            type="button"
+                          >
+                            W, ↑
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Move down</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-moveDown"
+                            type="button"
+                          >
+                            S, ↓
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Move left</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-moveLeft"
+                            type="button"
+                          >
+                            A, ←
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Move right</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-moveRight"
+                            type="button"
+                          >
+                            D, →
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Dash</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-dash"
+                            type="button"
+                          >
+                            Space
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Interact</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-interact"
+                            type="button"
+                          >
+                            E
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Help ping</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-helpPing"
+                            type="button"
+                          >
+                            Q
+                          </button>
+                        </div>
+                        <p
+                          class="settings-bind-status"
+                          id="esc-settings-bind-status"
+                          role="status"
+                        ></p>
+                      </div>
+                      <div
+                        class="audio-control audio-control--settings"
+                        id="esc-settings-audio"
+                        aria-label="Audio controls"
+                      >
+                        <button
+                          class="button button--compact pixel-panel pixel-panel--compact audio-control-mute"
+                          id="esc-settings-audio-mute"
+                          type="button"
+                          aria-label="Mute"
+                          aria-pressed="false"
+                        >
+                          Mute
+                        </button>
+                        <button
+                          class="button button--compact pixel-panel pixel-panel--compact audio-control-toggle"
+                          id="esc-settings-audio-toggle"
+                          type="button"
+                          aria-label="Volume"
+                          aria-controls="esc-settings-audio-popover"
+                          aria-expanded="true"
+                        >
+                          Volume
+                        </button>
+                        <div
+                          class="audio-control-popover pixel-panel pixel-panel--compact audio-control-popover--inline"
+                          id="esc-settings-audio-popover"
+                          role="group"
+                          aria-label="Volume"
+                        >
+                          <label class="audio-control-row" for="esc-settings-audio-master">
+                            <span class="audio-control-label">Master</span>
+                            <input
+                              class="audio-control-slider"
+                              id="esc-settings-audio-master"
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              aria-label="Master volume"
+                            />
+                            <output class="audio-control-value" id="esc-settings-audio-master-value"
+                              >80%</output
+                            >
+                          </label>
+                          <label class="audio-control-row" for="esc-settings-audio-music">
+                            <span class="audio-control-label">Music</span>
+                            <input
+                              class="audio-control-slider"
+                              id="esc-settings-audio-music"
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              aria-label="Music volume"
+                            />
+                            <output class="audio-control-value" id="esc-settings-audio-music-value"
+                              >55%</output
+                            >
+                          </label>
+                          <label class="audio-control-row" for="esc-settings-audio-sfx">
+                            <span class="audio-control-label">SFX</span>
+                            <input
+                              class="audio-control-slider"
+                              id="esc-settings-audio-sfx"
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              aria-label="SFX volume"
+                            />
+                            <output class="audio-control-value" id="esc-settings-audio-sfx-value"
+                              >85%</output
+                            >
+                          </label>
+                          <label class="audio-control-row" for="esc-settings-audio-ambience">
+                            <span class="audio-control-label">Ambience</span>
+                            <input
+                              class="audio-control-slider"
+                              id="esc-settings-audio-ambience"
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              aria-label="Ambience volume"
+                            />
+                            <output
+                              class="audio-control-value"
+                              id="esc-settings-audio-ambience-value"
+                              >65%</output
+                            >
+                          </label>
+                        </div>
+                      </div>
+                      <button
+                        class="button button--compact pixel-panel pixel-panel--compact settings-credits-toggle"
+                        id="esc-settings-credits-toggle"
+                        type="button"
+                        aria-controls="esc-settings-credits"
+                        aria-expanded="false"
+                      >
+                        Credits
+                      </button>
+                      <div class="settings-credits" id="esc-settings-credits" hidden>
+                        <p>
+                          Art: Kenney Tiny Dungeon, Tiny Town, Particle Pack, Pixel UI, and Kenney
+                          Fonts (CC0 1.0), plus Tiny Creatures by Clint Bellanger (CC0 1.0).
+                        </p>
+                        <p>Audio: Kenney audio packs (CC0 1.0).</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="hud-overlay-actions">
+                  <button
+                    class="button pixel-panel pixel-panel--compact"
+                    id="esc-menu-leave"
+                    type="button"
+                  >
+                    Leave
+                  </button>
+                  <button
+                    class="button button--primary pixel-panel pixel-panel--compact"
+                    id="esc-menu-resume"
+                    type="button"
+                  >
+                    Resume
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div
               class="dawn"
               id="dawn"
               role="dialog"
@@ -437,8 +965,9 @@
               </div>
             </div>
 
-            <p class="hud-hint pixel-backing">
-              WASD / arrows move · mouse aim · hold LMB fire · Space dash
+            <p class="hud-hint pixel-backing" id="hud-controls-hint">
+              W, ↑ / S, ↓ / A, ← / D, → move · mouse aim · hold LMB fire · Space dash · E interact ·
+              Q help ping
             </p>
             <p class="hud-ping pixel-backing" id="hud-ping">Ping —</p>
             <p class="hud-status pixel-backing" id="hud-status" role="status"></p>

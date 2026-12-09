@@ -104,7 +104,7 @@ interface HelpData {
 
 function makeContext(): { context: DevContext; combat: PlayerCombatState } {
   const world = createWorld(createRng(7));
-  const room: Room = { code: 'TEST', players: new Map(), emptySinceMs: null };
+  const room: Room = { code: 'TEST', preset: 'blaze', players: new Map(), emptySinceMs: null };
   room.players.set('p1', { id: 'p1', displayName: 'Ada', x: 120, y: 140, aim: 1.5 });
 
   const combat = ensurePlayer(world, 'p1');

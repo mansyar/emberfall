@@ -9,6 +9,7 @@
 import { CAMPSITE, PISTOL } from '@emberfall/content';
 import type {
   BellPulseMessage,
+  DifficultyPreset,
   BossAttackMessage,
   ChainArcMessage,
   EnemyContactMessage,
@@ -126,7 +127,7 @@ export class Game implements GameInternals {
   callbacks: GameCallbacks;
   playerColors: PlayerColors;
   audio: GameAudio | undefined;
-  readonly input = new KeyboardInput(window);
+  readonly input: KeyboardInput;
   readonly timeline = new SnapshotTimeline();
   readonly visuals = new Map<string, PlayerVisual>();
   readonly rosterSlots = new Map<string, number>();
@@ -183,6 +184,7 @@ export class Game implements GameInternals {
   lastCarriedEmbers = 0;
   lightRadiusPx = 0;
   night = 0;
+  preset: DifficultyPreset = 'blaze';
   phase: number = NIGHT_PHASE.night;
   remainingMs = 0;
   loadout: Loadout = {};
@@ -215,6 +217,7 @@ export class Game implements GameInternals {
   debugInvulnerable = false;
   readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   readonly shake = new ScreenShake(this.reducedMotion);
+  highContrastOutlines = false;
   readonly camera: FollowCamera;
   readonly localMotion: LocalMotionTracker;
   lastLocalX = 0;
@@ -233,13 +236,38 @@ export class Game implements GameInternals {
   constructor(localPlayerId: string, callbacks: GameCallbacks, options: GameOptions = {}) {
     this.localPlayerId = localPlayerId;
     this.callbacks = callbacks;
+    this.input = new KeyboardInput(window, options.keyBindings);
+    this.input.onEscape = () => callbacks.onEscape?.();
+    this.input.onHidden = () => callbacks.onHidden?.();
     this.playerColors = options.playerColors ?? createPlayerColors();
     this.audio = options.audio;
+    if (options.shakeScale !== undefined) {
+      this.shake.setScale(options.shakeScale);
+    }
+    this.highContrastOutlines = options.highContrastOutlines === true;
     this.localMotion = createLocalMotionTracker(localPlayerId);
     this.camera = new FollowCamera(options.cameraMode ?? 'follow', {
       width: PLAYFIELD_WIDTH_PX,
       height: PLAYFIELD_HEIGHT_PX,
     });
+  }
+
+  /** Apply remapped keyboard bindings live, without restarting input. */
+  setKeyBindings(bindings: unknown): void {
+    this.input.setBindings(bindings);
+  }
+
+  /** Apply the settings shake intensity live; 0 disables shake. */
+  setShakeScale(scale: number): void {
+    this.shake.setScale(scale);
+  }
+
+  /** Apply the high-contrast outline variant to current and future enemies. */
+  setHighContrastOutlines(enabled: boolean): void {
+    this.highContrastOutlines = enabled === true;
+    for (const visual of this.enemyVisuals.values()) {
+      visual.setHighContrastOutline(this.highContrastOutlines);
+    }
   }
 
   async start(host: HTMLElement): Promise<void> {
@@ -348,6 +376,8 @@ export class Game implements GameInternals {
   }
 
   pushSnapshot(message: SnapshotMessage): void {
+    // A solo pause (snapshot flag) suppresses local gameplay input.
+    this.input.setPaused(message.paused === true);
     pushSnapshotTo(this, message);
   }
 
