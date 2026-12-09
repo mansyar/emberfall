@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 31 -->
+<!-- next-rm-id: 32 -->
 
 > Planned and future work. The roadmap stores **intent** - ordering, priority,
 > and dependencies - not live state. `conductor-status` joins every entry whose
@@ -22,6 +22,7 @@
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
 | RM-30  | E2E reliability: reconnect regression test and boss-spec deflake | chore   | medium   | —                           | —                                   | user   |
+| RM-31  | Test speed and flake hardening: bounded vitest workers, fast verify, parallel-safe smoke | chore   | high   | -                           | -                                   | user   |
 
 ## Later
 
