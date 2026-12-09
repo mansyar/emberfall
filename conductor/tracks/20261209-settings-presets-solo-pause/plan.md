@@ -45,8 +45,8 @@
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `server/src/handlers.ts`, `server/src/session.ts`, `server/src/broadcast.ts`, `server/src/sim/world.ts`, `client/src/app.ts`, `client/src/ui/menu.ts`, `client/src/game/*.ts`, `tests/unit/*.test.ts`, `tests/integration/*.test.ts`, `tests/e2e/*.spec.ts`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
 - **Status:** verified
-- **Checkpoint:** \d6348cb\ feat(pause): solo pause gate, Esc menu shell, and hidden-tab auto-pause (protocol v14)
-- **Evidence:** \erification/phase-2.md\ (primary independent re-run green: verify 0, integration 153/153, e2e smoke 0 on rebuilt image)
+- **Checkpoint:** `d6348cb` feat(pause): solo pause gate, Esc menu shell, and hidden-tab auto-pause (protocol v14)
+- **Evidence:** `verification/phase-2.md` (primary independent re-run green: verify 0, integration 153/153, e2e smoke 0 on rebuilt image)
 
 - [x] **P2.T1: Protocol — pause message and snapshot flag** — covers: FR-5, AC-13
   - [x] **P2.T1.1: Add client→server `pause { paused }` (set semantics) and `snapshot.paused`; bump PROTOCOL_VERSION and update fixtures**
