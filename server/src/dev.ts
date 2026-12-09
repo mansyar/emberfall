@@ -11,15 +11,16 @@
  * frames on the existing `/ws`, so `PROTOCOL_VERSION` stays the same.
  */
 import {
-  CAMPSITE,
   CARDS,
   DEFAULT_WEAPON_ID,
   EMBER,
   ENEMIES,
   WARDEN,
   WEAPONS,
+  arenaById,
   enemyByKind,
   weaponById,
+  type Arena,
   type Enemy,
 } from '@emberfall/content';
 import {
@@ -156,6 +157,11 @@ export interface DevContext {
   readonly room: Room;
   readonly world: WorldState;
   readonly log: DevLog;
+}
+
+/** The arena dev commands act in; an unpicked room falls back to the campsite. */
+function arenaOfWorld(world: WorldState): Arena {
+  return arenaById(world.arenaId);
 }
 
 /** The outcome of one command; failures never throw. */
@@ -917,10 +923,11 @@ function setEnemyField(
       if (value === null) {
         return invalidArgs(`enemy ${field} must be a number.`);
       }
+      const arena = arenaOfWorld(context.world);
       if (field === 'x') {
-        enemy.x = Math.min(CAMPSITE.width, Math.max(0, value));
+        enemy.x = Math.min(arena.width, Math.max(0, value));
       } else {
-        enemy.y = Math.min(CAMPSITE.height, Math.max(0, value));
+        enemy.y = Math.min(arena.height, Math.max(0, value));
       }
       return {
         ok: true,
@@ -1188,12 +1195,13 @@ function spawnAtCommand(context: DevContext, tokens: readonly string[]): DevResu
   }
   const x = parseNumberToken(tokens[2]);
   const y = parseNumberToken(tokens[3]);
-  if (x === null || y === null || x < 0 || y < 0 || x > CAMPSITE.width || y > CAMPSITE.height) {
+  const arena = arenaOfWorld(context.world);
+  if (x === null || y === null || x < 0 || y < 0 || x > arena.width || y > arena.height) {
     return invalidArgs(
-      `spawnAt must be inside the arena (0..${CAMPSITE.width}, 0..${CAMPSITE.height}).`,
+      `spawnAt must be inside the arena (0..${arena.width}, 0..${arena.height}).`,
     );
   }
-  const blocked = CAMPSITE.obstacles.some((obstacle) =>
+  const blocked = arena.obstacles.some((obstacle) =>
     circleIntersectsRect({ x, y }, config.radius, obstacle),
   );
   if (blocked) {
@@ -1486,7 +1494,8 @@ function teleportCommand(context: DevContext, tokens: readonly string[]): DevRes
     return target.result;
   }
 
-  const point = clampCircleToArena({ x, y }, PLAYER_RADIUS_PX, CAMPSITE.width, CAMPSITE.height);
+  const arena = arenaOfWorld(context.world);
+  const point = clampCircleToArena({ x, y }, PLAYER_RADIUS_PX, arena.width, arena.height);
   target.player.x = point.x;
   target.player.y = point.y;
   return {
