@@ -1,6 +1,6 @@
 # E2E Reliability: Reconnect Regression Test and Boss-Spec Deflake — Implementation Plan
 
-> **Branch:** `chore/20261209-e2e-reliability-reconnect-boss`
+> **Branch:** `t3/e2e-reliability-reconnect-boss`
 > **Base:** `main` @ `c6c642c`
 >
 > Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
