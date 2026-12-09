@@ -102,9 +102,21 @@ function docker(args: string[]): string {
 export function currentTreeHash(): string {
   const worktree = runChecked('git', ['rev-parse', '--show-toplevel']);
   const diff = runChecked('git', ['diff', 'HEAD']);
-  const listed = runChecked('git', ['ls-files', '--others', '--exclude-standard', '--full-name']);
-  const untracked: UntrackedFile[] = listed
-    .split(/\r?\n/)
+  // `-z` keeps non-ASCII/special filenames raw instead of C-style quoted, and
+  // the output is consumed untrimmed so leading/trailing-space names survive.
+  const listing = spawnSync(
+    'git',
+    ['ls-files', '--others', '--exclude-standard', '--full-name', '-z'],
+    { cwd: worktree, encoding: 'utf8', maxBuffer: LARGE_MAX_BUFFER },
+  );
+  if (listing.error) {
+    throw new Error(`git ls-files failed: ${listing.error.message}`);
+  }
+  if (listing.status !== 0) {
+    throw new Error(`git ls-files failed:\n${listing.stderr || listing.stdout}`);
+  }
+  const untracked: UntrackedFile[] = (listing.stdout ?? '')
+    .split('\0')
     .filter((path) => path.length > 0)
     .map((path) => ({ path, contents: readFileSync(resolve(worktree, path)) }));
   return deriveTreeHash(diff, untracked);
@@ -185,6 +197,7 @@ function buildImage(identity: ImageIdentity): void {
     );
   }
   process.stdout.write(result.stdout ?? '');
+  process.stderr.write(result.stderr ?? '');
 }
 
 function cleanup(): void {
