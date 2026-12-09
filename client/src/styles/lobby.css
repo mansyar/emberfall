@@ -84,3 +84,61 @@
   color: var(--color-danger);
   font-size: var(--text-sm);
 }
+
+.records-control {
+  margin-top: var(--space-3);
+}
+
+.records-panel {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+}
+
+.records-panel[hidden],
+.records-confirm[hidden] {
+  display: none;
+}
+
+.records-bests {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+
+.records-best {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.records-best-label {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.records-best-value {
+  font-weight: 700;
+}
+
+.records-runs {
+  white-space: pre-line;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.records-empty {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.records-confirm {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.records-confirm-actions {
+  display: flex;
+  gap: var(--space-2);
+}

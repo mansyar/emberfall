@@ -92,6 +92,73 @@
           <p class="lobby-error" id="lobby-error" role="alert"></p>
         </form>
 
+        <div class="records-control" aria-label="Run history">
+          <button
+            class="button button--compact pixel-panel pixel-panel--compact"
+            id="records-toggle"
+            type="button"
+            aria-controls="records-panel"
+            aria-expanded="false"
+          >
+            Records
+          </button>
+          <section
+            class="records-panel pixel-panel pixel-panel--compact"
+            id="records-panel"
+            aria-label="Your recorded runs"
+            hidden
+          >
+            <div class="records-bests">
+              <div class="records-best">
+                <span class="records-best-label">Best night</span>
+                <span class="records-best-value" id="records-best-night">0</span>
+              </div>
+              <div class="records-best">
+                <span class="records-best-label">Most revives</span>
+                <span class="records-best-value" id="records-most-revives">0</span>
+              </div>
+              <div class="records-best">
+                <span class="records-best-label">Fastest victory</span>
+                <span class="records-best-value" id="records-fastest-victory">—</span>
+              </div>
+              <div class="records-best">
+                <span class="records-best-label">Total runs</span>
+                <span class="records-best-value" id="records-total-runs">0</span>
+              </div>
+            </div>
+            <p class="records-empty" id="records-empty" hidden>
+              No recorded runs yet — finish a night to start your history.
+            </p>
+            <div class="records-runs" id="records-runs"></div>
+            <button
+              class="button button--compact pixel-panel pixel-panel--compact"
+              id="records-clear"
+              type="button"
+            >
+              Clear my stats
+            </button>
+            <div class="records-confirm" id="records-confirm" hidden>
+              <p>Erase all your recorded runs? This cannot be undone.</p>
+              <div class="records-confirm-actions">
+                <button
+                  class="button button--compact button--primary pixel-panel pixel-panel--compact"
+                  id="records-confirm-yes"
+                  type="button"
+                >
+                  Erase my stats
+                </button>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact"
+                  id="records-confirm-no"
+                  type="button"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+
         <div
           class="settings-control settings-control--lobby"
           id="lobby-settings"

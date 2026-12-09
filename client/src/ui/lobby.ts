@@ -14,6 +14,23 @@ import {
 
 import { MAX_DISPLAY_NAME_LENGTH, ROOM_CODE_LENGTH } from '../game/constants';
 
+/**
+ * Display labels for the difficulty/arena wire ids, mirroring the lobby
+ * `<option>` text in index.html. The Records panel reuses these so history
+ * rows read the same words as the pickers the player chose from.
+ */
+export const DIFFICULTY_LABELS: Record<string, string> = {
+  ember: 'Ember',
+  blaze: 'Blaze',
+  inferno: 'Inferno',
+};
+
+export const ARENA_LABELS: Record<string, string> = {
+  campsite: 'The Campsite',
+  chapel: 'Ruined Chapel',
+  pond: 'The Frozen Pond',
+};
+
 export interface JoinRequest {
   readonly displayName: string;
   readonly roomCode: string;

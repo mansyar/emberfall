@@ -12,6 +12,7 @@ import {
   type BellPulseMessage,
   type BossAttackMessage,
   type ChainArcMessage,
+  type ClearStatsMessage,
   type ArenaId,
   type ClientMessage,
   type DifficultyPreset,
@@ -30,6 +31,9 @@ import {
   type PingMessage,
   type ProtocolMessage,
   type ReadyMessage,
+  type RecordsClearedMessage,
+  type RecordsRequestMessage,
+  type RecordsResponseMessage,
   type RestartMessage,
   type ReviveBurstMessage,
   type ReviveMessage,
@@ -81,6 +85,9 @@ export interface ConnectionHandlers {
   readonly onHelpPing: (message: HelpPingEventMessage) => void;
   readonly onFlareFired: (message: FlareFiredMessage) => void;
   readonly onRunRestarted: (message: RunRestartedMessage) => void;
+  /** Optional: run-history records are rendered by the lobby Records panel. */
+  readonly onRecordsResponse?: (message: RecordsResponseMessage) => void;
+  readonly onRecordsCleared?: (message: RecordsClearedMessage) => void;
   readonly onDevResult?: (frame: DevResultFrame) => void;
   readonly onDevEvent?: (frame: DevEventFrame) => void;
   readonly onClose: () => void;
@@ -152,6 +159,7 @@ export class GameConnection {
     token?: string,
     preset?: DifficultyPreset,
     arenaId?: ArenaId,
+    identityToken?: string,
   ): void {
     const creating = roomCode.trim() === '' && (token === undefined || token === '');
     const message: JoinMessage = {
@@ -163,6 +171,9 @@ export class GameConnection {
       // or an arena, so the room's locked choices cannot be disturbed.
       ...(creating && preset !== undefined ? { preset } : {}),
       ...(creating && arenaId !== undefined ? { arenaId } : {}),
+      // The persistent D103 identity rides on every join (fresh, by-code, and
+      // rejoin alike) so the server upserts the player's name snapshot.
+      ...(identityToken === undefined || identityToken === '' ? {} : { identityToken }),
     };
     this.send(message);
   }
@@ -231,6 +242,18 @@ export class GameConnection {
   /** Solo pause intent (set semantics); the server gate decides acceptance. */
   sendPause(paused: boolean): void {
     this.send({ type: 'pause', paused });
+  }
+
+  /** Fetch this client's recorded-run history (bearer identity token). */
+  sendRecordsRequest(identityToken: string): void {
+    const message: RecordsRequestMessage = { type: 'recordsRequest', identityToken };
+    this.send(message);
+  }
+
+  /** Erase this client's recorded history; the server acks with recordsCleared. */
+  sendClearStats(identityToken: string): void {
+    const message: ClearStatsMessage = { type: 'clearStats', identityToken };
+    this.send(message);
   }
 
   /**
@@ -382,11 +405,14 @@ export class GameConnection {
         // Client-only intent; a server frame of this type is ignored.
         return;
       case 'recordsRequest':
-      case 'recordsResponse':
       case 'clearStats':
+        // Client-only requests; a server must not send them.
+        return;
+      case 'recordsResponse':
+        this.handlers.onRecordsResponse?.(message);
+        return;
       case 'recordsCleared':
-        // Run-history records (v18): the lobby wiring lands in Phase 4;
-        // until then these frames are accepted and ignored.
+        this.handlers.onRecordsCleared?.(message);
         return;
       default: {
         const unhandled: never = message;

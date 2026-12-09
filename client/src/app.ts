@@ -46,6 +46,7 @@ import {
   SettingsStore,
   shakeScaleForPercent,
 } from './settings/settings';
+import { loadOrMintIdentityToken } from './settings/identity';
 import { AudioControls, bindAudioMuteShortcut } from './ui/audio-controls';
 import { formatReconnectCountdown, reconnectExpired, RECONNECT_WINDOW_MS } from './ui/reconnect';
 import type { DawnCallbacks, DawnElements } from './ui/dawn';
@@ -59,6 +60,7 @@ import {
   type HudElements,
 } from './ui/hud';
 import { LobbyForm, type JoinRequest, type LobbyElements } from './ui/lobby';
+import { RecordsPanel } from './ui/records';
 import { EscMenu, type EscMenuCallbacks, type EscMenuElements } from './ui/menu';
 import { SettingsPanel } from './ui/settings';
 import type { VictoryElements } from './ui/victory';
@@ -171,6 +173,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
   const unsubscribeAudioMirror = audio.subscribe(() => {
     settingsStore.mirrorAudioVolume(audio.getSettings());
   });
+  // The persistent D103 identity is loaded (or minted) once here and rides on
+  // every join. Loading never throws, even with blocked storage.
+  const identityToken = loadOrMintIdentityToken();
   const appRoot = lookup<HTMLElement>('#app');
   applyUiScale(appRoot, settingsStore.get().uiScale);
   const snapshotTracker = new AudioSnapshotTracker();
@@ -245,6 +250,69 @@ export function createApp(options: AppOptions = {}): AppHandle {
     },
     requestJoin,
   );
+
+  // The Records panel is optional-tolerant like the Esc menu: pages/tests
+  // without its markup simply have no panel, and every use below no-ops.
+  const recordsToggle = lookup<HTMLButtonElement>('#records-toggle');
+  const recordsPanelRegion = lookup<HTMLElement>('#records-panel');
+  const recordsBestNight = lookup<HTMLElement>('#records-best-night');
+  const recordsMostRevives = lookup<HTMLElement>('#records-most-revives');
+  const recordsFastestVictory = lookup<HTMLElement>('#records-fastest-victory');
+  const recordsTotalRuns = lookup<HTMLElement>('#records-total-runs');
+  const recordsRuns = lookup<HTMLElement>('#records-runs');
+  const recordsEmpty = lookup<HTMLElement>('#records-empty');
+  const recordsClear = lookup<HTMLButtonElement>('#records-clear');
+  const recordsConfirmRegion = lookup<HTMLElement>('#records-confirm');
+  const recordsConfirmYes = lookup<HTMLButtonElement>('#records-confirm-yes');
+  const recordsConfirmNo = lookup<HTMLButtonElement>('#records-confirm-no');
+  const recordsPanel: RecordsPanel | null =
+    recordsToggle !== null &&
+    recordsPanelRegion !== null &&
+    recordsBestNight !== null &&
+    recordsMostRevives !== null &&
+    recordsFastestVictory !== null &&
+    recordsTotalRuns !== null &&
+    recordsRuns !== null &&
+    recordsEmpty !== null &&
+    recordsClear !== null &&
+    recordsConfirmRegion !== null &&
+    recordsConfirmYes !== null &&
+    recordsConfirmNo !== null
+      ? new RecordsPanel(
+          {
+            toggleButton: recordsToggle,
+            panel: recordsPanelRegion,
+            bestNight: recordsBestNight,
+            mostRevives: recordsMostRevives,
+            fastestVictory: recordsFastestVictory,
+            totalRuns: recordsTotalRuns,
+            runs: recordsRuns,
+            empty: recordsEmpty,
+            clearButton: recordsClear,
+            confirmRegion: recordsConfirmRegion,
+            confirmButton: recordsConfirmYes,
+            cancelButton: recordsConfirmNo,
+          },
+          {
+            onOpen: () => fetchRecords(),
+            onClear: () => clearRecords(),
+          },
+        )
+      : null;
+
+  /** Ask the server for this client's recorded-run history (no-op offline). */
+  function fetchRecords(): void {
+    if (connection.isOpen) {
+      connection.sendRecordsRequest(identityToken);
+    }
+  }
+
+  /** Ask the server to erase this client's recorded history. */
+  function clearRecords(): void {
+    if (connection.isOpen) {
+      connection.sendClearStats(identityToken);
+    }
+  }
 
   const dawn = dawnFactory(
     {
@@ -433,6 +501,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
   const connection = connectionFactory({
     onOpen: () => {
+      // A panel opened before the socket was ready fetches on socket open.
+      recordsPanel?.refresh();
       if (reconnecting) {
         const token = readReconnectToken();
         if (token === null || lastJoin === null) {
@@ -440,7 +510,14 @@ export function createApp(options: AppOptions = {}): AppHandle {
           finishReconnectToLobby('Your reconnect window has closed. Join a room to play again.');
           return;
         }
-        connection.sendJoin(lastJoin.displayName, lastJoin.roomCode, token);
+        connection.sendJoin(
+          lastJoin.displayName,
+          lastJoin.roomCode,
+          token,
+          undefined,
+          undefined,
+          identityToken,
+        );
         return;
       }
       if (pendingJoin !== null) {
@@ -450,6 +527,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
           undefined,
           pendingJoin.preset,
           pendingJoin.arenaId,
+          identityToken,
         );
       }
     },
@@ -628,6 +706,12 @@ export function createApp(options: AppOptions = {}): AppHandle {
       hud.setToast(formatFlareToast(message));
     },
     onRunRestarted: handleRunRestarted,
+    onRecordsResponse: (message) => {
+      recordsPanel?.showResponse(message);
+    },
+    onRecordsCleared: () => {
+      recordsPanel?.showCleared();
+    },
     onDevResult: (frame) => devConsole?.handleResult(frame),
     onDevEvent: (frame) => {
       if (devConsole === null) {
@@ -1145,6 +1229,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
     syncEscMenu();
     lobby.clearError();
     lobby.setBusy(false);
+    // Returning to the lobby after a run: refresh an open Records panel so a
+    // just-recorded run shows up without reopening it.
+    recordsPanel?.refresh();
     requireElement<HTMLInputElement>('#room-code').value = '';
     requireElement<HTMLInputElement>('#display-name').focus();
   }
