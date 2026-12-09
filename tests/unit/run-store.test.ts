@@ -199,10 +199,7 @@ describe('run store (FR-1, FR-3)', () => {
       const result = runProbe<RecordsResult>('records');
 
       // Ada: run-3 (newer) before run-1; bests span both of her rows.
-      expect(result.adaBefore.runs.map((run: RecordsRun) => run.runId)).toEqual([
-        'run-3',
-        'run-1',
-      ]);
+      expect(result.adaBefore.runs.map((run: RecordsRun) => run.runId)).toEqual(['run-3', 'run-1']);
       expect(result.adaBefore.bests).toEqual<RecordsBests>({
         bestNight: 10,
         mostRevives: 4,

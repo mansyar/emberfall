@@ -92,7 +92,14 @@ if (mode === 'read') {
   store.close();
 
   console.log(
-    JSON.stringify({ adaBefore, bramBefore, unknown, adaAfterClear, bramAfterAdaClear, ...dump(dbPath) }),
+    JSON.stringify({
+      adaBefore,
+      bramBefore,
+      unknown,
+      adaAfterClear,
+      bramAfterAdaClear,
+      ...dump(dbPath),
+    }),
   );
 } else {
   const store = openRunStore(dbPath);
