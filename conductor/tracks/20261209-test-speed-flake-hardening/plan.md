@@ -89,9 +89,12 @@
 - **Covers:** F1, F2, F3, F4, F5 (FR-6, FR-2/NFR-1)
 - **Touches:** `tests/e2e/run-smoke.ts`, `vitest.config.ts`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke` plus the F1/F2 probes and F3 failure-path evidence runs recorded in `verification/phase-R1.md`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** dca9b45
+- **Evidence:** `conductor/tracks/20261209-test-speed-flake-hardening/verification/phase-R1.md`
 
-- [ ] **R1.T1: Resolve F1 — include working-tree state in smoke image identity** — covers: F1
-- [ ] **R1.T2: Resolve F2 — catch-all Vitest project for package-level tests** — covers: F2
-- [ ] **R1.T3: Resolve F3 — live Docker-failure evidence runs** — covers: F3
-- [ ] **R1.T4: Resolve F4/F5 — buildImage spawn-error/stdio handling; worktree label stores hash only** — covers: F4, F5
+- [x] **R1.T1: Resolve F1 — include working-tree state in smoke image identity** — covers: F1
+- [x] **R1.T2: Resolve F2 — catch-all Vitest project for package-level tests** — covers: F2
+- [x] **R1.T3: Resolve F3 — live Docker-failure evidence runs** — covers: F3
+- [x] **R1.T4: Resolve F4/F5 — buildImage spawn-error/stdio handling; worktree label stores hash only** — covers: F4, F5

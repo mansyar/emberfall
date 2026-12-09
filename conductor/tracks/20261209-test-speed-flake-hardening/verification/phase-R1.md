@@ -166,3 +166,10 @@ handler. No coverage gate change; no new `shared/`/`server/` runtime code.
   evidence run, not a code change.
 - DOCKER_HOST worked directly, so the documented `docker` PATH-shim fallback was not
   used.
+
+## Primary verification
+
+- Guard: `phase_guard.py --phase R1 --reported-commits c68d001,1a5c159,d480f91,98a8268` → `ok: true`, clean tree, squashable, no state/secret violations, changes confined to Touches + this evidence file.
+- Primary read the full diff (`run-smoke.ts`, `vitest.config.ts`): F1 length-prefixed pure hash over `git diff HEAD` + untracked bytes; F2 catch-all excludes prevent double-discovery; F4 error-first + single report; F5 hash label. No issues found.
+- Squashed to `dca9b45` (`fix(test): Harden smoke image identity and package-level test discovery`), tree identical to the subagent's verified state.
+- Primary independently re-ran `bun run verify && bun run test:integration && bun run test:e2e:smoke` on `dca9b45`: exit 0 — 1507 unit, 153 integration, smoke built fresh tag `emberfall:e2e-44b15f3f9a77-dca9b45-841629e517f4-3ebcced4d909` (clean-tree hash `3ebcced4d909` matches the probe constant) and all 22 tests passed across 8 spec files.
