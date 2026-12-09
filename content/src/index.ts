@@ -1,4 +1,6 @@
 import { CAMPSITE as CAMPSITE_DATA } from './arenas/campsite.ts';
+import { CHAPEL as CHAPEL_DATA } from './arenas/chapel.ts';
+import { POND as POND_DATA } from './arenas/pond.ts';
 import { CARDS_DATA } from './cards.ts';
 import { GAUNT, WARDEN } from './bosses.ts';
 import { BRUTE, CINDER, ENEMIES_DATA, SPITTER, SWARMLING } from './enemies.ts';
@@ -146,6 +148,25 @@ export const NIGHTS: readonly Night[] = CONTENT.nights;
 /** The first arena, validated and typed. */
 export const CAMPSITE: Arena = CONTENT.arena;
 
+/** The ruined chapel arena, validated and typed. */
+export const CHAPEL: Arena = loadContent({ ...CONTENT, arena: CHAPEL_DATA }).arena;
+
+/** The frozen pond arena, validated and typed. */
+export const POND: Arena = loadContent({ ...CONTENT, arena: POND_DATA }).arena;
+
+/** Every arena id, in picker order. */
+export const ARENA_IDS = ['campsite', 'chapel', 'pond'] as const;
+
+/** A registered arena id. */
+export type ArenaId = (typeof ARENA_IDS)[number];
+
+/** Every arena by id, validated and typed. */
+export const ARENAS: Record<ArenaId, Arena> = {
+  campsite: CAMPSITE,
+  chapel: CHAPEL,
+  pond: POND,
+};
+
 /** Looks up a weapon by its content id. */
 export function weaponById(id: string): Weapon | undefined {
   return WEAPONS.find((weapon) => weapon.id === id);
@@ -174,6 +195,21 @@ export function bossByKind(kind: number): Boss | undefined {
 /** Looks up a card by its id. */
 export function cardById(id: string): Card | undefined {
   return CARDS.find((card) => card.id === id);
+}
+
+/**
+ * Looks up an arena by its id, falling back to the campsite for an absent or
+ * unknown id so an unpicked or unrecognised arena choice still runs.
+ */
+export function arenaById(id: string | undefined): Arena {
+  switch (id) {
+    case 'chapel':
+      return CHAPEL;
+    case 'pond':
+      return POND;
+    default:
+      return CAMPSITE;
+  }
 }
 
 export { BRUTE, CINDER, SPITTER, SWARMLING };
