@@ -21,16 +21,14 @@
 
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
-| RM-5   | The Gaunt: second boss and its night-7 fight                      | feature | medium   | —          | —     | user   |
 
 ## Later
 
 | id     | title                                                             | type    | priority | depends_on                  | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | --------------------------- | ----- | ------ |
 | RM-21  | Arenas: Chapel and Frozen Pond with per-run selection             | feature | medium   | —                           | —     | user   |
-| RM-6   | Reconnect: 60 s window, token, and 50% HP respawn                 | feature | medium   | —                           | —     | user   |
 | RM-23  | Host migration                                                    | feature | medium   | RM-6                        | —     | user   |
-| RM-17  | Settings, three difficulty presets, and solo pause                | feature | medium   | RM-15                       | —     | user   |
+| RM-17  | Settings, three difficulty presets, and solo pause                | feature | medium   | RM-15                       | 20261209-settings-presets-solo-pause | user   |
 | RM-19  | Run history and the end-of-run summary                            | feature | medium   | —                           | —     | user   |
 | RM-7   | Balance and onboarding pass                                       | chore   | medium   | RM-22, RM-5, RM-21, RM-17   | —     | user   |
 | RM-18  | Ping wheel: Help / Here / Danger / Nice                           | feature | low      | —                           | —     | user   |
