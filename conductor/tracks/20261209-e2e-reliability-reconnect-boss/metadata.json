@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-09T03:20:00+00:00",
-  "updated_at": "2026-12-09T03:04:32+00:00",
+  "updated_at": "2026-12-09T06:49:29+00:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "t3/e2e-reliability-reconnect-boss",
@@ -14,14 +14,15 @@
   "base_sha": "c6c642c151afc0012981ab3fcd50daa12d14a2a1",
   "progress": {
     "phases_total": 2,
-    "phases_verified": 0,
+    "phases_verified": 1,
     "tasks_total": 17,
-    "tasks_done": 0
+    "tasks_done": 9
   },
   "phases_total": 2,
-  "phases_verified": 0,
+  "phases_verified": 1,
   "tasks_total": 17,
-  "tasks_done": 0,
+  "tasks_done": 9,
+  "last_phase_commit": "1e2cb8a49c70bc55e8e7d48866d97db57f05c3fa",
   "roadmap_id": "RM-30",
   "last_checkpoint": null,
   "review_verdict": null,

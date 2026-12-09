@@ -14,17 +14,17 @@
 - **Covers:** FR-1, FR-2, AC-1, AC-2
 - **Touches:** `tests/e2e/reconnect.spec.ts`, `tests/e2e/fixtures.ts`, `tests/e2e/dev-fixtures.ts`
 - **Verification:** `bun run verify && bun run test:e2e:smoke && bun run test:e2e -- tests/e2e/reconnect.spec.ts`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P1.T1: Severable-connection harness** — covers: FR-1
-  - [ ] **P1.T1.1: Add an e2e helper that severs and restores the client `/ws` connection deterministically (websocket route abort or offline emulation, whichever is reliable locally and in docker)**
-  - [ ] **P1.T1.2: Drive the host flow through existing fixtures: create a room from the lobby and capture seat identity (wire roomCode, playerUuid) from welcome/state**
-- [ ] **P1.T2: Regression assertions** — covers: FR-1, AC-1
-  - [ ] **P1.T2.1: New spec: sever after create, assert automatic reconnect rejoins the same seat/code with no manual entry, well within the 60 s window**
-- [ ] **P1.T3: Mutation sensitivity** — covers: FR-2, AC-2
-  - [ ] **P1.T3.1: Temporarily remove the `withAuthoritativeRoomCode` adoption in `handleWelcome`; confirm the new spec fails; record evidence and revert**
-- [ ] **P1.T4: Phase verification** — covers: AC-1, AC-2
-  - [ ] **P1.T4.1: Run verify, e2e smoke, and the new spec green with the mutation reverted**
+- [x] **P1.T1: Severable-connection harness** — covers: FR-1
+  - [x] **P1.T1.1: Add an e2e helper that severs and restores the client `/ws` connection deterministically (websocket route abort or offline emulation, whichever is reliable locally and in docker)**
+  - [x] **P1.T1.2: Drive the host flow through existing fixtures: create a room from the lobby and capture seat identity (wire roomCode, playerUuid) from welcome/state**
+- [x] **P1.T2: Regression assertions** — covers: FR-1, AC-1
+  - [x] **P1.T2.1: New spec: sever after create, assert automatic reconnect rejoins the same seat/code with no manual entry, well within the 60 s window**
+- [x] **P1.T3: Mutation sensitivity** — covers: FR-2, AC-2
+  - [x] **P1.T3.1: Temporarily remove the `withAuthoritativeRoomCode` adoption in `handleWelcome`; confirm the new spec fails; record evidence and revert**
+- [x] **P1.T4: Phase verification** — covers: AC-1, AC-2
+  - [x] **P1.T4.1: Run verify, e2e smoke, and the new spec green with the mutation reverted**
 
 ## Phase 2: Boss-Spec Deflake
 
