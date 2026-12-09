@@ -65,17 +65,20 @@ The primary appends after acceptance:
 - **Covers:** FR-5, FR-6, FR-8 (client), FR-9 (client), AC-6 (client half)
 - **Touches:** `client/index.html`, `client/src/**`, `tests/unit/**`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 12dcc5a
+- **Evidence:** conductor/tracks/20261209-arenas-chapel-frozen-pond/verification/phase-3.md
 
-- [ ] **P3.T1: Arena picker UI** — covers: FR-5
-  - [ ] **P3.T1.1: Add arena select beside the preset select in the create form (default Campsite); send the pick as create `arenaId`**
-- [ ] **P3.T2: Client arena selection and rendering** — covers: FR-6
-  - [ ] **P3.T2.1: Drive `createArena`/bounds/obstacles/spawns from the snapshot arena id; remove `CAMPSITE` hardcodes from client game/render paths for the selected arena**
-- [ ] **P3.T3: Hazard telegraphs and slippery movement** — covers: FR-8, FR-9
-  - [ ] **P3.T3.1: Render shape+motion telegraphs from snapshot hazard state**
-  - [ ] **P3.T3.2: Apply slippery movement while inside open thin-ice patches only**
-- [ ] **P3.T4: Client unit tests** — covers: AC-6
-  - [ ] **P3.T4.1: Picker payload test; snapshot-arena selection test; slipperiness-inside-patch vs normal-snow test**
+- [x] **P3.T1: Arena picker UI** — covers: FR-5
+  - [x] **P3.T1.1: Add arena select beside the preset select in the create form (default Campsite); send the pick as create `arenaId`**
+- [x] **P3.T2: Client arena selection and rendering** — covers: FR-6
+  - [x] **P3.T2.1: Drive `createArena`/bounds/obstacles/spawns from the snapshot arena id; remove `CAMPSITE` hardcodes from client game/render paths for the selected arena**
+- [x] **P3.T3: Hazard telegraphs and slippery movement** — covers: FR-8, FR-9
+  - [x] **P3.T3.1: Render shape+motion telegraphs from snapshot hazard state**
+  - [x] **P3.T3.2: Apply slippery movement while inside open thin-ice patches only**
+- [x] **P3.T4: Client unit tests** — covers: AC-6
+  - [x] **P3.T4.1: Picker payload test; snapshot-arena selection test; slipperiness-inside-patch vs normal-snow test**
 
 <!--
 The primary appends after acceptance:

@@ -116,3 +116,9 @@ changes were needed — Phase 2 exports (`ARENA_IDS`/`ArenaId`/`isArenaId`/
 `DEFAULT_ARENA_ID`, `SnapshotHazard`, optional `arenaId`/`hazards`/`slowed`)
 and Phase 1 content exports (`arenaById`) were already reachable from the
 client.
+
+## Primary verification
+
+- Primary independently re-ran `bun run verify` at reported head 94f728e — typecheck clean (273 files), lint/format clean, unit 98 files / 1540 tests passed, client + server build OK. Phase guard: ok, can_squash true, no outside-touches.
+- Round-0 commits squashed into checkpoint `12dcc5a` (`feat(client): arena picker, snapshot arena rendering, hazard telegraphs and slippery movement`).
+- Design points accepted: debris slow factor 0.5 (`DEBRIS_SLOW_FACTOR`); slippery via exponential approach (220ms time constant) in the non-dash movement branch; snapshot arena wins over welcome if they ever differ; Pixi background/props are built once for the locked arena (arena cannot change mid-room).
