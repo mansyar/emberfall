@@ -34,18 +34,21 @@
 - **Covers:** FR-1, FR-2 (server), FR-3, FR-4, FR-10, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6
 - **Touches:** `server/src/store.ts`, `server/src/rooms.ts`, `server/src/session.ts`, `server/src/handlers.ts`, `server/src/server.ts`, `server/src/index.ts`, `shared/src/protocol.ts`, `shared/src/codec.ts`, `tests/integration/run-history.test.ts`, `tests/unit/run-store.test.ts`
 - **Verification:** `bun run test:integration`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** d00f9b8
+- **Evidence:** conductor/tracks/20261210-run-history-end-of-run-summary/verification/phase-2.md
 
-- [ ] **P2.T1: Store module** — covers: FR-10, AC-1
-  - [ ] **P2.T1.1: Open DB at `DATABASE_PATH` (server-local default file), `CREATE TABLE IF NOT EXISTS` for `players`/`runs`/`run_players` per §20.5, prepared statements; `version = 1` rows**
-- [ ] **P2.T2: Identity intake and run identity** — covers: FR-1, FR-2, AC-6
-  - [ ] **P2.T2.1: Accept optional identity token + display name on join (protocol-additive, version bump); upsert `players(token, name, created_at)` on join — name updates `players.name` only, `created_at` preserved; attach token to the room seat**
-  - [ ] **P2.T2.2: Mint UUID `run_id` at world creation and on `restartRun`; carry it on `runRestarted` and the snapshot (protocol-additive)**
-- [ ] **P2.T3: Exactly-once completed-run write** — covers: FR-3, FR-4, AC-2, AC-3, AC-4, AC-5
-  - [ ] **P2.T3.1: On first entering victory/defeat phase, write `runs` + one `run_players` per roster participant (name snapshot, kills/revives/damage/downs) in one transaction with insert-or-ignore on `run_id`, completed before the ending snapshot broadcast; fields: preset, arena, outcome, nights reached, `duration_s` from sim time, seed = `world.seed` (must match summary), `ended_at`**
-  - [ ] **P2.T3.2: Aborts (host quit, room close, restart before ending) write nothing; a restarted run that completes writes its own row under its fresh `run_id`**
-- [ ] **P2.T4: Server tests** — covers: AC-1–AC-6
-  - [ ] **P2.T4.1: Idempotent boot with surviving rows; victory/defeat field correctness; duplicate run-end signals no-op; abort writes nothing; rename preserves `run_players.name` snapshots while `players.name` updates**
+- [x] **P2.T1: Store module** — covers: FR-10, AC-1
+  - [x] **P2.T1.1: Open DB at `DATABASE_PATH` (server-local default file), `CREATE TABLE IF NOT EXISTS` for `players`/`runs`/`run_players` per §20.5, prepared statements; `version = 1` rows**
+- [x] **P2.T2: Identity intake and run identity** — covers: FR-1, FR-2, AC-6
+  - [x] **P2.T2.1: Accept optional identity token + display name on join (protocol-additive, version bump); upsert `players(token, name, created_at)` on join — name updates `players.name` only, `created_at` preserved; attach token to the room seat**
+  - [x] **P2.T2.2: Mint UUID `run_id` at world creation and on `restartRun`; carry it on `runRestarted` and the snapshot (protocol-additive)**
+- [x] **P2.T3: Exactly-once completed-run write** — covers: FR-3, FR-4, AC-2, AC-3, AC-4, AC-5
+  - [x] **P2.T3.1: On first entering victory/defeat phase, write `runs` + one `run_players` per roster participant (name snapshot, kills/revives/damage/downs) in one transaction with insert-or-ignore on `run_id`, completed before the ending snapshot broadcast; fields: preset, arena, outcome, nights reached, `duration_s` from sim time, seed = `world.seed` (must match summary), `ended_at`**
+  - [x] **P2.T3.2: Aborts (host quit, room close, restart before ending) write nothing; a restarted run that completes writes its own row under its fresh `run_id`**
+- [x] **P2.T4: Server tests** — covers: AC-1–AC-6
+  - [x] **P2.T4.1: Idempotent boot with surviving rows; victory/defeat field correctness; duplicate run-end signals no-op; abort writes nothing; rename preserves `run_players.name` snapshots while `players.name` updates**
 
 ## Phase 3: Records protocol (WebSocket fetch + clear)
 
