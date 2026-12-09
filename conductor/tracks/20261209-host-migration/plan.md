@@ -35,13 +35,16 @@
 - **Covers:** FR-6, AC-5 (client half)
 - **Touches:** `client/src/**`, `tests/unit/**`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** fc6d59a
+- **Evidence:** conductor/tracks/20261209-host-migration/verification/phase-2.md
 
-- [ ] **P2.T1: Consume `isHost` in client snapshot handling** — covers: FR-6
+- [x] **P2.T1: Consume `isHost` in client snapshot handling** — covers: FR-6
   - Thread the snapshot flag into client player/roster state.
-- [ ] **P2.T2: Roster host badge** — covers: FR-6
+- [x] **P2.T2: Roster host badge** — covers: FR-6
   - Render a host badge/crown on the host's roster entry.
-- [ ] **P2.T3: Host-change toast + unit coverage** — covers: FR-6
+- [x] **P2.T3: Host-change toast + unit coverage** — covers: FR-6
   - Toast naming the new host when the snapshot host id changes; unit-test the change-detection logic.
 
 ## Phase 3: E2E + integrated verification
