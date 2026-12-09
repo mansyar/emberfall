@@ -68,23 +68,25 @@
 - **Covers:** FR-7, FR-8, FR-10, AC-9, AC-10, AC-12
 - **Touches:** `client/src/settings/settings.ts`, `client/src/ui/settings.ts`, `client/src/ui/menu.ts`, `client/src/ui/audio-controls.ts`, `client/src/app.ts`, `client/src/game/feedback.ts`, `client/src/render/vfx.ts`, `client/src/render/actors.ts`, `client/src/styles/*.css`, `tests/unit/*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Checkpoint:** `6bf1fc2` feat(settings): forgiving store, settings panel, shake/UI-scale/outlines (no protocol change)
+- **Evidence:** `verification/phase-3.md` (primary independent re-run green: bun run verify exit 0)
 
-- [ ] **P3.T1: Settings store** — covers: FR-7, AC-9
-  - [ ] **P3.T1.1: Typed settings (volume mirror, shake, UI scale, outlines) with defaults and forgiving load/save mirroring audio settings**
-  - [ ] **P3.T1.2: Per-field fallback for corrupt/older stored shapes; change-notification for live apply**
-- [ ] **P3.T2: Settings screen and mounting** — covers: FR-8, FR-10, AC-12
-  - [ ] **P3.T2.1: Settings UI mounted from landing and from the Esc menu / solo pause overlay**
-  - [ ] **P3.T2.2: House the existing audio-controls (volume/mute) inside Settings**
-  - [ ] **P3.T2.3: Static credits list linked from Settings**
-- [ ] **P3.T3: Screen-shake wiring** — covers: FR-8, AC-10
-  - [ ] **P3.T3.1: Slider scales existing trauma shake (0 disables); OS reduced-motion still forces none**
-- [ ] **P3.T4: UI scale** — covers: FR-8, AC-10
-  - [ ] **P3.T4.1: 1×/1.5×/2× scale applied to the DOM UI root live via CSS variable**
-- [ ] **P3.T5: High-contrast outlines** — covers: FR-8, AC-10
-  - [ ] **P3.T5.1: Enemy outline render variant toggled by setting (default off = current rendering)**
-- [ ] **P3.T6: Unit coverage** — covers: AC-9, AC-10
-  - [ ] **P3.T6.1: Persistence round-trip, corrupt/healing load, and apply-mapping tests**
+- [x] **P3.T1: Settings store** — covers: FR-7, AC-9
+  - [x] **P3.T1.1: Typed settings (volume mirror, shake, UI scale, outlines) with defaults and forgiving load/save mirroring audio settings**
+  - [x] **P3.T1.2: Per-field fallback for corrupt/older stored shapes; change-notification for live apply**
+- [x] **P3.T2: Settings screen and mounting** — covers: FR-8, FR-10, AC-12
+  - [x] **P3.T2.1: Settings UI mounted from landing and from the Esc menu / solo pause overlay**
+  - [x] **P3.T2.2: House the existing audio-controls (volume/mute) inside Settings**
+  - [x] **P3.T2.3: Static credits list linked from Settings**
+- [x] **P3.T3: Screen-shake wiring** — covers: FR-8, AC-10
+  - [x] **P3.T3.1: Slider scales existing trauma shake (0 disables); OS reduced-motion still forces none**
+- [x] **P3.T4: UI scale** — covers: FR-8, AC-10
+  - [x] **P3.T4.1: 1×/1.5×/2× scale applied to the DOM UI root live via CSS variable**
+- [x] **P3.T5: High-contrast outlines** — covers: FR-8, AC-10
+  - [x] **P3.T5.1: Enemy outline render variant toggled by setting (default off = current rendering)**
+- [x] **P3.T6: Unit coverage** — covers: AC-9, AC-10
+  - [x] **P3.T6.1: Persistence round-trip, corrupt/healing load, and apply-mapping tests**
 
 ## Phase 4: Key Remapping and Integrated Verification
 
