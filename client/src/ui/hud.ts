@@ -575,7 +575,8 @@ export class Hud {
    * so they follow a rebind live like the hint does.
    */
   setControlsHint(bindings: KeyBindings): void {
-    this.interactKeyLabel = formatBindingKeys(healBindings(bindings).interact);
+    this.interactKeyLabel =
+      formatBindingKeys(healBindings(bindings).interact) || 'your interact key';
     if (this.elements.controlsHint === undefined) {
       return;
     }

@@ -994,7 +994,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     if (!joined || endShown) {
       return;
     }
-    if (menuOpen || snapshotPaused) {
+    if (menuOpen || (snapshotPaused && activePlayerCount === 1)) {
       closeEscMenu();
       return;
     }
@@ -1274,7 +1274,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setStokeGauge(stoke.charge);
     hud.setStokePrompt(
       stoke.charging || session.getStokeEligible(),
-      formatStokePrompt(stoke, formatBindingKeys(settingsStore.get().bindings.interact)),
+      formatStokePrompt(
+        stoke,
+        formatBindingKeys(settingsStore.get().bindings.interact) || 'your interact key',
+      ),
     );
   }
 

@@ -516,6 +516,20 @@ describe('createApp', () => {
     expect(views.menu.hide).toHaveBeenCalled();
   });
 
+  it('opens the Esc menu on Esc during a co-op dev pause without sending pause', () => {
+    const fixture = createFixture();
+    const { connection, views, game } = fixture;
+    connection.handlers?.onWelcome(welcome());
+    connection.handlers?.onSnapshot(snapshotWithPlayers(['p1', 'p2'], true));
+
+    views.menu.show.mockClear();
+    views.menu.hide.mockClear();
+    connection.sendPause.mockClear();
+    game.args?.callbacks.onEscape?.();
+    expect(views.menu.show).toHaveBeenCalledWith(true);
+    expect(connection.sendPause).not.toHaveBeenCalled();
+  });
+
   it('disarms an armed Esc-menu settings capture when Resume hides the menu', () => {
     const installed = installFakeWindow();
     try {

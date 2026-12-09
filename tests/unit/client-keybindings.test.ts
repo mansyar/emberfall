@@ -871,6 +871,14 @@ describe('HUD controls hint', () => {
     expect(elements.promptText.textContent).toBe('Hold F to revive Ash');
     hud.setRevivePrompt({ name: 'Ash', channeling: false, ratio: 0.4 });
     expect(elements.promptText.textContent).toBe('Revive interrupted — hold F');
+
+    // Pathological heal: dash claims interact's default, leaving interact
+    // unbound — prompts fall back to a non-key phrase, never a blank label.
+    hud.setControlsHint({ ...DEFAULT_BINDINGS, dash: ['e'], interact: [] });
+    hud.setDownedState({ downed: true, bleedoutMs: 12_400, spectating: false });
+    expect(elements.downedText.textContent).toContain('hold your interact key beside you');
+    hud.setRevivePrompt({ name: 'Ash', channeling: false, ratio: 0 });
+    expect(elements.promptText.textContent).toBe('Hold your interact key to revive Ash');
   });
 
   it('stoke prompt names the interact binding', () => {
