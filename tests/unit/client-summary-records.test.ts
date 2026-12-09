@@ -184,6 +184,31 @@ describe('Hud defeat seed copy', () => {
     expect(endedCopy.textContent).toBe('Copied');
   });
 
+  it('keeps copy feedback across repeated ended snapshots with the same seed', async () => {
+    vi.stubGlobal('document', { activeElement: null });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const { hud, endedSeed, endedCopy } = makeHud();
+    const summary = { night: 4, kills: 9, revives: 1, seed: 'EMBER' };
+
+    hud.setEnded(true, 0, summary);
+    endedCopy.listener?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(endedCopy.textContent).toBe('Copied');
+
+    // The app re-renders the ending per snapshot; feedback must survive.
+    hud.setEnded(true, 0, summary);
+    hud.setEnded(true, 0, summary);
+    expect(endedCopy.textContent).toBe('Copied');
+    expect(endedSeed.textContent).toBe('EMBER');
+
+    // A different seed (new run) resets the affordance.
+    hud.setEnded(true, 0, { night: 2, kills: 0, revives: 0, seed: 'FALL' });
+    expect(endedSeed.textContent).toBe('FALL');
+    expect(endedCopy.textContent).toBe('Copy seed');
+  });
+
   it('falls back without throwing when the clipboard is unavailable', () => {
     vi.stubGlobal('document', { activeElement: null });
     vi.stubGlobal('navigator', {});

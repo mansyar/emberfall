@@ -660,8 +660,14 @@ export class Hud {
       this.elements.endedSeed !== undefined &&
       this.elements.endedCopy !== undefined
     ) {
-      this.elements.endedSeed.textContent = summary.seed ?? '';
-      this.elements.endedCopy.textContent = 'Copy seed';
+      // The app re-renders the ending on every snapshot; only reset the copy
+      // affordance for a new ending or a changed seed, or the "Copied"
+      // feedback would be wiped within a tick (mirrors the victory dedupe).
+      const seed = summary.seed ?? '';
+      if (!wasEnded || this.elements.endedSeed.textContent !== seed) {
+        this.elements.endedSeed.textContent = seed;
+        this.elements.endedCopy.textContent = 'Copy seed';
+      }
     }
     this.elements.endedSummary.hidden = !ended;
     if (!ended) {
