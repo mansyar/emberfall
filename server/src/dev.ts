@@ -1197,9 +1197,7 @@ function spawnAtCommand(context: DevContext, tokens: readonly string[]): DevResu
   const y = parseNumberToken(tokens[3]);
   const arena = arenaOfWorld(context.world);
   if (x === null || y === null || x < 0 || y < 0 || x > arena.width || y > arena.height) {
-    return invalidArgs(
-      `spawnAt must be inside the arena (0..${arena.width}, 0..${arena.height}).`,
-    );
+    return invalidArgs(`spawnAt must be inside the arena (0..${arena.width}, 0..${arena.height}).`);
   }
   const blocked = arena.obstacles.some((obstacle) =>
     circleIntersectsRect({ x, y }, config.radius, obstacle),

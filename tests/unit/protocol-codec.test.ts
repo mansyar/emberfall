@@ -935,7 +935,14 @@ describe('protocol codec', () => {
 
   describe('v16 arena and hazard bytes', () => {
     const hazards: SnapshotHazard[] = [
-      { kind: 'debris', xPx: 864, yPx: 380, radiusPx: 24, phase: 'telegraph', phaseRemainingMs: 1500 },
+      {
+        kind: 'debris',
+        xPx: 864,
+        yPx: 380,
+        radiusPx: 24,
+        phase: 'telegraph',
+        phaseRemainingMs: 1500,
+      },
       { kind: 'thinIce', xPx: 200, yPx: 200, radiusPx: 32, phase: 'crack', phaseRemainingMs: 900 },
       { kind: 'thinIce', xPx: 300, yPx: 250, radiusPx: 32, phase: 'open', phaseRemainingMs: 3000 },
     ];
@@ -960,18 +967,16 @@ describe('protocol codec', () => {
 
     it('rejects an unknown locked arena on encode', () => {
       const bad = 'volcano' as ArenaId;
-      expect(() =>
-        encodeMessage({ ...snapshot, arenaId: bad, hazards }),
-      ).toThrow(/arena must be campsite, chapel, or pond/);
+      expect(() => encodeMessage({ ...snapshot, arenaId: bad, hazards })).toThrow(
+        /arena must be campsite, chapel, or pond/,
+      );
       expect(() => encodeMessage({ ...welcome, arenaId: bad })).toThrow(
         /arena must be campsite, chapel, or pond/,
       );
     });
 
     it('encodes an unknown join arena as absent, decoding as undefined', () => {
-      const decoded = decodeMessage(
-        encodeMessage({ ...join, arenaId: 'volcano' as ArenaId }),
-      );
+      const decoded = decodeMessage(encodeMessage({ ...join, arenaId: 'volcano' as ArenaId }));
       expect(decoded.ok).toBe(true);
       if (decoded.ok && decoded.message.type === 'join') {
         expect(decoded.message.arenaId).toBeUndefined();
@@ -1006,9 +1011,7 @@ describe('protocol codec', () => {
       expect(() => encodeMessage(withHazard({ ...first, xPx: Number.NaN }))).toThrow(
         /hazard x must be a finite float32/,
       );
-      expect(() => encodeMessage(withHazard({ ...first, phaseRemainingMs: -1 }))).toThrow(
-        /uint32/,
-      );
+      expect(() => encodeMessage(withHazard({ ...first, phaseRemainingMs: -1 }))).toThrow(/uint32/);
     });
 
     it('rejects a hazard list above the snapshot cap on encode', () => {
@@ -1083,9 +1086,30 @@ describe('protocol codec', () => {
       if (decoded.ok && decoded.message.type === 'snapshot') {
         expect(decoded.message.arenaId).toBe('chapel');
         expect(decoded.message.hazards).toEqual([
-          { kind: 'debris', xPx: 100, yPx: 200, radiusPx: 24, phase: 'telegraph', phaseRemainingMs: 1500 },
-          { kind: 'thinIce', xPx: 100, yPx: 200, radiusPx: 24, phase: 'crack', phaseRemainingMs: 1500 },
-          { kind: 'thinIce', xPx: 100, yPx: 200, radiusPx: 24, phase: 'open', phaseRemainingMs: 1500 },
+          {
+            kind: 'debris',
+            xPx: 100,
+            yPx: 200,
+            radiusPx: 24,
+            phase: 'telegraph',
+            phaseRemainingMs: 1500,
+          },
+          {
+            kind: 'thinIce',
+            xPx: 100,
+            yPx: 200,
+            radiusPx: 24,
+            phase: 'crack',
+            phaseRemainingMs: 1500,
+          },
+          {
+            kind: 'thinIce',
+            xPx: 100,
+            yPx: 200,
+            radiusPx: 24,
+            phase: 'open',
+            phaseRemainingMs: 1500,
+          },
         ]);
       }
 

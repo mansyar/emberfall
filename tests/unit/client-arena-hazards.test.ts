@@ -215,9 +215,7 @@ describe('hazard visual redraw caching', () => {
 
   it('does not redraw when the same snapshot hazard is set twice', () => {
     const visual = new HazardVisual();
-    const graphics = (
-      visual as unknown as { graphics: { clear: () => unknown } }
-    ).graphics;
+    const graphics = (visual as unknown as { graphics: { clear: () => unknown } }).graphics;
     const clear = vi.spyOn(graphics, 'clear');
 
     visual.setHazard(debris);

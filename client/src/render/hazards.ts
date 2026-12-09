@@ -184,10 +184,7 @@ function drawThinIceOpen(graphics: Graphics, params: HazardDrawParams): void {
  * position, radius, and remaining phase time. `phaseRemainingMs` steps at
  * snapshot cadence, so between snapshots this stays true frame after frame.
  */
-export function isSameHazard(
-  a: SnapshotHazard | null,
-  b: SnapshotHazard | null,
-): boolean {
+export function isSameHazard(a: SnapshotHazard | null, b: SnapshotHazard | null): boolean {
   if (a === null || b === null) {
     return a === b;
   }
