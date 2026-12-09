@@ -9,7 +9,7 @@
 
 ## Track diff
 
-`git diff --stat c6c642c..HEAD`: 11 files, +624/−8.
+`git diff --stat c6c642c..HEAD`: 12 files, +685/−9.
 
 Code/test changes (the only non-conductor files):
 
@@ -45,4 +45,10 @@ NFR-3 (close #18 from the PR): to be honoured in the PR body (`Closes #18`); the
 
 - Full-suite `bun run verify` on this machine is intermittently red on load-sensitive integration timing flakes (night-loop, restart-leave, dawn-cards, stoke, dev-console-boss; shifting subsets, every implicated file passing isolated). The integrated run at HEAD was green; both phase subagents also recorded green full runs on identical code. CI is the arbiter.
 - Local smoke runs the prebuilt `emberfall:test` image (protocol v14) rather than a checkout build; this caused both the boss-spec root cause (fixed test-side) and the remaining local audio-spec failure (out of scope, pre-existing).
+- Boss root-cause scope (F1): proven for the local stale-image reproduction only; CI builds the image from the checkout so `decodeHitResult`'s retry path is inert there, making the PR's CI docker-smoke run the AC-3/AC-4 confirmation gate.
 - No other deviations. No production code changed anywhere in the track diff.
+
+## Review-fix round 1 (F1–F4)
+
+- F2: `tests/e2e/reconnect.spec.ts` now gives the `localPlayerId` poll, `#disconnect` visibility and `opened() > 1` poll explicit `{ timeout: REJOIN_TIMEOUT_MS }` budgets. F3: `sever()` captures then clears `active.page` before awaiting close. Code commit `65b7b04`.
+- Verification: `bun run test:e2e -- tests/e2e/reconnect.spec.ts` exit 0 (1 passed, 10.8 s); `bun check -b`, `bun lint`, `bun fmt --check` exit 0; `bun run verify` exit 1 on the two known load-sensitive integration flakes in untouched files (`night-loop.test.ts:149` timeout, `restart-leave.test.ts:282` assertion), 1561/1563 passing.

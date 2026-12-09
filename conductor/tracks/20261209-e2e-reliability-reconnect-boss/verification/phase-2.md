@@ -116,3 +116,8 @@ Independent verification by the primary (2026-12-09, HEAD `7024a36`):
 - AC-3/AC-4 evidence accepted: instrumented root cause (v14 frames undecodable by the v12 codec; verdicts delivered in 130–270 ms), assertion preservation, and boss spec 7/7 green three consecutive times including inside the smoke harness. The smoke command's remaining exit-1 is the pre-existing out-of-scope `audio.spec.ts` failure against the stale v14 image, recorded above and to be re-checked at integrated verification / CI (where the image is built from the checkout).
 
 Phase 2 accepted on AC-3/AC-4 targeted evidence plus a green subagent `bun run verify` on identical code, with the primary full-suite flake deviation recorded here.
+
+## Scope correction (review F1)
+
+- The protocol-version root cause above is proven for the local stale-`emberfall:test`-image reproduction (v14 server vs v12 checkout codec). CI builds the smoke image from the checkout (`.github/workflows/ci.yml` docker build), so versions match there and `decodeHitResult`'s retry path is inert in CI.
+- The PR's CI docker-smoke run is the confirmation gate for AC-3/AC-4. If the boss spec flakes in CI again, the shot-pacing / 5 s-poll hypothesis must be reopened.
