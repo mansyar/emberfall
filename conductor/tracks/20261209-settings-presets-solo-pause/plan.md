@@ -15,8 +15,6 @@
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `shared/src/constants.ts`, `content/src/tuning.ts`, `content/src/index.ts`, `server/src/rooms.ts`, `server/src/session.ts`, `server/src/handlers.ts`, `server/src/broadcast.ts`, `server/src/sim/world.ts`, `server/src/sim/nights.ts`, `server/src/sim/enemies.ts`, `server/src/sim/world-helpers.ts`, `server/src/sim/revive.ts`, `client/src/app.ts`, `client/src/net/connection.ts`, `client/src/ui/lobby.ts`, `client/src/ui/hud.ts`, `client/src/ui/victory.ts`, `tests/unit/*.test.ts`, `tests/integration/*.test.ts`, `tests/e2e/*.spec.ts`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
 - **Status:** verified
-- **Checkpoint:** `26ec7e9` feat(settings): remappable key bindings, capture UI, HUD hint (protocol v14 unchanged)
-- **Evidence:** `verification/phase-4.md` (primary re-runs green; flakes targeted-pass) + `verification/integrated.md`
 - **Checkpoint:** `8252470` feat(presets): lock difficulty preset at room creation (protocol v13)
 - **Evidence:** `verification/phase-1.md` (primary independent re-run green: verify 0, integration 149/149, e2e smoke 0 on rebuilt image)
 
@@ -70,10 +68,8 @@
 - **Covers:** FR-7, FR-8, FR-10, AC-9, AC-10, AC-12
 - **Touches:** `client/src/settings/settings.ts`, `client/src/ui/settings.ts`, `client/src/ui/menu.ts`, `client/src/ui/audio-controls.ts`, `client/src/app.ts`, `client/src/game/feedback.ts`, `client/src/render/vfx.ts`, `client/src/render/actors.ts`, `client/src/styles/*.css`, `tests/unit/*.test.ts`
 - **Verification:** `bun run verify`
-- **Status:** verified
-
-- **Checkpoint:** `6bf1fc2` feat(settings): forgiving store, settings panel, shake/UI-scale/outlines (no protocol change)
-
+- **Status:** verified
+- **Checkpoint:** `6bf1fc2` feat(settings): forgiving store, settings panel, shake/UI-scale/outlines (no protocol change)
 - **Evidence:** `verification/phase-3.md` (primary independent re-run green: bun run verify exit 0)
 
 - [x] **P3.T1: Settings store** â€” covers: FR-7, AC-9
@@ -100,6 +96,8 @@
 - **Touches:** `client/src/game/input.ts`, `client/src/ui/settings.ts`, `client/src/ui/hud.ts`, `client/src/settings/settings.ts`, `client/src/app.ts`, `tests/unit/*.test.ts`, `conductor/tracks/20261209-settings-presets-solo-pause/verification/integrated.md`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke && bun run test:coverage`
 - **Status:** verified
+- **Checkpoint:** `26ec7e9` feat(settings): remappable key bindings, capture UI, HUD hint (protocol v14 unchanged)
+- **Evidence:** `verification/phase-4.md` (primary re-runs green; flakes targeted-pass) + `verification/integrated.md`
 
 - [x] **P4.T1: Input binding-map refactor** â€” covers: FR-9, AC-11
   - [x] **P4.T1.1: Replace hardcoded keys with a binding map for move Ã—4, dash, interact, help-ping; fixed keys (Esc, mouse fire, dawn 1/2/3, dev backtick) unchanged**
@@ -125,10 +123,9 @@
 - **Checkpoint:** `dc53be8` fix(settings): address review findings F-1..F-6 (R1)
 - **Evidence:** `verification/phase-R1.md` (primary re-run green)
 
-- [x] **R1.T1: Resolve F-1 (held-Escape repeat guard)** — covers: F-1
-- [x] **R1.T2: Resolve F-2 (disarm capture on external hide)** — covers: F-2
-- [x] **R1.T3: Resolve F-3 (reserved keys refused as binds)** — covers: F-3
-- [x] **R1.T4: Resolve F-4 (revive prompts follow interact binding)** — covers: F-4
-- [x] **R1.T5: Resolve F-5 (healBindings no-duplicate consistency)** — covers: F-5
-- [x] **R1.T6: Resolve F-6 (co-op dev-pause Esc menu dismissible)** — covers: F-6
-
+- [x] **R1.T1: Resolve F-1 (held-Escape repeat guard)** â€” covers: F-1
+- [x] **R1.T2: Resolve F-2 (disarm capture on external hide)** â€” covers: F-2
+- [x] **R1.T3: Resolve F-3 (reserved keys refused as binds)** â€” covers: F-3
+- [x] **R1.T4: Resolve F-4 (revive prompts follow interact binding)** â€” covers: F-4
+- [x] **R1.T5: Resolve F-5 (healBindings no-duplicate consistency)** â€” covers: F-5
+- [x] **R1.T6: Resolve F-6 (co-op dev-pause Esc menu dismissible)** â€” covers: F-6
