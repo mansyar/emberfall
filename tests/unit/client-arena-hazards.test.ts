@@ -11,6 +11,7 @@ import {
 import { stepMovement, type MovementState } from '../../client/src/game/movement';
 import { hazardDrawParams } from '../../client/src/render/hazards';
 import { LobbyForm, type JoinRequest } from '../../client/src/ui/lobby';
+import { Game } from '../../client/src/game/game';
 
 const REST: MovementState = { x: 640, y: 360, vx: 0, vy: 0 };
 const RIGHT = { up: false, down: false, left: false, right: true };
@@ -121,6 +122,73 @@ describe('hazard draw parameters', () => {
     expect(open.isOpen).toBe(true);
     expect(open.crackFraction).toBe(1);
     expect(crack.isOpen).toBe(false);
+  });
+});
+
+describe('hazard sentinel contact radius', () => {
+  /** A Game shell with only the fields the contact path reads (no Pixi/DOM boot). */
+  function gameAt(x: number, y: number): Game {
+    const game = Object.create(Game.prototype) as Game;
+    game.ended = false;
+    game.debugInvulnerable = false;
+    game.health = { hp: 100, downed: false };
+    game.localState = { x, y, vx: 0, vy: 0 };
+    game.bleedoutMs = 0;
+    game.damagedThisFrame = false;
+    game.vfx = undefined;
+    game.audio = undefined;
+    game.arenaContent = CAMPSITE;
+    return game;
+  }
+
+  it('resolves sentinel hazard contacts by plain centre distance', () => {
+    // The server judges hazard hits by centre distance <= radius (24 px);
+    // the client must not add the player radius a second time.
+    const outside = gameAt(27, 0);
+    outside.handleEnemyContact({
+      type: 'enemyContact',
+      enemyId: 0,
+      x: 0,
+      y: 0,
+      radius: 24,
+      damage: 20,
+    });
+    expect(outside.health.hp).toBe(100);
+
+    const inside = gameAt(24, 0);
+    inside.handleEnemyContact({
+      type: 'enemyContact',
+      enemyId: 0,
+      x: 0,
+      y: 0,
+      radius: 24,
+      damage: 20,
+    });
+    expect(inside.health.hp).toBe(80);
+  });
+
+  it('leaves real enemy contacts on radius-plus-player-radius reach', () => {
+    const touching = gameAt(21, 0);
+    touching.handleEnemyContact({
+      type: 'enemyContact',
+      enemyId: 7,
+      x: 0,
+      y: 0,
+      radius: 16,
+      damage: 10,
+    });
+    expect(touching.health.hp).toBe(90);
+
+    const apart = gameAt(23, 0);
+    apart.handleEnemyContact({
+      type: 'enemyContact',
+      enemyId: 7,
+      x: 0,
+      y: 0,
+      radius: 16,
+      damage: 10,
+    });
+    expect(apart.health.hp).toBe(100);
   });
 });
 

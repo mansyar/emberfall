@@ -54,7 +54,7 @@ import { loadUiFont } from '../ui/font';
 import { cooldownStatus, createAmmo, reloadProgress } from './ammo';
 import { BossController } from './boss-controller';
 import { applyLocalContact, CombatController } from './combat-controller';
-import { PLAYFIELD_HEIGHT_PX, PLAYFIELD_WIDTH_PX } from './constants';
+import { PLAYER_RADIUS_PX, PLAYFIELD_HEIGHT_PX, PLAYFIELD_WIDTH_PX } from './constants';
 import { resolveConditions } from './conditions';
 import { isSpectating } from './control';
 import { dashCooldownRemainingMs, IDLE_DASH } from './dash';
@@ -562,6 +562,17 @@ export class Game implements GameInternals {
 
   /** A Shade touched us: damage is ours to apply, but only within reach. */
   handleEnemyContact(message: EnemyContactMessage): void {
+    if (message.enemyId === 0) {
+      // Hazard sentinel: the server already judged this hit by plain centre
+      // distance (centre <= radius), while `applyContact` adds our own
+      // radius on top. Subtract it back out (floored at 0) so the client
+      // reproduces the server's plain centre-distance rule exactly.
+      applyLocalContact(this, {
+        ...message,
+        radius: Math.max(0, message.radius - PLAYER_RADIUS_PX),
+      });
+      return;
+    }
     applyLocalContact(this, message);
   }
 
