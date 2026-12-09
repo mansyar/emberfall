@@ -7,7 +7,7 @@
 > **Platform:** Desktop web browser (Tauri wrapper later)
 > **Engine:** TypeScript + PixiJS (client) · Bun + WebSocket (server)
 > **Art:** Kenney / CC0 pixel assets
-> **Last updated:** 2026-12-02
+> **Last updated:** 2026-12-09
 
 ---
 
@@ -49,7 +49,7 @@ The log is authoritative. If a section body disagrees with the log, the log wins
 | D20 | Late joiners get 1 catch-up card per 2 nights (cap 3) | §16 |
 | D21 | Victory at night 10 ("Dawn of the Tenth"); endless continues on the same run | §14 |
 | D22 | Difficulty presets at room creation: Ember / Blaze / Inferno | §14 |
-| D23 | Three arenas, one chosen at random per run | §13 |
+| D23 | Three arenas, one picked by the room creator at room creation (amended 2026-12-09; was random per run) | §13 |
 | D24 | Six weapons; five enemies + two bosses | §10, §11 |
 | D25 | No enemy status effects on players in v1 | §7 |
 | D26 | Friendly fire permanently off | §7 |
@@ -578,7 +578,7 @@ Draft pool of ~22 cards. **Max 3 stacks; weapons unique** (D18). **Support cards
 
 ## 13. Arenas
 
-One-screen (1280×720) layouts. **Three arenas, one chosen at random per run** (D23).
+One-screen (1280×720) layouts. **Three arenas, one picked by the room creator at room creation** (D23).
 
 | ID | Name | Layout | Gimmick |
 |---|---|---|---|
@@ -599,8 +599,8 @@ One-screen (1280×720) layouts. **Three arenas, one chosen at random per run** (
 | Arena | Hazard | Effect |
 |---|---|---|
 | Campsite | None | Tutorial arena |
-| Chapel | Falling debris | 3 telegraphed 48 px circles near pillars every 18–22 s; 20 damage + brief slow |
-| Pond | Thin ice | 3 telegraphed 64 px patches; crack 1.5 s, open 3 s; 5/s slow-damage while inside |
+| Chapel | Falling debris | 3 telegraphed 48 px circles near pillars every 18–22 s; 1.5 s telegraph, then 20 damage + brief slow |
+| Pond | Thin ice | 3 telegraphed 64 px patches; crack 1.5 s (no damage), open 3 s; 5 damage/s while inside, slippery only while open |
 
 - **Hazards damage enemies too, with a per-activation cap (D84)** so they can't clear a wave alone. Bosses are immune.
 - **Pond ice (D82):** only the thin-ice patches are slippery; the rest of the arena is normal snow.
