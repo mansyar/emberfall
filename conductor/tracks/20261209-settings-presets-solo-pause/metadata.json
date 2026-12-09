@@ -8,7 +8,7 @@
     "20261206-audio-foundation"
   ],
   "created_at": "2026-12-09T02:56:09+00:00",
-  "updated_at": "2026-12-09T04:05:41.717368+00:00",
+  "updated_at": "2026-12-09T04:45:37.356949+00:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "t3/conductor-implement-settings-presets-solo-pause",
@@ -16,16 +16,16 @@
   "base_sha": "257069e4b61ddfdc49a60e1af36feb9713635fb7",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 1,
+    "phases_verified": 2,
     "tasks_total": 57,
-    "tasks_done": 12
+    "tasks_done": 19
   },
   "phases_total": 4,
-  "phases_verified": 1,
+  "phases_verified": 2,
   "tasks_total": 57,
-  "tasks_done": 12,
+  "tasks_done": 19,
   "roadmap_id": "RM-17",
-  "last_checkpoint": "8252470",
+  "last_checkpoint": "d6348cb",
   "review_verdict": null,
   "review_rounds": 0,
   "doc_sync": "pending",

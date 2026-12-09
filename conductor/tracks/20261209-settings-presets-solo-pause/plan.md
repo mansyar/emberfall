@@ -44,20 +44,22 @@
 - **Covers:** FR-5, FR-6, AC-6, AC-7, AC-8, AC-13
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `server/src/handlers.ts`, `server/src/session.ts`, `server/src/broadcast.ts`, `server/src/sim/world.ts`, `client/src/app.ts`, `client/src/ui/menu.ts`, `client/src/game/*.ts`, `tests/unit/*.test.ts`, `tests/integration/*.test.ts`, `tests/e2e/*.spec.ts`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
+- **Checkpoint:** \d6348cb\ feat(pause): solo pause gate, Esc menu shell, and hidden-tab auto-pause (protocol v14)
+- **Evidence:** \erification/phase-2.md\ (primary independent re-run green: verify 0, integration 153/153, e2e smoke 0 on rebuilt image)
 
-- [ ] **P2.T1: Protocol — pause message and snapshot flag** — covers: FR-5, AC-13
-  - [ ] **P2.T1.1: Add client→server `pause { paused }` (set semantics) and `snapshot.paused`; bump PROTOCOL_VERSION and update fixtures**
-- [ ] **P2.T2: Server pause gate and lifecycle** — covers: FR-5, FR-6, AC-6, AC-7, AC-8
-  - [ ] **P2.T2.1: Accept pause only with exactly one active player; freeze via existing paused-step semantics; snapshots continue with paused flag**
-  - [ ] **P2.T2.2: Auto-unpause when a second player becomes active (join/rejoin); rejoin while paused stays paused; solo disconnect keeps sim frozen under existing away/forfeit clocks**
-- [ ] **P2.T3: Esc menu / pause overlay shell** — covers: FR-5, FR-10, AC-12
-  - [ ] **P2.T3.1: New menu UI (Resume, Settings slot, Leave) opened by Esc in solo (pause overlay) and co-op (menu only, never pauses)**
-  - [ ] **P2.T3.2: Render paused state from snapshot for the local player; suppress gameplay input while paused**
-- [ ] **P2.T4: Client wiring** — covers: FR-5, FR-6, AC-6, AC-8
-  - [ ] **P2.T4.1: Esc toggles pause intent in solo; visibilitychange auto-pauses a solo run when tab hidden**
-- [ ] **P2.T5: Integration and smoke coverage** — covers: AC-6, AC-7, AC-8, AC-13
-  - [ ] **P2.T5.1: Integration tests for gate/refusal/auto-unpause/frozen timers; e2e smoke drives solo Esc pause over a real socket**
+- [x] **P2.T1: Protocol — pause message and snapshot flag** — covers: FR-5, AC-13
+  - [x] **P2.T1.1: Add client→server `pause { paused }` (set semantics) and `snapshot.paused`; bump PROTOCOL_VERSION and update fixtures**
+- [x] **P2.T2: Server pause gate and lifecycle** — covers: FR-5, FR-6, AC-6, AC-7, AC-8
+  - [x] **P2.T2.1: Accept pause only with exactly one active player; freeze via existing paused-step semantics; snapshots continue with paused flag**
+  - [x] **P2.T2.2: Auto-unpause when a second player becomes active (join/rejoin); rejoin while paused stays paused; solo disconnect keeps sim frozen under existing away/forfeit clocks**
+- [x] **P2.T3: Esc menu / pause overlay shell** — covers: FR-5, FR-10, AC-12
+  - [x] **P2.T3.1: New menu UI (Resume, Settings slot, Leave) opened by Esc in solo (pause overlay) and co-op (menu only, never pauses)**
+  - [x] **P2.T3.2: Render paused state from snapshot for the local player; suppress gameplay input while paused**
+- [x] **P2.T4: Client wiring** — covers: FR-5, FR-6, AC-6, AC-8
+  - [x] **P2.T4.1: Esc toggles pause intent in solo; visibilitychange auto-pauses a solo run when tab hidden**
+- [x] **P2.T5: Integration and smoke coverage** — covers: AC-6, AC-7, AC-8, AC-13
+  - [x] **P2.T5.1: Integration tests for gate/refusal/auto-unpause/frozen timers; e2e smoke drives solo Esc pause over a real socket**
 
 ## Phase 3: Settings Surface — Store, Shake, UI Scale, Outlines, Credits
 
