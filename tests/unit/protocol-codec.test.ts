@@ -6,15 +6,18 @@ import {
   MAX_HP,
   MAX_PLAYERS,
   MAX_PROJECTILES,
+  MAX_SNAPSHOT_HAZARDS,
   MAX_STRING_BYTES,
   MESSAGE_TAG,
   NIGHT_PHASE,
   PROTOCOL_VERSION,
   decodeMessage,
   encodeMessage,
+  type ArenaId,
   type JoinMessage,
   type ProtocolMessage,
   type ReadyMessage,
+  type SnapshotHazard,
   type SnapshotMessage,
   type StateMessage,
   type WelcomeMessage,
@@ -28,11 +31,13 @@ import {
   hit,
   shotEvent,
   hitResult,
+  enemyContact,
   pick,
   ready,
   offer,
   loadout,
   messages,
+  RawWriter,
   rawFrame,
   rawSnapshotFrame,
   rawStateFrame,
@@ -925,6 +930,200 @@ describe('protocol codec', () => {
 
       expect(() => encodeMessage(invalidState)).toThrow();
       expect(() => encodeMessage(invalidReady)).toThrow();
+    });
+  });
+
+  describe('v16 arena and hazard bytes', () => {
+    const hazards: SnapshotHazard[] = [
+      { kind: 'debris', xPx: 864, yPx: 380, radiusPx: 24, phase: 'telegraph', phaseRemainingMs: 1500 },
+      { kind: 'thinIce', xPx: 200, yPx: 200, radiusPx: 32, phase: 'crack', phaseRemainingMs: 900 },
+      { kind: 'thinIce', xPx: 300, yPx: 250, radiusPx: 32, phase: 'open', phaseRemainingMs: 3000 },
+    ];
+
+    it('round-trips every locked arena on snapshot and welcome', () => {
+      for (const arenaId of ['campsite', 'chapel', 'pond'] as const) {
+        const snap: SnapshotMessage = { ...snapshot, arenaId, hazards };
+        expect(decodeMessage(encodeMessage(snap))).toEqual({ ok: true, message: snap });
+        const wel: WelcomeMessage = { ...welcome, arenaId };
+        expect(decodeMessage(encodeMessage(wel))).toEqual({ ok: true, message: wel });
+      }
+    });
+
+    it('defaults an absent locked arena to the campsite', () => {
+      const snap: SnapshotMessage = { ...snapshot, arenaId: undefined };
+      const decoded = decodeMessage(encodeMessage(snap));
+      expect(decoded.ok).toBe(true);
+      if (decoded.ok && decoded.message.type === 'snapshot') {
+        expect(decoded.message.arenaId).toBe('campsite');
+      }
+    });
+
+    it('rejects an unknown locked arena on encode', () => {
+      const bad = 'volcano' as ArenaId;
+      expect(() =>
+        encodeMessage({ ...snapshot, arenaId: bad, hazards }),
+      ).toThrow(/arena must be campsite, chapel, or pond/);
+      expect(() => encodeMessage({ ...welcome, arenaId: bad })).toThrow(
+        /arena must be campsite, chapel, or pond/,
+      );
+    });
+
+    it('encodes an unknown join arena as absent, decoding as undefined', () => {
+      const decoded = decodeMessage(
+        encodeMessage({ ...join, arenaId: 'volcano' as ArenaId }),
+      );
+      expect(decoded.ok).toBe(true);
+      if (decoded.ok && decoded.message.type === 'join') {
+        expect(decoded.message.arenaId).toBeUndefined();
+      }
+    });
+
+    it('round-trips a hazard sentinel contact with its slow', () => {
+      const contact = { ...enemyContact, enemyId: 0, slowMs: 2000 };
+      expect(decodeMessage(encodeMessage(contact))).toEqual({ ok: true, message: contact });
+      expect(() => encodeMessage({ ...contact, slowMs: -1 })).toThrow(/uint32/);
+    });
+
+    it('rejects hazard kinds, phases, radii, positions, and timings it cannot encode', () => {
+      const [first] = hazards;
+      if (first === undefined) {
+        throw new Error('hazard fixture must carry a hazard');
+      }
+      const withHazard = (hazard: SnapshotHazard): SnapshotMessage => ({
+        ...snapshot,
+        arenaId: 'chapel',
+        hazards: [hazard],
+      });
+      expect(() =>
+        encodeMessage(withHazard({ ...first, kind: 'hail' as SnapshotHazard['kind'] })),
+      ).toThrow(/hazard kind must be debris or thinIce/);
+      expect(() =>
+        encodeMessage(withHazard({ ...first, phase: 'falling' as SnapshotHazard['phase'] })),
+      ).toThrow(/hazard phase must be telegraph, crack, or open/);
+      expect(() => encodeMessage(withHazard({ ...first, radiusPx: 0 }))).toThrow(
+        /hazard radius must be positive/,
+      );
+      expect(() => encodeMessage(withHazard({ ...first, xPx: Number.NaN }))).toThrow(
+        /hazard x must be a finite float32/,
+      );
+      expect(() => encodeMessage(withHazard({ ...first, phaseRemainingMs: -1 }))).toThrow(
+        /uint32/,
+      );
+    });
+
+    it('rejects a hazard list above the snapshot cap on encode', () => {
+      const overCap: SnapshotMessage = {
+        ...snapshot,
+        arenaId: 'chapel',
+        hazards: [...hazards, hazards[0] as SnapshotHazard],
+      };
+      expect(overCap.hazards).toHaveLength(MAX_SNAPSHOT_HAZARDS + 1);
+      expect(() => encodeMessage(overCap)).toThrow(/Hazard count/);
+    });
+
+    it('decodes locked arena bytes 0-3 and rejects any other byte', () => {
+      const expected = { 0: 'campsite', 1: 'campsite', 2: 'chapel', 3: 'pond' } as const;
+      for (const [byte, arenaId] of Object.entries(expected)) {
+        const decoded = decodeMessage(rawSnapshotFrame({ arenaByte: Number(byte) }));
+        expect(decoded.ok).toBe(true);
+        if (decoded.ok && decoded.message.type === 'snapshot') {
+          expect(decoded.message.arenaId).toBe(arenaId);
+        }
+      }
+      const invalid = decodeMessage(rawSnapshotFrame({ arenaByte: 9 }));
+      expect(invalid.ok).toBe(false);
+      if (!invalid.ok) {
+        expect(invalid.error.code).toBe('invalid_payload');
+      }
+
+      // The welcome arena byte is the frame's last byte; mutate it directly.
+      const encodedWelcome = encodeMessage(welcome);
+      encodedWelcome[encodedWelcome.length - 1] = 9;
+      expect(decodeMessage(encodedWelcome).ok).toBe(false);
+    });
+
+    it('reads an unknown join arena byte as absent, never a decode error', () => {
+      const rawJoin = (arenaByte: number): Uint8Array => {
+        const writer = new RawWriter();
+        writer.u8(PROTOCOL_VERSION);
+        writer.u8(MESSAGE_TAG.join);
+        writer.string('');
+        writer.string('Ada');
+        writer.string('');
+        writer.u8(0);
+        writer.u8(arenaByte);
+        return writer.frame();
+      };
+      for (const arenaByte of [0, 9]) {
+        const decoded = decodeMessage(rawJoin(arenaByte));
+        expect(decoded.ok).toBe(true);
+        if (decoded.ok && decoded.message.type === 'join') {
+          expect(decoded.message.arenaId).toBeUndefined();
+        }
+      }
+      const chapel = decodeMessage(rawJoin(2));
+      expect(chapel.ok).toBe(true);
+      if (chapel.ok && chapel.message.type === 'join') {
+        expect(chapel.message.arenaId).toBe('chapel');
+      }
+    });
+
+    it('decodes raw hazard entries and rejects bad counts, kinds, and phases', () => {
+      const decoded = decodeMessage(
+        rawSnapshotFrame({
+          arenaByte: 2,
+          hazards: [
+            { kind: 1, phase: 1 },
+            { kind: 2, phase: 2 },
+            { kind: 2, phase: 3 },
+          ],
+        }),
+      );
+      expect(decoded.ok).toBe(true);
+      if (decoded.ok && decoded.message.type === 'snapshot') {
+        expect(decoded.message.arenaId).toBe('chapel');
+        expect(decoded.message.hazards).toEqual([
+          { kind: 'debris', xPx: 100, yPx: 200, radiusPx: 24, phase: 'telegraph', phaseRemainingMs: 1500 },
+          { kind: 'thinIce', xPx: 100, yPx: 200, radiusPx: 24, phase: 'crack', phaseRemainingMs: 1500 },
+          { kind: 'thinIce', xPx: 100, yPx: 200, radiusPx: 24, phase: 'open', phaseRemainingMs: 1500 },
+        ]);
+      }
+
+      const overCap = decodeMessage(
+        rawSnapshotFrame({ hazardCountByte: MAX_SNAPSHOT_HAZARDS + 1 }),
+      );
+      expect(overCap.ok).toBe(false);
+      if (!overCap.ok) {
+        expect(overCap.error.code).toBe('invalid_payload');
+      }
+
+      for (const hazards of [
+        [{ kind: 0, phase: 1 }],
+        [{ kind: 9, phase: 1 }],
+        [{ kind: 1, phase: 0 }],
+        [{ kind: 2, phase: 9 }],
+      ]) {
+        const result = decodeMessage(rawSnapshotFrame({ hazards }));
+        expect(result.ok).toBe(false);
+        if (!result.ok) {
+          expect(result.error.code).toBe('invalid_payload');
+        }
+      }
+    });
+
+    it('rejects hazard entries cut short of the frame end', () => {
+      const missingEntry = decodeMessage(rawSnapshotFrame({ hazardCountByte: 1 }));
+      expect(missingEntry.ok).toBe(false);
+      if (!missingEntry.ok) {
+        expect(missingEntry.error.code).toBe('truncated');
+      }
+
+      const encoded = encodeMessage({ ...snapshot, arenaId: 'pond', hazards });
+      const cut = decodeMessage(encoded.slice(0, encoded.byteLength - 2));
+      expect(cut.ok).toBe(false);
+      if (!cut.ok) {
+        expect(cut.error.code).toBe('truncated');
+      }
     });
   });
 });

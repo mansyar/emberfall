@@ -318,6 +318,17 @@ export interface RawSnapshotOptions {
   readonly presetByte?: number;
   readonly paused?: boolean;
   readonly arenaByte?: number;
+  /** Raw hazard entries written after the count byte (kind/phase are raw bytes). */
+  readonly hazards?: readonly {
+    readonly kind: number;
+    readonly phase: number;
+    readonly xPx?: number;
+    readonly yPx?: number;
+    readonly radiusPx?: number;
+    readonly phaseRemainingMs?: number;
+  }[];
+  /** Overrides the hazard count byte without writing entries (cap/truncation cases). */
+  readonly hazardCountByte?: number;
 }
 
 /** Builds a one-player snapshot frame whose ranges bypass the encoder. */
@@ -412,7 +423,19 @@ export function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
   );
   writer.u8(options.paused ? 1 : 0); // v14 paused byte
   writer.u8(options.arenaByte ?? 1); // v16 locked arena byte (1 = campsite)
-  writer.u8(0); // v16 hazard count
+  if (options.hazards !== undefined) {
+    writer.u8(options.hazardCountByte ?? options.hazards.length); // v16 hazard count
+    for (const hazard of options.hazards) {
+      writer.u8(hazard.kind);
+      writer.u8(hazard.phase);
+      writer.f32(hazard.xPx ?? 100);
+      writer.f32(hazard.yPx ?? 200);
+      writer.f32(hazard.radiusPx ?? 24);
+      writer.u32(hazard.phaseRemainingMs ?? 1500);
+    }
+  } else {
+    writer.u8(options.hazardCountByte ?? 0); // v16 hazard count
+  }
 
   return writer.frame();
 }

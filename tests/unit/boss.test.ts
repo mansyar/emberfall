@@ -437,6 +437,11 @@ describe('boss attack geometry (FR-5, FR-7)', () => {
     expect(bossAttackContains(cone, { x: 0, y: 70 })).toBe(false);
     expect(bossAttackContains({ ...cone, arcDeg: 360 }, { x: -70, y: 0 })).toBe(true);
     expect(bossAttackContains({ ...cone, radius: 0 }, { x: 0, y: 0 })).toBe(false);
+    // The attack centre itself is inside, whatever the facing.
+    expect(bossAttackContains(cone, { x: 0, y: 0 })).toBe(true);
+    // Angles wrap across the ±π seam: facing 3.5 rad vs a point due east is
+    // 159° away the short way round, inside a 340° arc.
+    expect(bossAttackContains({ ...cone, angle: 3.5, arcDeg: 340 }, { x: 70, y: 0 })).toBe(true);
   });
 
   it('opens a 90 degree / 70 px Bash cone, emits one event, and damages fire once', () => {
