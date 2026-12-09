@@ -57,13 +57,16 @@
 - **Covers:** FR-6, FR-7, AC-8, AC-9, AC-10
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `server/src/store.ts`, `server/src/handlers.ts`, `server/src/session.ts`, `tests/integration/run-records.test.ts`
 - **Verification:** `bun run test:integration`
-- **Status:** pending
+- **Status:** verified
+- **Checkpoint:** b7ef686
+- **Evidence:** `conductor/tracks/20261210-run-history-end-of-run-summary/verification/phase-3.md`
+- **Result:** Records protocol v18 (tags 31-34): token-scoped fetch (20-cap, date-desc + rowid tiebreak), SQL bests with null fastestVictoryS, clear with shared-run survival, always acked; unknown/invalid/no-store → empty; works pre-join. Deviations: probe/pin files, connection.ts ignore-cases until Phase 4. Integration 187/187 (primary-confirmed); known night-loop/pond load flakes pass standalone.
 
-- [ ] **P3.T1: Protocol messages** — covers: FR-6, FR-7
-  - [ ] **P3.T1.1: Add records request/response and clear-stats request/ack message types + codec; response carries history rows (ended_at, outcome, difficulty, arena, nights_reached, duration_s, seed, own kills/revives/damage/downs) under a named server cap constant, plus bests {bestNight, mostRevives, fastestVictoryS|null, totalRuns}**
-- [ ] **P3.T2: Server handlers and tests** — covers: AC-8, AC-9, AC-10
-  - [ ] **P3.T2.1: Scope every query to the caller's token (identity from the join, never a client-supplied arbitrary token); enforce cap; derive bests in SQL**
-  - [ ] **P3.T2.2: Clear deletes caller's `players` + `run_players` rows and any `runs` row left with zero `run_players`; tests cover scoping, cap, bests vs seeded rows, unknown token, and shared-run survival**
+- [x] **P3.T1: Protocol messages** — covers: FR-6, FR-7
+  - [x] **P3.T1.1: Add records request/response and clear-stats request/ack message types + codec; response carries history rows (ended_at, outcome, difficulty, arena, nights_reached, duration_s, seed, own kills/revives/damage/downs) under a named server cap constant, plus bests {bestNight, mostRevives, fastestVictoryS|null, totalRuns}**
+- [x] **P3.T2: Server handlers and tests** — covers: AC-8, AC-9, AC-10
+  - [x] **P3.T2.1: Scope every query to the caller's token (identity from the join, never a client-supplied arbitrary token); enforce cap; derive bests in SQL**
+  - [x] **P3.T2.2: Clear deletes caller's `players` + `run_players` rows and any `runs` row left with zero `run_players`; tests cover scoping, cap, bests vs seeded rows, unknown token, and shared-run survival**
 
 ## Phase 4: Client identity and lobby Records panel
 
