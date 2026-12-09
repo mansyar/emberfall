@@ -6,11 +6,12 @@
  * protocol handlers. There is exactly one copy of each map: handlers and the
  * server both read them through the context this factory returns.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   DEFAULT_ARENA_ID,
   MAX_HP,
   NIGHT_PHASE,
+  PROTOCOL_VERSION,
   createRng,
   encodeMessage,
   seedFromString,
@@ -39,6 +40,7 @@ import {
 import { broadcast, type BroadcastFrame } from './broadcast.ts';
 import { DevLog, type DevResult } from './dev.ts';
 import { RoomRegistry, type Room, type RoomPlayer } from './rooms.ts';
+import { openRunStore, type RunPlayerRecord, type RunStore } from './store.ts';
 import { snapshotHazards } from './sim/hazards.ts';
 import { loadoutCards, statsFor } from './sim/loadout.ts';
 import {
@@ -85,6 +87,11 @@ export interface SessionOptions {
   readonly devTools?: boolean;
   /** Reconnect window override for deterministic tests; production uses 60 s. */
   readonly reconnectWindowMs?: number;
+  /**
+   * SQLite run-history path. Absent means no store is opened and run
+   * recording is a no-op (the default for direct session tests).
+   */
+  readonly databasePath?: string;
 }
 
 /** A disconnected player keeps its seat for this long on the server clock. */
@@ -142,6 +149,8 @@ export interface SessionContext {
   readonly reconnectWindowMs: number;
   /** Monotonic snapshot counter, advanced by the server's tick loop. */
   tick: number;
+  /** Run-history store when a database path is configured, else null. */
+  readonly store: RunStore | null;
 
   readonly send: (socket: Socket, message: ServerMessage) => void;
   readonly sendError: (socket: Socket, code: string, message: string) => void;
@@ -162,6 +171,14 @@ export interface SessionContext {
 
   readonly devLogFor: (roomCode: string) => DevLog;
   readonly worldFor: (room: Room) => WorldState;
+  /** Mints a fresh run identity for a new run (run history, FR-2). */
+  readonly mintRunId: () => string;
+  /**
+   * Records a just-ended run exactly once when a store is open. Called from
+   * the tick loop after the sim step, before the ending snapshot broadcasts;
+   * a no-op for live worlds, unrecorded runs, and store-less sessions.
+   */
+  readonly recordEndedRun: (room: Room, world: WorldState) => void;
   /** Binds a socket and issues the seat's run-scoped raw token (Phase 2 seam). */
   readonly attach: (socket: Socket, room: Room, playerId: string) => string;
   /** Re-scopes a seat to a fresh token (run restart); away clocks are preserved. */
@@ -306,6 +323,9 @@ export function clampShield(value: number | undefined): number {
  * because every helper closes over this same object.
  */
 export function createSessionContext(options: SessionOptions = {}): SessionContext {
+  // Per-room last-recorded run id: the in-memory half of exactly-once (the
+  // store's INSERT OR IGNORE is the authority across restarts).
+  const recordedRuns = new Map<string, string>();
   const ctx: SessionContext = {
     registry: new RoomRegistry(),
     devLogs: new Map<string, DevLog>(),
@@ -317,6 +337,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     devTools: options.devTools ?? process.env.DEV_TOOLS === '1',
     reconnectWindowMs: options.reconnectWindowMs ?? RECONNECT_WINDOW_MS,
     tick: 0,
+    store: options.databasePath === undefined ? null : openRunStore(options.databasePath),
     send,
     sendError,
     sendWelcome,
@@ -327,6 +348,8 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     recordDevAttempt,
     devLogFor,
     worldFor,
+    mintRunId,
+    recordEndedRun,
     attach,
     rotateSeatToken,
     broadcastSnapshot,
@@ -387,9 +410,67 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       preset: room.preset,
       arenaId: room.arenaId ?? DEFAULT_ARENA_ID,
       seed: room.code,
+      runId: ctx.store === null ? '' : mintRunId(),
     });
     ctx.worlds.set(room.code, world);
     return world;
+  }
+
+  /** Mints a fresh run identity (a UUID, which fits the 64-byte wire strings). */
+  function mintRunId(): string {
+    return randomUUID();
+  }
+
+  /**
+   * Records a just-ended run exactly once (FR-3/FR-10). No-op without a
+   * store, for live worlds, and for unrecorded runs (empty run id). The
+   * per-room map short-circuits repeat ticks; the store's INSERT OR IGNORE
+   * is the authority, so a duplicate call inserts nothing either way.
+   */
+  function recordEndedRun(room: Room, world: WorldState): void {
+    const store = ctx.store;
+    if (store === null || !world.ended || world.runId === '') {
+      return;
+    }
+    if (recordedRuns.get(room.code) === world.runId) {
+      return;
+    }
+    try {
+      const participants: RunPlayerRecord[] = [];
+      for (const player of room.players.values()) {
+        const token = player.identityToken;
+        if (token === undefined || token === '') {
+          continue;
+        }
+        const combat = world.players.get(player.id);
+        participants.push({
+          token,
+          name: player.displayName,
+          kills: combat?.kills ?? 0,
+          revives: combat?.revives ?? 0,
+          damage: Math.round(combat?.damage ?? 0),
+          downs: combat?.downs ?? 0,
+        });
+      }
+      store.recordRun(
+        {
+          id: world.runId,
+          endedAtIso: new Date().toISOString(),
+          difficulty: room.preset,
+          arena: room.arenaId ?? DEFAULT_ARENA_ID,
+          outcome: world.phase === NIGHT_PHASE.victory ? 'victory' : 'defeat',
+          nightsReached: world.night,
+          durationS: Math.round(world.simTimeMs / 1000),
+          seed: world.seed,
+          version: PROTOCOL_VERSION,
+        },
+        participants,
+      );
+      recordedRuns.set(room.code, world.runId);
+    } catch (error) {
+      // A store failure must never take the tick loop down with it.
+      console.error(`Could not record ended run ${world.runId} for room ${room.code}:`, error);
+    }
   }
 
   function broadcastSnapshot(room: Room, nowMs: number): void {
@@ -462,6 +543,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       preset: room.preset,
       arenaId: room.arenaId ?? DEFAULT_ARENA_ID,
       ...(hazards.length === 0 ? {} : { hazards }),
+      ...(world.runId === '' ? {} : { runId: world.runId }),
       ...(world.paused ? { paused: true } : {}),
       away: awayRoster(ctx, room),
       roomCode: room.code,

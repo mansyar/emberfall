@@ -298,6 +298,8 @@ export interface WorldOptions {
   readonly arenaId?: ArenaId;
   /** Seed code the supplied random source came from. */
   readonly seed?: string;
+  /** Run-history identity minted by the server for this run; absent means unrecorded. */
+  readonly runId?: string;
 }
 
 /** One resolved dawn flare, kept for the server to broadcast once. */
@@ -388,6 +390,12 @@ export interface WorldState {
   random: () => number;
   /** Seed code the random source was built from; reported by the dev console. */
   seed: string;
+  /**
+   * Run-history identity for the current run, minted by the server at world
+   * creation / restart and carried on snapshots. Empty means the run is not
+   * recorded (no store, or a dev-console restart).
+   */
+  runId: string;
 
   /** Current night, 1..10. */
   night: number;

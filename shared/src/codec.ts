@@ -376,7 +376,9 @@ function payloadByteLength(message: ProtocolMessage): number {
         stringByteLength(message.token ?? '', 'token') +
         2 +
         1 + // create-only preset byte (0 absent)
-        1 // create-only arena byte (0 absent)
+        1 + // create-only arena byte (0 absent)
+        stringByteLength(message.identityToken ?? '', 'identityToken') +
+        2
       );
     case 'welcome': {
       assertPlayerCount(message.roster.length);
@@ -435,6 +437,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       assertHazardCount(hazards.length);
       size += 1; // hazard count (v16)
       size += hazards.length * HAZARD_ENTRY_BYTES;
+      size += stringByteLength(message.runId ?? '', 'runId') + 2; // run identity (v17)
       return size;
     }
     case 'bossAttack':
@@ -497,7 +500,12 @@ function payloadByteLength(message: ProtocolMessage): number {
     case 'leave':
       return 0;
     case 'runRestarted':
-      return stringByteLength(message.token ?? '', 'token') + 2;
+      return (
+        stringByteLength(message.token ?? '', 'token') +
+        2 +
+        stringByteLength(message.runId ?? '', 'runId') +
+        2
+      );
     case 'revived':
       return (
         stringByteLength(message.byId, 'byId') +
@@ -605,6 +613,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.string(message.token ?? '');
       writer.u8(message.preset === undefined ? 0 : presetByte(message.preset, 'join'));
       writer.u8(joinArenaByte(message.arenaId));
+      writer.string(message.identityToken ?? '');
       return;
     case 'welcome':
       writer.string(message.playerId);
@@ -715,6 +724,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(hazard.radiusPx);
         writer.u32(hazard.phaseRemainingMs);
       }
+      writer.string(message.runId ?? '');
       return;
     case 'bossAttack':
       writer.u16(message.attackId);
@@ -825,6 +835,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       return;
     case 'runRestarted':
       writer.string(message.token ?? '');
+      writer.string(message.runId ?? '');
       return;
     case 'revived':
       writer.string(message.byId);
@@ -1730,6 +1741,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       const token = reader.string();
       const preset = reader.preset(true);
       const arenaId = reader.arena(true);
+      const identityToken = reader.string();
       return {
         type: 'join',
         roomCode,
@@ -1737,6 +1749,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         ...(token === '' ? {} : { token }),
         ...(preset === undefined ? {} : { preset }),
         ...(arenaId === undefined ? {} : { arenaId }),
+        ...(identityToken === '' ? {} : { identityToken }),
       };
     }
     case MESSAGE_TAG.welcome: {
@@ -1914,6 +1927,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         const phaseRemainingMs = reader.u32();
         hazards.push({ kind, xPx, yPx, radiusPx, phase, phaseRemainingMs });
       }
+      const runId = reader.string();
       return {
         type: 'snapshot',
         tick,
@@ -1937,6 +1951,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         ...(paused ? { paused } : {}),
         ...(arenaId === undefined ? {} : { arenaId }),
         ...(hazards.length > 0 ? { hazards } : {}),
+        ...(runId === '' ? {} : { runId }),
       };
     }
     case MESSAGE_TAG.chainArc:
@@ -2077,7 +2092,12 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       return { type: 'leave' };
     case MESSAGE_TAG.runRestarted: {
       const token = reader.string();
-      return { type: 'runRestarted', ...(token === '' ? {} : { token }) };
+      const runId = reader.string();
+      return {
+        type: 'runRestarted',
+        ...(token === '' ? {} : { token }),
+        ...(runId === '' ? {} : { runId }),
+      };
     }
     case MESSAGE_TAG.pause:
       return { type: 'pause', paused: reader.booleanByte('paused') };

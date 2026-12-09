@@ -78,6 +78,27 @@ export interface MessageHandlers {
 
 /** Builds the protocol handlers bound to one session context. */
 export function createHandlers(ctx: SessionContext): MessageHandlers {
+  /**
+   * Run-history identity intake (FR-2): a new seat's identity token is
+   * recorded on the seat and upserted into `players`. Invalid or oversized
+   * values are silently ignored — a join is never rejected for history.
+   * Rejoins never call this; a seat keeps its original identity.
+   */
+  function intakeIdentity(
+    seat: { identityToken?: string; displayName: string },
+    identityToken: string | undefined,
+  ): void {
+    if (identityToken === undefined || identityToken === '' || identityToken.length > 128) {
+      return;
+    }
+    seat.identityToken = identityToken;
+    try {
+      ctx.store?.upsertPlayer(identityToken, seat.displayName, new Date().toISOString());
+    } catch (error) {
+      console.error('Could not upsert run-history player:', error);
+    }
+  }
+
   function handleJoin(socket: Socket, message: JoinMessage): void {
     const validation = validateJoin(message.roomCode, message.displayName);
     if (!validation.ok) {
@@ -114,6 +135,10 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
         message.preset,
         arenaId,
       );
+      const creatorSeat = room.players.get(playerId);
+      if (creatorSeat !== undefined) {
+        intakeIdentity(creatorSeat, message.identityToken);
+      }
       const world = ctx.worldFor(room);
       ensurePlayer(world, playerId);
       startCombat(world, room.players.values());
@@ -136,6 +161,10 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
       return;
     }
 
+    const joinedSeat = joined.room.players.get(playerId);
+    if (joinedSeat !== undefined) {
+      intakeIdentity(joinedSeat, message.identityToken);
+    }
     const world = ctx.worldFor(joined.room);
     ensurePlayer(world, playerId);
     grantCatchUp(world, playerId);
@@ -710,7 +739,7 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
       return;
     }
 
-    restartRun(world, room.players.values());
+    restartRun(world, room.players.values(), ctx.store === null ? '' : ctx.mintRunId());
     // Arm the idempotent window: a second press a moment later must not error.
     ctx.restartedRooms.add(room.code);
     ctx.broadcastSnapshot(room, Date.now());
@@ -730,7 +759,11 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
       for (const peer of sockets) {
         const peerId = peer.data.playerId;
         const token = peerId === null ? undefined : tokens.get(peerId);
-        ctx.send(peer, { type: 'runRestarted', ...(token === undefined ? {} : { token }) });
+        ctx.send(peer, {
+          type: 'runRestarted',
+          ...(token === undefined ? {} : { token }),
+          ...(world.runId === '' ? {} : { runId: world.runId }),
+        });
       }
     }
   }

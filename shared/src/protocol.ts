@@ -33,8 +33,11 @@ import type { Vec2 } from './geometry';
  * `arenaId` on `welcome` and `snapshot`, a trailing snapshot hazards block, a
  * slowed bit on snapshot players, and a trailing slow duration on enemy
  * contact events (arena hazards, FR-2/FR-8).
+ * v17 adds run-history identity: a trailing join identity string (the D103
+ * token, distinct from the reconnect token), a trailing snapshot `runId`,
+ * and a trailing `runId` on `runRestarted` (run history, FR-2/FR-4).
  */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -262,6 +265,13 @@ export interface JoinMessage {
    * a newer client's arena never breaks room creation for older peers.
    */
   readonly arenaId?: ArenaId;
+  /**
+   * The player's run-history identity (the D103 token from the client). Not
+   * the reconnect `token`: this changes only when the player signs in as a
+   * different account, and rides new-seat joins only (a rejoin keeps its
+   * seat's identity). Absent/empty means the seat is not recorded.
+   */
+  readonly identityToken?: string;
 }
 
 /** Server → client: the join succeeded; here is the roster and a fresh token. */
@@ -474,6 +484,12 @@ export interface SnapshotMessage {
    * arena byte.
    */
   readonly hazards?: readonly SnapshotHazard[];
+  /**
+   * The server-minted identity of the current run (v17). The server always
+   * sends it when a store is configured; decoding an empty string omits the
+   * field, so tokenless/dev fixtures stay unchanged.
+   */
+  readonly runId?: string;
 }
 
 /** Client → server: the active weapon fired; the server fans it out to the room. */
@@ -676,6 +692,8 @@ export interface RunRestartedMessage {
   readonly type: 'runRestarted';
   /** The recipient seat's fresh reconnect token; absent encodes as empty. */
   readonly token?: string;
+  /** The fresh run's identity (v17); absent encodes as empty/unrecorded. */
+  readonly runId?: string;
 }
 
 /** Latency and clock probe. */
