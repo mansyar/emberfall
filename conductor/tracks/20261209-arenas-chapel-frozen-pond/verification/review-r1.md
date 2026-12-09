@@ -129,3 +129,16 @@ behaviour, passed as regression cover) before their fixes and pass after.
   `shared/` and `content/` product code, e2e specs, and coverage
   config/thresholds were not changed (codec work is tests/fixtures only).
 - No deviations from the locked fixes.
+
+## Primary verification
+
+Re-run independently by the primary agent at HEAD `0bf9896` (2026-12-10):
+
+| Command | Result |
+| --- | --- |
+| `bun run test:coverage` | **Pass.** Branches 81.08% (2388/2945), statements 89.13%; codec 94.16%, rooms 93.87%, world-helpers 84.09%; 1734 tests passed. |
+| `bun run verify` | **Pass.** Typecheck/lint/format/unit/build clean. |
+| `bun run test:integration` | **Pass.** 23 files, 177 tests. |
+| `bunx playwright test tests/e2e/arenas.spec.ts` (built server, `DEV_TOOLS=1`) | **Pass.** 3/3 (chapel 38.1s, pond 50.2s, default campsite 11.9s), no retries needed. |
+
+R1 accepted by primary pending delta re-review (base `37f080a`).
