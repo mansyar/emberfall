@@ -14,15 +14,18 @@
 - **Covers:** FR-5, AC-7
 - **Touches:** `server/src/sim/world-types.ts`, `server/src/sim/world-helpers.ts`, `server/src/sim/combat.ts`, `server/src/sim/burn.ts`, `server/src/sim/world.ts`, `tests/unit/sim-counters.test.ts`
 - **Verification:** `bun run test:unit`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 3fa534f
+- **Evidence:** conductor/tracks/20261210-run-history-end-of-run-summary/verification/phase-1.md
 
-- [ ] **P1.T1: Counter fields and damage attribution** — covers: FR-5
-  - [ ] **P1.T1.1: Add `damage` and `downs` to `PlayerCombatState`; initialize in `ensurePlayer`; old test literals stay valid (optional or defaulted via ensure)**
-  - [ ] **P1.T1.2: Credit applied (HP-removed, clamped) damage in `applyResolvedDamage` to the shooter; credit burn tick damage (enemy and boss) to `burn.applierId` in `stepBurn`; no credit for hazard/flare/fire damage**
-- [ ] **P1.T2: Downs counting** — covers: FR-5
-  - [ ] **P1.T2.1: Increment `downs` at the single alive→downed transition in `applyReport` (`!wasDowned && state.downed`) and in the dev `down` path if it bypasses `applyReport`**
-- [ ] **P1.T3: Sim tests** — covers: AC-7
-  - [ ] **P1.T3.1: Solo/co-op attribution totals, burn credit to applier (incl. boss), hazard/stoke exclusion, one down→revive cycle yields `downs=1` and reviver `revives=1`**
+- [x] **P1.T1: Counter fields and damage attribution** — covers: FR-5
+  - [x] **P1.T1.1: Add `damage` and `downs` to `PlayerCombatState`; initialize in `ensurePlayer`; old test literals stay valid (optional or defaulted via ensure)**
+  - [x] **P1.T1.2: Credit applied (HP-removed, clamped) damage in `applyResolvedDamage` to the shooter; credit burn tick damage (enemy and boss) to `burn.applierId` in `stepBurn`; no credit for hazard/flare/fire damage**
+- [x] **P1.T2: Downs counting** — covers: FR-5
+  - [x] **P1.T2.1: Increment `downs` at the single alive→downed transition in `applyReport` (`!wasDowned && state.downed`) and in the dev `down` path if it bypasses `applyReport`**
+- [x] **P1.T3: Sim tests** — covers: AC-7
+  - [x] **P1.T3.1: Solo/co-op attribution totals, burn credit to applier (incl. boss), hazard/stoke exclusion, one down→revive cycle yields `downs=1` and reviver `revives=1`**
 
 ## Phase 2: Server persistence (SQLite writer)
 
