@@ -14,6 +14,7 @@ import {
   type BossAttackMessage,
   type ChainArcMessage,
   type LoadoutMessage,
+  type ProtocolMessage,
   type SnapshotBoss,
   type SnapshotMessage,
   type StokeMessage,
@@ -347,6 +348,68 @@ describe('v5 end-of-run messages', () => {
       ok: true,
       message: { type: 'runRestarted' },
     });
+  });
+
+  it('round-trips records messages under protocol version 18', () => {
+    expect(PROTOCOL_VERSION).toBe(18);
+    expect(encodeMessage({ type: 'recordsRequest', identityToken: 'token-1' }).at(5)).toBe(31);
+    expect(encodeMessage({ type: 'clearStats', identityToken: 'token-1' }).at(5)).toBe(33);
+    expect(encodeMessage({ type: 'recordsCleared' }).at(5)).toBe(34);
+
+    expect(
+      decodeMessage(encodeMessage({ type: 'recordsRequest', identityToken: 'token-1' })),
+    ).toEqual({ ok: true, message: { type: 'recordsRequest', identityToken: 'token-1' } });
+    expect(decodeMessage(encodeMessage({ type: 'clearStats', identityToken: 'token-1' }))).toEqual(
+      { ok: true, message: { type: 'clearStats', identityToken: 'token-1' } },
+    );
+    expect(decodeMessage(encodeMessage({ type: 'recordsCleared' }))).toEqual({
+      ok: true,
+      message: { type: 'recordsCleared' },
+    });
+
+    const response: ProtocolMessage = {
+      type: 'recordsResponse',
+      runs: [
+        {
+          runId: 'run-2',
+          endedAt: '2026-12-10T02:00:00.000Z',
+          outcome: 'defeat',
+          difficulty: 'ember',
+          arena: 'pond',
+          nightsReached: 4,
+          durationS: 800,
+          seed: 'seed-2',
+          kills: 7,
+          revives: 1,
+          damage: 300,
+          downs: 0,
+        },
+        {
+          runId: 'run-1',
+          endedAt: '2026-12-10T01:00:00.000Z',
+          outcome: 'victory',
+          difficulty: 'blaze',
+          arena: 'chapel',
+          nightsReached: 10,
+          durationS: 605,
+          seed: 'seed-1',
+          kills: 12,
+          revives: 1,
+          damage: 3456,
+          downs: 2,
+        },
+      ],
+      bests: { bestNight: 10, mostRevives: 1, fastestVictoryS: 605, totalRuns: 2 },
+    };
+    expect(encodeMessage(response).at(5)).toBe(32);
+    expect(decodeMessage(encodeMessage(response))).toEqual({ ok: true, message: response });
+
+    const empty: ProtocolMessage = {
+      type: 'recordsResponse',
+      runs: [],
+      bests: { bestNight: 0, mostRevives: 0, fastestVictoryS: null, totalRuns: 0 },
+    };
+    expect(decodeMessage(encodeMessage(empty))).toEqual({ ok: true, message: empty });
   });
 
   it('rejects a v4-tagged restart with version_mismatch', () => {

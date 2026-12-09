@@ -4,6 +4,8 @@
  * - `write <dbPath>`: exercises the store API and prints one JSON line with
  *   the recordRun verdicts plus a full dump of all three tables.
  * - `read <dbPath>`: reopens the file read-only and prints the same dump.
+ * - `records <dbPath>`: exercises `getRecords`/`clearPlayer` (FR-6/FR-7)
+ *   and prints both tokens' views before/after each clear plus the dump.
  */
 import { Database } from 'bun:sqlite';
 
@@ -44,6 +46,54 @@ if (dbPath === undefined) {
 
 if (mode === 'read') {
   console.log(JSON.stringify(dump(dbPath)));
+} else if (mode === 'records') {
+  const store = openRunStore(dbPath);
+  store.upsertPlayer('token-ada', 'Ada', '2026-12-10T00:00:00.000Z');
+  store.upsertPlayer('token-bram', 'Bram', '2026-12-10T00:01:00.000Z');
+  const base: RunRecord = {
+    id: 'run-1',
+    endedAtIso: '2026-12-10T01:00:00.000Z',
+    difficulty: 'blaze',
+    arena: 'campsite',
+    outcome: 'victory',
+    nightsReached: 10,
+    durationS: 605,
+    seed: 'ABCD',
+    version: 18,
+  };
+  store.recordRun(base, [
+    { token: 'token-ada', name: 'Ada', kills: 12, revives: 1, damage: 3456, downs: 2 },
+    { token: 'token-bram', name: 'Bram', kills: 3, revives: 0, damage: 120, downs: 0 },
+  ]);
+  store.recordRun({ ...base, id: 'run-2', outcome: 'defeat', nightsReached: 3, durationS: 61 }, [
+    { token: 'token-bram', name: 'Bram', kills: 1, revives: 0, damage: 55, downs: 1 },
+  ]);
+  store.recordRun(
+    {
+      ...base,
+      id: 'run-3',
+      endedAtIso: '2026-12-10T02:00:00.000Z',
+      outcome: 'defeat',
+      nightsReached: 5,
+      durationS: 70,
+    },
+    [{ token: 'token-ada', name: 'Ada', kills: 1, revives: 4, damage: 10, downs: 3 }],
+  );
+
+  const adaBefore = store.getRecords('token-ada');
+  const bramBefore = store.getRecords('token-bram');
+  const unknown = store.getRecords('token-ghost');
+
+  store.clearPlayer('token-ada');
+  const adaAfterClear = store.getRecords('token-ada');
+  const bramAfterAdaClear = store.getRecords('token-bram');
+
+  store.clearPlayer('token-bram');
+  store.close();
+
+  console.log(
+    JSON.stringify({ adaBefore, bramBefore, unknown, adaAfterClear, bramAfterAdaClear, ...dump(dbPath) }),
+  );
 } else {
   const store = openRunStore(dbPath);
   store.upsertPlayer('token-ada', 'Ada', '2026-12-10T00:00:00.000Z');

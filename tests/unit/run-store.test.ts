@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { RecordsBests, RecordsRun } from '@emberfall/shared';
+
 const PROBE_PATH = join(dirname(fileURLToPath(import.meta.url)), 'run-store-probe.ts');
 const SPAWN_TIMEOUT_MS = 20_000;
 
@@ -56,6 +58,26 @@ interface WriteResult extends Dump {
   third: boolean;
 }
 
+interface RecordsView {
+  runs: RecordsRun[];
+  bests: RecordsBests;
+}
+
+interface RecordsResult extends Dump {
+  adaBefore: RecordsView;
+  bramBefore: RecordsView;
+  unknown: RecordsView;
+  adaAfterClear: RecordsView;
+  bramAfterAdaClear: RecordsView;
+}
+
+const EMPTY_BESTS: RecordsBests = {
+  bestNight: 0,
+  mostRevives: 0,
+  fastestVictoryS: null,
+  totalRuns: 0,
+};
+
 let dir: string;
 let dbPath: string;
 
@@ -68,7 +90,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function runProbe<T>(mode: 'write' | 'read'): T {
+function runProbe<T>(mode: 'write' | 'read' | 'records'): T {
   const result = spawnSync('bun', ['run', PROBE_PATH, dbPath, mode], {
     encoding: 'utf8',
     timeout: SPAWN_TIMEOUT_MS,
@@ -167,6 +189,69 @@ describe('run store (FR-1, FR-3)', () => {
       expect(reopened.players).toEqual(EXPECTED_PLAYERS);
       expect(reopened.runs).toEqual(EXPECTED_RUNS);
       expect(reopened.runPlayers).toEqual(EXPECTED_RUN_PLAYERS);
+    },
+  );
+
+  it(
+    'derives records and bests per token, and clear keeps shared runs for partners (FR-6, FR-7)',
+    { timeout: SPAWN_TIMEOUT_MS * 2 },
+    () => {
+      const result = runProbe<RecordsResult>('records');
+
+      // Ada: run-3 (newer) before run-1; bests span both of her rows.
+      expect(result.adaBefore.runs.map((run: RecordsRun) => run.runId)).toEqual([
+        'run-3',
+        'run-1',
+      ]);
+      expect(result.adaBefore.bests).toEqual<RecordsBests>({
+        bestNight: 10,
+        mostRevives: 4,
+        fastestVictoryS: 605,
+        totalRuns: 2,
+      });
+      expect(result.adaBefore.runs[1]).toEqual<RecordsRun>({
+        runId: 'run-1',
+        endedAt: '2026-12-10T01:00:00.000Z',
+        outcome: 'victory',
+        difficulty: 'blaze',
+        arena: 'campsite',
+        nightsReached: 10,
+        durationS: 605,
+        seed: 'ABCD',
+        kills: 12,
+        revives: 1,
+        damage: 3456,
+        downs: 2,
+      });
+
+      // Bram shares run-1's timestamp with run-2; the later-inserted row
+      // (run-2) sorts first on the rowid tiebreak.
+      expect(result.bramBefore.runs.map((run: RecordsRun) => run.runId)).toEqual([
+        'run-2',
+        'run-1',
+      ]);
+      expect(result.bramBefore.bests).toEqual<RecordsBests>({
+        bestNight: 10,
+        mostRevives: 0,
+        fastestVictoryS: 605,
+        totalRuns: 2,
+      });
+
+      // Unknown token: empty and zeroed, and (per the dump below) no row.
+      expect(result.unknown).toEqual({ runs: [], bests: EMPTY_BESTS });
+
+      // Clearing Ada empties her view; Bram keeps both rows (run-1 survives
+      // because he is still a participant; ada-only run-3 is gone).
+      expect(result.adaAfterClear).toEqual({ runs: [], bests: EMPTY_BESTS });
+      expect(result.bramAfterAdaClear.runs.map((run: RecordsRun) => run.runId)).toEqual([
+        'run-2',
+        'run-1',
+      ]);
+
+      // Clearing Bram last removes the shared run row too.
+      expect(result.players).toEqual([]);
+      expect(result.runs).toEqual([]);
+      expect(result.runPlayers).toEqual([]);
     },
   );
 });
