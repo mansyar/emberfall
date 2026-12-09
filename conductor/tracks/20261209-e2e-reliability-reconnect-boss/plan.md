@@ -33,13 +33,13 @@
 - **Covers:** FR-3, FR-4, AC-3, AC-4
 - **Touches:** `tests/e2e/boss.spec.ts`, `tests/e2e/dev-fixtures.ts`
 - **Verification:** `bun run verify && bun run test:e2e:smoke && bun run test:e2e -- tests/e2e/boss.spec.ts`
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P2.T1: Diagnose the flake** — covers: FR-3
-  - [ ] **P2.T1.1: Run the boss spec and identify which step/waits time out under load (fixed sleeps vs polling, cold-load, server pacing); record evidence**
-  - [ ] **P2.T1.2: Write down the root cause in verification notes before changing anything**
-- [ ] **P2.T2: Fix pacing test-side** — covers: FR-3, AC-3
-  - [ ] **P2.T2.1: Replace fragile fixed waits with condition polling / per-step budgets inside the existing timeout envelope; keep every assertion**
-  - [ ] **P2.T2.2: No production-code change unless a genuine bug is proven — then smallest fix plus explicit deviation note (NFR-1)**
-- [ ] **P2.T3: Stability evidence** — covers: FR-4, AC-4
-  - [ ] **P2.T3.1: Boss spec green in ≥2 consecutive runs and e2e smoke green; record timings in verification**
+- [x] **P2.T1: Diagnose the flake** — covers: FR-3
+  - [x] **P2.T1.1: Run the boss spec and identify which step/waits time out under load (fixed sleeps vs polling, cold-load, server pacing); record evidence**
+  - [x] **P2.T1.2: Write down the root cause in verification notes before changing anything**
+- [x] **P2.T2: Fix pacing test-side** — covers: FR-3, AC-3
+  - [x] **P2.T2.1: Replace fragile fixed waits with condition polling / per-step budgets inside the existing timeout envelope; keep every assertion**
+  - [x] **P2.T2.2: No production-code change unless a genuine bug is proven — then smallest fix plus explicit deviation note (NFR-1)**
+- [x] **P2.T3: Stability evidence** — covers: FR-4, AC-4
+  - [x] **P2.T3.1: Boss spec green in ≥2 consecutive runs and e2e smoke green; record timings in verification**
