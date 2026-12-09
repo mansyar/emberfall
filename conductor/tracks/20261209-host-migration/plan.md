@@ -14,15 +14,18 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, FR-5, FR-7, NFR-1, NFR-2, NFR-3, AC-1, AC-2, AC-3, AC-4, AC-6
 - **Touches:** `shared/src/**`, `server/src/**`, `tests/integration/host-migration.test.ts`
 - **Verification:** `bun run test:integration` (new host suite green, no regressions) + `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** a97fb47
+- **Evidence:** conductor/tracks/20261209-host-migration/verification/phase-1.md
 
-- [ ] **P1.T1: Snapshot `isHost` protocol** — covers: FR-5, NFR-2
+- [x] **P1.T1: Snapshot `isHost` protocol** — covers: FR-5, NFR-2
   - Add per-player `isHost` to the binary snapshot format in `shared/` (encode/decode + versioning as required), keeping the change additive.
-- [ ] **P1.T2: Server host state at creation/join** — covers: FR-1
+- [x] **P1.T2: Server host state at creation/join** — covers: FR-1
   - Creator becomes host at room creation; track join sequence per seat for deterministic promotion order.
-- [ ] **P1.T3: Promotion on leave/window-expiry** — covers: FR-2, FR-3, FR-4, FR-7
+- [x] **P1.T3: Promotion on leave/window-expiry** — covers: FR-2, FR-3, FR-4, FR-7
   - Promote earliest-joined remaining seat-holder on explicit leave or 60s-window expiry; disconnect-in-window keeps host; rejoin after promotion does not reclaim; AFK/downed retains; last-leave → hostless (existing expiry).
-- [ ] **P1.T4: Integration tests** — covers: AC-1, AC-2, AC-3, AC-4, AC-6
+- [x] **P1.T4: Integration tests** — covers: AC-1, AC-2, AC-3, AC-4, AC-6
   - New `tests/integration/host-migration.test.ts`: leave-promotion, window-keeps-host + seat restore, expiry-promotion + no-reclaim, AFK/downed keeps host, creator-initial + last-leave hostless.
 
 ## Phase 2: Client badge + toast
