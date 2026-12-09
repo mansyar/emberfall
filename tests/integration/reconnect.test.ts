@@ -375,7 +375,12 @@ describe('server away list (F4, FR-7)', () => {
     const awaySnapshot = await snapshotWhere(bo.client, (snapshot) =>
       (snapshot.away ?? []).some((entry) => entry.id === adaId),
     );
-    expect(awaySnapshot.away).toContainEqual({ id: adaId, displayName: 'Ada', away: true });
+    expect(awaySnapshot.away).toContainEqual({
+      id: adaId,
+      displayName: 'Ada',
+      away: true,
+      isHost: true,
+    });
     expect(playerIn(awaySnapshot, adaId)).toBeUndefined();
 
     // A fresh joiner also sees the held seat, flagged away, in the welcome.

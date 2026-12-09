@@ -197,7 +197,12 @@ export function awayRoster(ctx: SessionContext, room: Room): RosterEntry[] {
   for (const player of room.players.values()) {
     const seat = ctx.reconnects.get(player.id);
     if (seat !== undefined && seat.awaySinceMs !== null) {
-      away.push({ id: player.id, displayName: player.displayName, away: true });
+      away.push({
+        id: player.id,
+        displayName: player.displayName,
+        away: true,
+        ...(player.id === room.hostId ? { isHost: true } : {}),
+      });
     }
   }
   return away;
@@ -414,6 +419,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
         weaponId: wireIdFor(combat),
         shield: clampShield(combat.shield),
         aura: statsFor(combat.loadout, CARDS, combat.weaponId).auraRegenPerSecond > 0,
+        isHost: player.id === room.hostId,
       });
     }
 
@@ -627,6 +633,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
         id: player.id,
         displayName: player.displayName,
         ...(away ? { away: true } : {}),
+        ...(player.id === room.hostId ? { isHost: true } : {}),
       });
     }
     ctx.send(socket, {

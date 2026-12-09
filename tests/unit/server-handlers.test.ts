@@ -113,7 +113,7 @@ describe('session message handlers', () => {
       type: 'welcome',
       playerId: expect.any(String),
       roomCode: h.fake.socket.data.roomCode,
-      roster: [{ id: expect.any(String), displayName: 'Ada' }],
+      roster: [{ id: expect.any(String), displayName: 'Ada', isHost: true }],
       token: expect.stringMatching(/^[0-9a-f]{64}$/),
       preset: 'blaze',
     });

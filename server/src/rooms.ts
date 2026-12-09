@@ -36,6 +36,12 @@ export interface RoomPlayer {
   x: number;
   y: number;
   aim: number;
+  /**
+   * Per-room join sequence (creator is 1); the deterministic promotion order.
+   * Optional only so hand-built test fixtures stay valid — the registry always
+   * assigns one.
+   */
+  readonly joinSeq?: number;
 }
 
 export interface Room {
@@ -46,6 +52,15 @@ export interface Room {
   readonly players: Map<string, RoomPlayer>;
   /** Wall-clock ms when the last player left, or null while someone is present. */
   emptySinceMs: number | null;
+  /**
+   * The current host's player id, or null while the room is hostless (empty).
+   * The creator starts as host; on leave/expiry the earliest-joined remaining
+   * seat-holder succeeds. Optional only for hand-built test fixtures — the
+   * registry always maintains it.
+   */
+  hostId?: string | null;
+  /** Next join sequence to hand out; see {@link RoomPlayer.joinSeq}. */
+  nextJoinSeq?: number;
 }
 
 export type JoinRoomResult =
@@ -92,8 +107,29 @@ function randomRoomCode(): string {
   return code;
 }
 
-function createPlayer(id: string, displayName: string): RoomPlayer {
-  return { id, displayName, x: 0, y: 0, aim: 0 };
+function createPlayer(id: string, displayName: string, joinSeq: number): RoomPlayer {
+  return { id, displayName, x: 0, y: 0, aim: 0, joinSeq };
+}
+
+/**
+ * The earliest-joined remaining seat-holder, by join sequence (insertion
+ * order breaks ties for players without one). Away seats still in the room
+ * count: they hold their slot until their window expires and they forfeit.
+ */
+function earliestJoined(room: Room): RoomPlayer | undefined {
+  let best: RoomPlayer | undefined;
+  for (const player of room.players.values()) {
+    if (best === undefined) {
+      best = player;
+      continue;
+    }
+    const candidateSeq = player.joinSeq ?? Number.POSITIVE_INFINITY;
+    const bestSeq = best.joinSeq ?? Number.POSITIVE_INFINITY;
+    if (candidateSeq < bestSeq) {
+      best = player;
+    }
+  }
+  return best;
 }
 
 /**
@@ -141,12 +177,14 @@ export class RoomRegistry {
         continue;
       }
 
-      const player = createPlayer(playerId, displayName);
+      const player = createPlayer(playerId, displayName, 1);
       const room: Room = {
         code,
         preset,
         players: new Map([[playerId, player]]),
         emptySinceMs: null,
+        hostId: playerId,
+        nextJoinSeq: 2,
       };
       this.rooms.set(code, room);
       return { room, player };
@@ -164,9 +202,16 @@ export class RoomRegistry {
       return { ok: false, reason: 'room_full' };
     }
 
-    const player = createPlayer(playerId, displayName);
+    const joinSeq = room.nextJoinSeq ?? room.players.size + 1;
+    room.nextJoinSeq = joinSeq + 1;
+    const player = createPlayer(playerId, displayName, joinSeq);
     room.players.set(playerId, player);
     room.emptySinceMs = null;
+    // Joining a hostless room (emptied earlier, or a hand-built fixture)
+    // makes the joiner the host; a live host — even an away one — is kept.
+    if (room.hostId == null || !room.players.has(room.hostId)) {
+      room.hostId = playerId;
+    }
     return { ok: true, room, player };
   }
 
@@ -180,6 +225,15 @@ export class RoomRegistry {
     room.players.delete(playerId);
     if (room.players.size === 0) {
       room.emptySinceMs = nowMs;
+      room.hostId = null;
+    } else if (
+      room.hostId === playerId ||
+      (room.hostId != null && !room.players.has(room.hostId))
+    ) {
+      // The host left (explicit leave or window expiry — both funnel here):
+      // the earliest-joined remaining seat-holder succeeds. A rejoin later
+      // never reclaims, because hostId only moves forward to a seat-holder.
+      room.hostId = earliestJoined(room)?.id ?? null;
     }
     return room;
   }

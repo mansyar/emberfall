@@ -23,6 +23,7 @@ import {
   join,
   state,
   snapshot,
+  welcome,
   shot,
   hit,
   shotEvent,
@@ -104,6 +105,33 @@ describe('protocol codec', () => {
       expect(decodeMessage(encodeMessage(emptySnapshot))).toEqual({
         ok: true,
         message: emptySnapshot,
+      });
+    });
+
+    it('round-trips a flagged away host on snapshot and welcome rosters', () => {
+      const awayHostSnapshot: SnapshotMessage = {
+        ...snapshot,
+        away: [
+          { id: 'p9', displayName: 'Away Ada', away: true, isHost: true },
+          { id: 'p10', displayName: 'Bo', away: true },
+        ],
+      };
+      expect(decodeMessage(encodeMessage(awayHostSnapshot))).toEqual({
+        ok: true,
+        message: awayHostSnapshot,
+      });
+
+      const awayHostWelcome: WelcomeMessage = {
+        ...welcome,
+        roster: [
+          { id: 'p1', displayName: 'Ada', isHost: true },
+          { id: 'p2', displayName: 'Bo', away: true, isHost: true },
+          { id: 'p3', displayName: 'Cy', away: true },
+        ],
+      };
+      expect(decodeMessage(encodeMessage(awayHostWelcome))).toEqual({
+        ok: true,
+        message: awayHostWelcome,
       });
     });
 

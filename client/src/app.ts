@@ -48,6 +48,7 @@ import { formatReconnectCountdown, reconnectExpired, RECONNECT_WINDOW_MS } from 
 import type { DawnCallbacks, DawnElements } from './ui/dawn';
 import { DawnOverlay } from './ui/dawn';
 import {
+  detectHostChange,
   formatFlareToast,
   formatStokePrompt,
   Hud,
@@ -413,6 +414,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
   let snapshotPaused = false;
   /** Active (non-away) players in the latest snapshot; 1 means solo. */
   let activePlayerCount = 0;
+  /** Last known room host id for the promotion toast; reset with the roster. */
+  let lastKnownHostId: string | null = null;
   let reconnecting = false;
   let reconnectStartedAt = 0;
   let reconnectTimer: number | null = null;
@@ -478,6 +481,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
             tag: player.tag,
             embers: player.embers,
             color: playerColors.colorFor(player.id, slot),
+            isHost: player.isHost === true,
           })),
           away.map((entry, slot) => ({
             id: entry.id,
@@ -488,9 +492,24 @@ export function createApp(options: AppOptions = {}): AppHandle {
             embers: 0,
             color: playerColors.colorFor(entry.id, message.players.length + slot),
             away: entry.away === true,
+            isHost: entry.isHost === true,
           })),
         ),
       );
+
+      const hostChange = detectHostChange(
+        lastKnownHostId,
+        message.players,
+        away.map((entry) => ({
+          id: entry.id,
+          name: entry.displayName,
+          isHost: entry.isHost === true,
+        })),
+      );
+      lastKnownHostId = hostChange.hostId;
+      if (hostChange.toast !== null) {
+        hud.setToast(hostChange.toast);
+      }
 
       const localPlayer = message.players.find((player) => player.id === playerId);
       if (message.preset !== undefined) {
@@ -805,6 +824,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
       preset: currentPreset,
     });
     hud.setToast('');
+    lastKnownHostId = null;
     dawn.hide();
     victory.hide();
     menuOpen = false;
@@ -821,6 +841,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
         embers: 0,
         color: playerColors.colorFor(entry.id, slot),
         away: entry.away === true,
+        isHost: entry.isHost === true,
       })),
     );
 
@@ -1021,6 +1042,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
       return;
     }
     leaving = true;
+    lastKnownHostId = null;
     menuOpen = false;
     snapshotPaused = false;
     syncEscMenu();
@@ -1071,6 +1093,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setKills(0);
     hud.setEmbers(0, EMBER.carryCap);
     hud.setToast('');
+    lastKnownHostId = null;
     dawn.hide();
     victory.hide();
     menuOpen = false;
@@ -1100,6 +1123,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     hud.setStokeGauge(0);
     hud.setStokePrompt(false);
     hud.setToast('');
+    lastKnownHostId = null;
     dawn.hide();
     victory.hide();
     menuOpen = false;

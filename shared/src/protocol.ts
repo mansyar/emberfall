@@ -25,9 +25,12 @@ import type { Vec2 } from './geometry';
  * `runRestarted`, so a restart re-scopes every seat's token. v13 adds the
  * room-creation difficulty preset (`join`, create-only) and carries the locked
  * preset on `welcome` and `snapshot`. v14 adds the solo `pause` intent
- * (client → server, set semantics) and a trailing `paused` byte on `snapshot`.
+ * (client to server, set semantics) and a trailing `paused` byte on
+ * `snapshot`. v15 adds a per-entry flags byte to the snapshot's trailing
+ * away list and a host bit to the welcome roster's per-entry flag byte, so
+ * an away host is visible to every peer (badge, toast, late joiners).
  */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -61,12 +64,22 @@ export const ENEMY_STATUS_FLAG = {
 
 /**
  * Bit positions in the one-byte snapshot-player flag field. Reusing the downed
- * byte keeps the frame layout (and PROTOCOL_VERSION) unchanged. Bits 2–7 are
+ * byte keeps the frame layout (and PROTOCOL_VERSION) unchanged. Bits 3–7 are
  * reserved.
  */
 export const SNAPSHOT_PLAYER_FLAG = {
   downed: 1 << 0,
   aura: 1 << 1,
+  host: 1 << 2,
+} as const;
+
+/**
+ * Bit positions in the one-byte roster flag field (welcome roster entries and
+ * the snapshot's trailing away list). Bits 2-7 are reserved.
+ */
+export const ROSTER_FLAG = {
+  away: 1 << 0,
+  host: 1 << 1,
 } as const;
 
 /** Chain arcs carry at most this many points, including the origin. */
@@ -197,6 +210,8 @@ export interface RosterEntry {
   readonly displayName: string;
   /** True while the seat is inside its server-authoritative reconnect window. */
   readonly away?: boolean;
+  /** True when this seat currently holds host. Absent means false. */
+  readonly isHost?: boolean;
 }
 
 /** Client → server: ask to join a room, or rejoin with a run-scoped token. */
@@ -265,6 +280,8 @@ export interface SnapshotPlayer {
   readonly shield: number;
   /** Whether this player owns Shared Warmth; packed into the downed byte. */
   readonly aura?: boolean;
+  /** Whether this player is the room's current host; packed into the downed byte. */
+  readonly isHost?: boolean;
 }
 
 /**

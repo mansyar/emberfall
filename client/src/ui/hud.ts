@@ -28,6 +28,8 @@ export interface HudRosterEntry {
   readonly color?: string;
   /** Away seats are held server-side but out of play; shown with a text badge. */
   readonly away?: boolean;
+  /** Room host (authoritative snapshot `isHost`); shown with a text badge. */
+  readonly isHost?: boolean;
 }
 
 /**
@@ -48,6 +50,43 @@ export function mergeAwayRoster(
     }
   }
   return merged;
+}
+
+/**
+ * Pure host-change detection across snapshots (FR-6). Tracks the last known
+ * host id, not the instantaneous snapshot host: a host absent from `players[]`
+ * while away yields no toast and does not clear the tracker, so the same host
+ * returning to play stays silent. The first host seen is recorded silently so
+ * late joiners and room creators get no spurious toast. An away seat-holder
+ * can be the current host (flagged on `away`), so the away list is consulted
+ * when no active player is flagged; a promotion to an away holder toasts.
+ * A hostless snapshot (no flagged entry anywhere) never toasts and never
+ * clears the tracker.
+ */
+export function detectHostChange(
+  lastKnownHostId: string | null,
+  players: readonly { readonly id: string; readonly name: string; readonly isHost?: boolean }[],
+  away: readonly { readonly id: string; readonly name: string; readonly isHost?: boolean }[] = [],
+): { hostId: string | null; toast: string | null } {
+  const current =
+    players.find((player) => player.isHost === true) ?? away.find((entry) => entry.isHost === true);
+  if (current === undefined) {
+    return { hostId: lastKnownHostId, toast: null };
+  }
+  if (lastKnownHostId === null || current.id === lastKnownHostId) {
+    return { hostId: current.id, toast: null };
+  }
+  return { hostId: current.id, toast: `${current.name} is now the host` };
+}
+
+/** Dedupe signature for `updateRoster`; includes the host flag so the badge updates. */
+export function buildRosterSignature(entries: readonly HudRosterEntry[]): string {
+  return entries
+    .map(
+      (entry) =>
+        `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}:${entry.tag}:${entry.embers}:${entry.color ?? ''}:${entry.away === true ? 'a' : ''}:${entry.isHost === true ? 'h' : ''}`,
+    )
+    .join('|');
 }
 
 export interface HudElements {
@@ -325,12 +364,7 @@ export class Hud {
    */
   updateRoster(roster: readonly HudRosterEntry[]): void {
     const entries = roster;
-    const signature = entries
-      .map(
-        (entry) =>
-          `${entry.id}:${entry.name}:${entry.hp}:${entry.downed}:${entry.tag}:${entry.embers}:${entry.color ?? ''}:${entry.away === true ? 'a' : ''}`,
-      )
-      .join('|');
+    const signature = buildRosterSignature(entries);
     if (signature === this.rosterSignature) {
       return;
     }
@@ -363,8 +397,23 @@ export class Hud {
         away.textContent = '[Away]';
         away.title = 'This player is away and may rejoin';
         item.append(away);
+        if (entry.isHost === true) {
+          const host = document.createElement('span');
+          host.className = 'hud-roster-host';
+          host.textContent = '[Host]';
+          host.title = 'Room host';
+          item.append(host);
+        }
         items.push(item);
         continue;
+      }
+
+      if (entry.isHost === true) {
+        const host = document.createElement('span');
+        host.className = 'hud-roster-host';
+        host.textContent = '[Host]';
+        host.title = 'Room host';
+        item.append(host);
       }
 
       const hp = document.createElement('span');

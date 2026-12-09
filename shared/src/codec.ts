@@ -31,6 +31,7 @@ import {
   MESSAGE_TAG,
   MIN_WEAPON_WIRE_ID,
   PROTOCOL_VERSION,
+  ROSTER_FLAG,
   isDifficultyPreset,
   SNAPSHOT_PLAYER_FLAG,
   type BossPhase,
@@ -298,7 +299,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       for (const entry of message.roster) {
         size += stringByteLength(entry.id, 'roster id') + 2;
         size += stringByteLength(entry.displayName, 'roster displayName') + 2;
-        size += 1; // away flag
+        size += 1; // roster flags (away + host)
       }
       size += stringByteLength(message.token ?? '', 'token') + 2;
       size += 1; // locked preset
@@ -337,6 +338,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       for (const entry of away) {
         size += stringByteLength(entry.id, 'away id') + 2;
         size += stringByteLength(entry.displayName, 'away displayName') + 2;
+        size += 1; // away flags (away + host)
       }
       size += 1; // locked preset
       size += 1; // paused (v14, always on the wire)
@@ -517,7 +519,10 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       for (const entry of message.roster) {
         writer.string(entry.id);
         writer.string(entry.displayName);
-        writer.u8(entry.away === true ? 1 : 0);
+        writer.u8(
+          (entry.away === true ? ROSTER_FLAG.away : 0) |
+            (entry.isHost === true ? ROSTER_FLAG.host : 0),
+        );
       }
       writer.string(message.token ?? '');
       writer.u8(lockedPresetByte(message.preset));
@@ -554,7 +559,8 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.f32(player.hp);
         writer.u8(
           (player.downed ? SNAPSHOT_PLAYER_FLAG.downed : 0) |
-            (player.aura === true ? SNAPSHOT_PLAYER_FLAG.aura : 0),
+            (player.aura === true ? SNAPSHOT_PLAYER_FLAG.aura : 0) |
+            (player.isHost === true ? SNAPSHOT_PLAYER_FLAG.host : 0),
         );
         writer.u16(player.kills);
         writer.u8(player.embers);
@@ -599,6 +605,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       for (const entry of message.away ?? []) {
         writer.string(entry.id);
         writer.string(entry.displayName);
+        writer.u8(ROSTER_FLAG.away | (entry.isHost === true ? ROSTER_FLAG.host : 0));
       }
       writer.u8(lockedPresetByte(message.preset));
       writer.u8(message.paused === true ? 1 : 0);
@@ -897,6 +904,16 @@ function assertNonNegativeFields(message: ProtocolMessage): void {
 }
 
 function assertBooleanFields(message: ProtocolMessage): void {
+  if (message.type === 'welcome') {
+    for (const entry of message.roster) {
+      if (entry.away !== undefined) {
+        assertBooleanByte(entry.away, 'roster away');
+      }
+      if (entry.isHost !== undefined) {
+        assertBooleanByte(entry.isHost, 'roster isHost');
+      }
+    }
+  }
   if (message.type === 'state') {
     assertBooleanByte(message.downed, 'downed');
   }
@@ -915,6 +932,17 @@ function assertBooleanFields(message: ProtocolMessage): void {
       assertBooleanByte(player.downed, 'player downed');
       if (player.aura !== undefined) {
         assertBooleanByte(player.aura, 'player aura');
+      }
+      if (player.isHost !== undefined) {
+        assertBooleanByte(player.isHost, 'player isHost');
+      }
+    }
+    for (const entry of message.away ?? []) {
+      if (entry.away !== undefined) {
+        assertBooleanByte(entry.away, 'away away');
+      }
+      if (entry.isHost !== undefined) {
+        assertBooleanByte(entry.isHost, 'away isHost');
       }
     }
     for (const enemy of message.enemies) {
@@ -1518,8 +1546,15 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       for (let index = 0; index < count; index += 1) {
         const id = reader.string();
         const displayName = reader.string();
-        const away = reader.booleanByte('roster away');
-        roster.push({ id, displayName, ...(away ? { away: true } : {}) });
+        const flags = reader.boundedU8(ROSTER_FLAG.away | ROSTER_FLAG.host, 'roster flags');
+        const away = (flags & ROSTER_FLAG.away) !== 0;
+        const isHost = (flags & ROSTER_FLAG.host) !== 0;
+        roster.push({
+          id,
+          displayName,
+          ...(away ? { away: true } : {}),
+          ...(isHost ? { isHost: true } : {}),
+        });
       }
       const token = reader.string();
       const preset = reader.preset(false);
@@ -1566,11 +1601,12 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         const aim = reader.f32();
         const hp = readHp(reader, 'player hp');
         const playerFlags = reader.boundedU8(
-          SNAPSHOT_PLAYER_FLAG.downed | SNAPSHOT_PLAYER_FLAG.aura,
+          SNAPSHOT_PLAYER_FLAG.downed | SNAPSHOT_PLAYER_FLAG.aura | SNAPSHOT_PLAYER_FLAG.host,
           'player flags',
         );
         const downed = (playerFlags & SNAPSHOT_PLAYER_FLAG.downed) !== 0;
         const aura = (playerFlags & SNAPSHOT_PLAYER_FLAG.aura) !== 0;
+        const isHost = (playerFlags & SNAPSHOT_PLAYER_FLAG.host) !== 0;
         players.push({
           id,
           x,
@@ -1581,6 +1617,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           // Absent means false: fixtures and older senders omit the field, and
           // the bit carries no information about whether it was ever present.
           ...(aura ? { aura: true } : {}),
+          ...(isHost ? { isHost: true } : {}),
           kills: reader.u16(),
           embers: reader.carriedEmbers(),
           tag: reader.tagValue('player tag'),
@@ -1638,7 +1675,16 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       const awayCount = reader.playerCount();
       const away: RosterEntry[] = [];
       for (let index = 0; index < awayCount; index += 1) {
-        away.push({ id: reader.string(), displayName: reader.string(), away: true });
+        const id = reader.string();
+        const displayName = reader.string();
+        const flags = reader.boundedU8(ROSTER_FLAG.away | ROSTER_FLAG.host, 'away flags');
+        const isHost = (flags & ROSTER_FLAG.host) !== 0;
+        away.push({
+          id,
+          displayName,
+          away: true,
+          ...(isHost ? { isHost: true } : {}),
+        });
       }
       const preset = reader.preset(false);
       const paused = reader.booleanByte('paused');
