@@ -75,13 +75,16 @@
 - **Covers:** FR-2 (client), FR-7 (UI), FR-9, AC-10 (UI), AC-11 (panel)
 - **Touches:** `client/src/settings/identity.ts`, `client/src/ui/records.ts`, `client/src/ui/lobby.ts`, `client/src/app.ts`, `client/src/net/connection.ts`, `client/index.html`, `tests/unit/client-identity.test.ts`, `tests/unit/client-records.test.ts`
 - **Verification:** `bun run test:unit`
-- **Status:** pending
+- **Status:** verified
+- **Checkpoint:** ea4426a
+- **Evidence:** `conductor/tracks/20261210-run-history-end-of-run-summary/verification/phase-4.md`
+- **Result:** D103 identity (localStorage `emberfall.identity.v1`, tolerant heal, never throws) sent on every join incl. rejoin; lobby Records panel (bests first, newest-first runs, empty state, fetch on open/socket-open/lobby-return) with inline confirm-gated clear acked by `recordsCleared`. Deviations: lobby.css, app-types.ts, client-app.test.ts pin. Unit 1588/1588 (primary-confirmed); E2E 28/28.
 
-- [ ] **P4.T1: Identity module** — covers: FR-2
+- [x] **P4.T1: Identity module** — covers: FR-2
   - [ ] **P4.T1.1: Mirror `settings.ts`: versioned localStorage key `emberfall.identity.v1`, `crypto.randomUUID()` mint, tolerant parse/regenerate on missing/corrupt; token+name sent at join and kept current on name change**
-- [ ] **P4.T2: Lobby Records panel** — covers: FR-9
+- [x] **P4.T2: Lobby Records panel** — covers: FR-9
   - [ ] **P4.T2.1: Panel reachable from the lobby without starting a run; bests first, then recent runs (date, outcome, difficulty, arena, nights); empty state before first recorded run; fetch on open and after a run ends**
-- [ ] **P4.T3: Clear my stats** — covers: FR-7 (UI), AC-10
+- [x] **P4.T3: Clear my stats** — covers: FR-7 (UI), AC-10
   - [ ] **P4.T3.1: Confirm-gated distinct action (never beside ready-up misclick paths); sends WS clear request; empties panel on server ack**
 
 ## Phase 5: Summary screen completion
