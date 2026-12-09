@@ -8,7 +8,12 @@ import { MAX_PLAYERS, type DifficultyPreset, type SnapshotBoss } from '@emberfal
 
 import { bossHudModel } from '../game/boss';
 import { playerColor } from '../game/player-color';
-import { formatControlsHint, type KeyBindings } from '../settings/settings';
+import {
+  formatBindingKeys,
+  formatControlsHint,
+  healBindings,
+  type KeyBindings,
+} from '../settings/settings';
 import { formatClock, tagModifier, tagName } from './tags';
 
 export interface HudRosterEntry {
@@ -216,7 +221,7 @@ export function formatBleedout(ms: number): string {
   return `Bleedout ${(remainingMs / 1000).toFixed(1)}s`;
 }
 
-export function formatDownedState(state: DownedState): DownedView | null {
+export function formatDownedState(state: DownedState, interactKeyLabel = 'E'): DownedView | null {
   if (!state.downed) {
     return null;
   }
@@ -229,12 +234,15 @@ export function formatDownedState(state: DownedState): DownedView | null {
   }
   return {
     title: 'You are down',
-    text: 'An ally can revive you — hold E beside you.',
+    text: `An ally can revive you — hold ${interactKeyLabel} beside you.`,
     timer: formatBleedout(state.bleedoutMs),
   };
 }
 
-export function formatRevivePrompt(state: RevivePromptState): RevivePromptView {
+export function formatRevivePrompt(
+  state: RevivePromptState,
+  interactKeyLabel = 'E',
+): RevivePromptView {
   if (state.name === null) {
     return { text: '', visible: false };
   }
@@ -242,9 +250,9 @@ export function formatRevivePrompt(state: RevivePromptState): RevivePromptView {
     return { text: `Reviving ${state.name}`, visible: true };
   }
   if (state.ratio > 0) {
-    return { text: 'Revive interrupted — hold E', visible: true };
+    return { text: `Revive interrupted — hold ${interactKeyLabel}`, visible: true };
   }
-  return { text: `Hold E to revive ${state.name}`, visible: true };
+  return { text: `Hold ${interactKeyLabel} to revive ${state.name}`, visible: true };
 }
 
 export function formatSummary(summary: RunSummary): string {
@@ -291,6 +299,8 @@ export class Hud {
   private readonly elements: HudElements;
 
   private rosterSignature = '';
+  /** Current interact key label for the downed/revive prompts (FR-9); `E` until hinted. */
+  private interactKeyLabel = 'E';
   private bossPresent = false;
   private ended = false;
   private endedFocusReturn: Element | null = null;
@@ -479,7 +489,7 @@ export class Hud {
 
   /** Refines the downed panel: wisp timer or the spectate-until-dawn copy. */
   setDownedState(state: DownedState): void {
-    const view = formatDownedState(state);
+    const view = formatDownedState(state, this.interactKeyLabel);
     if (view === null) {
       this.elements.downed.hidden = true;
       return;
@@ -493,9 +503,9 @@ export class Hud {
     this.elements.downed.hidden = this.ended;
   }
 
-  /** The hold-E prompt for the nearest downed ally, with its channel bar. */
+  /** The hold-interact prompt for the nearest downed ally, with its channel bar. */
   setRevivePrompt(state: RevivePromptState): void {
-    const view = formatRevivePrompt(state);
+    const view = formatRevivePrompt(state, this.interactKeyLabel);
     this.elements.promptText.textContent = view.text;
     this.elements.promptFill.style.setProperty('--meter-fill', barWidth(state.ratio, 1));
     this.elements.prompt.hidden = !view.visible || this.ended;
@@ -559,8 +569,13 @@ export class Hud {
     this.elements.preset.textContent = formatPresetName(preset);
   }
 
-  /** Controls hint rendered from the current bindings; updates on rebind (FR-9). */
+  /**
+   * Controls hint rendered from the current bindings; updates on rebind
+   * (FR-9). Also refreshes the interact label the downed/revive prompts use,
+   * so they follow a rebind live like the hint does.
+   */
   setControlsHint(bindings: KeyBindings): void {
+    this.interactKeyLabel = formatBindingKeys(healBindings(bindings).interact);
     if (this.elements.controlsHint === undefined) {
       return;
     }

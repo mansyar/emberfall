@@ -53,12 +53,23 @@ export const DEFAULT_BINDINGS: Readonly<KeyBindings> = Object.freeze({
 });
 
 /**
+ * Fixed keys that stay hard-wired forever (FR-9): the dawn card digits and
+ * the dev-console backtick. Refusing them here — the one layer every bind
+ * path (capture, healing, stored records) passes through — keeps them
+ * unbindable. The dawn digit handler (`ui/dawn.ts`) and the dev-console
+ * backtick listener (`dev/dom-view.ts`) read raw `KeyboardEvent.key` values
+ * and never call this function, so they are unaffected.
+ */
+const RESERVED_BINDING_KEYS: ReadonlySet<string> = new Set(['1', '2', '3', '`']);
+
+/**
  * Canonical form of a `KeyboardEvent.key` value for storage and matching:
  * `Spacebar` becomes a space, single characters are lowercased (so `W` and
  * `w` are the same binding), and named keys keep their spelling. Escape is
- * the fixed cancel/menu key and can never be bound; `Unidentified`, empty,
- * and whitespace-bearing values are not bindable either. Returns null when
- * the value cannot be bound.
+ * the fixed cancel/menu key and can never be bound, nor can the reserved
+ * dawn/dev keys (`1`, `2`, `3`, backtick); `Unidentified`, empty, and
+ * whitespace-bearing values are not bindable either. Returns null when the
+ * value cannot be bound.
  */
 export function normalizeBindingKey(value: unknown): string | null {
   if (typeof value !== 'string') {
@@ -67,7 +78,12 @@ export function normalizeBindingKey(value: unknown): string | null {
   if (value === 'Spacebar') {
     return ' ';
   }
-  if (value === 'Escape' || value === 'Unidentified' || value === '') {
+  if (
+    value === 'Escape' ||
+    value === 'Unidentified' ||
+    value === '' ||
+    RESERVED_BINDING_KEYS.has(value)
+  ) {
     return null;
   }
   if (value.length === 1) {
@@ -95,8 +111,11 @@ function copyBindings(bindings: KeyBindings): KeyBindings {
  * Heal any stored/unknown bindings shape into a complete record, per action:
  * corrupt entries fall back to that action's default while valid siblings
  * survive. A key claimed by an earlier action is dropped from later ones
- * (which then fall back to their defaults), so a healed record never binds
- * one key to two actions. A bare string is forgiven as a one-key list.
+ * (which then fall back to their unclaimed defaults), so a healed record
+ * never binds one key to two actions. In the pathological case where an
+ * earlier action claims every default of a later one, the later action is
+ * left unbound (empty) rather than duplicating a key — the player can
+ * rebind it from the panel. A bare string is forgiven as a one-key list.
  */
 export function healBindings(value: unknown): KeyBindings {
   const record = asRecord(value);
@@ -119,12 +138,13 @@ export function healBindings(value: unknown): KeyBindings {
       keys.push(normalized);
     }
     if (keys.length === 0) {
-      // Fall back to this action's defaults that nobody else claimed; only a
-      // pathological record (an earlier action took the default key) keeps
-      // the full default, duplicate included, rather than leaving the
-      // action unbound.
+      // Fall back to this action's defaults that nobody else claimed. If an
+      // earlier action claimed them all (corrupt storage only), the action
+      // stays unbound instead of duplicating a claimed key: the healed
+      // record keeps the no-duplicate guarantee, and gameplay dispatch
+      // (first-claim in record order) can never contradict the panel.
       const defaults = DEFAULT_BINDINGS[action].filter((key) => !claimed.has(key));
-      keys.push(...(defaults.length > 0 ? defaults : [...DEFAULT_BINDINGS[action]]));
+      keys.push(...defaults);
     }
     healed[action] = keys;
     for (const key of keys) {
@@ -176,7 +196,8 @@ export type BindKeyResult =
 /**
  * Try to bind one pressed key to an action, replacing that action's keys.
  * A key already bound to another remappable action is a conflict (the old
- * bindings are kept); Escape and other unbindable values are refused.
+ * bindings are kept); Escape, the reserved dawn/dev keys, and other
+ * unbindable values are refused.
  */
 export function applyBinding(
   bindings: unknown,

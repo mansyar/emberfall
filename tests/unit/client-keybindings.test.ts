@@ -92,6 +92,32 @@ describe('binding healing and normalization', () => {
     expect(healed.dash).toEqual([' ']);
   });
 
+  it('leaves a later action unbound rather than duplicating a key when all its defaults are claimed', () => {
+    // Corrupt storage: moveUp claims the defaults of both dash and interact.
+    const healed = healBindings({
+      moveUp: ['w', 'ArrowUp', ' ', 'e'],
+      dash: [],
+      interact: [],
+    });
+
+    expect(healed.moveUp).toEqual(['w', 'ArrowUp', ' ', 'e']);
+    expect(healed.dash).toEqual([]);
+    expect(healed.interact).toEqual([]);
+    const allKeys = Object.values(healed).flat();
+    expect(new Set(allKeys).size).toBe(allKeys.length);
+  });
+
+  it('refuses the reserved dawn/dev keys and drops them from stored bindings', () => {
+    for (const reserved of ['1', '2', '3', '`']) {
+      expect(normalizeBindingKey(reserved)).toBeNull();
+    }
+
+    const healed = healBindings({ dash: ['1'], interact: ['`'], helpPing: ['2', 'r'] });
+    expect(healed.dash).toEqual([' ']);
+    expect(healed.interact).toEqual(['e']);
+    expect(healed.helpPing).toEqual(['r']);
+  });
+
   it('normalizes keys for storage and matching', () => {
     expect(normalizeBindingKey('W')).toBe('w');
     expect(normalizeBindingKey('E')).toBe('e');
@@ -123,6 +149,12 @@ describe('applyBinding', () => {
     expect(result).toEqual({ status: 'conflict', conflictWith: 'moveUp' });
     const arrowConflict = applyBinding(DEFAULT_BINDINGS, 'interact', 'ArrowLeft');
     expect(arrowConflict).toEqual({ status: 'conflict', conflictWith: 'moveLeft' });
+  });
+
+  it('refuses the reserved dawn/dev keys', () => {
+    for (const reserved of ['1', '2', '3', '`']) {
+      expect(applyBinding(DEFAULT_BINDINGS, 'dash', reserved)).toEqual({ status: 'refused' });
+    }
   });
 
   it('refuses Escape and unbindable values', () => {
@@ -240,6 +272,23 @@ describe('KeyboardInput dispatch', () => {
     expect(input.consumePing()).toBe(true);
     window.key('keydown', 'q', true);
     expect(input.consumePing()).toBe(false);
+  });
+
+  it('fires Escape once per discrete press; auto-repeat never re-fires', () => {
+    const { input, window } = makeInput();
+    let escapes = 0;
+    input.onEscape = () => {
+      escapes += 1;
+    };
+
+    window.key('keydown', 'Escape');
+    expect(escapes).toBe(1);
+    window.key('keydown', 'Escape', true);
+    window.key('keydown', 'Escape', true);
+    expect(escapes).toBe(1);
+    window.key('keyup', 'Escape');
+    window.key('keydown', 'Escape');
+    expect(escapes).toBe(2);
   });
 
   it('holds interact while its key is down', () => {
@@ -613,6 +662,75 @@ describe('SettingsPanel capture', () => {
     panel.destroy();
   });
 
+  it('cancelCapture disarms an armed capture so later keys pass through unswallowed', () => {
+    const { store, panel, keyTarget, bindButtons, status } = makeCapturePanel(memoryStorage());
+
+    bindButtons.moveUp.fire('click');
+    expect(panel.captureAction).toBe('moveUp');
+
+    panel.cancelCapture();
+    expect(panel.captureAction).toBeNull();
+    expect(status.textContent).toBe('');
+    expect(bindButtons.moveUp.textContent).toBe('W, ↑');
+
+    const event = keyTarget.press('i');
+    expect(event.defaultPrevented).toBe(false);
+    expect(event.propagationStopped).toBe(false);
+    expect(store.get().bindings.moveUp).toEqual(['w', 'ArrowUp']);
+    panel.destroy();
+  });
+
+  it('cancelCapture is a no-op when nothing is capturing', () => {
+    const { panel, bindButtons, status } = makeCapturePanel(memoryStorage());
+
+    panel.cancelCapture();
+
+    expect(panel.captureAction).toBeNull();
+    expect(bindButtons.moveUp.textContent).toBe('W, ↑');
+    expect(status.textContent).toBe('');
+    panel.destroy();
+  });
+
+  it('an Escape-cancel followed by a held-key repeat never fires the menu handler', () => {
+    const { input, window } = makeInput();
+    let escapes = 0;
+    input.onEscape = () => {
+      escapes += 1;
+    };
+    const { panel, keyTarget, bindButtons } = makeCapturePanel(memoryStorage());
+
+    bindButtons.interact.fire('click');
+    const cancel = keyTarget.press('Escape');
+    // The capture-phase handler swallows the discrete press, so it never
+    // reaches the window listener that would open the menu.
+    expect(cancel.propagationStopped).toBe(true);
+    expect(panel.captureAction).toBeNull();
+
+    // The still-held key keeps auto-repeating; the repeat must not fire either.
+    window.key('keydown', 'Escape', true);
+    expect(escapes).toBe(0);
+    window.key('keydown', 'Escape');
+    expect(escapes).toBe(1);
+    panel.destroy();
+  });
+
+  it('refuses reserved dawn/dev keys during capture and keeps capturing', () => {
+    const { store, panel, keyTarget, bindButtons, status } = makeCapturePanel(memoryStorage());
+
+    bindButtons.helpPing.fire('click');
+    for (const reserved of ['1', '2', '3', '`']) {
+      keyTarget.press(reserved);
+      expect(panel.captureAction).toBe('helpPing');
+      expect(store.get().bindings.helpPing).toEqual(['q']);
+      expect(status.textContent).toContain('cannot be bound');
+    }
+
+    keyTarget.press('r');
+    expect(store.get().bindings.helpPing).toEqual(['r']);
+    expect(panel.captureAction).toBeNull();
+    panel.destroy();
+  });
+
   it('refuses unbindable keys and keeps capturing', () => {
     const { store, panel, keyTarget, bindButtons, status } = makeCapturePanel(memoryStorage());
 
@@ -732,12 +850,27 @@ describe('HUD controls hint', () => {
     } satisfies HudElements;
     const hud = new Hud(elements);
 
+    // Before any hint is pushed the prompts keep the default interact key.
+    hud.setDownedState({ downed: true, bleedoutMs: 12_400, spectating: false });
+    expect(elements.downedText.textContent).toContain('hold E beside you');
+    hud.setRevivePrompt({ name: 'Ash', channeling: false, ratio: 0 });
+    expect(elements.promptText.textContent).toBe('Hold E to revive Ash');
+
     hud.setControlsHint(DEFAULT_BINDINGS);
     expect(controlsHint.textContent).toContain('Space dash');
 
     hud.setControlsHint({ ...DEFAULT_BINDINGS, dash: ['k'] });
     expect(controlsHint.textContent).toContain('K dash');
     expect(controlsHint.textContent).not.toContain('Space dash');
+
+    // A rebound interact key reaches the downed/revive prompts live.
+    hud.setControlsHint({ ...DEFAULT_BINDINGS, interact: ['f'] });
+    hud.setDownedState({ downed: true, bleedoutMs: 12_400, spectating: false });
+    expect(elements.downedText.textContent).toContain('hold F beside you');
+    hud.setRevivePrompt({ name: 'Ash', channeling: false, ratio: 0 });
+    expect(elements.promptText.textContent).toBe('Hold F to revive Ash');
+    hud.setRevivePrompt({ name: 'Ash', channeling: false, ratio: 0.4 });
+    expect(elements.promptText.textContent).toBe('Revive interrupted — hold F');
   });
 
   it('stoke prompt names the interact binding', () => {

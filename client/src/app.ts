@@ -767,6 +767,9 @@ export function createApp(options: AppOptions = {}): AppHandle {
     audio.resetForRun();
     audio.playCue('progression.night_start');
 
+    // The lobby (and its settings panel) is going away: disarm any capture
+    // so it cannot swallow gameplay keys invisibly after the game starts.
+    disarmSettingsCaptures();
     lobbySection.hidden = true;
     gameSection.hidden = false;
     disconnectOverlay.hidden = true;
@@ -944,14 +947,32 @@ export function createApp(options: AppOptions = {}): AppHandle {
     }
   }
 
-  /** Renders the Esc menu from intent + the latest snapshot pause flag. */
+  /**
+   * Disarms any in-flight bind capture in both settings panels. Called on
+   * every external hide path so a capture can never stay invisibly armed
+   * after its panel is gone and swallow the next gameplay keypress.
+   */
+  function disarmSettingsCaptures(): void {
+    for (const panel of settingsPanels) {
+      panel.cancelCapture();
+    }
+  }
+
+  /**
+   * Renders the Esc menu from intent + the latest snapshot pause flag. A
+   * snapshot pause alone only forces the menu in a solo run (exactly one
+   * active player, the same gate `toggleEscMenu` uses to send pause): in
+   * co-op a server-side dev pause must not keep trapping the menu open
+   * after Resume clears the open intent but before the next snapshot.
+   */
   function syncEscMenu(): void {
     if (menu === null) {
       return;
     }
-    if (menuOpen || snapshotPaused) {
+    if (menuOpen || (snapshotPaused && activePlayerCount === 1)) {
       menu.show(snapshotPaused);
     } else {
+      disarmSettingsCaptures();
       menu.hide();
     }
   }

@@ -246,7 +246,17 @@ export class SettingsPanel {
     this.render(this.store.get());
   }
 
-  private cancelCapture(): void {
+  /**
+   * Disarm an in-flight bind capture without binding anything. Public so the
+   * composition root can call it on external hide paths (Esc menu hidden,
+   * lobby hidden on game start): a capture must never stay invisibly armed
+   * after its panel is gone, swallowing the next gameplay keypress. No-op
+   * when nothing is capturing, so hide paths that run per snapshot stay cheap.
+   */
+  cancelCapture(): void {
+    if (this.capturingAction === null) {
+      return;
+    }
     this.capturingAction = null;
     this.bindingMessage = '';
     this.render(this.store.get());

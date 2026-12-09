@@ -129,7 +129,12 @@ export class KeyboardInput {
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
-      this.onEscape?.();
+      // Auto-repeat must not re-fire: a held Escape would toggle the menu (and
+      // solo pause) repeatedly, and leak past a capture cancel that the first
+      // discrete press already consumed.
+      if (!event.repeat) {
+        this.onEscape?.();
+      }
       return;
     }
 
