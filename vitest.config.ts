@@ -41,6 +41,23 @@ export default defineConfig({
           hookTimeout: INTEGRATION_TIMEOUT_MS,
         },
       },
+      {
+        // Catch-all for colocated package-level tests; keeps pre-project
+        // discovery without double-discovering the unit/integration trees.
+        test: {
+          name: 'package',
+          include: ['**/*.test.ts'],
+          exclude: [
+            '**/node_modules/**',
+            '**/dist/**',
+            'tests/e2e/**',
+            'tests/unit/**',
+            'tests/integration/**',
+          ],
+          testTimeout: UNIT_TIMEOUT_MS,
+          hookTimeout: UNIT_TIMEOUT_MS,
+        },
+      },
     ],
     coverage: {
       provider: 'v8',

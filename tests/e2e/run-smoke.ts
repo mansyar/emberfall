@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 /**
  * Starts the built image, runs the browser E2E suite against it, and cleans up.
@@ -10,6 +11,7 @@ import { readFileSync } from 'node:fs';
 const SPEC_GLOB = 'tests/e2e/*.spec.ts';
 const DOCKERFILE = new URL('../../Dockerfile', import.meta.url);
 const DOCKER_REMEDY = 'Install and start Docker, or set E2E_BASE_URL to an external runner URL.';
+const LARGE_MAX_BUFFER = 64 * 1024 * 1024;
 const container = `emberfall-e2e-${process.pid}`;
 let started = false;
 
@@ -17,38 +19,68 @@ export interface ImageIdentity {
   tag: string;
   head: string;
   dockerfileHash: string;
+  treeHash: string;
   worktreeHash: string;
   worktree: string;
 }
 
-function hash12(value: string): string {
+/** An untracked non-ignored file: path relative to the repo root plus raw bytes. */
+export interface UntrackedFile {
+  path: string;
+  contents: Buffer;
+}
+
+function hash12(value: string | Buffer): string {
   return createHash('sha256').update(value).digest('hex').slice(0, 12);
 }
 
 /**
- * Pure derivation: the same worktree, HEAD and Dockerfile produce the same
- * tag, while a second worktree (or a code/Dockerfile change) produces a
- * different one. Exported so evidence can prove that without Docker.
+ * Hashes tracked changes (`git diff HEAD`) plus the normalized path and raw
+ * bytes of every untracked non-ignored file. Pure: identical inputs always
+ * produce the same hash, and a clean tree produces the constant empty-state
+ * hash. Exported so evidence can prove that without Docker.
+ */
+export function deriveTreeHash(diff: string, untracked: ReadonlyArray<UntrackedFile>): string {
+  const hash = createHash('sha256');
+  hash.update(`diff\0${diff.length}\0${diff}`);
+  const entries = untracked
+    .map((file) => ({ path: file.path.replace(/\\/g, '/'), contents: file.contents }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  for (const entry of entries) {
+    hash.update(`path\0${entry.path.length}\0${entry.path}`);
+    hash.update(`bytes\0${entry.contents.length}\0`);
+    hash.update(entry.contents);
+  }
+  return hash.digest('hex').slice(0, 12);
+}
+
+/**
+ * Pure derivation: the same worktree, HEAD, Dockerfile and working-tree state
+ * produce the same tag, while a change in any of them — including an
+ * uncommitted edit or a new untracked file — produces a different one.
+ * Exported so evidence can prove that without Docker.
  */
 export function deriveImageIdentity(
   worktree: string,
   head: string,
   dockerfile: string,
+  treeHash: string,
 ): ImageIdentity {
   const normalizedWorktree = worktree.replace(/\\/g, '/');
   const worktreeHash = hash12(normalizedWorktree);
   const dockerfileHash = hash12(dockerfile);
   return {
-    tag: `emberfall:e2e-${worktreeHash}-${head.slice(0, 7)}-${dockerfileHash}`,
+    tag: `emberfall:e2e-${worktreeHash}-${head.slice(0, 7)}-${dockerfileHash}-${treeHash}`,
     head,
     dockerfileHash,
+    treeHash,
     worktreeHash,
     worktree: normalizedWorktree,
   };
 }
 
-function runChecked(command: string, args: string[]): string {
-  const result = spawnSync(command, args, { encoding: 'utf8' });
+function runChecked(command: string, args: string[], maxBuffer = LARGE_MAX_BUFFER): string {
+  const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer });
   if (result.error) {
     throw new Error(`${command} ${args.join(' ')} failed: ${result.error.message}`);
   }
@@ -62,11 +94,28 @@ function docker(args: string[]): string {
   return runChecked('docker', args);
 }
 
+/**
+ * Live working-tree state: `git diff HEAD` covers tracked staged+unstaged
+ * changes, and untracked non-ignored files are hashed by relative path and raw
+ * bytes. `.conductor/` is gitignored, so probe artifacts never affect it.
+ */
+export function currentTreeHash(): string {
+  const worktree = runChecked('git', ['rev-parse', '--show-toplevel']);
+  const diff = runChecked('git', ['diff', 'HEAD']);
+  const listed = runChecked('git', ['ls-files', '--others', '--exclude-standard', '--full-name']);
+  const untracked: UntrackedFile[] = listed
+    .split(/\r?\n/)
+    .filter((path) => path.length > 0)
+    .map((path) => ({ path, contents: readFileSync(resolve(worktree, path)) }));
+  return deriveTreeHash(diff, untracked);
+}
+
 function currentImageIdentity(): ImageIdentity {
   return deriveImageIdentity(
     runChecked('git', ['rev-parse', '--show-toplevel']),
     runChecked('git', ['rev-parse', 'HEAD']),
     readFileSync(DOCKERFILE, 'utf8'),
+    currentTreeHash(),
   );
 }
 
@@ -105,7 +154,7 @@ function imageExists(tag: string): boolean {
   return result.status === 0;
 }
 
-/** Build-if-stale: the tag embeds HEAD and the Dockerfile hash. */
+/** Build-if-stale: the tag embeds HEAD, Dockerfile and working-tree hashes. */
 function buildImage(identity: ImageIdentity): void {
   console.log(`building ${identity.tag} ...`);
   const result = spawnSync(
@@ -119,21 +168,23 @@ function buildImage(identity: ImageIdentity): void {
       '--label',
       `org.emberfall.dockerfile=${identity.dockerfileHash}`,
       '--label',
-      `org.emberfall.worktree=${identity.worktree}`,
+      `org.emberfall.worktree=${identity.worktreeHash}`,
       '--file',
       'Dockerfile',
       '.',
     ],
-    { encoding: 'utf8' },
+    { encoding: 'utf8', maxBuffer: LARGE_MAX_BUFFER },
   );
-  process.stdout.write(result.stdout ?? '');
-  process.stderr.write(result.stderr ?? '');
+  if (result.error) {
+    throw new Error(`docker build for ${identity.tag} failed: ${result.error.message}`);
+  }
   if (result.status !== 0) {
     throw new Error(
-      `docker build failed for ${identity.tag} (exit ${result.status ?? 'unknown'}):\n` +
+      `docker build failed for ${identity.tag} (exit ${result.status}):\n` +
         `${(result.stderr || result.stdout || 'no output').trim()}`,
     );
   }
+  process.stdout.write(result.stdout ?? '');
 }
 
 function cleanup(): void {
