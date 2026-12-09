@@ -113,3 +113,20 @@
   - [x] **P4.T4.1: Binding dispatch, conflict/cancel, and persistence round-trip tests**
 - [x] **P4.T5: Integrated verification** â€” covers: NFR-2, NFR-3
   - [x] **P4.T5.1: Run full verification (verify, integration, e2e smoke, coverage) and record integrated evidence**
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F-1, F-2, F-3, F-4, F-5, F-6 from review round 1.
+- **Depends on:** Phase 4
+- **Covers:** F-1, F-2, F-3, F-4, F-5, F-6
+- **Touches:** `client/src/game/input.ts`, `client/src/ui/settings.ts`, `client/src/ui/hud.ts`, `client/src/settings/settings.ts`, `client/src/app.ts`, `client/src/app-types.ts`, `tests/unit/*.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **R1.T1: Resolve F-1 (held-Escape repeat guard)** — covers: F-1
+- [ ] **R1.T2: Resolve F-2 (disarm capture on external hide)** — covers: F-2
+- [ ] **R1.T3: Resolve F-3 (reserved keys refused as binds)** — covers: F-3
+- [ ] **R1.T4: Resolve F-4 (revive prompts follow interact binding)** — covers: F-4
+- [ ] **R1.T5: Resolve F-5 (healBindings no-duplicate consistency)** — covers: F-5
+- [ ] **R1.T6: Resolve F-6 (co-op dev-pause Esc menu dismissible)** — covers: F-6
+
