@@ -430,6 +430,9 @@ describe('createApp', () => {
     // Once at startup (lobby records) and once from requestJoin; the real
     // connection no-ops while a socket exists.
     expect(connection.connect).toHaveBeenCalledTimes(2);
+    // The already-open startup socket flushes the pending join immediately
+    // rather than waiting for an onOpen that will never fire again.
+    expect(connection.sendJoin).toHaveBeenCalledTimes(1);
 
     connection.handlers?.onOpen();
     expect(connection.sendJoin).toHaveBeenCalledWith(

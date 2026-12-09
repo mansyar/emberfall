@@ -529,6 +529,25 @@ export function createApp(options: AppOptions = {}): AppHandle {
   let lastPingNonce = 0;
   const pingSentAt = new Map<number, number>();
 
+  /**
+   * Sends the queued fresh join when a pending one exists and the socket is
+   * open. Called from onOpen (the usual path) and from requestJoin, whose
+   * connect() no-ops on the already-open startup socket — onOpen will never
+   * fire again in that case, so the join must flush immediately.
+   */
+  function sendPendingJoin(): void {
+    if (pendingJoin !== null && connection.isOpen) {
+      connection.sendJoin(
+        pendingJoin.displayName,
+        pendingJoin.roomCode,
+        undefined,
+        pendingJoin.preset,
+        pendingJoin.arenaId,
+        identityToken,
+      );
+    }
+  }
+
   const connection = connectionFactory({
     onOpen: () => {
       // A panel opened before the socket was ready fetches on socket open.
@@ -550,16 +569,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
         );
         return;
       }
-      if (pendingJoin !== null) {
-        connection.sendJoin(
-          pendingJoin.displayName,
-          pendingJoin.roomCode,
-          undefined,
-          pendingJoin.preset,
-          pendingJoin.arenaId,
-          identityToken,
-        );
-      }
+      sendPendingJoin();
     },
     onWelcome: handleWelcome,
     onSnapshot: (message) => {
@@ -987,6 +997,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     pendingJoin = request;
     lobby.setBusy(true);
     connection.connect();
+    sendPendingJoin();
   }
 
   function handleWelcome(message: WelcomeMessage): void {
