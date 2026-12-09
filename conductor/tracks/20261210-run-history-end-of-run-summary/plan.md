@@ -113,11 +113,14 @@
 - **Covers:** AC-12, AC-2, AC-11 (manual)
 - **Touches:** `conductor/tracks/20261210-run-history-end-of-run-summary/verification/`
 - **Verification:** `bun run verify`
-- **Status:** pending
+- **Status:** verified
+- **Checkpoint:** 41d4e6
+- **Evidence:** conductor/tracks/20261210-run-history-end-of-run-summary/verification/phase-6.md
+- **Result:** verify/integration/coverage/smoke green; Docker first-run DB creation + store-less degradation verified; manual browser pass end-to-end (2 defects found + fixed: 886adb7, 41d4e6/8d53698)
 
-- [ ] **P6.T1: Automated layers** — covers: AC-12
+- [x] **P6.T1: Automated layers** — covers: AC-12
   - [ ] **P6.T1.1: `bun run verify`, `bun run test:integration`, `bun run test:coverage` (80% gate on new shared/server code), `bun run smoke`; Docker first-run: boots, creates DB at `DATABASE_PATH`, serves a run**
-- [ ] **P6.T2: Manual browser pass** — covers: AC-2, AC-11
+- [x] **P6.T2: Manual browser pass** — covers: AC-2, AC-11
   - [ ] **P6.T2.1: Solo win and loss both persist; rejoin in a new session (same localStorage) shows history + bests in the lobby panel; clear-stats empties only the caller's records**
 
 <!--
