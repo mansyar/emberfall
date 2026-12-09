@@ -69,11 +69,12 @@
 - **Goal:** Prove AC-1–AC-6: green runs under parallel load, restart-leave 10× loop, timings vs baseline, coverage gate intact, clean-tag smoke.
 - **Depends on:** Phase 3
 - **Covers:** FR-1, FR-2, AC-1, AC-2, AC-3, AC-6
-- **Touches:** `conductor/tracks/20261209-test-speed-flake-hardening/verification/integrated.md`
+- **Touches:** `conductor/tracks/20261209-test-speed-flake-hardening/verification/integrated.md`, `conductor/tracks/20261209-test-speed-flake-hardening/verification/phase-4.md`, `tests/integration/dawn-cards.test.ts` (conditional, see P4.T1), `tests/integration/helpers.ts` (conditional, see P4.T1)
 - **Verification:** `bun run verify && bun run test:integration && bun run test:coverage`
 - **Status:** pending
 
 - [ ] **P4.T1: Parallel-load gauntlet — 3× verify+integration with 2 concurrent integration runs, zero retries** — covers: AC-1
+  - Conditional FLAKE-2 clause: if a gauntlet round fails only on `dawn-cards` frame waits expiring under load (registry FLAKE-2), apply the smallest load-sized fix — replace the literal 7000 ms waits with a shared load-sized frame budget consistent with the 30 s integration project (assertions unchanged) — record it as a deviation in the evidence, update the FLAKE-2 registry row in `conductor/workflow.md` only if the fix lands (that file then joins Touches for this phase), and restart the 3× count from zero. Any other failure stops the gauntlet as failed evidence.
 - [ ] **P4.T2: restart-leave 10× consecutive loop under load** — covers: AC-2
 - [ ] **P4.T3: Timings vs Phase 1 baseline; coverage gate run** — covers: AC-3, AC-6
 - [ ] **P4.T4: Clean-tag smoke re-check; write integrated evidence** — covers: AC-4
