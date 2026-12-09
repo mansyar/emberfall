@@ -1,0 +1,301 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { decodeMessage } from '@emberfall/shared';
+
+import { joinDevRoom, makeInvulnerable, setLongClock } from './dev-fixtures';
+
+/**
+ * Two-client arena proof (FR-10/AC-6/AC-7): the room creator picks an arena in
+ * the lobby picker, a second client joins by code, and both clients must play
+ * on that arena. Arena identity and hazards are asserted on the binary
+ * snapshots each client actually receives (decoded with the shared codec);
+ * obstacle identity is asserted with movement probes against the debug hook,
+ * the same client-observable state the smoke spec uses for movement.
+ *
+ * Spawn is (640, 460) on every arena (SET_CENTER offsets in run-controller):
+ * - chapel broken pews {x:550, y:490, w:180, h:32} block a southbound avatar
+ *   at y ~= 484, while the campsite south obstacle (top y:610) lets it pass.
+ * - pond west pine {x:120, y:300, w:60, h:90} blocks a westbound avatar at
+ *   x ~= 186 once the avatar is steered into the pine's y-band.
+ */
+
+interface SnapshotCapture {
+  /** Newest snapshot arena id seen by this client, if any snapshot decoded. */
+  lastArenaId: string | undefined;
+  /** `<kind>:<phase>` keys for every hazard entry seen in snapshots. */
+  hazardsSeen: Set<string>;
+  /** Last thin-ice radiusPx seen (0 when no thin-ice hazard was decoded). */
+  thinIceRadiusPx: number;
+}
+
+function newCapture(): SnapshotCapture {
+  return { lastArenaId: undefined, hazardsSeen: new Set(), thinIceRadiusPx: 0 };
+}
+
+/**
+ * Records the arena id and hazard entries of every binary snapshot delivered
+ * to this page. Playwright auto-forwards server frames unless the server-side
+ * route sets `onMessage`; registering one opts into manual forwarding, so the
+ * handler sends each frame on to the page unchanged after decoding it.
+ */
+async function installSnapshotCapture(page: Page, capture: SnapshotCapture): Promise<void> {
+  await page.routeWebSocket(
+    (url) => url.pathname === '/ws',
+    (route) => {
+      const server = route.connectToServer();
+      server.onMessage((message) => {
+        route.send(message);
+        if (typeof message === 'string') return;
+        const decoded = decodeMessage(message);
+        if (!decoded.ok || decoded.message.type !== 'snapshot') return;
+        const snapshot = decoded.message;
+        if (snapshot.arenaId !== undefined) capture.lastArenaId = snapshot.arenaId;
+        for (const hazard of snapshot.hazards ?? []) {
+          capture.hazardsSeen.add(`${hazard.kind}:${hazard.phase}`);
+          if (hazard.kind === 'thinIce') capture.thinIceRadiusPx = hazard.radiusPx;
+        }
+      });
+    },
+  );
+}
+
+interface Duo {
+  readonly context: BrowserContext;
+  readonly aria: Page;
+  readonly bram: Page;
+  readonly ariaCapture: SnapshotCapture;
+  readonly bramCapture: SnapshotCapture;
+  readonly pageErrors: string[];
+  readonly code: string;
+}
+
+/** Creates a room on `aria` (optionally via the arena picker) and joins `bram`. */
+async function prepareDuo(
+  browser: import('@playwright/test').Browser,
+  arena: 'campsite' | 'chapel' | 'pond' | undefined,
+): Promise<Duo> {
+  const context = await browser.newContext();
+  const aria = await context.newPage();
+  const bram = await context.newPage();
+  const ariaCapture = newCapture();
+  const bramCapture = newCapture();
+  const pageErrors: string[] = [];
+  aria.on('pageerror', (error) => pageErrors.push(`aria: ${error.message}`));
+  bram.on('pageerror', (error) => pageErrors.push(`bram: ${error.message}`));
+
+  await installSnapshotCapture(aria, ariaCapture);
+  await installSnapshotCapture(bram, bramCapture);
+
+  // Both clients load the lobby before either creates, so Bram never waits on
+  // a cold page while Aria's room ticks unattended (restart.spec pattern).
+  await aria.goto('/?dev=1');
+  await bram.goto('/?dev=1');
+
+  await aria.getByLabel('Name').fill('Aria');
+  if (arena !== undefined) {
+    await aria.locator('#arena-select').selectOption(arena);
+  }
+  await aria.getByRole('button', { name: 'Create room' }).click();
+  await makeInvulnerable(aria);
+  await expect(aria.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
+  const code = (await aria.locator('#room-code-display').textContent())?.trim() ?? '';
+  expect(code).toMatch(/^[A-Z2-9]{4}$/);
+
+  await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
+  await setLongClock(aria);
+
+  await expect(aria.locator('.hud-roster-name')).toHaveCount(2);
+  await expect(bram.locator('.hud-roster-name')).toHaveCount(2);
+
+  return { context, aria, bram, ariaCapture, bramCapture, pageErrors, code };
+}
+
+async function closeDuo(duo: Duo): Promise<void> {
+  // Two leaked WebGL pages starve the next spec's renderer.
+  await duo.context.close().catch(() => undefined);
+}
+
+async function selfPosition(page: Page): Promise<{ x: number; y: number }> {
+  return page.evaluate(() => {
+    const self = window.__emberfallDebug?.players().find((player) => player.self);
+    return { x: self?.x ?? Number.NaN, y: self?.y ?? Number.NaN };
+  });
+}
+
+async function focusCanvas(page: Page): Promise<void> {
+  await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+}
+
+/** Holds a movement key for a fixed duration, then releases it. */
+async function holdKeyFor(page: Page, key: string, ms: number): Promise<void> {
+  await focusCanvas(page);
+  await page.keyboard.down(key);
+  try {
+    await page.waitForTimeout(ms);
+  } finally {
+    await page.keyboard.up(key);
+  }
+}
+
+/** Holds a movement key until the avatar position satisfies `reached`. */
+async function holdKeyUntil(
+  page: Page,
+  key: string,
+  reached: (pos: { x: number; y: number }) => boolean,
+  timeoutMs: number,
+): Promise<{ x: number; y: number }> {
+  await focusCanvas(page);
+  await page.keyboard.down(key);
+  try {
+    const deadline = Date.now() + timeoutMs;
+    let pos = await selfPosition(page);
+    while (!reached(pos) && Date.now() < deadline) {
+      await page.waitForTimeout(150);
+      pos = await selfPosition(page);
+    }
+    return pos;
+  } finally {
+    await page.keyboard.up(key);
+  }
+}
+
+/**
+ * Chapel pews probe: from spawn (640, 460) a southbound avatar stops against
+ * the broken-pews rectangle (top edge y:490, avatar radius 6) instead of
+ * travelling on. On the campsite the same hold sails past y:540.
+ */
+async function expectBlockedByChapelPews(page: Page): Promise<void> {
+  const start = await selfPosition(page);
+  expect(start.y).toBeGreaterThan(430);
+  expect(start.y).toBeLessThan(490);
+  await holdKeyFor(page, 's', 1400);
+  await page.waitForTimeout(250);
+  const end = await selfPosition(page);
+  expect(end.y).toBeGreaterThan(465);
+  expect(end.y).toBeLessThan(496);
+}
+
+/** Campsite probe: the same southbound hold from spawn must travel freely. */
+async function expectFreeSouthOnCampsite(page: Page): Promise<void> {
+  const start = await selfPosition(page);
+  expect(start.y).toBeGreaterThan(430);
+  expect(start.y).toBeLessThan(490);
+  await holdKeyFor(page, 's', 1400);
+  await page.waitForTimeout(250);
+  const end = await selfPosition(page);
+  expect(end.y).toBeGreaterThan(540);
+}
+
+/**
+ * Pond west-pine probe: steer north into the pine's y-band (300..390), then
+ * west until the frozen pine (x:120..180) blocks the avatar at x ~= 186.
+ * Enemy contact can shove the avatar out of line, so allow a few re-steers.
+ */
+async function expectBlockedByPondPine(page: Page): Promise<void> {
+  let end = await selfPosition(page);
+  for (let round = 0; round < 3; round += 1) {
+    end = await holdKeyUntil(page, 'w', (pos) => pos.y <= 355, 6000);
+    if (end.y > 385) {
+      end = await holdKeyUntil(page, 'w', (pos) => pos.y <= 365, 6000);
+    } else if (end.y < 320) {
+      end = await holdKeyUntil(page, 's', (pos) => pos.y >= 335, 6000);
+    }
+    end = await holdKeyUntil(page, 'a', (pos) => pos.x <= 198, 9000);
+    if (end.x > 160 && end.x <= 215) break;
+  }
+  expect(end.x).toBeGreaterThan(160);
+  expect(end.x).toBeLessThan(230);
+  expect(end.y).toBeGreaterThan(300);
+  expect(end.y).toBeLessThan(395);
+}
+
+test('creator-picked chapel: both clients play the chapel, restart keeps it', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const duo = await prepareDuo(browser, 'chapel');
+  const { aria, bram, ariaCapture, bramCapture, pageErrors, code } = duo;
+  try {
+    // Both clients receive chapel snapshots (creator-picked arena, AC-6).
+    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel');
+    await expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel');
+
+    // Both clients physically collide with the chapel pews (rendered arena).
+    await expectBlockedByChapelPews(aria);
+    await expectBlockedByChapelPews(bram);
+
+    // Wipe both clients; only the creator clicks the real restart (FR-10).
+    await bram.evaluate(() => window.__emberfallDebug?.down());
+    await aria.evaluate(() => window.__emberfallDebug?.down());
+    await expect(aria.locator('#ended')).toBeVisible({ timeout: 15_000 });
+    await expect(bram.locator('#ended')).toBeVisible({ timeout: 15_000 });
+
+    ariaCapture.lastArenaId = undefined;
+    bramCapture.lastArenaId = undefined;
+    await aria.locator('#ended-restart').click();
+
+    await expect(aria.locator('#ended')).toBeHidden({ timeout: 15_000 });
+    await expect(bram.locator('#ended')).toBeHidden({ timeout: 15_000 });
+    await expect(aria.locator('#night-label')).toContainText('Night 1');
+    await expect(aria.locator('#hp-label')).toContainText('HP 100');
+    await expect(aria.locator('#room-code-display')).toHaveText(code);
+    await expect(bram.locator('#room-code-display')).toHaveText(code);
+
+    // The locked creation-time arena survives the in-place restart on both
+    // clients (AC-7), and the creator still collides with the pews.
+    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel');
+    await expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel');
+    await expectBlockedByChapelPews(aria);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await closeDuo(duo);
+  }
+});
+
+test('creator-picked pond: both clients play the pond, thin ice telegraphs', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const duo = await prepareDuo(browser, 'pond');
+  const { aria, ariaCapture, bramCapture, pageErrors } = duo;
+  try {
+    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('pond');
+    await expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('pond');
+
+    // The pond's frozen pine blocks the creator's avatar (rendered arena).
+    await expectBlockedByPondPine(aria);
+
+    // Thin-ice patches start rested and staggered (first crack within ~10 s
+    // of night time); poll generously for a crack or open entry on either
+    // client's snapshots (AC-6). The joiner observing it too proves the
+    // hazard block rides the shared snapshot on every client.
+    const sawThinIce = (capture: SnapshotCapture) =>
+      capture.hazardsSeen.has('thinIce:crack') || capture.hazardsSeen.has('thinIce:open');
+    await expect
+      .poll(() => sawThinIce(ariaCapture) || sawThinIce(bramCapture), { timeout: 60_000 })
+      .toBe(true);
+    expect(ariaCapture.thinIceRadiusPx).toBeGreaterThan(0);
+    expect(bramCapture.thinIceRadiusPx).toBeGreaterThan(0);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await closeDuo(duo);
+  }
+});
+
+test('default picker path still lands on the campsite', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const duo = await prepareDuo(browser, undefined);
+  const { aria, ariaCapture, bramCapture, pageErrors } = duo;
+  try {
+    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('campsite');
+    await expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('campsite');
+
+    // Same southbound hold that the chapel pews stop: free on the campsite.
+    await expectFreeSouthOnCampsite(aria);
+
+    expect(pageErrors).toEqual([]);
+  } finally {
+    await closeDuo(duo);
+  }
+});

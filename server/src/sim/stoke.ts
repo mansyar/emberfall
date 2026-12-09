@@ -4,10 +4,10 @@
  * The fire's channel is shared by every stoker in the room; the tick-owned wall
  * clock is only a receipt fallback for starved 20 Hz loops.
  */
-import { BRUTE, CAMPSITE, CINDER, SHADE, SPITTER, STOKE, SWARMLING } from '@emberfall/content';
+import { BRUTE, CINDER, SHADE, SPITTER, STOKE, SWARMLING } from '@emberfall/content';
 import { NIGHT_PHASE } from '@emberfall/shared';
 
-import { clamp, distanceSquared, endRun, isTargetable } from './world-helpers.ts';
+import { arenaOf, clamp, distanceSquared, endRun, isTargetable } from './world-helpers.ts';
 import type { PlayerCombatState, StokeRejection, WorldState } from './world-types.ts';
 
 /** Closes the fire's one channel so the next session bills from zero. */
@@ -80,7 +80,7 @@ export function startStoke(world: WorldState, playerId: string): StokeRejection 
     return 'fire';
   }
   const range = STOKE.rangePx + STOKE.rangeTolerancePx;
-  if (distanceSquared(state.lastPosition, CAMPSITE.fire) > range * range) {
+  if (distanceSquared(state.lastPosition, arenaOf(world).fire) > range * range) {
     return 'range';
   }
   if (state.stokeStartMs === null) {
@@ -126,6 +126,7 @@ export function settleStoke(world: WorldState, state: PlayerCombatState): void {
  * crediting only the part already earned. Eligibility mirrors {@link startStoke}.
  */
 export function settleIneligibleStoke(world: WorldState): void {
+  const fire = arenaOf(world).fire;
   const range = STOKE.rangePx + STOKE.rangeTolerancePx;
   const rangeSquared = range * range;
   const ineligible =
@@ -142,7 +143,7 @@ export function settleIneligibleStoke(world: WorldState): void {
     if (
       ineligible ||
       !isTargetable(state) ||
-      distanceSquared(state.lastPosition, CAMPSITE.fire) > rangeSquared
+      distanceSquared(state.lastPosition, fire) > rangeSquared
     ) {
       settleStoke(world, state);
     }

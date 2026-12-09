@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { createRng } from '@emberfall/shared';
+import { createRng, type ArenaId } from '@emberfall/shared';
 import { DevLog, type DevContext, type DevResult } from '../../server/src/dev.ts';
 import type { Room, RoomPlayer } from '../../server/src/rooms.ts';
 import { createWorld, ensurePlayer, startCombat } from '../../server/src/sim/world.ts';
@@ -44,8 +44,14 @@ export function roomPlayer(id: string, displayName: string, x = 120, y = 140): R
   return { id, displayName, x, y, aim: 1.5 };
 }
 
-export function makeContext(names: readonly [string, string][] = [['p1', 'Ada']]): DevContext {
-  const world = createWorld(createRng(7), { seed: 'TEST' });
+export function makeContext(
+  names: readonly [string, string][] = [['p1', 'Ada']],
+  arenaId?: ArenaId,
+): DevContext {
+  const world = createWorld(createRng(7), {
+    seed: 'TEST',
+    ...(arenaId === undefined ? {} : { arenaId }),
+  });
   const room: Room = { code: 'TEST', preset: 'blaze', players: new Map(), emptySinceMs: null };
 
   for (const [id, displayName] of names) {

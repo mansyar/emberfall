@@ -3,7 +3,7 @@
  * dash, firing, regeneration, and projectile advancement. The client owns this
  * state (GDD §16) and reports shots/hits back to the server.
  */
-import { CAMPSITE, STOKE, presetSettings } from '@emberfall/content';
+import { STOKE, presetSettings } from '@emberfall/content';
 import { DASH_SPEED, isInsideLight, NIGHT_PHASE } from '@emberfall/shared';
 import type { FollowCamera } from '../render/camera';
 
@@ -15,7 +15,8 @@ import { regenRatePerSecond, resolveConditions } from './conditions';
 import { beginDash, stepDash } from './dash';
 import type { GameInternals } from './visuals-types';
 import { auraRegenPerSecond, stepRegen, stepShield } from './health';
-import { directionFromInput, stepMovement } from './movement';
+import { stepHazardMovement } from './hazards';
+import { directionFromInput } from './movement';
 import { countDowned, findReviveTarget, lastEmberDamageMultiplier, stepRevive } from './revive';
 import { isStokeAvailable, stepStoke } from './stoke';
 import type { CombatController } from './combat-controller';
@@ -78,8 +79,10 @@ export class SimulationController {
     // Revive stepped first, so a downed ally always owns E. The stoke gates
     // block fire/reload/dash only (`blocked`); movement still uses `frozen`.
     const atFire =
-      Math.hypot(self.localState.x - CAMPSITE.fire.x, self.localState.y - CAMPSITE.fire.y) <=
-      STOKE.rangePx;
+      Math.hypot(
+        self.localState.x - self.arenaContent.fire.x,
+        self.localState.y - self.arenaContent.fire.y,
+      ) <= STOKE.rangePx;
     const stokeConditions = {
       held,
       reviveTargetId: target?.id ?? null,
@@ -117,7 +120,7 @@ export class SimulationController {
     const lightRadiusPx = self.effectiveLightRadiusPx();
     const insideLight = isInsideLight(
       { x: self.localState.x, y: self.localState.y },
-      CAMPSITE.fire,
+      self.arenaContent.fire,
       lightRadiusPx,
     );
     const conditions = resolveConditions(self.stats, insideLight, lightRadiusPx);
@@ -160,7 +163,7 @@ export class SimulationController {
     if (frozen) {
       self.localState = { x: previous.x, y: previous.y, vx: 0, vy: 0 };
     } else if (self.dash.active) {
-      const stepped = stepDash(self.dash, previous, deltaMS, PLAYER_RADIUS_PX, CAMPSITE);
+      const stepped = stepDash(self.dash, previous, deltaMS, PLAYER_RADIUS_PX, self.arenaContent);
       self.dash = stepped.state;
       self.localState = {
         x: stepped.position.x,
@@ -169,17 +172,23 @@ export class SimulationController {
         vy: self.dash.direction.y * DASH_SPEED,
       };
     } else {
-      const stepped = stepMovement(
+      // Hazard-aware movement: on open thin ice the normal snow step gives
+      // way to momentum (slippery feel, D82); the snapshot `slowed` flag
+      // (debris) scales the target speed. Outside those states this is the
+      // exact normal stepMovement + collision path.
+      const stepped = stepHazardMovement(
         self.localState,
         movement,
         deltaMS,
         moveSpeedFor(conditions.moveSpeed, downed),
+        self.latestHazards,
+        self.localSlowed,
       );
       const resolved = moveWithCollision(
         previous,
         { x: stepped.x, y: stepped.y },
         PLAYER_RADIUS_PX,
-        CAMPSITE,
+        self.arenaContent,
       );
       self.localState = { x: resolved.x, y: resolved.y, vx: stepped.vx, vy: stepped.vy };
     }

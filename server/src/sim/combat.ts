@@ -4,7 +4,7 @@
  * Hit reports are checked in a fixed order so a refusal is deterministic and
  * never mutates HP. Accepted kills are idempotent.
  */
-import { CAMPSITE, CARDS, SHADE, bossByKind, enemyByKind } from '@emberfall/content';
+import { CARDS, SHADE, bossByKind, enemyByKind } from '@emberfall/content';
 import {
   BOSS_ATTACK_KIND,
   BOSS_PHASE,
@@ -26,6 +26,7 @@ import {
   HIT_RATE_WINDOW_MS,
   SHOT_ORIGIN_HISTORY,
   SHOT_ORIGIN_TOLERANCE_PX,
+  arenaOf,
   awardEmberDrop,
   bossAttack,
   findEnemy,
@@ -498,7 +499,7 @@ export function resolveConeShot(
   const from = clampShotOrigin(origin, shooter.lastPosition);
   const downedCount = [...world.players.values()].filter((player) => player.downed).length;
   const lastEmber = downedCount >= 2 ? 1 + world.revive.lastEmberDamagePct : 1;
-  const insideLight = isInsideLight(shooter.lastPosition, CAMPSITE.fire, world.lightRadius);
+  const insideLight = isInsideLight(shooter.lastPosition, arenaOf(world).fire, world.lightRadius);
   const damage = stats.damage * (insideLight ? 1 : stats.outsideLightDamageMultiplier) * lastEmber;
 
   const hits: ResolvedHit[] = [];
@@ -626,7 +627,7 @@ export function resolveBellPulse(
   const from = clampShotOrigin(origin, shooter.lastPosition);
   const downedCount = [...world.players.values()].filter((player) => player.downed).length;
   const lastEmber = downedCount >= 2 ? 1 + world.revive.lastEmberDamagePct : 1;
-  const insideLight = isInsideLight(shooter.lastPosition, CAMPSITE.fire, world.lightRadius);
+  const insideLight = isInsideLight(shooter.lastPosition, arenaOf(world).fire, world.lightRadius);
   const damage = stats.damage * (insideLight ? 1 : stats.outsideLightDamageMultiplier) * lastEmber;
 
   const hits: ResolvedHit[] = [];

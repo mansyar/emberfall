@@ -14,6 +14,7 @@ import {
   type WeaponProfile,
 } from '@emberfall/shared';
 import { cancelReload, createAmmo, equipWeapon, resetAmmo } from './ammo';
+import { normalizeArenaId, resolveArena } from './arena-selection';
 import { MOVE_SPEED_PX_PER_SEC } from './constants';
 import { resolveConditions } from './conditions';
 import { IDLE_DASH } from './dash';
@@ -56,10 +57,10 @@ function equip(self: GameInternals, weapon: WeaponProfile): void {
   self.applyConditions();
 }
 
-export function centeredState(): MovementState {
+export function centeredState(arena = CAMPSITE): MovementState {
   return {
-    x: CAMPSITE.fire.x,
-    y: CAMPSITE.fire.y + 80,
+    x: arena.fire.x,
+    y: arena.fire.y + 80,
     vx: 0,
     vy: 0,
   };
@@ -87,6 +88,14 @@ export function pushSnapshot(self: GameInternals, message: SnapshotMessage): voi
   self.night = message.night;
   // Absent on pre-v13 snapshots only; the server always sends the locked preset.
   self.preset = message.preset ?? self.preset;
+  // The snapshot's arena is the source of truth. A locked arena never changes
+  // mid-run, but if a later snapshot ever disagreed, the snapshot would win
+  // for physics/fire resolution (already-built Pixi props are not rebuilt).
+  if (message.arenaId !== undefined) {
+    self.arenaId = normalizeArenaId(message.arenaId);
+    self.arenaContent = resolveArena(self.arenaId);
+  }
+  self.latestHazards = message.hazards ?? [];
   self.remainingMs = message.remainingMs;
   const wasNight = self.phase === NIGHT_PHASE.night;
   self.phase = message.phase;
@@ -102,6 +111,7 @@ export function pushSnapshot(self: GameInternals, message: SnapshotMessage): voi
   self.lightRadiusPx = message.lightRadius;
   self.applyConditions();
   const local = message.players.find((player) => player.id === self.localPlayerId);
+  self.localSlowed = local?.slowed === true;
   if (local !== undefined) {
     equip(self, resolveWeapon(local.weaponId));
     if (local.embers !== self.lastCarriedEmbers) {
@@ -219,7 +229,9 @@ export function resetRun(self: GameInternals): void {
   self.ammo = createAmmo(PISTOL.magazineSize, PISTOL.id);
   self.wasReloading = false;
   self.dash = IDLE_DASH;
-  self.localState = centeredState();
+  self.latestHazards = [];
+  self.localSlowed = false;
+  self.localState = centeredState(self.arenaContent);
   self.aimRad = 0;
   self.ended = false;
   self.firing = false;

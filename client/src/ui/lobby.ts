@@ -4,8 +4,11 @@
  * the authority; its error message is shown verbatim.
  */
 import {
+  DEFAULT_ARENA_ID,
   DEFAULT_DIFFICULTY_PRESET,
+  isArenaId,
   isDifficultyPreset,
+  type ArenaId,
   type DifficultyPreset,
 } from '@emberfall/shared';
 
@@ -19,6 +22,11 @@ export interface JoinRequest {
    * never sends one (the room's locked preset wins server-side).
    */
   readonly preset?: DifficultyPreset;
+  /**
+   * The creator's arena pick; only a create carries it, mirroring `preset`.
+   * Joining by code never sends one (the room's locked arena wins server-side).
+   */
+  readonly arenaId?: ArenaId;
 }
 
 export interface LobbyElements {
@@ -30,6 +38,8 @@ export interface LobbyElements {
   readonly joinButton: HTMLButtonElement;
   /** Creator difficulty picker; absent in older markup/tests means Blaze. */
   readonly presetSelect?: HTMLSelectElement;
+  /** Creator arena picker; absent in older markup/tests means the campsite. */
+  readonly arenaSelect?: HTMLSelectElement;
 }
 
 type LobbyAction = 'create' | 'join';
@@ -62,6 +72,9 @@ export class LobbyForm {
     this.elements.joinButton.disabled = isBusy;
     if (this.elements.presetSelect !== undefined) {
       this.elements.presetSelect.disabled = isBusy;
+    }
+    if (this.elements.arenaSelect !== undefined) {
+      this.elements.arenaSelect.disabled = isBusy;
     }
     this.elements.form.setAttribute('aria-busy', String(isBusy));
   }
@@ -113,10 +126,12 @@ export class LobbyForm {
 
     const selected = this.elements.presetSelect?.value;
     const preset = isDifficultyPreset(selected) ? selected : DEFAULT_DIFFICULTY_PRESET;
+    const selectedArena = this.elements.arenaSelect?.value;
+    const arenaId = isArenaId(selectedArena) ? selectedArena : DEFAULT_ARENA_ID;
     this.onJoin({
       displayName,
       roomCode: action === 'join' ? roomCode : '',
-      ...(action === 'create' ? { preset } : {}),
+      ...(action === 'create' ? { preset, arenaId } : {}),
     });
   }
 }

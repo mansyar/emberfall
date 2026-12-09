@@ -29,8 +29,12 @@ import type { Vec2 } from './geometry';
  * `snapshot`. v15 adds a per-entry flags byte to the snapshot's trailing
  * away list and a host bit to the welcome roster's per-entry flag byte, so
  * an away host is visible to every peer (badge, toast, late joiners).
+ * v16 adds the room-creation arena (`join`, create-only) carried as the locked
+ * `arenaId` on `welcome` and `snapshot`, a trailing snapshot hazards block, a
+ * slowed bit on snapshot players, and a trailing slow duration on enemy
+ * contact events (arena hazards, FR-2/FR-8).
  */
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -53,6 +57,9 @@ export const MAX_EMBERS = 24;
 /** Enemy projectiles in flight cap at 24. */
 export const MAX_PROJECTILES = 24;
 
+/** Snapshot hazard telegraphs cap at three (the debris trio or the thin-ice patches). */
+export const MAX_SNAPSHOT_HAZARDS = 3;
+
 /** Largest frame the decoder will accept, in bytes (snapshots target < 2 KB). */
 export const MAX_FRAME_BYTES = 8 * 1024;
 
@@ -64,13 +71,14 @@ export const ENEMY_STATUS_FLAG = {
 
 /**
  * Bit positions in the one-byte snapshot-player flag field. Reusing the downed
- * byte keeps the frame layout (and PROTOCOL_VERSION) unchanged. Bits 3–7 are
+ * byte keeps the frame layout (and PROTOCOL_VERSION) unchanged. Bits 4–7 are
  * reserved.
  */
 export const SNAPSHOT_PLAYER_FLAG = {
   downed: 1 << 0,
   aura: 1 << 1,
   host: 1 << 2,
+  slowed: 1 << 3,
 } as const;
 
 /**
@@ -168,6 +176,26 @@ export function isDifficultyPreset(value: unknown): value is DifficultyPreset {
   return value === 'ember' || value === 'blaze' || value === 'inferno';
 }
 
+/** Arenas chosen by the room creator at creation (GDD §17). */
+export const ARENA_ID = {
+  campsite: 'campsite',
+  chapel: 'chapel',
+  pond: 'pond',
+} as const;
+
+export type ArenaId = (typeof ARENA_ID)[keyof typeof ARENA_ID];
+
+/** Every valid arena, in picker order. */
+export const ARENA_IDS: readonly ArenaId[] = ['campsite', 'chapel', 'pond'];
+
+/** A create with no arena, and any absent welcome/snapshot arena, means Campsite. */
+export const DEFAULT_ARENA_ID: ArenaId = ARENA_ID.campsite;
+
+/** The schema/protocol boundary check for an untrusted arena value. */
+export function isArenaId(value: unknown): value is ArenaId {
+  return value === 'campsite' || value === 'chapel' || value === 'pond';
+}
+
 /** One-byte type tags. They are never sent without the version byte before them. */
 export const MESSAGE_TAG = {
   join: 1,
@@ -227,6 +255,13 @@ export interface JoinMessage {
    * locked preset wins.
    */
   readonly preset?: DifficultyPreset;
+  /**
+   * Create-only: the creator's arena. Absent on create defaults to Campsite;
+   * present on a join by code (or a rejoin) it is ignored and the room's
+   * locked arena wins. An unknown value is treated as absent (Campsite), so
+   * a newer client's arena never breaks room creation for older peers.
+   */
+  readonly arenaId?: ArenaId;
 }
 
 /** Server → client: the join succeeded; here is the roster and a fresh token. */
@@ -239,6 +274,8 @@ export interface WelcomeMessage {
   readonly token?: string;
   /** The room's locked difficulty preset; the server always sends it (v13). */
   readonly preset?: DifficultyPreset;
+  /** The room's locked arena; the server always sends it (v16). */
+  readonly arenaId?: ArenaId;
 }
 
 /** Client → server: the client-owned avatar state, sent at 20 Hz. */
@@ -282,6 +319,8 @@ export interface SnapshotPlayer {
   readonly aura?: boolean;
   /** Whether this player is the room's current host; packed into the downed byte. */
   readonly isHost?: boolean;
+  /** Whether an arena-hazard slow currently applies; packed into the flags byte. */
+  readonly slowed?: boolean;
 }
 
 /**
@@ -367,6 +406,35 @@ export interface BellPulseMessage {
   readonly healAmount: number;
 }
 
+/** Arena hazard kinds carried by a snapshot telegraph. */
+export const SNAPSHOT_HAZARD_KIND = {
+  debris: 'debris',
+  thinIce: 'thinIce',
+} as const;
+
+export type SnapshotHazardKind = (typeof SNAPSHOT_HAZARD_KIND)[keyof typeof SNAPSHOT_HAZARD_KIND];
+
+/** Hazard telegraph phases: debris warning, thin-ice cracking, thin ice open. */
+export const SNAPSHOT_HAZARD_PHASE = {
+  telegraph: 'telegraph',
+  crack: 'crack',
+  open: 'open',
+} as const;
+
+export type SnapshotHazardPhase =
+  (typeof SNAPSHOT_HAZARD_PHASE)[keyof typeof SNAPSHOT_HAZARD_PHASE];
+
+/** One live arena-hazard telegraph inside a snapshot. */
+export interface SnapshotHazard {
+  readonly kind: SnapshotHazardKind;
+  readonly xPx: number;
+  readonly yPx: number;
+  readonly radiusPx: number;
+  readonly phase: SnapshotHazardPhase;
+  /** Milliseconds until the telegraph phase ends (strike, opening, or closing). */
+  readonly phaseRemainingMs: number;
+}
+
 /** Server → client: the room state at a tick. */
 export interface SnapshotMessage {
   readonly type: 'snapshot';
@@ -398,6 +466,14 @@ export interface SnapshotMessage {
    * that never pause stay unchanged.
    */
   readonly paused?: boolean;
+  /** The room's locked arena; the server always sends it (v16). */
+  readonly arenaId?: ArenaId;
+  /**
+   * Live arena-hazard telegraphs (at most three). Omitted when no hazard is
+   * telegraphing or open, so campsite snapshots stay unchanged apart from the
+   * arena byte.
+   */
+  readonly hazards?: readonly SnapshotHazard[];
 }
 
 /** Client → server: the active weapon fired; the server fans it out to the room. */
@@ -441,6 +517,8 @@ export interface EnemyContactMessage {
   readonly y: number;
   readonly radius: number;
   readonly damage: number;
+  /** Hazard slow (ms) to apply when the hit resolves; absent means no slow. */
+  readonly slowMs?: number;
 }
 
 /** Server → reporting client: the verdict on a hit report. */

@@ -92,6 +92,34 @@ describe('room codes', () => {
 });
 
 describe('RoomRegistry', () => {
+  it('rejects an unknown preset or arena when creating a room', () => {
+    const registry = new RoomRegistry();
+
+    expect(() => registry.createRoom('Ada', 'p1', 'volcano' as never)).toThrow(
+      /Unknown difficulty preset/,
+    );
+    expect(() => registry.createRoom('Ada', 'p1', 'blaze', 'volcano' as never)).toThrow(
+      /Unknown arena/,
+    );
+    expect(registry.roomCount).toBe(0);
+  });
+
+  it('passes host to the earliest join sequence, not insertion order', () => {
+    const registry = new RoomRegistry();
+    const { room } = registry.createRoom('Ada', 'p1');
+    registry.joinRoom(room.code, 'p2', 'Bo');
+    registry.joinRoom(room.code, 'p3', 'Cy');
+
+    const p3 = room.players.get('p3');
+    if (p3 === undefined) {
+      throw new Error('p3 must be in the room');
+    }
+    room.players.set('p3', { ...p3, joinSeq: 0 });
+
+    registry.leaveRoom(room.code, 'p1', 0);
+    expect(room.hostId).toBe('p3');
+  });
+
   it('starts a created room with only its creator', () => {
     const registry = new RoomRegistry();
     const { room, player } = registry.createRoom('Ada', 'p1');

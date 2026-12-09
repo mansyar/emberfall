@@ -5,7 +5,7 @@ night loop: online rooms, synchronized movement, ten nights of pressure, dawn
 upgrades, and a container image.
 
 > The full design is in [docs/GDD.md](docs/GDD.md). M1b is the second playable
-> milestone: one arena, one pistol, five trash enemies, and a complete run.
+> milestone: three selectable arenas, one pistol, five trash enemies, and a complete run.
 
 ## Requirements
 
@@ -209,7 +209,7 @@ and Fonts, plus Clint Bellanger's Tiny Creatures.
 
 ## Art limits
 
-- One campsite arena; no Chapel or Frozen Pond dressing.
+- Three arenas picked by the room creator at room creation: The Campsite, Ruined Chapel, and The Frozen Pond.
 - Five enemy sprites, plus the night-5 Warden (knight body and a separate shield).
   Night 7 still uses trash placeholders; the Gaunt has no art.
 - A composite campfire (stone ring, logs, layered flame, embers, smoke), not a
@@ -283,7 +283,7 @@ through the existing proxy. The published GHCR tags are available for pulls as w
   timer is clamped and ignored while it lives. The boss HUD and telegraphs fall back to
   shapes with `?art=off`. Night 7 remains a trash placeholder; the Gaunt and all audio
   are absent, and no four-player clear is claimed here.
-- One arena (`campsite`), one weapon (the pistol), and eight cards.
+- Three arenas (`campsite`, `chapel`, `pond`) picked by the room creator at creation, one weapon (the pistol), and eight cards.
 - Three difficulty presets (Ember/Blaze/Inferno) lock at room creation and tune
   fire HP, night shrink, revival speed, and scaling. The stoke/flare channel is
   live: one shared charge, three tiers, and an ember payload for every cleared enemy.

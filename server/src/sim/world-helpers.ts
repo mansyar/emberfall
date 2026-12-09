@@ -5,17 +5,24 @@
  * imports, so domain modules may all import downward without forming a cycle.
  */
 import {
-  CAMPSITE,
   DEFAULT_WEAPON_ID,
   PISTOL,
   SHADE,
   SIM,
+  arenaById,
   presetSettings,
+  type Arena,
   type Boss,
   type PresetSettings,
   type BossAttack,
 } from '@emberfall/content';
-import { MAX_EMBERS, NIGHT_PHASE, circleIntersectsRect, type Vec2 } from '@emberfall/shared';
+import {
+  DEFAULT_ARENA_ID,
+  MAX_EMBERS,
+  NIGHT_PHASE,
+  circleIntersectsRect,
+  type Vec2,
+} from '@emberfall/shared';
 
 import { awardKillEmbers, emberWeightForKill } from './embers.ts';
 import { BASE_PLAYER_MAX_HP } from './loadout.ts';
@@ -92,6 +99,11 @@ export const BURN_SPREAD_RANGE_PX = 120;
 /** The locked preset's tuning row for a world (Blaze when unset, as in older literals). */
 export function presetSettingsFor(world: WorldState): PresetSettings {
   return presetSettings(world.preset);
+}
+
+/** The locked arena for a world (Campsite when unset, as in older literals). */
+export function arenaOf(world: WorldState): Arena {
+  return arenaById(world.arenaId ?? DEFAULT_ARENA_ID);
 }
 
 /** True only while a burn is active; an expired or missing burn is not burning. */
@@ -189,7 +201,7 @@ export function ensurePlayer(world: WorldState, playerId: string): PlayerCombatS
     picksRemaining: 0,
     bankedPicks: 0,
     ready: false,
-    lastPosition: { x: CAMPSITE.fire.x, y: CAMPSITE.fire.y },
+    lastPosition: { x: arenaOf(world).fire.x, y: arenaOf(world).fire.y },
     stokeStartMs: null,
   };
   world.players.set(playerId, state);
@@ -294,8 +306,12 @@ export function farFromPlayers(point: Vec2, living: readonly ChaseablePlayer[]):
   return true;
 }
 
-export function clearOfObstacles(point: Vec2, radius: number): boolean {
-  for (const obstacle of CAMPSITE.obstacles) {
+export function clearOfObstacles(
+  point: Vec2,
+  radius: number,
+  arena: Arena = arenaById(DEFAULT_ARENA_ID),
+): boolean {
+  for (const obstacle of arena.obstacles) {
     if (circleIntersectsRect(point, radius, obstacle)) {
       return false;
     }
@@ -304,7 +320,7 @@ export function clearOfObstacles(point: Vec2, radius: number): boolean {
 }
 
 /**
- * Picks one of the eight campsite points, preferring points more than 220 px
+ * Picks one of the arena's spawn points, preferring points more than 220 px
  * from every living player and clear for this kind's body. Falls back to any
  * clear point, then to null. The random draw keeps a seed reproducible.
  */
@@ -313,9 +329,10 @@ export function chooseSpawnPoint(
   radius: number,
   living: readonly ChaseablePlayer[],
 ): Vec2 | null {
-  const far = CAMPSITE.spawnPoints.filter((point) => farFromPlayers(point, living));
-  const farClear = far.filter((point) => clearOfObstacles(point, radius));
-  const anyClear = CAMPSITE.spawnPoints.filter((point) => clearOfObstacles(point, radius));
+  const arena = arenaOf(world);
+  const far = arena.spawnPoints.filter((point) => farFromPlayers(point, living));
+  const farClear = far.filter((point) => clearOfObstacles(point, radius, arena));
+  const anyClear = arena.spawnPoints.filter((point) => clearOfObstacles(point, radius, arena));
   const open = farClear.length > 0 ? farClear : anyClear;
   if (open.length === 0) {
     return null;

@@ -7,9 +7,11 @@
  * gameplay rules stay in the shared simulation; this module only sequences them.
  */
 import {
+  DEFAULT_ARENA_ID,
   NIGHT_PHASE,
   decodeMessage,
   encodeMessage,
+  isArenaId,
   isDifficultyPreset,
   type HitMessage,
   type HitResultMessage,
@@ -26,7 +28,7 @@ import {
   type StateMessage,
   type StokeMessage,
 } from '@emberfall/shared';
-import { CAMPSITE, CARDS } from '@emberfall/content';
+import { CARDS, arenaById } from '@emberfall/content';
 import { devVerb, executeDevCommand, parseDevFrame, type DevResult } from './dev.ts';
 import { validateJoin } from './rooms.ts';
 import { statsFor } from './sim/loadout.ts';
@@ -102,7 +104,16 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
         ctx.sendError(socket, 'invalid_preset', 'Choose Ember, Blaze, or Inferno for a new room.');
         return;
       }
-      const { room } = ctx.registry.createRoom(validation.displayName, playerId, message.preset);
+      // Create-only arena: absent or unknown (the codec already drops unknown
+      // bytes) defaults to Campsite in the registry. An arenaId on join-by-code
+      // below is likewise ignored — the room's locked arena wins.
+      const arenaId = isArenaId(message.arenaId) ? message.arenaId : DEFAULT_ARENA_ID;
+      const { room } = ctx.registry.createRoom(
+        validation.displayName,
+        playerId,
+        message.preset,
+        arenaId,
+      );
       const world = ctx.worldFor(room);
       ensurePlayer(world, playerId);
       startCombat(world, room.players.values());
@@ -210,9 +221,10 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
     const state = ensurePlayer(world, playerId);
     const maxHp = statsFor(state.loadout, CARDS, state.weaponId).maxHp;
     state.hp = Math.floor(maxHp * REJOIN_HP_FRACTION);
-    state.lastPosition = { x: CAMPSITE.fire.x, y: CAMPSITE.fire.y };
-    player.x = CAMPSITE.fire.x;
-    player.y = CAMPSITE.fire.y;
+    const fire = arenaById(room.arenaId ?? DEFAULT_ARENA_ID).fire;
+    state.lastPosition = { x: fire.x, y: fire.y };
+    player.x = fire.x;
+    player.y = fire.y;
 
     const freshToken = ctx.attach(socket, room, playerId);
     ctx.sendWelcome(socket, room, playerId, freshToken);

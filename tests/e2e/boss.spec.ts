@@ -616,6 +616,7 @@ test('the four-player Gaunt snapshot stays under 2 KB (AC-3/NFR-1)', async () =>
     serverTimeMs: 400_000,
     roomCode: 'G7QP',
     preset: 'blaze',
+    arenaId: 'campsite',
     night: 7,
     phase: 0,
     remainingMs: 70_000,

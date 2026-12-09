@@ -16,6 +16,7 @@ import {
   BOSS_ATTACK_KIND,
   BOSS_PHASE,
   BOSS_STATE,
+  DEFAULT_ARENA_ID,
   DEFAULT_DIFFICULTY_PRESET,
   ENEMY_STATUS_FLAG,
   MAX_BOSS_HP,
@@ -26,14 +27,19 @@ import {
   MAX_HP,
   MAX_PLAYERS,
   MAX_PROJECTILES,
+  MAX_SNAPSHOT_HAZARDS,
   MAX_STRING_BYTES,
   MAX_WEAPON_WIRE_ID,
   MESSAGE_TAG,
   MIN_WEAPON_WIRE_ID,
   PROTOCOL_VERSION,
   ROSTER_FLAG,
+  isArenaId,
   isDifficultyPreset,
   SNAPSHOT_PLAYER_FLAG,
+  SNAPSHOT_HAZARD_KIND,
+  SNAPSHOT_HAZARD_PHASE,
+  type ArenaId,
   type BossPhase,
   type BossState,
   type BossAttackKind,
@@ -48,6 +54,9 @@ import {
   type SnapshotBoss,
   type SnapshotEmber,
   type SnapshotEnemy,
+  type SnapshotHazard,
+  type SnapshotHazardKind,
+  type SnapshotHazardPhase,
   type SnapshotPlayer,
   type SnapshotProjectile,
 } from './protocol';
@@ -119,6 +128,77 @@ function presetByte(preset: DifficultyPreset | undefined, field: string): number
 /** Encodes an optional welcome/snapshot preset; absent means Blaze (v13 default). */
 function lockedPresetByte(preset: DifficultyPreset | undefined): number {
   return presetByte(preset ?? DEFAULT_DIFFICULTY_PRESET, 'locked');
+}
+
+/** Wire arena byte: 0 absent (join only), then 1/2/3 for campsite/chapel/pond. */
+const ARENA_BYTE: Readonly<Record<ArenaId, number>> = {
+  campsite: 1,
+  chapel: 2,
+  pond: 3,
+};
+
+function arenaByte(arenaId: ArenaId | undefined, field: string): number {
+  if (arenaId === undefined) {
+    throw new Error(`${field} arena must be a known arena`);
+  }
+  if (!isArenaId(arenaId)) {
+    throw new Error(
+      `${field} arena must be campsite, chapel, or pond, received ${String(arenaId)}`,
+    );
+  }
+  return ARENA_BYTE[arenaId];
+}
+
+/** Encodes an optional welcome/snapshot arena; absent means Campsite (v16 default). */
+function lockedArenaByte(arenaId: ArenaId | undefined): number {
+  return arenaByte(arenaId ?? DEFAULT_ARENA_ID, 'locked');
+}
+
+/**
+ * Encodes the create-only join arena. Unlike the preset byte, an unknown
+ * value here reads as absent (a newer client's arena must not break room
+ * creation), so it encodes as 0 and the server defaults to Campsite.
+ */
+function joinArenaByte(arenaId: ArenaId | undefined): number {
+  if (arenaId === undefined || !isArenaId(arenaId)) {
+    return 0;
+  }
+  return ARENA_BYTE[arenaId];
+}
+
+/** Wire hazard bytes: kind 1 debris / 2 thin ice; phase 1 telegraph, 2 crack, 3 open. */
+const HAZARD_KIND_BYTE: Readonly<Record<SnapshotHazardKind, number>> = {
+  [SNAPSHOT_HAZARD_KIND.debris]: 1,
+  [SNAPSHOT_HAZARD_KIND.thinIce]: 2,
+};
+
+const HAZARD_PHASE_BYTE: Readonly<Record<SnapshotHazardPhase, number>> = {
+  [SNAPSHOT_HAZARD_PHASE.telegraph]: 1,
+  [SNAPSHOT_HAZARD_PHASE.crack]: 2,
+  [SNAPSHOT_HAZARD_PHASE.open]: 3,
+};
+
+/** Bytes per snapshot hazard entry: kind, phase, x, y, radius, phaseRemainingMs. */
+const HAZARD_ENTRY_BYTES = 1 + 1 + 4 + 4 + 4 + 4;
+
+function hazardKindByte(kind: SnapshotHazardKind, field: string): number {
+  if (kind !== SNAPSHOT_HAZARD_KIND.debris && kind !== SNAPSHOT_HAZARD_KIND.thinIce) {
+    throw new Error(`${field} hazard kind must be debris or thinIce, received ${String(kind)}`);
+  }
+  return HAZARD_KIND_BYTE[kind];
+}
+
+function hazardPhaseByte(phase: SnapshotHazardPhase, field: string): number {
+  if (
+    phase !== SNAPSHOT_HAZARD_PHASE.telegraph &&
+    phase !== SNAPSHOT_HAZARD_PHASE.crack &&
+    phase !== SNAPSHOT_HAZARD_PHASE.open
+  ) {
+    throw new Error(
+      `${field} hazard phase must be telegraph, crack, or open, received ${String(phase)}`,
+    );
+  }
+  return HAZARD_PHASE_BYTE[phase];
 }
 
 function stringByteLength(value: string, field: string): number {
@@ -254,6 +334,12 @@ function assertProjectileCount(count: number): void {
   }
 }
 
+function assertHazardCount(count: number): void {
+  if (count > MAX_SNAPSHOT_HAZARDS) {
+    throw new Error(`Hazard count ${count} exceeds the cap of ${MAX_SNAPSHOT_HAZARDS}`);
+  }
+}
+
 function assertOfferCardCount(count: number): void {
   if (count < 1 || count > MAX_OFFER_CARDS) {
     throw new Error(`An offer carries 1 to ${MAX_OFFER_CARDS} cards, received ${count}`);
@@ -289,7 +375,8 @@ function payloadByteLength(message: ProtocolMessage): number {
         2 +
         stringByteLength(message.token ?? '', 'token') +
         2 +
-        1 // create-only preset byte (0 absent)
+        1 + // create-only preset byte (0 absent)
+        1 // create-only arena byte (0 absent)
       );
     case 'welcome': {
       assertPlayerCount(message.roster.length);
@@ -303,6 +390,7 @@ function payloadByteLength(message: ProtocolMessage): number {
       }
       size += stringByteLength(message.token ?? '', 'token') + 2;
       size += 1; // locked preset
+      size += 1; // locked arena (v16)
       return size;
     }
     case 'state':
@@ -342,6 +430,11 @@ function payloadByteLength(message: ProtocolMessage): number {
       }
       size += 1; // locked preset
       size += 1; // paused (v14, always on the wire)
+      size += 1; // locked arena (v16)
+      const hazards = message.hazards ?? [];
+      assertHazardCount(hazards.length);
+      size += 1; // hazard count (v16)
+      size += hazards.length * HAZARD_ENTRY_BYTES;
       return size;
     }
     case 'bossAttack':
@@ -363,7 +456,7 @@ function payloadByteLength(message: ProtocolMessage): number {
     case 'hitResult':
       return 4 + 2 + 1 + 4 + 1;
     case 'enemyContact':
-      return 2 + 4 * 4;
+      return 2 + 4 * 4 + 4; // trailing slowMs (v16; 0 means no slow)
     case 'pick':
       return (
         stringByteLength(message.playerId, 'playerId') +
@@ -511,6 +604,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.string(message.displayName);
       writer.string(message.token ?? '');
       writer.u8(message.preset === undefined ? 0 : presetByte(message.preset, 'join'));
+      writer.u8(joinArenaByte(message.arenaId));
       return;
     case 'welcome':
       writer.string(message.playerId);
@@ -526,6 +620,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       }
       writer.string(message.token ?? '');
       writer.u8(lockedPresetByte(message.preset));
+      writer.u8(lockedArenaByte(message.arenaId));
       return;
     case 'state':
       writer.string(message.playerId);
@@ -560,7 +655,8 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
         writer.u8(
           (player.downed ? SNAPSHOT_PLAYER_FLAG.downed : 0) |
             (player.aura === true ? SNAPSHOT_PLAYER_FLAG.aura : 0) |
-            (player.isHost === true ? SNAPSHOT_PLAYER_FLAG.host : 0),
+            (player.isHost === true ? SNAPSHOT_PLAYER_FLAG.host : 0) |
+            (player.slowed === true ? SNAPSHOT_PLAYER_FLAG.slowed : 0),
         );
         writer.u16(player.kills);
         writer.u8(player.embers);
@@ -609,6 +705,16 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       }
       writer.u8(lockedPresetByte(message.preset));
       writer.u8(message.paused === true ? 1 : 0);
+      writer.u8(lockedArenaByte(message.arenaId));
+      writer.u8((message.hazards ?? []).length);
+      for (const hazard of message.hazards ?? []) {
+        writer.u8(hazardKindByte(hazard.kind, 'snapshot hazard'));
+        writer.u8(hazardPhaseByte(hazard.phase, 'snapshot hazard'));
+        writer.f32(hazard.xPx);
+        writer.f32(hazard.yPx);
+        writer.f32(hazard.radiusPx);
+        writer.u32(hazard.phaseRemainingMs);
+      }
       return;
     case 'bossAttack':
       writer.u16(message.attackId);
@@ -676,6 +782,7 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
       writer.f32(message.y);
       writer.f32(message.radius);
       writer.f32(message.damage);
+      writer.u32(message.slowMs ?? 0);
       return;
     case 'pick':
       writer.string(message.playerId);
@@ -811,6 +918,12 @@ function assertUint32Fields(message: ProtocolMessage): void {
     assertUint32(message.tick, 'tick');
     assertUint32(message.serverTimeMs, 'serverTimeMs');
     assertUint32(message.remainingMs, 'remainingMs');
+    for (const hazard of message.hazards ?? []) {
+      assertUint32(hazard.phaseRemainingMs, 'hazard phaseRemainingMs');
+    }
+  }
+  if (message.type === 'enemyContact' && message.slowMs !== undefined) {
+    assertUint32(message.slowMs, 'slowMs');
   }
   if (message.type === 'offer') {
     assertUint32(message.expiresInMs, 'expiresInMs');
@@ -936,6 +1049,9 @@ function assertBooleanFields(message: ProtocolMessage): void {
       if (player.isHost !== undefined) {
         assertBooleanByte(player.isHost, 'player isHost');
       }
+      if (player.slowed !== undefined) {
+        assertBooleanByte(player.slowed, 'player slowed');
+      }
     }
     for (const entry of message.away ?? []) {
       if (entry.away !== undefined) {
@@ -986,6 +1102,14 @@ function assertFiniteFields(message: ProtocolMessage): void {
     for (const projectile of message.projectiles) {
       assertFinite(projectile.x, 'projectile x');
       assertFinite(projectile.y, 'projectile y');
+    }
+    for (const hazard of message.hazards ?? []) {
+      assertFinite(hazard.xPx, 'hazard x');
+      assertFinite(hazard.yPx, 'hazard y');
+      assertPositive(hazard.radiusPx, 'hazard radius');
+      // Kind/phase validity is enforced when the bytes are written (and on decode).
+      hazardKindByte(hazard.kind, 'snapshot hazard');
+      hazardPhaseByte(hazard.phase, 'snapshot hazard');
     }
   }
   if (message.type === 'chainArc') {
@@ -1218,6 +1342,81 @@ class Reader {
     throw new DecodeError(
       'invalid_payload',
       `preset must be ember, blaze, or inferno, received ${value}`,
+    );
+  }
+
+  /**
+   * Reads an arena byte (1 campsite, 2 chapel, 3 pond). Zero is an absent
+   * create arena on `join` only; on locked-arena fields it means Campsite
+   * for tolerance. Any other byte on a locked field is a bad payload, while
+   * on `join` it reads as absent (an unknown create arena defaults to
+   * Campsite rather than failing the join; mirrors the tolerant encode).
+   */
+  arena(allowAbsent: boolean): ArenaId | undefined {
+    const value = this.u8();
+    if (value === 1) {
+      return 'campsite';
+    }
+    if (value === 2) {
+      return 'chapel';
+    }
+    if (value === 3) {
+      return 'pond';
+    }
+    if (value === 0) {
+      return allowAbsent ? undefined : DEFAULT_ARENA_ID;
+    }
+    if (allowAbsent) {
+      return undefined;
+    }
+    throw new DecodeError(
+      'invalid_payload',
+      `arena must be campsite, chapel, or pond, received ${value}`,
+    );
+  }
+
+  /** Reads a snapshot hazard count; the cap is enforced here, not by trust. */
+  hazardCount(): number {
+    const value = this.u8();
+    if (value > MAX_SNAPSHOT_HAZARDS) {
+      throw new DecodeError(
+        'invalid_payload',
+        `hazard count ${value} exceeds the cap of ${MAX_SNAPSHOT_HAZARDS}`,
+      );
+    }
+    return value;
+  }
+
+  /** Reads a snapshot hazard kind byte (1 debris, 2 thin ice). */
+  hazardKind(): SnapshotHazardKind {
+    const value = this.u8();
+    if (value === 1) {
+      return SNAPSHOT_HAZARD_KIND.debris;
+    }
+    if (value === 2) {
+      return SNAPSHOT_HAZARD_KIND.thinIce;
+    }
+    throw new DecodeError(
+      'invalid_payload',
+      `hazard kind must be debris or thinIce, received ${value}`,
+    );
+  }
+
+  /** Reads a snapshot hazard phase byte (1 telegraph, 2 crack, 3 open). */
+  hazardPhase(): SnapshotHazardPhase {
+    const value = this.u8();
+    if (value === 1) {
+      return SNAPSHOT_HAZARD_PHASE.telegraph;
+    }
+    if (value === 2) {
+      return SNAPSHOT_HAZARD_PHASE.crack;
+    }
+    if (value === 3) {
+      return SNAPSHOT_HAZARD_PHASE.open;
+    }
+    throw new DecodeError(
+      'invalid_payload',
+      `hazard phase must be telegraph, crack, or open, received ${value}`,
     );
   }
 
@@ -1530,12 +1729,14 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       const displayName = reader.string();
       const token = reader.string();
       const preset = reader.preset(true);
+      const arenaId = reader.arena(true);
       return {
         type: 'join',
         roomCode,
         displayName,
         ...(token === '' ? {} : { token }),
         ...(preset === undefined ? {} : { preset }),
+        ...(arenaId === undefined ? {} : { arenaId }),
       };
     }
     case MESSAGE_TAG.welcome: {
@@ -1558,6 +1759,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       }
       const token = reader.string();
       const preset = reader.preset(false);
+      const arenaId = reader.arena(false);
       return {
         type: 'welcome',
         playerId,
@@ -1565,6 +1767,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         roster,
         ...(token === '' ? {} : { token }),
         ...(preset === undefined ? {} : { preset }),
+        ...(arenaId === undefined ? {} : { arenaId }),
       };
     }
     case MESSAGE_TAG.state:
@@ -1601,12 +1804,16 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         const aim = reader.f32();
         const hp = readHp(reader, 'player hp');
         const playerFlags = reader.boundedU8(
-          SNAPSHOT_PLAYER_FLAG.downed | SNAPSHOT_PLAYER_FLAG.aura | SNAPSHOT_PLAYER_FLAG.host,
+          SNAPSHOT_PLAYER_FLAG.downed |
+            SNAPSHOT_PLAYER_FLAG.aura |
+            SNAPSHOT_PLAYER_FLAG.host |
+            SNAPSHOT_PLAYER_FLAG.slowed,
           'player flags',
         );
         const downed = (playerFlags & SNAPSHOT_PLAYER_FLAG.downed) !== 0;
         const aura = (playerFlags & SNAPSHOT_PLAYER_FLAG.aura) !== 0;
         const isHost = (playerFlags & SNAPSHOT_PLAYER_FLAG.host) !== 0;
+        const slowed = (playerFlags & SNAPSHOT_PLAYER_FLAG.slowed) !== 0;
         players.push({
           id,
           x,
@@ -1618,6 +1825,7 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
           // the bit carries no information about whether it was ever present.
           ...(aura ? { aura: true } : {}),
           ...(isHost ? { isHost: true } : {}),
+          ...(slowed ? { slowed: true } : {}),
           kills: reader.u16(),
           embers: reader.carriedEmbers(),
           tag: reader.tagValue('player tag'),
@@ -1688,6 +1896,24 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
       }
       const preset = reader.preset(false);
       const paused = reader.booleanByte('paused');
+      const arenaId = reader.arena(false);
+      const hazardCount = reader.hazardCount();
+      const hazards: SnapshotHazard[] = [];
+      for (let index = 0; index < hazardCount; index += 1) {
+        const kind = reader.hazardKind();
+        const phase = reader.hazardPhase();
+        const xPx = reader.f32();
+        const yPx = reader.f32();
+        const radiusPx = reader.f32();
+        if (radiusPx <= 0) {
+          throw new DecodeError(
+            'invalid_payload',
+            `hazard radius must be positive, received ${radiusPx}`,
+          );
+        }
+        const phaseRemainingMs = reader.u32();
+        hazards.push({ kind, xPx, yPx, radiusPx, phase, phaseRemainingMs });
+      }
       return {
         type: 'snapshot',
         tick,
@@ -1709,6 +1935,8 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         away,
         ...(preset === undefined ? {} : { preset }),
         ...(paused ? { paused } : {}),
+        ...(arenaId === undefined ? {} : { arenaId }),
+        ...(hazards.length > 0 ? { hazards } : {}),
       };
     }
     case MESSAGE_TAG.chainArc:
@@ -1778,15 +2006,23 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
         enemyHp: readEnemyHp(reader, 'enemyHp'),
         killed: reader.booleanByte('killed'),
       };
-    case MESSAGE_TAG.enemyContact:
+    case MESSAGE_TAG.enemyContact: {
+      const enemyId = reader.u16();
+      const x = reader.f32();
+      const y = reader.f32();
+      const radius = readNonNegative(reader, 'radius');
+      const damage = readNonNegative(reader, 'damage');
+      const slowMs = reader.u32();
       return {
         type: 'enemyContact',
-        enemyId: reader.u16(),
-        x: reader.f32(),
-        y: reader.f32(),
-        radius: readNonNegative(reader, 'radius'),
-        damage: readNonNegative(reader, 'damage'),
+        enemyId,
+        x,
+        y,
+        radius,
+        damage,
+        ...(slowMs === 0 ? {} : { slowMs }),
       };
+    }
     case MESSAGE_TAG.pick:
       return {
         type: 'pick',

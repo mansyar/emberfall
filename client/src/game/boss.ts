@@ -7,6 +7,7 @@ import {
   CAMPSITE,
   GAUNT,
   WARDEN,
+  type Arena,
   type Boss,
   type BossAttack,
   type BossAttackId,
@@ -357,6 +358,7 @@ export function synthesizeBossAttack(
   boss: SnapshotBoss,
   serverTimeMs: number,
   attackId: number,
+  arena: Arena = CAMPSITE,
 ): BossAttackMessage | null {
   if (boss.attackKind === BOSS_ATTACK_KIND.none || boss.state === BOSS_STATE.warning) {
     return null;
@@ -372,7 +374,7 @@ export function synthesizeBossAttack(
     return null;
   }
 
-  const angle = Math.atan2(CAMPSITE.fire.y - boss.y, CAMPSITE.fire.x - boss.x);
+  const angle = Math.atan2(arena.fire.y - boss.y, arena.fire.x - boss.x);
   let radiusPx = 0;
   let arcDeg = 360;
   let damage = 0;

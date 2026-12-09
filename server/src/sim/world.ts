@@ -18,7 +18,6 @@
  * backward-compatible barrel so no caller outside `sim/` needs to change.
  */
 import {
-  CAMPSITE,
   DEFAULT_PRESET,
   EMBER,
   LIGHT,
@@ -29,9 +28,11 @@ import {
   presetSettings,
 } from '@emberfall/content';
 import {
+  DEFAULT_ARENA_ID,
   MAX_HP,
   NIGHT_PHASE,
   clampCircleToArena,
+  isArenaId,
   lightRadiusForNight,
   resolveCircleObstacles,
   type Vec2,
@@ -46,6 +47,7 @@ import {
   PLAYER_RADIUS_PX,
   NIGHT_PULSE_MS,
   REVIVE_STALE_REPORT_GRACE_MS,
+  arenaOf,
   clamp,
   clearBurn,
   dropCarriedEmbers,
@@ -53,6 +55,7 @@ import {
   ensurePlayer,
   livingPlayers,
 } from './world-helpers.ts';
+import { initHazards, stepHazards } from './hazards.ts';
 import { closeStokeChannel, settleIneligibleStoke, settleStoke } from './stoke.ts';
 import { checkDefeat, tickBleedout } from './revive.ts';
 import {
@@ -196,8 +199,9 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
   };
   const revive = options.revive ?? REVIVE;
   const fireHp = presetTuning.fireHp;
+  const arenaId = isArenaId(options.arenaId) ? options.arenaId : DEFAULT_ARENA_ID;
 
-  return {
+  const world: WorldState = {
     fireHp,
     fireMaxHp: fireHp,
     ended: false,
@@ -247,7 +251,11 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     light,
     revive,
     preset,
+    arenaId,
+    hazards: null,
   };
+  initHazards(world);
+  return world;
 }
 
 /** Drops a player's combat state and every map keyed by that player. */
@@ -309,21 +317,17 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
     state.bleedoutMs = world.revive.bleedoutMs;
   }
 
+  const arena = arenaOf(world);
   let position = world.collisionEnabled
     ? resolveCircleObstacles(
         { x: report.x, y: report.y },
         previous,
         PLAYER_RADIUS_PX,
-        CAMPSITE.obstacles,
-        CAMPSITE.width,
-        CAMPSITE.height,
+        arena.obstacles,
+        arena.width,
+        arena.height,
       )
-    : clampCircleToArena(
-        { x: report.x, y: report.y },
-        PLAYER_RADIUS_PX,
-        CAMPSITE.width,
-        CAMPSITE.height,
-      );
+    : clampCircleToArena({ x: report.x, y: report.y }, PLAYER_RADIUS_PX, arena.width, arena.height);
 
   // The boss body is a soft obstacle: a reported avatar inside it is nudged to
   // its edge instead of being teleported or damaged by contact.
@@ -337,7 +341,7 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
       const scale = distance > 0 ? minDistance / distance : 1;
       const x = distance > 0 ? boss.x + dx * scale : boss.x + minDistance;
       const y = distance > 0 ? boss.y + dy * scale : boss.y;
-      position = clampCircleToArena({ x, y }, PLAYER_RADIUS_PX, CAMPSITE.width, CAMPSITE.height);
+      position = clampCircleToArena({ x, y }, PLAYER_RADIUS_PX, arena.width, arena.height);
     }
   }
 
@@ -374,7 +378,7 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
   const deposit = depositEmbers(
     state.embers,
     position,
-    CAMPSITE.fire,
+    arena.fire,
     EMBER.depositRadiusPx,
     EMBER.healPerEmber,
     world.fireHp,
@@ -446,6 +450,8 @@ export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>
     world.light.shrinkPerNightPx,
     1,
   );
+  // Hazard schedules restart with the run; the arena itself is kept.
+  initHazards(world);
 
   for (const player of roster) {
     ensurePlayer(world, player.id);
@@ -575,6 +581,9 @@ export function stepWorld(
 
   stepProjectiles(world, living, simNowMs, dtMs, contacts);
   for (const contact of collectContacts(world, living, simNowMs)) {
+    pushContact(contacts, contact);
+  }
+  for (const contact of stepHazards(world, dtMs)) {
     pushContact(contacts, contact);
   }
 

@@ -26,7 +26,6 @@
 
 | id     | title                                                             | type    | priority | depends_on                  | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | --------------------------- | ----- | ------ |
-| RM-21  | Arenas: Chapel and Frozen Pond with per-run selection             | feature | medium   | —                           | —     | user   |
 | RM-19  | Run history and the end-of-run summary                            | feature | medium   | —                           | —     | user   |
 | RM-7   | Balance and onboarding pass                                       | chore   | medium   | RM-22, RM-5, RM-21, RM-17   | —     | user   |
 | RM-18  | Ping wheel: Help / Here / Danger / Nice                           | feature | low      | —                           | —     | user   |

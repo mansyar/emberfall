@@ -36,6 +36,7 @@ export const welcome: WelcomeMessage = {
   playerId: 'p1',
   roomCode: 'K7QP',
   preset: 'blaze',
+  arenaId: 'campsite',
   roster: [
     { id: 'p1', displayName: 'Ada' },
     { id: 'p2', displayName: 'Bo' },
@@ -90,6 +91,7 @@ export const snapshot: SnapshotMessage = {
   boss: null,
   away: [{ id: 'p9', displayName: 'Away Ada', away: true }],
   preset: 'blaze',
+  arenaId: 'campsite',
 };
 export const shot: ShotMessage = {
   type: 'shot',
@@ -315,6 +317,18 @@ export interface RawSnapshotOptions {
   readonly preset?: 'ember' | 'blaze' | 'inferno';
   readonly presetByte?: number;
   readonly paused?: boolean;
+  readonly arenaByte?: number;
+  /** Raw hazard entries written after the count byte (kind/phase are raw bytes). */
+  readonly hazards?: readonly {
+    readonly kind: number;
+    readonly phase: number;
+    readonly xPx?: number;
+    readonly yPx?: number;
+    readonly radiusPx?: number;
+    readonly phaseRemainingMs?: number;
+  }[];
+  /** Overrides the hazard count byte without writing entries (cap/truncation cases). */
+  readonly hazardCountByte?: number;
 }
 
 /** Builds a one-player snapshot frame whose ranges bypass the encoder. */
@@ -408,6 +422,20 @@ export function rawSnapshotFrame(options: RawSnapshotOptions = {}): Uint8Array {
     options.presetByte ?? (options.preset === 'ember' ? 1 : options.preset === 'inferno' ? 3 : 2),
   );
   writer.u8(options.paused ? 1 : 0); // v14 paused byte
+  writer.u8(options.arenaByte ?? 1); // v16 locked arena byte (1 = campsite)
+  if (options.hazards !== undefined) {
+    writer.u8(options.hazardCountByte ?? options.hazards.length); // v16 hazard count
+    for (const hazard of options.hazards) {
+      writer.u8(hazard.kind);
+      writer.u8(hazard.phase);
+      writer.f32(hazard.xPx ?? 100);
+      writer.f32(hazard.yPx ?? 200);
+      writer.f32(hazard.radiusPx ?? 24);
+      writer.u32(hazard.phaseRemainingMs ?? 1500);
+    }
+  } else {
+    writer.u8(options.hazardCountByte ?? 0); // v16 hazard count
+  }
 
   return writer.frame();
 }
@@ -482,7 +510,8 @@ export function rawEnemyContactFrame(values: {
   readonly radius: number;
   readonly damage: number;
 }): Uint8Array {
-  const body = new Uint8Array(2 + 2 + 4 * 4);
+  // Trailing 4 bytes are the v16 slowMs (0 = no slow).
+  const body = new Uint8Array(2 + 2 + 4 * 4 + 4);
   const view = new DataView(body.buffer);
   view.setUint8(0, PROTOCOL_VERSION);
   view.setUint8(1, MESSAGE_TAG.enemyContact);

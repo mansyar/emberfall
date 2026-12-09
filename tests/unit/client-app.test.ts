@@ -423,7 +423,13 @@ describe('createApp', () => {
     expect(connection.connect).toHaveBeenCalledTimes(1);
 
     connection.handlers?.onOpen();
-    expect(connection.sendJoin).toHaveBeenCalledWith('Runner', 'EMBER', undefined, undefined);
+    expect(connection.sendJoin).toHaveBeenCalledWith(
+      'Runner',
+      'EMBER',
+      undefined,
+      undefined,
+      undefined,
+    );
 
     connection.handlers?.onWelcome(welcome());
     expect(game.args?.playerId).toBe('p1');

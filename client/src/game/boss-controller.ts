@@ -74,6 +74,7 @@ export class BossController {
         message.boss,
         message.serverTimeMs,
         self.nextLocalBossAttackId,
+        self.arenaContent,
       );
       if (synthesized !== null) {
         self.nextLocalBossAttackId -= 1;

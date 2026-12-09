@@ -3,7 +3,7 @@
  * The server still validates sequence and damage; this controller only drives
  * local visuals and reports.
  */
-import { CAMPSITE, enemyByKind, REVIVE, SHADE, WARDEN, weaponByWireId } from '@emberfall/content';
+import { enemyByKind, REVIVE, SHADE, WARDEN, weaponByWireId } from '@emberfall/content';
 import {
   BOSS_STATE,
   type ChainArcMessage,
@@ -76,7 +76,7 @@ export function applyLocalContact(
           { x: self.localState.x, y: self.localState.y },
           { x: self.localState.x + knockbackPx.x, y: self.localState.y + knockbackPx.y },
           PLAYER_RADIUS_PX,
-          CAMPSITE,
+          self.arenaContent,
         );
         self.localState = { ...self.localState, x: pushed.x, y: pushed.y };
       }
@@ -314,7 +314,7 @@ export class CombatController {
     for (const shot of self.projectiles) {
       const environment = projectileEnvironment(
         shot.projectile.weapon,
-        CAMPSITE.obstacles,
+        self.arenaContent.obstacles,
         targets,
       );
       const step = advanceProjectile(shot.projectile, deltaMS, environment);

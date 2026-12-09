@@ -116,6 +116,7 @@ describe('session message handlers', () => {
       roster: [{ id: expect.any(String), displayName: 'Ada', isHost: true }],
       token: expect.stringMatching(/^[0-9a-f]{64}$/),
       preset: 'blaze',
+      arenaId: 'campsite',
     });
     expect(h.sent.some((message) => message.type === 'loadout')).toBe(true);
   });

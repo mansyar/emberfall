@@ -106,6 +106,21 @@ describe('dev edits: spawn and spawnAt', () => {
     }
   });
 
+  it('resolves spawnAt obstacles against the world arena, not the campsite', () => {
+    const context = makeContext([['p1', 'Ada']], 'chapel');
+    const before = enemyIds(context);
+
+    // The east chapel pillar centre (900, 380) is inside a chapel obstacle.
+    expectRejected(executeDevCommand('spawnAt shade 900 380', context), 'invalid_args');
+    expect(enemyIds(context)).toEqual(before);
+
+    // (270, 130) is inside a campsite wall but clear chapel floor.
+    const data = dataOf<SpawnAtData>(executeDevCommand('spawnAt shade 270 130', context));
+    expect(data.x).toBe(270);
+    expect(data.y).toBe(130);
+    expect(context.world.enemies).toHaveLength(before.length + 1);
+  });
+
   it('reports invalid_phase at the enemy cap', () => {
     const context = makeContext();
     dataOf<SpawnData>(executeDevCommand('spawn shade 40', context));
