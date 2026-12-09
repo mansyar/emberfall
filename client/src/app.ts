@@ -14,6 +14,8 @@ import {
   type ArenaId,
   type DifficultyPreset,
   type ErrorMessage,
+  type RecordsBests,
+  type RecordsResponseMessage,
   type RosterEntry,
   type RunRestartedMessage,
   type SnapshotMessage,
@@ -60,7 +62,7 @@ import {
   type HudElements,
 } from './ui/hud';
 import { LobbyForm, type JoinRequest, type LobbyElements } from './ui/lobby';
-import { RecordsPanel } from './ui/records';
+import { computeRecordCallouts, RecordsPanel } from './ui/records';
 import { EscMenu, type EscMenuCallbacks, type EscMenuElements } from './ui/menu';
 import { SettingsPanel } from './ui/settings';
 import type { VictoryElements } from './ui/victory';
@@ -227,6 +229,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
     endedTitle: requireElement<HTMLElement>('#ended-title'),
     endedSummary: requireElement<HTMLElement>('#ended-summary'),
     endedRestart: requireElement<HTMLButtonElement>('#ended-restart'),
+    endedSeed: lookup<HTMLElement>('#ended-seed') ?? undefined,
+    endedCopy: lookup<HTMLButtonElement>('#ended-copy') ?? undefined,
     controlsHint: lookup<HTMLElement>('#hud-controls-hint') ?? undefined,
   });
 
@@ -482,6 +486,27 @@ export function createApp(options: AppOptions = {}): AppHandle {
   let leaving = false;
   let restartInFlight = false;
   let endShown = false;
+  /** Latest server-acked bests; feeds the panel and the summary callouts. */
+  let lastRecordsBests: RecordsBests | null = null;
+  /** Bests as of run start, before this run could join the record. */
+  let runStartBests: RecordsBests | null = null;
+  /** Server-minted id of the run in flight, from snapshots (for callout refinement). */
+  let currentRunId = '';
+  /** Client clock at run start, for the immediate callout duration estimate. */
+  let runStartedAtMs = 0;
+  /** The end state currently showing, so a late records response can refine it. */
+  let endKind: 'victory' | 'defeat' | null = null;
+  /** Summary pieces of the showing end state, kept for callout refinement. */
+  let lastEndSummary: {
+    readonly night: number;
+    readonly kills: number;
+    readonly revives: number;
+    readonly preset: DifficultyPreset | undefined;
+    readonly arena: ArenaId | undefined;
+    readonly embers: number | undefined;
+    readonly seed: string;
+    readonly fireHp: number;
+  } | null = null;
   /** Esc menu intent (solo pause overlay, or co-op menu only). */
   let menuOpen = false;
   /** Latest snapshot `paused` flag: the server froze a solo run. */
@@ -628,7 +653,16 @@ export function createApp(options: AppOptions = {}): AppHandle {
       hud.setEnemyCount(message.enemies.length);
       hud.setKills(localPlayer?.kills ?? 0);
       hud.setEmbers(localPlayer?.embers ?? 0, EMBER.carryCap);
-      applyPhase(clock, message, localPlayer?.kills ?? 0, localPlayer?.revives ?? 0);
+      if (message.runId !== undefined && message.runId !== '') {
+        currentRunId = message.runId;
+      }
+      applyPhase(
+        clock,
+        message,
+        localPlayer?.kills ?? 0,
+        localPlayer?.revives ?? 0,
+        localPlayer?.embers,
+      );
       syncEscMenu();
     },
     onShotEvent: (message) => game?.handleShotEvent(message),
@@ -708,6 +742,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
     onRunRestarted: handleRunRestarted,
     onRecordsResponse: (message) => {
       recordsPanel?.showResponse(message);
+      lastRecordsBests = message.bests;
+      refineEndCallouts(message);
     },
     onRecordsCleared: () => {
       recordsPanel?.showCleared();
@@ -794,25 +830,112 @@ export function createApp(options: AppOptions = {}): AppHandle {
    * the downed card and never offers a way to keep playing; defeat keeps the two
    * existing title variants. Both end states offer restart and lobby buttons.
    */
+  /**
+   * Snapshot the pre-run bests at run start, then fetch fresh bests for the
+   * new run (summary callouts compare against the snapshot, never the fetch).
+   */
+  function captureRunStartBests(): void {
+    runStartBests = lastRecordsBests;
+    runStartedAtMs = performance.now();
+    currentRunId = '';
+    endKind = null;
+    lastEndSummary = null;
+    fetchRecords();
+  }
+
+  function clientDurationS(): number {
+    return runStartedAtMs > 0
+      ? Math.max(0, Math.round((performance.now() - runStartedAtMs) / 1000))
+      : 0;
+  }
+
+  /**
+   * Re-show the showing end state with callouts recomputed from the server
+   * duration of this run's row once the summary-mount fetch lands.
+   */
+  function refineEndCallouts(message: RecordsResponseMessage): void {
+    if (!endShown || endKind === null || lastEndSummary === null) {
+      return;
+    }
+    const row = message.runs.find((run) => run.runId === currentRunId);
+    const callouts = computeRecordCallouts(runStartBests, {
+      outcome: endKind,
+      nightsReached: lastEndSummary.night,
+      durationS: row?.durationS ?? clientDurationS(),
+    });
+    const end = lastEndSummary;
+    if (endKind === 'victory') {
+      victory.show({
+        night: end.night,
+        kills: end.kills,
+        revives: end.revives,
+        preset: end.preset,
+        arena: end.arena,
+        embers: end.embers,
+        callouts,
+        seed: end.seed,
+      });
+    } else {
+      hud.setEnded(true, end.fireHp, {
+        night: end.night,
+        kills: end.kills,
+        revives: end.revives,
+        preset: end.preset,
+        arena: end.arena,
+        embers: end.embers,
+        callouts,
+        seed: end.seed,
+      });
+    }
+  }
+
   function applyPhase(
     clock: { night: number; phase: number; remainingMs: number },
     message: SnapshotMessage,
     kills: number,
     revives: number,
+    embers?: number,
   ): void {
+    const ended = clock.phase === NIGHT_PHASE.victory || clock.phase === NIGHT_PHASE.defeat;
+    const outcome = clock.phase === NIGHT_PHASE.victory ? 'victory' : 'defeat';
+    const callouts = ended
+      ? computeRecordCallouts(runStartBests, {
+          outcome,
+          nightsReached: clock.night,
+          durationS: clientDurationS(),
+        })
+      : [];
     const summary = {
       night: clock.night,
       kills,
       revives,
       preset: message.preset ?? currentPreset,
+      arena: message.arenaId,
+      embers,
+      ...(callouts.length > 0 ? { callouts } : {}),
     };
-    const ended = clock.phase === NIGHT_PHASE.victory || clock.phase === NIGHT_PHASE.defeat;
     if (ended && !endShown) {
       // A fresh end state is a new chance to press Restart; the run's token
       // dies with the run (FR-1, FR-6).
       restartInFlight = false;
       setEndActionsBusy(false);
       clearReconnectToken();
+      // The fetch's rows include this just-recorded run; its response
+      // refines the callouts with the server duration (additive only).
+      fetchRecords();
+    }
+    if (ended) {
+      endKind = outcome;
+      lastEndSummary = {
+        night: clock.night,
+        kills,
+        revives,
+        preset: summary.preset,
+        arena: message.arenaId,
+        embers,
+        seed: message.roomCode,
+        fireHp: message.fireHp,
+      };
     }
     endShown = ended;
 
@@ -828,7 +951,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
     if (clock.phase === NIGHT_PHASE.defeat) {
       dawn.hide();
-      hud.setEnded(true, message.fireHp, summary);
+      hud.setEnded(true, message.fireHp, { ...summary, seed: message.roomCode });
       return;
     }
 
@@ -873,6 +996,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     leaving = false;
     restartInFlight = false;
     endShown = false;
+    captureRunStartBests();
     setEndActionsBusy(false);
     pendingJoin = null;
     playerId = message.playerId;
@@ -1168,6 +1292,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     audio.playCue('progression.night_start');
     restartInFlight = false;
     endShown = false;
+    captureRunStartBests();
     setEndActionsBusy(false);
     hud.setStatus('');
     hud.setEnded(false, PRESETS[currentPreset ?? 'blaze'].fireHp, {

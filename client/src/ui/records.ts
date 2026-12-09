@@ -1,4 +1,4 @@
-import type { RecordsResponseMessage, RecordsRun } from '@emberfall/shared';
+import type { RecordsBests, RecordsResponseMessage, RecordsRun } from '@emberfall/shared';
 
 import { ARENA_LABELS, DIFFICULTY_LABELS } from './lobby';
 
@@ -48,6 +48,40 @@ function formatDurationS(totalSeconds: number): string {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = Math.floor(totalSeconds % 60);
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** The just-finished run as the personal-best comparison sees it. */
+export interface FinishedRunSummary {
+  readonly outcome: 'victory' | 'defeat';
+  readonly nightsReached: number;
+  readonly durationS: number;
+}
+
+/**
+ * Personal-best callouts for the end-of-run summary: compare the finished
+ * run against the bests captured BEFORE it started (a summary-mount fetch
+ * already includes this run). Quiet whenever there is nothing to compare
+ * or nothing new — defeats can earn the best-night line only.
+ */
+export function computeRecordCallouts(
+  prior: RecordsBests | null,
+  finished: FinishedRunSummary,
+): readonly string[] {
+  if (prior === null) {
+    return [];
+  }
+  const callouts: string[] = [];
+  if (finished.nightsReached > prior.bestNight) {
+    callouts.push(`New best night: ${finished.nightsReached}`);
+  }
+  if (finished.outcome === 'victory') {
+    if (prior.fastestVictoryS === null) {
+      callouts.push('First victory!');
+    } else if (finished.durationS < prior.fastestVictoryS) {
+      callouts.push(`Fastest victory: ${formatDurationS(finished.durationS)}`);
+    }
+  }
+  return callouts;
 }
 
 function formatRunDate(endedAtIso: string): string {

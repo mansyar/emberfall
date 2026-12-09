@@ -196,6 +196,7 @@ describe('Hud defeat seed copy', () => {
 
   it('clears the seed line when a summary carries no seed', () => {
     vi.stubGlobal('document', { activeElement: null });
+    vi.stubGlobal('HTMLElement', class {});
     const { hud, endedSeed } = makeHud();
 
     hud.setEnded(true, 0, { night: 4, kills: 9, revives: 1, seed: 'EMBER' });
@@ -205,7 +206,12 @@ describe('Hud defeat seed copy', () => {
   });
 });
 
-function makeVictory(): { overlay: VictoryOverlay; summary: { textContent: string }; copy: FakeHudElement; container: { hidden: boolean } } {
+function makeVictory(): {
+  overlay: VictoryOverlay;
+  summary: { textContent: string };
+  copy: FakeHudElement;
+  container: { hidden: boolean };
+} {
   const container = { hidden: true };
   const summary = { textContent: '' };
   const seed = { textContent: '' };

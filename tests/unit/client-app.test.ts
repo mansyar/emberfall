@@ -108,6 +108,8 @@ class FakeConnection {
   readonly sendPause = vi.fn();
   readonly sendLeave = vi.fn();
   readonly sendDevCommand = vi.fn();
+  readonly sendRecordsRequest = vi.fn();
+  readonly sendClearStats = vi.fn();
 }
 
 /** Fakes implement only the methods `createApp` calls; casts bridge the rest. */
@@ -472,6 +474,7 @@ describe('createApp', () => {
       night: 1,
       kills: 3,
       revives: 1,
+      embers: 1,
       seed: 'EMBER',
     });
   });

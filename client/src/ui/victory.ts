@@ -3,7 +3,7 @@
  * and the room code as the shareable seed. Copy confirms visibly and falls back
  * to a selectable line when the clipboard is unavailable.
  */
-import type { DifficultyPreset } from '@emberfall/shared';
+import type { ArenaId, DifficultyPreset } from '@emberfall/shared';
 
 import { formatSummary } from './hud';
 
@@ -21,6 +21,12 @@ export interface VictorySummary {
   readonly seed: string;
   /** Locked difficulty preset, shown in the victory summary when known. */
   readonly preset?: DifficultyPreset;
+  /** Locked arena, shown in the victory summary when known. */
+  readonly arena?: ArenaId;
+  /** The local player's carried ember count, when the snapshot carries it. */
+  readonly embers?: number;
+  /** Personal-best callout lines (FR-8), when the finished run set a record. */
+  readonly callouts?: readonly string[];
 }
 
 export class VictoryOverlay {
@@ -35,7 +41,7 @@ export class VictoryOverlay {
   show(summary: VictorySummary): void {
     // Snapshots arrive 20×/s; only re-render when the summary changes so the
     // `Copied` confirmation is not wiped immediately.
-    const signature = `${summary.night}:${summary.kills}:${summary.revives}:${summary.seed}:${summary.preset ?? ''}`;
+    const signature = `${summary.night}:${summary.kills}:${summary.revives}:${summary.seed}:${summary.preset ?? ''}:${summary.arena ?? ''}:${summary.embers ?? ''}:${(summary.callouts ?? []).join('|')}`;
     if (!this.elements.container.hidden && signature === this.signature) {
       return;
     }

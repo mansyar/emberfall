@@ -4,7 +4,12 @@
  * only when its visible state changes.
  */
 import { PISTOL, REVIVE, STOKE, weaponById } from '@emberfall/content';
-import { MAX_PLAYERS, type DifficultyPreset, type SnapshotBoss } from '@emberfall/shared';
+import {
+  MAX_PLAYERS,
+  type ArenaId,
+  type DifficultyPreset,
+  type SnapshotBoss,
+} from '@emberfall/shared';
 
 import { bossHudModel } from '../game/boss';
 import { playerColor } from '../game/player-color';
@@ -14,6 +19,7 @@ import {
   healBindings,
   type KeyBindings,
 } from '../settings/settings';
+import { ARENA_LABELS } from './lobby';
 import { formatClock, tagModifier, tagName } from './tags';
 
 export interface HudRosterEntry {
@@ -135,6 +141,9 @@ export interface HudElements {
   readonly endedTitle: HTMLElement;
   readonly endedSummary: HTMLElement;
   readonly endedRestart: HTMLButtonElement;
+  /** Defeat seed line and copy button; absent in older fixtures (no-op then). */
+  readonly endedSeed?: HTMLElement;
+  readonly endedCopy?: HTMLButtonElement;
   /** Controls hint line; absent in older fixtures (the static text then stays). */
   readonly controlsHint?: HTMLElement;
 }
@@ -168,6 +177,14 @@ export interface RunSummary {
   readonly revives: number;
   /** Locked difficulty preset; shown in the end-of-run summary when known. */
   readonly preset?: DifficultyPreset;
+  /** Locked arena; shown in the end-of-run summary when known. */
+  readonly arena?: ArenaId;
+  /** The local player's carried ember count, when the snapshot carries it. */
+  readonly embers?: number;
+  /** Personal-best callout lines (FR-8), when the finished run set a record. */
+  readonly callouts?: readonly string[];
+  /** Shareable seed (the room code); the defeat panel offers copy when present. */
+  readonly seed?: string;
 }
 
 /** Player-facing preset name (GDD §14.3), capitalized for HUD/summary lines. */
@@ -296,7 +313,11 @@ export function formatRevivePrompt(
 
 export function formatSummary(summary: RunSummary): string {
   const preset = summary.preset === undefined ? '' : ` · ${formatPresetName(summary.preset)}`;
-  return `Nights ${summary.night} · Kills ${summary.kills} · Revives ${summary.revives}${preset}`;
+  const arena =
+    summary.arena === undefined ? '' : ` · ${ARENA_LABELS[summary.arena] ?? summary.arena}`;
+  const embers = summary.embers === undefined ? '' : ` · Embers ${summary.embers}`;
+  const callouts = (summary.callouts ?? []).map((line) => `\n${line}`).join('');
+  return `Nights ${summary.night} · Kills ${summary.kills} · Revives ${summary.revives}${preset}${arena}${embers}${callouts}`;
 }
 
 export interface FlareResult {
@@ -347,6 +368,51 @@ export class Hud {
 
   constructor(elements: HudElements) {
     this.elements = elements;
+    elements.endedCopy?.addEventListener('click', this.handleEndedCopy);
+  }
+
+  /** Defeat seed copy, mirroring the victory overlay's clipboard pattern. */
+  private readonly handleEndedCopy = (): void => {
+    const copy = this.elements.endedCopy;
+    if (copy === undefined) {
+      return;
+    }
+    const seed = this.elements.endedSeed?.textContent ?? '';
+    if (typeof navigator === 'undefined' || navigator.clipboard === undefined) {
+      this.selectEndedSeed();
+      copy.textContent = 'Press Ctrl+C';
+      return;
+    }
+    navigator.clipboard.writeText(seed).then(
+      () => {
+        copy.textContent = 'Copied';
+      },
+      (error: unknown) => {
+        console.warn('Clipboard write failed; selecting the seed instead', error);
+        this.selectEndedSeed();
+        copy.textContent = 'Press Ctrl+C';
+      },
+    );
+  };
+
+  /** The fallback: a real text selection the player can copy by hand. */
+  private selectEndedSeed(): void {
+    const seedElement = this.elements.endedSeed;
+    if (
+      seedElement === undefined ||
+      typeof document === 'undefined' ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+    const range = document.createRange?.();
+    const selection = window.getSelection?.();
+    if (range === undefined || selection === null || selection === undefined) {
+      return;
+    }
+    range.selectNodeContents(seedElement);
+    selection.removeAllRanges();
+    selection.addRange(range);
   }
 
   /** Returns focus to wherever it was before the defeat card took it. */
@@ -588,6 +654,14 @@ export class Hud {
     this.elements.ended.hidden = !ended;
     if (summary !== undefined) {
       this.elements.endedSummary.textContent = formatSummary(summary);
+    }
+    if (
+      summary !== undefined &&
+      this.elements.endedSeed !== undefined &&
+      this.elements.endedCopy !== undefined
+    ) {
+      this.elements.endedSeed.textContent = summary.seed ?? '';
+      this.elements.endedCopy.textContent = 'Copy seed';
     }
     this.elements.endedSummary.hidden = !ended;
     if (!ended) {
