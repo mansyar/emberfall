@@ -21,7 +21,6 @@
 
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
-| RM-31  | Test speed and flake hardening: bounded vitest workers, fast verify, parallel-safe smoke | chore   | high   | -                           | -                                   | user   |
 
 ## Later
 

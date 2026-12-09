@@ -17,10 +17,12 @@ import {
   asError,
   asSnapshot,
   asWelcome,
-  delay,
   startServer,
   type RunningServer,
 } from './helpers.ts';
+
+/** Grace is 1000 ms of sim time; give a starved tick loop room to advance it. */
+const POST_GRACE_TIMEOUT_MS = 12_000;
 
 let harness: RunningServer;
 const clients: TestClient[] = [];
@@ -238,7 +240,7 @@ describe('restarting a finished run (FR-6, FR-7, AC-6, AC-7)', () => {
     expect(playerIn(next, ada.welcome.playerId)?.downed).toBe(false);
     await expect(ada.client.waitForType('error', 300)).rejects.toThrow();
     await expect(ada.client.waitForType('runRestarted', 300)).rejects.toThrow();
-  }, 10_000);
+  });
 });
 
 describe('restart stale-report grace (FR-7, FR-10, NFR-5)', () => {
@@ -272,17 +274,28 @@ describe('restart stale-report grace (FR-7, FR-10, NFR-5)', () => {
     expect(playerIn(afterStale, adaId)?.downed).toBe(false);
     expect(playerIn(afterStale, adaId)?.hp).toBe(BASE_MAX_HP);
 
-    // Once the grace has passed, a down report arms bleedout normally.
-    await delay(1200);
-    reportState(ada.client, adaId, { x: 322, y: 240, hp: 0, downed: true });
-    const afterGrace = await snapshotWhere(
-      ada.client,
-      (snapshot) => playerIn(snapshot, adaId)?.x === 322,
-    );
+    // The grace is measured on the server's sim clock, which lags wall time when
+    // the tick loop is starved. Re-report until the downed flag actually flips:
+    // a report absorbed during grace has no later effect, so only a fresh report
+    // after the grace can arm bleedout.
+    const graceDeadlineMs = Date.now() + POST_GRACE_TIMEOUT_MS;
+    let afterGrace: SnapshotMessage | undefined;
+    while (afterGrace === undefined) {
+      reportState(ada.client, adaId, { x: 322, y: 240, hp: 0, downed: true });
+      const candidate = await snapshotWhere(
+        ada.client,
+        (snapshot) => playerIn(snapshot, adaId)?.x === 322,
+      );
+      if (playerIn(candidate, adaId)?.downed === true) {
+        afterGrace = candidate;
+      } else if (Date.now() >= graceDeadlineMs) {
+        throw new Error(`The downed flag never flipped within ${POST_GRACE_TIMEOUT_MS} ms`);
+      }
+    }
     expect(playerIn(afterGrace, adaId)?.downed).toBe(true);
     expect(playerIn(afterGrace, adaId)?.bleedoutMs).toBeGreaterThan(0);
     expect(playerIn(afterGrace, boId)?.downed).toBe(false);
-  }, 10_000);
+  });
 });
 
 describe('leaving the room (FR-8, AC-8)', () => {

@@ -1,21 +1,203 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 /**
  * Starts the built image, runs the browser E2E suite against it, and cleans up.
  * The container enables `DEV_TOOLS` so the dev-console spec can drive the real
  * text channel; the smoke spec keeps using the normal `?debug=1` surface.
  */
-const IMAGE = 'emberfall:test';
 const SPEC_GLOB = 'tests/e2e/*.spec.ts';
+const DOCKERFILE = new URL('../../Dockerfile', import.meta.url);
+const DOCKER_REMEDY = 'Install and start Docker, or set E2E_BASE_URL to an external runner URL.';
+const LARGE_MAX_BUFFER = 64 * 1024 * 1024;
 const container = `emberfall-e2e-${process.pid}`;
 let started = false;
 
-function docker(args: string[]): string {
-  const result = spawnSync('docker', args, { encoding: 'utf8' });
+export interface ImageIdentity {
+  tag: string;
+  head: string;
+  dockerfileHash: string;
+  treeHash: string;
+  worktreeHash: string;
+  worktree: string;
+}
+
+/** An untracked non-ignored file: path relative to the repo root plus raw bytes. */
+export interface UntrackedFile {
+  path: string;
+  contents: Buffer;
+}
+
+function hash12(value: string | Buffer): string {
+  return createHash('sha256').update(value).digest('hex').slice(0, 12);
+}
+
+/**
+ * Hashes tracked changes (`git diff HEAD`) plus the normalized path and raw
+ * bytes of every untracked non-ignored file. Pure: identical inputs always
+ * produce the same hash, and a clean tree produces the constant empty-state
+ * hash. Exported so evidence can prove that without Docker.
+ */
+export function deriveTreeHash(diff: string, untracked: ReadonlyArray<UntrackedFile>): string {
+  const hash = createHash('sha256');
+  hash.update(`diff\0${diff.length}\0${diff}`);
+  const entries = untracked
+    .map((file) => ({ path: file.path.replace(/\\/g, '/'), contents: file.contents }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+  for (const entry of entries) {
+    hash.update(`path\0${entry.path.length}\0${entry.path}`);
+    hash.update(`bytes\0${entry.contents.length}\0`);
+    hash.update(entry.contents);
+  }
+  return hash.digest('hex').slice(0, 12);
+}
+
+/**
+ * Pure derivation: the same worktree, HEAD, Dockerfile and working-tree state
+ * produce the same tag, while a change in any of them — including an
+ * uncommitted edit or a new untracked file — produces a different one.
+ * Exported so evidence can prove that without Docker.
+ */
+export function deriveImageIdentity(
+  worktree: string,
+  head: string,
+  dockerfile: string,
+  treeHash: string,
+): ImageIdentity {
+  const normalizedWorktree = worktree.replace(/\\/g, '/');
+  const worktreeHash = hash12(normalizedWorktree);
+  const dockerfileHash = hash12(dockerfile);
+  return {
+    tag: `emberfall:e2e-${worktreeHash}-${head.slice(0, 7)}-${dockerfileHash}-${treeHash}`,
+    head,
+    dockerfileHash,
+    treeHash,
+    worktreeHash,
+    worktree: normalizedWorktree,
+  };
+}
+
+function runChecked(command: string, args: string[], maxBuffer = LARGE_MAX_BUFFER): string {
+  const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer });
+  if (result.error) {
+    throw new Error(`${command} ${args.join(' ')} failed: ${result.error.message}`);
+  }
   if (result.status !== 0) {
-    throw new Error(`docker ${args.join(' ')} failed:\n${result.stderr || result.stdout}`);
+    throw new Error(`${command} ${args.join(' ')} failed:\n${result.stderr || result.stdout}`);
   }
   return result.stdout.trim();
+}
+
+function docker(args: string[]): string {
+  return runChecked('docker', args);
+}
+
+/**
+ * Live working-tree state: `git diff HEAD` covers tracked staged+unstaged
+ * changes, and untracked non-ignored files are hashed by relative path and raw
+ * bytes. `.conductor/` is gitignored, so probe artifacts never affect it.
+ */
+export function currentTreeHash(): string {
+  const worktree = runChecked('git', ['rev-parse', '--show-toplevel']);
+  const diff = runChecked('git', ['diff', 'HEAD']);
+  // `-z` keeps non-ASCII/special filenames raw instead of C-style quoted, and
+  // the output is consumed untrimmed so leading/trailing-space names survive.
+  const listing = spawnSync(
+    'git',
+    ['ls-files', '--others', '--exclude-standard', '--full-name', '-z'],
+    { cwd: worktree, encoding: 'utf8', maxBuffer: LARGE_MAX_BUFFER },
+  );
+  if (listing.error) {
+    throw new Error(`git ls-files failed: ${listing.error.message}`);
+  }
+  if (listing.status !== 0) {
+    throw new Error(`git ls-files failed:\n${listing.stderr || listing.stdout}`);
+  }
+  const untracked: UntrackedFile[] = (listing.stdout ?? '')
+    .split('\0')
+    .filter((path) => path.length > 0)
+    .map((path) => ({ path, contents: readFileSync(resolve(worktree, path)) }));
+  return deriveTreeHash(diff, untracked);
+}
+
+function currentImageIdentity(): ImageIdentity {
+  return deriveImageIdentity(
+    runChecked('git', ['rev-parse', '--show-toplevel']),
+    runChecked('git', ['rev-parse', 'HEAD']),
+    readFileSync(DOCKERFILE, 'utf8'),
+    currentTreeHash(),
+  );
+}
+
+/** Fail before any Playwright work when Docker cannot serve the smoke run. */
+function ensureDocker(): void {
+  const probe = spawnSync('docker', ['--version'], { encoding: 'utf8' });
+  if (probe.error) {
+    const code = 'code' in probe.error ? probe.error.code : undefined;
+    const reason = code === 'ENOENT' ? 'Docker CLI not found' : probe.error.message;
+    throw new Error(
+      `Docker is required for the local E2E smoke runner: ${reason}. ${DOCKER_REMEDY}`,
+    );
+  }
+  if (probe.status !== 0) {
+    throw new Error(
+      `Docker is required for the local E2E smoke runner; docker --version exited ` +
+        `${probe.status}: ${(probe.stderr || probe.stdout).trim()}. ${DOCKER_REMEDY}`,
+    );
+  }
+  const daemon = spawnSync('docker', ['info', '--format', '{{.ServerVersion}}'], {
+    encoding: 'utf8',
+  });
+  if (daemon.error || daemon.status !== 0) {
+    const reason = daemon.error?.message ?? (daemon.stderr || daemon.stdout).trim();
+    throw new Error(
+      `Docker is required for the local E2E smoke runner; daemon unavailable: ` +
+        `${reason}. ${DOCKER_REMEDY}`,
+    );
+  }
+}
+
+function imageExists(tag: string): boolean {
+  const result = spawnSync('docker', ['image', 'inspect', tag, '--format', '{{.Id}}'], {
+    encoding: 'utf8',
+  });
+  return result.status === 0;
+}
+
+/** Build-if-stale: the tag embeds HEAD, Dockerfile and working-tree hashes. */
+function buildImage(identity: ImageIdentity): void {
+  console.log(`building ${identity.tag} ...`);
+  const result = spawnSync(
+    'docker',
+    [
+      'build',
+      '--tag',
+      identity.tag,
+      '--label',
+      `org.emberfall.head=${identity.head}`,
+      '--label',
+      `org.emberfall.dockerfile=${identity.dockerfileHash}`,
+      '--label',
+      `org.emberfall.worktree=${identity.worktreeHash}`,
+      '--file',
+      'Dockerfile',
+      '.',
+    ],
+    { encoding: 'utf8', maxBuffer: LARGE_MAX_BUFFER },
+  );
+  if (result.error) {
+    throw new Error(`docker build for ${identity.tag} failed: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(
+      `docker build failed for ${identity.tag} (exit ${result.status}):\n` +
+        `${(result.stderr || result.stdout || 'no output').trim()}`,
+    );
+  }
+  process.stdout.write(result.stdout ?? '');
+  process.stderr.write(result.stderr ?? '');
 }
 
 function cleanup(): void {
@@ -23,8 +205,6 @@ function cleanup(): void {
   started = false;
   spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
 }
-
-process.on('exit', cleanup);
 
 async function waitForHealth(baseUrl: string): Promise<void> {
   const deadline = Date.now() + 20_000;
@@ -80,14 +260,33 @@ async function runPlaywright(baseUrl: string): Promise<number> {
 
 async function main(): Promise<number> {
   // An external runner owns its environment; it must start its server with
-  // DEV_TOOLS=1 for the dev-console spec to pass.
+  // DEV_TOOLS=1 for the dev-console spec to pass. No Docker calls here.
   const external = process.env.E2E_BASE_URL;
   if (external) {
     return runPlaywright(external);
   }
 
-  docker(['image', 'inspect', IMAGE, '--format', '{{.Id}}']);
-  docker(['run', '-d', '--rm', '--name', container, '-e', 'DEV_TOOLS=1', '-p', '0:3000', IMAGE]);
+  ensureDocker();
+  const identity = currentImageIdentity();
+  console.log(`E2E image: ${identity.tag}`);
+  if (imageExists(identity.tag)) {
+    console.log(`reusing existing image ${identity.tag}`);
+  } else {
+    buildImage(identity);
+  }
+
+  docker([
+    'run',
+    '-d',
+    '--rm',
+    '--name',
+    container,
+    '-e',
+    'DEV_TOOLS=1',
+    '-p',
+    '0:3000',
+    identity.tag,
+  ]);
   started = true;
 
   const published = docker(['port', container, '3000']);
@@ -104,11 +303,14 @@ async function main(): Promise<number> {
   }
 }
 
-try {
-  process.exitCode = await main();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-} finally {
-  cleanup();
+if (import.meta.main) {
+  process.on('exit', cleanup);
+  try {
+    process.exitCode = await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  } finally {
+    cleanup();
+  }
 }
