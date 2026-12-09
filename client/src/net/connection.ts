@@ -381,6 +381,13 @@ export class GameConnection {
       case 'pause':
         // Client-only intent; a server frame of this type is ignored.
         return;
+      case 'recordsRequest':
+      case 'recordsResponse':
+      case 'clearStats':
+      case 'recordsCleared':
+        // Run-history records (v18): the lobby wiring lands in Phase 4;
+        // until then these frames are accepted and ignored.
+        return;
       default: {
         const unhandled: never = message;
         throw new Error(`Unhandled server message: ${String(unhandled)}`);

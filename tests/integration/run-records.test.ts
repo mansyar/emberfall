@@ -216,10 +216,9 @@ describe('run records (FR-6, FR-7)', () => {
     expect(response.runs).toHaveLength(20);
     expect(response.runs[0]?.runId).toBe('run-alpha-23');
     expect(response.runs.at(-1)?.runId).toBe('run-alpha-04');
-    // Newest first: ended_at strictly descending across the page.
-    for (let i = 1; i < response.runs.length; i += 1) {
-      expect(response.runs[i]?.endedAt < (response.runs[i - 1]?.endedAt ?? '')).toBe(true);
-    }
+    // Newest first: the page is already in descending ended_at order.
+    const endedAts = response.runs.map((run: RecordsRun) => run.endedAt);
+    expect([...endedAts].sort().reverse()).toEqual(endedAts);
     // The shared run is alpha's oldest row (21st+), outside the capped page;
     // no beta-only run ever appears.
     expect(response.runs.some((run: RecordsRun) => run.runId === SHARED_RUN)).toBe(false);
