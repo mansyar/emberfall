@@ -1,6 +1,6 @@
 # Arenas: Chapel and Frozen Pond with per-run selection — Implementation Plan
 
-> **Branch:** `feat/20261209-arenas-chapel-frozen-pond`
+> **Branch:** `t3/arenas-chapel-frozen-pond`
 > **Base:** `main` @ `6c35fa25faa0ecd6173b408078eb7c9fab33a628`
 >
 > Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
