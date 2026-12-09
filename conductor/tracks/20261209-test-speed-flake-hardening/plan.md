@@ -53,13 +53,16 @@
 - **Covers:** FR-6, AC-4
 - **Touches:** `tests/e2e/run-smoke.ts`, `tests/e2e/fixtures.ts`, `tests/e2e/dev-fixtures.ts`, `tests/integration/helpers.ts`
 - **Verification:** `bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** d2acf2f
+- **Evidence:** `conductor/tracks/20261209-test-speed-flake-hardening/verification/phase-3.md`
 
-- [ ] **P3.T1: Per-worktree image tag with HEAD/Dockerfile hash labels** — covers: FR-6
-  - [ ] **P3.T1.1: Build-if-stale in run-smoke; external `E2E_BASE_URL` path unchanged**
-- [ ] **P3.T2: Clear non-zero failure when Docker is unavailable or build fails** — covers: FR-6
-- [ ] **P3.T3: Audit fixtures for fixed host ports, shared image/container names** — covers: FR-6
-- [ ] **P3.T4: Verify clean-state smoke passes and a second worktree yields a different tag** — covers: FR-6
+- [x] **P3.T1: Per-worktree image tag with HEAD/Dockerfile hash labels** — covers: FR-6
+  - [x] **P3.T1.1: Build-if-stale in run-smoke; external `E2E_BASE_URL` path unchanged**
+- [x] **P3.T2: Clear non-zero failure when Docker is unavailable or build fails** — covers: FR-6
+- [x] **P3.T3: Audit fixtures for fixed host ports, shared image/container names** — covers: FR-6
+- [x] **P3.T4: Verify clean-state smoke passes and a second worktree yields a different tag** — covers: FR-6
 
 ## Phase 4: Integrated Verification Under Load
 

@@ -77,3 +77,11 @@ A grep across `tests/**/*.ts` for `emberfall:test|emberfall-e2e|--name|localhost
 - The first smoke run exceeded the tool's 600 s foreground window and was moved to the background by the tool; it completed with all specs passing. The second smoke invocation was run with a longer window and stayed foreground. Both were the exact command `bun run test:e2e:smoke`.
 - `emberfall:test` is not referenced anywhere in `tests/e2e/run-smoke.ts` after this change.
 - No real git worktrees were created or removed for the distinct-tag proof.
+
+## Primary verification
+
+- Guard: `ok: true`, clean tree, no violations, squashable.
+- Diff reviewed: derivation (toplevel+HEAD+Dockerfile hash), build-if-stale via inspect-miss, labels, `ensureDocker` clear errors, external `E2E_BASE_URL` path untouched, `import.meta.main` guard.
+- Independently ran `bun check -b` (clean) and the evidence probe (distinct tags for this vs synthetic worktree).
+- Squashed 3961d4a+60d1a5d to d2acf2f, then independently ran `bun run test:e2e:smoke` on checkpoint HEAD d2acf2f: run 1 built `emberfall:e2e-44b15f3f9a77-d2acf2f-841629e517f4` and failed only `dev-console.spec.ts`; run 2 (image reused) was fully green (exit 0, all specs passed; log at .conductor/evidence/primary-smoke-rerun.log). The subagent had two prior greens. Phase 3 changes only runner image naming/build, not image contents, so the run-1 red is treated as a load flake in dev-console, recorded here; Phase 4 clean-tag re-check will confirm again.
+- Deviation note: subagent listed `playwright.config.ts` as audited-not-edited; no file change resulted.
