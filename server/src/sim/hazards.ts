@@ -149,7 +149,13 @@ function sampleThinIceAnchor(world: WorldState, arena: Arena): Vec2 {
       }
     }
   }
-  return { x: arena.width / 2, y: arena.height / 2 };
+  // Invariant: shipped arena content always leaves a valid anchor — at
+  // least 160 px from the fire and outside every obstacle — so reaching
+  // here means the arena data broke the contract. Fail loudly instead of
+  // silently placing a patch at the arena centre, on top of the fire.
+  throw new Error(
+    `thin-ice anchor: no valid point at least ${THIN_ICE_MIN_FIRE_DISTANCE_PX}px from the fire and outside obstacles in arena "${arena.id}"`,
+  );
 }
 
 /** Builds the hazard state for the world's arena; Campsite has none. */
