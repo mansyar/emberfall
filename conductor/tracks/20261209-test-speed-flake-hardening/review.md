@@ -3,7 +3,7 @@
 - **Track:** `20261209-test-speed-flake-hardening`
 - **Type:** `chore`
 - **Branch:** `t3/test-speed-flake-hardening`
-- **Range:** `4bd82c4092b87aa39f429ee17d1fd040a46fd62a..83aa094`
+- **Range:** `4bd82c4092b87aa39f429ee17d1fd040a46fd62a..035702b` (round 2; trivial fast-path fix `d107f03` after)
 - **Date:** `2026-12-09`
 - **Verdict:** `PASS WITH FINDINGS`
 
@@ -35,7 +35,7 @@ Checks reused from integrated verification at `53e9a52` (zero non-conductor code
 | FR-3 | P1.T4 | `tests/integration/restart-leave.test.ts:281-297`, integrated.md 10× loop | covered |
 | FR-4 | P2.T1, P2.T2 | `package.json`, phase-2.md | covered |
 | FR-5 | P2.T3, P2.T5 | `conductor/workflow.md`, `ci.yml` audit | covered |
-| FR-6 | P3.T1, P3.T2, P3.T4 | `tests/e2e/run-smoke.ts`, phase-3.md, integrated.md | partial — F1 (dirty tree), F3 (failure branches unexecuted); AC-4 as written covered |
+| FR-6 | P3.T1, P3.T2, P3.T4, R1.T1, R1.T3, R1.T4 | `tests/e2e/run-smoke.ts`, phase-3.md, phase-R1.md, integrated.md | covered (upgraded from partial in round 2 after F1/F3 fixes) |
 | FR-7 | P2.T4 | `conductor/workflow.md` registry + protocol | covered |
 | NFR-1 | P1.T4, P3.T1 | diff confined to 4 test-infra files; assertions unchanged | covered |
 | NFR-2 | P1.T2, P3.T1, P3.T3 | gauntlet, ephemeral ports, per-worktree tags | covered |
@@ -120,10 +120,39 @@ All four phases verified with checkpoints and evidence; every task accounted for
 
 ## Doc sync
 
-`pending` — pre-review sync done (`83aa094`, tech-stack test-runner note). Post-review sync runs after Phase R1 + re-review.
+`updated` — pre-review sync `83aa094`; post-review sync in this commit (tech-stack note now covers the catch-all `package` project and the working-tree hash in the smoke tag).
+
+## Round 2
+
+Delta re-review (`d1ead0e..dca9b45`, new reviewer session; primary's chain on `dca9b45` reused: verify + integration + smoke exit 0, fresh-tag build `emberfall:e2e-44b15f3f9a77-dca9b45-841629e517f4-3ebcced4d909`, 22/22):
+
+- **F1 fixed** — tree hash covers `git diff HEAD` (staged+unstaged; binary edits change the diff's index-hash line) plus untracked bytes; clean constant `3ebcced4d909` verified by probe and by the primary tag.
+- **F2 fixed** — catch-all `package` project; probe ran under it; unit/full counts unchanged (95/116).
+- **F3 fixed** — three live runs exit 1 with remedy/actionable text (ENOENT shim, `DOCKER_HOST` dead endpoint, broken-Dockerfile build).
+- **F4 fixed** — error-first, 64 MiB capture, single failure report (F3 build run shows one error block).
+- **F5 fixed** — label carries `worktreeHash` only.
+- **FR-6 upgraded partial → covered.** All other requirements unchanged.
+
+New findings from the delta (both Low, FR-6):
+
+- **N1 — `git ls-files` without `-z` C-quotes special filenames** (`tests/e2e/run-smoke.ts:105-109` at review time). Non-ASCII untracked filename → quoted pseudo-path → ENOENT crash with raw error. Fail-closed. Fix: `-z`, split on `\0`, untrimmed capture.
+- **N2 — successful build stderr dropped** (`run-smoke.ts:187`). Only stdout written on success. Fix: also write stderr on the success path.
+
+Verdict round 2: **PASS WITH FINDINGS** (0 Critical, 0 High, 0 Medium, 2 Low).
+
+## Fix rounds
+
+### Round 1 — Phase R1 (checkpoint `dca9b45`, evidence `verification/phase-R1.md`)
+
+F1–F5 fixed via delegated Phase R1 (squashed `dca9b45`); primary independently re-ran `verify && test:integration && test:e2e:smoke` green on the checkpoint.
+
+### Round 2 — trivial fast path (primary, commit `d107f03`)
+
+N1 fixed (`-z` listing, untrimmed) with live probe evidence (`.conductor/evidence/probe-n1-nonascii.ts`: non-ASCII untracked file changed the hash without throwing; removal restored the prior hash). N2 fixed (success-path stderr written). Verification: `bun run verify` exit 0; `bun run test:e2e:smoke` exit 0 on `d107f03` (log `.conductor/evidence/primary-smoke-r2.log`). Integration suites not re-run — the touched file is only loaded by the smoke runner.
 
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 3 | 2 | 0 |
+| 2 | PASS WITH FINDINGS | 0 | 0 | 0 | 2 | 5 (F1–F5; N1–N2 via fast path `d107f03`) |
