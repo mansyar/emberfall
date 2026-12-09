@@ -48,6 +48,10 @@ NFR-3 (close #18 from the PR): to be honoured in the PR body (`Closes #18`); the
 - Boss root-cause scope (F1): proven for the local stale-image reproduction only; CI builds the image from the checkout so `decodeHitResult`'s retry path is inert there, making the PR's CI docker-smoke run the AC-3/AC-4 confirmation gate.
 - No other deviations. No production code changed anywhere in the track diff.
 
+## Addendum — post-review merge of origin/main
+
+After review (fix round 1: `65b7b04`, `890e28e`, `0120751`), `origin/main` had advanced 24 commits (settings-presets track; checkout protocol now v14). Merged in `7d02be8`; conflicts only in `conductor/roadmap.md`/`tracks.md`, resolved by union. `tests/e2e/boss.spec.ts` auto-merged — diff vs `origin/main` is exactly the `decodeHitResult` helper. Post-merge primary verification: `bun run verify` green; `bun run test:e2e -- tests/e2e/reconnect.spec.ts` green (5.6 s) against a fresh merged-checkout server on :3000 (an initial red was a stale pre-merge v12 local server, killed and restarted). The F1 CI gate is unchanged: boss + smoke green on the checkout-built CI image confirms AC-3/AC-4 in CI.
+
 ## Review-fix round 1 (F1–F4)
 
 - F2: `tests/e2e/reconnect.spec.ts` now gives the `localPlayerId` poll, `#disconnect` visibility and `opened() > 1` poll explicit `{ timeout: REJOIN_TIMEOUT_MS }` budgets. F3: `sever()` captures then clears `active.page` before awaiting close. Code commit `65b7b04`.
