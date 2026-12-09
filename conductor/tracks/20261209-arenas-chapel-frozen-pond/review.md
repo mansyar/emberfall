@@ -5,7 +5,7 @@
 - **Branch:** `t3/arenas-chapel-frozen-pond`
 - **Range:** `6c35fa25faa0ecd6173b408078eb7c9fab33a628..e62de86` (HEAD; range-top state commit `e62de86` carries only plan/metadata/evidence, last code checkpoint `6fe7830`)
 - **Date:** `2026-12-10`
-- **Verdict:** `BLOCK`
+- **Verdict:** `APPROVED`
 
 ## Summary
 
@@ -30,7 +30,7 @@ Primary-run at HEAD `e62de86` (checkpoints through `6fe7830`):
 | integration | `bun run test:integration` (174) | pass | `verification/phase-4.md` |
 | e2e | `bun run test:e2e` | pass with noted load flakes (26/28 full; 2 targeted reruns pass) | `verification/phase-4.md` |
 | smoke | `bun run smoke` | pass | `verification/phase-4.md` |
-| coverage | `bun run test:coverage` | **FAIL — branches 79.62% < 80%** (all 1714 tests pass) | F6 below |
+| coverage | `bun run test:coverage` | pass — **branches 81.08%** (2388/2945; 1734 tests) after R1 (round 1: 79.62% FAIL, F6) | `verification/review-r1.md` |
 
 ## Requirements
 
@@ -131,7 +131,18 @@ bytes, thin-ice grid fallback per F5, room arena throw, arena-defaulting helpers
 `bun run test:coverage` passes with buffer (≥80% branches). No threshold changes, no coverage
 suppression comments.
 
+## Round 2 (delta re-review, `37f080a..44e74f1`): APPROVED
+
+Review-fix round R1 resolved F1–F6 (`verification/review-r1.md`): debris anchors offset
+36px off pillar centres onto reachable floor with a rewritten reachable-placement AC-4 test
+(F1); sentinel hazard contacts resolve by plain centre distance on the client (F2); unchanged
+hazard telegraphs skip redraw (F3); dev-console `spawnAt` resolves the room arena (F4);
+thin-ice fallback throws on invariant violation with a stub-RNG grid test (F5); branch
+coverage restored to 81.08% by tests only, no threshold/config changes (F6). Primary-run at
+code-identical HEAD: coverage PASS, `verify` PASS, integration 177 PASS, arenas e2e 3/3 PASS.
+No new findings in the delta.
+
 ## Debt
 
-None recorded. F1–F6 are addressed by review-fix round R1 before re-review; if any fix proves
-out of scope for R1 it converts to a GitHub issue with a pointer here.
+None recorded. F1–F6 were resolved in review-fix round R1 (see Round 2 above); nothing was
+deferred to follow-up issues.
