@@ -54,9 +54,12 @@
 - **Covers:** AC-5, AC-6
 - **Touches:** `tests/e2e/**`
 - **Verification:** `bun run test:e2e` (new host specs) + `bun run test:e2e:smoke` + `bun run test:integration` + `bun run smoke`; coverage gate at integrated
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** cc7dee0
+- **Evidence:** conductor/tracks/20261209-host-migration/verification/phase-3.md
 
-- [ ] **P3.T1: E2E host promotion spec** — covers: AC-5
+- [x] **P3.T1: E2E host promotion spec** — covers: AC-5
   - Two clients: host leaves → survivor observes badge move + toast; late joiner observes correct host from snapshots.
-- [ ] **P3.T2: Integrated verification evidence** — covers: AC-6
+- [x] **P3.T2: Integrated verification evidence** — covers: AC-6
   - Run the integrated layering (integration + coverage + e2e affected specs + smoke), record evidence under `verification/`.
