@@ -412,6 +412,11 @@ describe('createApp', () => {
     expect(globalThis.document).toBeUndefined();
   });
 
+  it('connects at startup so lobby records fetches can send before joining', () => {
+    const fixture = createFixture();
+    expect(fixture.connection.connect).toHaveBeenCalledTimes(1);
+  });
+
   it('joins, sends the pending join on open, and arms timers on welcome', () => {
     const fixture = createFixture();
     const { app, host, connection, views, game, audio } = fixture;
@@ -422,7 +427,9 @@ describe('createApp', () => {
 
     app.join({ displayName: 'Runner', roomCode: 'EMBER' });
     expect(views.lobby.setBusy).toHaveBeenCalledWith(true);
-    expect(connection.connect).toHaveBeenCalledTimes(1);
+    // Once at startup (lobby records) and once from requestJoin; the real
+    // connection no-ops while a socket exists.
+    expect(connection.connect).toHaveBeenCalledTimes(2);
 
     connection.handlers?.onOpen();
     expect(connection.sendJoin).toHaveBeenCalledWith(

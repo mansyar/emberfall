@@ -306,6 +306,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
   /** Ask the server for this client's recorded-run history (no-op offline). */
   function fetchRecords(): void {
+    // Ensure a socket exists (lobby before first join, or after a drop);
+    // connect() no-ops while one is open/opening, and the onOpen handler
+    // re-fetches via the panel refresh once the socket actually opens.
+    connection.connect();
     if (connection.isOpen) {
       connection.sendRecordsRequest(identityToken);
     }
@@ -313,6 +317,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
   /** Ask the server to erase this client's recorded history. */
   function clearRecords(): void {
+    connection.connect();
     if (connection.isOpen) {
       connection.sendClearStats(identityToken);
     }
@@ -760,6 +765,11 @@ export function createApp(options: AppOptions = {}): AppHandle {
     },
     onClose: handleClose,
   });
+
+  // Open the socket at startup so lobby surfaces (the Records panel) can
+  // fetch before the first join; connect() no-ops while a socket exists, so
+  // requestJoin's later connect() stays harmless.
+  connection.connect();
 
   reloadButton.addEventListener('click', () => {
     if (reconnecting) {
