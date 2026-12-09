@@ -77,25 +77,41 @@ function thinIceClosedMs(world: WorldState): number {
   );
 }
 
-/** The six chapel pillar centres (the first six obstacle rects), in content order. */
-function pillarCentres(arena: Arena): Vec2[] {
-  return arena.obstacles.slice(0, 6).map((obstacle) => ({
-    x: obstacle.x + obstacle.width / 2,
-    y: obstacle.y + obstacle.height / 2,
-  }));
+/**
+ * Debris strike anchors for the six chapel pillars (the first six obstacle
+ * rects), in content order. Each anchor sits on reachable floor beside its
+ * pillar — offset from the pillar centre toward the fire by the pillar's
+ * half-width plus 12 px — never inside the pillar rect itself, so a body
+ * hugging the fire-facing pillar face is inside the strike circle.
+ */
+function pillarStrikeAnchors(arena: Arena): Vec2[] {
+  return arena.obstacles.slice(0, 6).map((obstacle) => {
+    const centre = {
+      x: obstacle.x + obstacle.width / 2,
+      y: obstacle.y + obstacle.height / 2,
+    };
+    const dx = arena.fire.x - centre.x;
+    const dy = arena.fire.y - centre.y;
+    const length = Math.hypot(dx, dy);
+    const offsetPx = Math.max(obstacle.width, obstacle.height) / 2 + 12;
+    return {
+      x: centre.x + (dx / length) * offsetPx,
+      y: centre.y + (dy / length) * offsetPx,
+    };
+  });
 }
 
-/** Draws `count` distinct pillar centres without replacement, seeded. */
+/** Draws `count` distinct pillar anchors without replacement, seeded. */
 function pickPillarAnchors(world: WorldState, arena: Arena, count: number): Vec2[] {
-  const centres = pillarCentres(arena);
-  const indices = centres.map((_, index) => index);
+  const anchors = pillarStrikeAnchors(arena);
+  const indices = anchors.map((_, index) => index);
   for (let i = 0; i < count; i += 1) {
     const j = i + Math.floor(world.random() * (indices.length - i));
     const held = indices[i]!;
     indices[i] = indices[j]!;
     indices[j] = held;
   }
-  return indices.slice(0, count).map((index) => centres[index]!);
+  return indices.slice(0, count).map((index) => anchors[index]!);
 }
 
 /** True when the point lies inside any obstacle rect (centre rule for anchors). */

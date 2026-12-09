@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { CHAPEL, POND, SHADE, bossByKind } from '@emberfall/content';
-import { MESSAGE_TAG, PROTOCOL_VERSION, createRng } from '@emberfall/shared';
+import { MESSAGE_TAG, PLAYER_RADIUS_PX, PROTOCOL_VERSION, createRng } from '@emberfall/shared';
 
 import { spawnBoss } from '../../server/src/sim/boss.ts';
 import { spawnEnemy } from '../../server/src/sim/enemies.ts';
@@ -21,11 +21,41 @@ import { TestClient, asSnapshot, asWelcome, startServer, type RunningServer } fr
 
 const TICK_MS = 50;
 
-/** Chapel pillar rectangles are obstacles[0..5]; anchors are their centres. */
+/** Chapel pillar rectangles are obstacles[0..5]; debris anchors sit off their centres. */
 const CHAPEL_PILLAR_CENTRES = CHAPEL.obstacles.slice(0, 6).map((rect) => ({
   x: rect.x + rect.width / 2,
   y: rect.y + rect.height / 2,
 }));
+
+/** Debris anchors land this far from the pillar centre, toward the fire (half-width 24 + 12). */
+const CHAPEL_DEBRIS_ANCHOR_OFFSET_PX = 36;
+
+/** Index of the pillar centre nearest a point, so anchors map back to their pillar. */
+function nearestPillarIndex(point: { x: number; y: number }): number {
+  let best = 0;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  CHAPEL_PILLAR_CENTRES.forEach((centre, index) => {
+    const distance = Math.hypot(point.x - centre.x, point.y - centre.y);
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+    }
+  });
+  return best;
+}
+
+/**
+ * A collision-reachable spot hugging the fire-facing side of a pillar: the
+ * 24 px half-width plus the body radius plus 2 px of clearance, measured
+ * from the centre toward the fire.
+ */
+function faceHuggingSpot(centre: { x: number; y: number }, bodyRadiusPx: number) {
+  const dx = CHAPEL.fire.x - centre.x;
+  const dy = CHAPEL.fire.y - centre.y;
+  const length = Math.hypot(dx, dy);
+  const distancePx = 24 + bodyRadiusPx + 2;
+  return { x: centre.x + (dx / length) * distancePx, y: centre.y + (dy / length) * distancePx };
+}
 
 let harness: RunningServer;
 const clients: TestClient[] = [];
@@ -319,25 +349,54 @@ describe('chapel falling debris (AC-4)', () => {
     ).toBe(true);
     const anchors = telegraph.map((hazard) => ({ x: hazard.xPx, y: hazard.yPx }));
     expect(new Set(anchors.map((anchor) => `${anchor.x},${anchor.y}`)).size).toBe(3);
-    for (const anchor of anchors) {
-      expect(CHAPEL_PILLAR_CENTRES).toContainEqual(anchor);
+    // Anchors sit off the pillar centres on reachable fire-side floor: about
+    // 36 px from their own pillar centre, from three distinct pillars, and
+    // outside every obstacle rect.
+    const anchorPillarIndices = anchors.map((anchor) => nearestPillarIndex(anchor));
+    expect(new Set(anchorPillarIndices).size).toBe(3);
+    for (const [index, anchor] of anchors.entries()) {
+      const centre = CHAPEL_PILLAR_CENTRES[anchorPillarIndices[index] ?? -1];
+      if (centre === undefined) {
+        throw new Error('anchor has no pillar');
+      }
+      expect(Math.hypot(anchor.x - centre.x, anchor.y - centre.y)).toBeCloseTo(
+        CHAPEL_DEBRIS_ANCHOR_OFFSET_PX,
+        6,
+      );
+      expect(CHAPEL.obstacles.some((rect) => insideRect(anchor, rect))).toBe(false);
     }
 
-    // Stand a player, a trash enemy, and the boss on the first anchor.
+    // Stand a player, a trash enemy, and the boss at collision-reachable
+    // face-hugging spots by the first anchor's pillar (its fire-facing side).
     const anchor = anchors[0];
     if (anchor === undefined) {
       throw new Error('telegraph has no anchor');
     }
-    position.x = anchor.x;
-    position.y = anchor.y;
-    state.lastPosition = { ...anchor };
-    const enemy = enemyAt(anchor.x, anchor.y);
+    const pillarCentre = CHAPEL_PILLAR_CENTRES[anchorPillarIndices[0] ?? -1];
+    if (pillarCentre === undefined) {
+      throw new Error('anchor has no pillar');
+    }
+    const playerSpot = faceHuggingSpot(pillarCentre, PLAYER_RADIUS_PX);
+    const enemySpot = faceHuggingSpot(pillarCentre, SHADE.radius);
+    const bossConfig = firstBossConfig();
+    const bossSpot = faceHuggingSpot(pillarCentre, bossConfig.radius);
+    expect(CHAPEL.obstacles.some((rect) => insideRect(playerSpot, rect))).toBe(false);
+    expect(CHAPEL.obstacles.some((rect) => insideRect(enemySpot, rect))).toBe(false);
+    expect(Math.hypot(playerSpot.x - anchor.x, playerSpot.y - anchor.y)).toBeLessThanOrEqual(24);
+    expect(Math.hypot(enemySpot.x - anchor.x, enemySpot.y - anchor.y)).toBeLessThanOrEqual(24);
+    expect(Math.hypot(bossSpot.x - anchor.x, bossSpot.y - anchor.y)).toBeLessThanOrEqual(24);
+    position.x = playerSpot.x;
+    position.y = playerSpot.y;
+    state.lastPosition = { ...playerSpot };
+    const enemy = enemyAt(enemySpot.x, enemySpot.y);
     world.enemies = [enemy];
-    const boss = spawnBoss(world, firstBossConfig(), world.simTimeMs);
+    const boss = spawnBoss(world, bossConfig, world.simTimeMs);
     expect(boss).not.toBeNull();
     if (boss === null) {
       throw new Error('boss did not spawn');
     }
+    boss.x = bossSpot.x;
+    boss.y = bossSpot.y;
     const bossHpBefore = boss.hp;
 
     let strikeContacts: EnemyContactEvent[] = [];
@@ -346,11 +405,15 @@ describe('chapel falling debris (AC-4)', () => {
     let sawEarlyStrike = false;
     let secondTelegraphAtMs = -1;
     for (let step = 0; step < 900 && strikeAtMs < 0; step += 1) {
-      enemy.x = anchor.x;
-      enemy.y = anchor.y;
+      // Hold each actor at its reachable face-hugging spot (never teleported
+      // into the pillar); collision resolution rests bodies on the pillar face.
+      position.x = playerSpot.x;
+      position.y = playerSpot.y;
+      enemy.x = enemySpot.x;
+      enemy.y = enemySpot.y;
       enemyHpBeforeStrike = enemy.hp;
-      boss.x = anchor.x;
-      boss.y = anchor.y;
+      boss.x = bossSpot.x;
+      boss.y = bossSpot.y;
       const contacts = stepWorld(world, rosterOf(position), tick * TICK_MS, TICK_MS);
       tick += 1;
       const strike = contacts.filter(
@@ -380,6 +443,12 @@ describe('chapel falling debris (AC-4)', () => {
     expect(enemy.slowPct).toBeGreaterThan(0);
     expect(enemy.slowRemainingMs ?? 0).toBeGreaterThan(0);
     expect(boss.hp).toBe(bossHpBefore);
+    // The actors really were inside the strike circle, resting on reachable
+    // floor beside the pillar rather than inside it.
+    expect(Math.hypot(enemy.x - anchor.x, enemy.y - anchor.y)).toBeLessThanOrEqual(24);
+    expect(Math.hypot(boss.x - anchor.x, boss.y - anchor.y)).toBeLessThanOrEqual(24);
+    expect(CHAPEL.obstacles.some((rect) => insideRect(enemySpot, rect))).toBe(false);
+    expect(CHAPEL.obstacles.some((rect) => insideRect(bossSpot, rect))).toBe(false);
 
     // The cycle repeats: the next telegraph starts 18-22 s after this strike.
     for (let step = 0; step < 600 && secondTelegraphAtMs < 0; step += 1) {
@@ -396,6 +465,72 @@ describe('chapel falling debris (AC-4)', () => {
     expect(gapMs).toBeLessThanOrEqual(22_100);
   });
 
+  it('spares a player just outside the strike radius', () => {
+    const { world, state, position } = arenaWorld('chapel', 43);
+    world.fireHp = 100_000;
+    world.fireMaxHp = 100_000;
+
+    let tick = 0;
+    let telegraph = snapshotHazards(world);
+    for (let step = 0; step < 600 && telegraph.length === 0; step += 1) {
+      stepWorld(world, rosterOf(position), tick * TICK_MS, TICK_MS);
+      tick += 1;
+      telegraph = snapshotHazards(world);
+    }
+    expect(telegraph).toHaveLength(3);
+    const anchor = telegraph[0];
+    if (anchor === undefined) {
+      throw new Error('telegraph has no anchor');
+    }
+    const anchorPoint = { x: anchor.xPx, y: anchor.yPx };
+    const centre = CHAPEL_PILLAR_CENTRES[nearestPillarIndex(anchorPoint)];
+    if (centre === undefined) {
+      throw new Error('anchor has no pillar');
+    }
+    // Just outside the 24 px strike circle, on the fire side of the anchor.
+    const dx = CHAPEL.fire.x - centre.x;
+    const dy = CHAPEL.fire.y - centre.y;
+    const length = Math.hypot(dx, dy);
+    const outsideSpot = {
+      x: anchorPoint.x + (dx / length) * 26,
+      y: anchorPoint.y + (dy / length) * 26,
+    };
+    expect(Math.hypot(outsideSpot.x - anchorPoint.x, outsideSpot.y - anchorPoint.y)).toBe(26);
+    expect(CHAPEL.obstacles.some((rect) => insideRect(outsideSpot, rect))).toBe(false);
+
+    // An enemy at the reachable face-hugging spot marks the strike by taking
+    // its 20 damage; the player outside the circle must take no debris contact.
+    const enemySpot = faceHuggingSpot(centre, SHADE.radius);
+    const enemy = enemyAt(enemySpot.x, enemySpot.y);
+    world.enemies = [enemy];
+    const enemyHpBefore = enemy.hp;
+    const debrisContacts: EnemyContactEvent[] = [];
+    let struck = false;
+    for (let step = 0; step < 200 && !struck; step += 1) {
+      position.x = outsideSpot.x;
+      position.y = outsideSpot.y;
+      state.lastPosition = { ...outsideSpot };
+      enemy.x = enemySpot.x;
+      enemy.y = enemySpot.y;
+      const contacts = stepWorld(world, rosterOf(position), tick * TICK_MS, TICK_MS);
+      tick += 1;
+      debrisContacts.push(
+        ...contacts.filter(
+          (contact) =>
+            contact.radius === 24 &&
+            contact.damage === 20 &&
+            contact.x === anchorPoint.x &&
+            contact.y === anchorPoint.y,
+        ),
+      );
+      struck = enemy.hp < enemyHpBefore;
+    }
+    expect(struck).toBe(true);
+    expect(enemyHpBefore - enemy.hp).toBeCloseTo(20, 5);
+    expect(debrisContacts).toEqual([]);
+    expect(state.slowedUntilMs ?? 0).toBe(0);
+  });
+
   it('reproduces the same anchor schedule for the same seed', () => {
     const schedules: { anchors: { x: number; y: number }[]; strikeAtMs: number }[] = [];
     for (let run = 0; run < 2; run += 1) {
@@ -408,12 +543,17 @@ describe('chapel falling debris (AC-4)', () => {
         seen = snapshotHazards(world);
       }
       const anchors = seen.map((hazard) => ({ x: hazard.xPx, y: hazard.yPx }));
-      // Stand on the first pillar so the strike produces an observable contact.
+      // Stand at the reachable face-hugging spot by the first anchor's pillar
+      // so the strike produces an observable contact.
       const first = anchors[0];
       if (first !== undefined) {
-        position.x = first.x;
-        position.y = first.y;
-        state.lastPosition = { x: first.x, y: first.y };
+        const centre = CHAPEL_PILLAR_CENTRES[nearestPillarIndex(first)];
+        if (centre !== undefined) {
+          const spot = faceHuggingSpot(centre, PLAYER_RADIUS_PX);
+          position.x = spot.x;
+          position.y = spot.y;
+          state.lastPosition = { ...spot };
+        }
       }
       let strikeAtMs = -1;
       for (let step = 0; step < 200 && strikeAtMs < 0; step += 1) {
