@@ -26,3 +26,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Test speed and flake hardening** - [20261209-test-speed-flake-hardening](./archive/20261209-test-speed-flake-hardening/index.md) - chore - high
 - [x] **Track: Host migration** — [20261209-host-migration](./archive/20261209-host-migration/index.md) — feature — medium
 - [x] **Track: Arenas: Chapel and Frozen Pond with per-run selection** - [20261209-arenas-chapel-frozen-pond](./archive/20261209-arenas-chapel-frozen-pond/index.md) - feature - medium
+- [ ] **Track: Run history and the end-of-run summary** - [20261210-run-history-end-of-run-summary](./tracks/20261210-run-history-end-of-run-summary/index.md) - feature - medium
