@@ -97,7 +97,6 @@ permissions:
   - action: shell
     resource: "git commit --amend *"
     effect: deny
-  # --- PROJECT COMMANDS START ---
   - action: shell
     resource: "bun install *"
     effect: allow
@@ -134,7 +133,6 @@ permissions:
   - action: shell
     resource: "bun run fetch-assets *"
     effect: allow
-  # --- PROJECT COMMANDS END ---
 ---
 
 <!-- Conductor agent template: v2.3 — Emberfall -->

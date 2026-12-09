@@ -45,7 +45,6 @@ permissions:
   - action: shell
     resource: "git show *"
     effect: allow
-  # --- PROJECT CHECKS START ---
   - action: shell
     resource: "bun check *"
     effect: allow
@@ -76,7 +75,6 @@ permissions:
   - action: shell
     resource: "bun run sim *"
     effect: allow
-  # --- PROJECT CHECKS END ---
 ---
 
 <!-- Conductor agent template: v2.3 — Emberfall -->
