@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/src/styles/tokens.css" />
     <link rel="stylesheet" href="/src/styles/base.css" />
     <link rel="stylesheet" href="/src/styles/audio.css" />
+    <link rel="stylesheet" href="/src/styles/settings.css" />
     <link rel="stylesheet" href="/src/styles/lobby.css" />
     <link rel="stylesheet" href="/src/styles/hud.css" />
     <link rel="stylesheet" href="/src/styles/dawn.css" />
@@ -79,6 +80,173 @@
 
           <p class="lobby-error" id="lobby-error" role="alert"></p>
         </form>
+
+        <div
+          class="settings-control settings-control--lobby"
+          id="lobby-settings"
+          aria-label="Settings"
+        >
+          <button
+            class="button button--compact pixel-panel pixel-panel--compact settings-control-toggle"
+            id="lobby-settings-toggle"
+            type="button"
+            aria-controls="lobby-settings-panel"
+            aria-expanded="false"
+          >
+            Settings
+          </button>
+          <div
+            class="settings-panel pixel-panel pixel-panel--compact"
+            id="lobby-settings-panel"
+            role="group"
+            aria-label="Settings"
+            hidden
+          >
+            <label class="settings-row" for="lobby-settings-shake">
+              <span class="settings-label">Screen shake</span>
+              <input
+                class="settings-slider"
+                id="lobby-settings-shake"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="100"
+                aria-label="Screen shake amount"
+              />
+              <output class="settings-value" id="lobby-settings-shake-value">100%</output>
+            </label>
+            <label class="settings-row" for="lobby-settings-ui-scale">
+              <span class="settings-label">UI scale</span>
+              <select
+                class="settings-select pixel-inset"
+                id="lobby-settings-ui-scale"
+                aria-label="UI scale"
+              >
+                <option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+            </label>
+            <label class="settings-row" for="lobby-settings-outlines">
+              <span class="settings-label">Enemy outlines</span>
+              <input
+                class="settings-checkbox"
+                id="lobby-settings-outlines"
+                type="checkbox"
+                aria-label="High-contrast enemy outlines"
+              />
+            </label>
+            <div
+              class="audio-control audio-control--settings"
+              id="lobby-settings-audio"
+              aria-label="Audio controls"
+            >
+              <button
+                class="button button--compact pixel-panel pixel-panel--compact audio-control-mute"
+                id="lobby-settings-audio-mute"
+                type="button"
+                aria-label="Mute"
+                aria-pressed="false"
+              >
+                Mute
+              </button>
+              <button
+                class="button button--compact pixel-panel pixel-panel--compact audio-control-toggle"
+                id="lobby-settings-audio-toggle"
+                type="button"
+                aria-label="Volume"
+                aria-controls="lobby-settings-audio-popover"
+                aria-expanded="true"
+              >
+                Volume
+              </button>
+              <div
+                class="audio-control-popover pixel-panel pixel-panel--compact audio-control-popover--inline"
+                id="lobby-settings-audio-popover"
+                role="group"
+                aria-label="Volume"
+              >
+                <label class="audio-control-row" for="lobby-settings-audio-master">
+                  <span class="audio-control-label">Master</span>
+                  <input
+                    class="audio-control-slider"
+                    id="lobby-settings-audio-master"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="Master volume"
+                  />
+                  <output class="audio-control-value" id="lobby-settings-audio-master-value"
+                    >80%</output
+                  >
+                </label>
+                <label class="audio-control-row" for="lobby-settings-audio-music">
+                  <span class="audio-control-label">Music</span>
+                  <input
+                    class="audio-control-slider"
+                    id="lobby-settings-audio-music"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="Music volume"
+                  />
+                  <output class="audio-control-value" id="lobby-settings-audio-music-value"
+                    >55%</output
+                  >
+                </label>
+                <label class="audio-control-row" for="lobby-settings-audio-sfx">
+                  <span class="audio-control-label">SFX</span>
+                  <input
+                    class="audio-control-slider"
+                    id="lobby-settings-audio-sfx"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="SFX volume"
+                  />
+                  <output class="audio-control-value" id="lobby-settings-audio-sfx-value"
+                    >85%</output
+                  >
+                </label>
+                <label class="audio-control-row" for="lobby-settings-audio-ambience">
+                  <span class="audio-control-label">Ambience</span>
+                  <input
+                    class="audio-control-slider"
+                    id="lobby-settings-audio-ambience"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    aria-label="Ambience volume"
+                  />
+                  <output class="audio-control-value" id="lobby-settings-audio-ambience-value"
+                    >65%</output
+                  >
+                </label>
+              </div>
+            </div>
+            <button
+              class="button button--compact pixel-panel pixel-panel--compact settings-credits-toggle"
+              id="lobby-settings-credits-toggle"
+              type="button"
+              aria-controls="lobby-settings-credits"
+              aria-expanded="false"
+            >
+              Credits
+            </button>
+            <div class="settings-credits" id="lobby-settings-credits" hidden>
+              <p>
+                Art: Kenney Tiny Dungeon, Tiny Town, Particle Pack, Pixel UI, and Kenney Fonts (CC0
+                1.0), plus Tiny Creatures by Clint Bellanger (CC0 1.0).
+              </p>
+              <p>Audio: Kenney audio packs (CC0 1.0).</p>
+            </div>
+          </div>
+        </div>
 
         <div
           class="audio-control audio-control--lobby"
@@ -384,7 +552,176 @@
             >
               <div class="hud-overlay-panel pixel-panel pixel-panel--cool">
                 <p class="hud-overlay-title" id="esc-menu-title">Menu</p>
-                <div id="esc-menu-settings"></div>
+                <div id="esc-menu-settings">
+                  <div
+                    class="settings-control settings-control--esc"
+                    id="esc-settings"
+                    aria-label="Settings"
+                  >
+                    <button
+                      class="button button--compact pixel-panel pixel-panel--compact settings-control-toggle"
+                      id="esc-settings-toggle"
+                      type="button"
+                      aria-controls="esc-settings-panel"
+                      aria-expanded="false"
+                    >
+                      Settings
+                    </button>
+                    <div
+                      class="settings-panel pixel-panel pixel-panel--compact"
+                      id="esc-settings-panel"
+                      role="group"
+                      aria-label="Settings"
+                      hidden
+                    >
+                      <label class="settings-row" for="esc-settings-shake">
+                        <span class="settings-label">Screen shake</span>
+                        <input
+                          class="settings-slider"
+                          id="esc-settings-shake"
+                          type="range"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value="100"
+                          aria-label="Screen shake amount"
+                        />
+                        <output class="settings-value" id="esc-settings-shake-value">100%</output>
+                      </label>
+                      <label class="settings-row" for="esc-settings-ui-scale">
+                        <span class="settings-label">UI scale</span>
+                        <select
+                          class="settings-select pixel-inset"
+                          id="esc-settings-ui-scale"
+                          aria-label="UI scale"
+                        >
+                          <option value="1" selected>1×</option>
+                          <option value="1.5">1.5×</option>
+                          <option value="2">2×</option>
+                        </select>
+                      </label>
+                      <label class="settings-row" for="esc-settings-outlines">
+                        <span class="settings-label">Enemy outlines</span>
+                        <input
+                          class="settings-checkbox"
+                          id="esc-settings-outlines"
+                          type="checkbox"
+                          aria-label="High-contrast enemy outlines"
+                        />
+                      </label>
+                      <div
+                        class="audio-control audio-control--settings"
+                        id="esc-settings-audio"
+                        aria-label="Audio controls"
+                      >
+                        <button
+                          class="button button--compact pixel-panel pixel-panel--compact audio-control-mute"
+                          id="esc-settings-audio-mute"
+                          type="button"
+                          aria-label="Mute"
+                          aria-pressed="false"
+                        >
+                          Mute
+                        </button>
+                        <button
+                          class="button button--compact pixel-panel pixel-panel--compact audio-control-toggle"
+                          id="esc-settings-audio-toggle"
+                          type="button"
+                          aria-label="Volume"
+                          aria-controls="esc-settings-audio-popover"
+                          aria-expanded="true"
+                        >
+                          Volume
+                        </button>
+                        <div
+                          class="audio-control-popover pixel-panel pixel-panel--compact audio-control-popover--inline"
+                          id="esc-settings-audio-popover"
+                          role="group"
+                          aria-label="Volume"
+                        >
+                          <label class="audio-control-row" for="esc-settings-audio-master">
+                            <span class="audio-control-label">Master</span>
+                            <input
+                              class="audio-control-slider"
+                              id="esc-settings-audio-master"
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              aria-label="Master volume"
+                            />
+                            <output class="audio-control-value" id="esc-settings-audio-master-value"
+                              >80%</output
+                            >
+                          </label>
+                          <label class="audio-control-row" for="esc-settings-audio-music">
+                            <span class="audio-control-label">Music</span>
+                            <input
+                              class="audio-control-slider"
+                              id="esc-settings-audio-music"
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              aria-label="Music volume"
+                            />
+                            <output class="audio-control-value" id="esc-settings-audio-music-value"
+                              >55%</output
+                            >
+                          </label>
+                          <label class="audio-control-row" for="esc-settings-audio-sfx">
+                            <span class="audio-control-label">SFX</span>
+                            <input
+                              class="audio-control-slider"
+                              id="esc-settings-audio-sfx"
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              aria-label="SFX volume"
+                            />
+                            <output class="audio-control-value" id="esc-settings-audio-sfx-value"
+                              >85%</output
+                            >
+                          </label>
+                          <label class="audio-control-row" for="esc-settings-audio-ambience">
+                            <span class="audio-control-label">Ambience</span>
+                            <input
+                              class="audio-control-slider"
+                              id="esc-settings-audio-ambience"
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="1"
+                              aria-label="Ambience volume"
+                            />
+                            <output
+                              class="audio-control-value"
+                              id="esc-settings-audio-ambience-value"
+                              >65%</output
+                            >
+                          </label>
+                        </div>
+                      </div>
+                      <button
+                        class="button button--compact pixel-panel pixel-panel--compact settings-credits-toggle"
+                        id="esc-settings-credits-toggle"
+                        type="button"
+                        aria-controls="esc-settings-credits"
+                        aria-expanded="false"
+                      >
+                        Credits
+                      </button>
+                      <div class="settings-credits" id="esc-settings-credits" hidden>
+                        <p>
+                          Art: Kenney Tiny Dungeon, Tiny Town, Particle Pack, Pixel UI, and Kenney
+                          Fonts (CC0 1.0), plus Tiny Creatures by Clint Bellanger (CC0 1.0).
+                        </p>
+                        <p>Audio: Kenney audio packs (CC0 1.0).</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
                 <div class="hud-overlay-actions">
                   <button
                     class="button pixel-panel pixel-panel--compact"

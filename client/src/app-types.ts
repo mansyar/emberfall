@@ -137,6 +137,8 @@ export type GameView = Pick<
   | 'getStokeEligible'
   | 'getLocalState'
   | 'getDashCooldownMs'
+  | 'setShakeScale'
+  | 'setHighContrastOutlines'
   | 'debugSetInvulnerable'
 >;
 

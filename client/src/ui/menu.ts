@@ -1,8 +1,8 @@
 /**
  * The Esc menu / solo-pause overlay shell (FR-5, FR-10): Resume, a Settings
  * slot, and Leave. Esc opens it in solo (which also pauses the server sim)
- * and in co-op (menu only — co-op never pauses). Settings itself mounts into
- * the slot in Phase 3; this shell only reserves the mount point.
+ * and in co-op (menu only — co-op never pauses). Settings mounts into the
+ * slot from the composition root; this shell only reserves the mount point.
  */
 
 export interface EscMenuElements {
@@ -10,7 +10,7 @@ export interface EscMenuElements {
   readonly title: HTMLElement;
   readonly resume: HTMLButtonElement;
   readonly leave: HTMLButtonElement;
-  /** Mount point for the Phase 3 Settings controls. */
+  /** Mount point for the Settings controls. */
   readonly settingsSlot: HTMLElement;
 }
 

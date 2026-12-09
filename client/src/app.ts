@@ -37,6 +37,7 @@ import {
   withAuthoritativeRoomCode,
 } from './net/reconnect-token';
 import { readCameraMode } from './render/camera';
+import { applyUiScale, SettingsStore, shakeScaleForPercent } from './settings/settings';
 import { AudioControls, bindAudioMuteShortcut } from './ui/audio-controls';
 import { formatReconnectCountdown, reconnectExpired, RECONNECT_WINDOW_MS } from './ui/reconnect';
 import type { DawnCallbacks, DawnElements } from './ui/dawn';
@@ -50,6 +51,7 @@ import {
 } from './ui/hud';
 import { LobbyForm, type JoinRequest, type LobbyElements } from './ui/lobby';
 import { EscMenu, type EscMenuCallbacks, type EscMenuElements } from './ui/menu';
+import { SettingsPanel } from './ui/settings';
 import type { VictoryElements } from './ui/victory';
 import { VictoryOverlay } from './ui/victory';
 
@@ -153,6 +155,15 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
   const audio = audioFactory();
   audio.bindLifecycle();
+  // The audio store stays authoritative for volume; the settings store mirrors
+  // it so one persisted settings record carries the full player preferences.
+  const settingsStore = new SettingsStore();
+  settingsStore.mirrorAudioVolume(audio.getSettings());
+  const unsubscribeAudioMirror = audio.subscribe(() => {
+    settingsStore.mirrorAudioVolume(audio.getSettings());
+  });
+  const appRoot = lookup<HTMLElement>('#app');
+  applyUiScale(appRoot, settingsStore.get().uiScale);
   const snapshotTracker = new AudioSnapshotTracker();
   /** Reused on every snapshot so the 20 Hz mix update allocates no objects. */
   const dynamicMixInput: DynamicMixInput = createDynamicMixInput();
@@ -299,7 +310,56 @@ export function createApp(options: AppOptions = {}): AppHandle {
   mountAudioControls('hud');
   bindAudioMuteShortcut(audio);
 
+  /** Settings panels share one store; both mounts stay in sync through it. */
+  const settingsPanels: SettingsPanel[] = [];
+  function mountSettingsPanel(prefix: 'lobby' | 'esc'): void {
+    // Optional-tolerant like the Esc menu: pages without the markup get none.
+    if (lookup(`#${prefix}-settings-toggle`) === null) {
+      return;
+    }
+    const panel = new SettingsPanel(
+      { store: settingsStore, audio },
+      {
+        toggleButton: requireElement<HTMLButtonElement>(`#${prefix}-settings-toggle`),
+        panel: requireElement<HTMLElement>(`#${prefix}-settings-panel`),
+        shakeSlider: requireElement<HTMLInputElement>(`#${prefix}-settings-shake`),
+        shakeValue: requireElement<HTMLElement>(`#${prefix}-settings-shake-value`),
+        uiScaleSelect: requireElement<HTMLSelectElement>(`#${prefix}-settings-ui-scale`),
+        outlinesToggle: requireElement<HTMLInputElement>(`#${prefix}-settings-outlines`),
+        creditsToggle: requireElement<HTMLButtonElement>(`#${prefix}-settings-credits-toggle`),
+        creditsPanel: requireElement<HTMLElement>(`#${prefix}-settings-credits`),
+        audio: {
+          container: requireElement<HTMLElement>(`#${prefix}-settings-audio`),
+          muteButton: requireElement<HTMLButtonElement>(`#${prefix}-settings-audio-mute`),
+          toggleButton: requireElement<HTMLButtonElement>(`#${prefix}-settings-audio-toggle`),
+          popover: requireElement<HTMLElement>(`#${prefix}-settings-audio-popover`),
+          sliders: {
+            master: requireElement<HTMLInputElement>(`#${prefix}-settings-audio-master`),
+            music: requireElement<HTMLInputElement>(`#${prefix}-settings-audio-music`),
+            sfx: requireElement<HTMLInputElement>(`#${prefix}-settings-audio-sfx`),
+            ambience: requireElement<HTMLInputElement>(`#${prefix}-settings-audio-ambience`),
+          },
+          values: {
+            master: requireElement<HTMLElement>(`#${prefix}-settings-audio-master-value`),
+            music: requireElement<HTMLElement>(`#${prefix}-settings-audio-music-value`),
+            sfx: requireElement<HTMLElement>(`#${prefix}-settings-audio-sfx-value`),
+            ambience: requireElement<HTMLElement>(`#${prefix}-settings-audio-ambience-value`),
+          },
+        },
+      },
+    );
+    settingsPanels.push(panel);
+  }
+
+  mountSettingsPanel('lobby');
+  mountSettingsPanel('esc');
+
   let game: GameView | null = null;
+  settingsStore.subscribe((settings) => {
+    applyUiScale(appRoot, settings.uiScale);
+    game?.setShakeScale?.(shakeScaleForPercent(settings.shakePercent));
+    game?.setHighContrastOutlines?.(settings.highContrastOutlines);
+  });
   let playerId: string | null = null;
   const playerColors = createPlayerColors();
   let pendingJoin: JoinRequest | null = null;
@@ -747,6 +807,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
         playerColors,
         cameraMode: readCameraMode(host.search),
         audio,
+        shakeScale: shakeScaleForPercent(settingsStore.get().shakePercent),
+        highContrastOutlines: settingsStore.get().highContrastOutlines,
       },
     });
     session.setRoster(message.roster);
@@ -1135,6 +1197,11 @@ export function createApp(options: AppOptions = {}): AppHandle {
     devConsole = null;
     debug.remove();
     connection.close();
+    unsubscribeAudioMirror();
+    for (const panel of settingsPanels) {
+      panel.destroy();
+    }
+    settingsPanels.length = 0;
     audio.dispose();
   }
 

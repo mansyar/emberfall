@@ -68,6 +68,35 @@ export function slowMarkerPolygon(radiusPx: number): number[] {
   return [0, -radius, radius, 0, 0, radius, -radius, 0];
 }
 
+/** High-contrast outline ring color: pure white reads against every backdrop. */
+export const HIGH_CONTRAST_OUTLINE_COLOR = 0xffffff;
+/** High-contrast outline stroke width in pixels. */
+export const HIGH_CONTRAST_OUTLINE_WIDTH_PX = 2;
+/** Gap between the enemy body radius and the outline ring centerline. */
+export const HIGH_CONTRAST_OUTLINE_GAP_PX = 2;
+
+export interface EnemyOutlineSpec {
+  readonly radiusPx: number;
+  readonly widthPx: number;
+  readonly color: number;
+}
+
+/**
+ * Outline ring for the high-contrast enemy variant. `null` when disabled, so
+ * the default rendering path draws nothing extra. Invalid radii heal to 0.
+ */
+export function enemyOutlineSpec(enabled: boolean, radiusPx: number): EnemyOutlineSpec | null {
+  if (enabled !== true) {
+    return null;
+  }
+  const radius = Number.isFinite(radiusPx) && radiusPx > 0 ? radiusPx : 0;
+  return {
+    radiusPx: radius + HIGH_CONTRAST_OUTLINE_GAP_PX,
+    widthPx: HIGH_CONTRAST_OUTLINE_WIDTH_PX,
+    color: HIGH_CONTRAST_OUTLINE_COLOR,
+  };
+}
+
 /** Readability tell priority: fuse beats contact, which beats aim. */
 export type EnemyTell = 'none' | 'fuse' | 'aim' | 'contact';
 

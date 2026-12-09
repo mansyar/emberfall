@@ -108,6 +108,18 @@ input {
 
 .app {
   min-height: 100vh;
+  /* UI scale: type and spacing tokens re-derive from --ui-scale (set inline
+     by the settings store) so every descendant scales without a reload. */
+  --text-sm: calc(12px * var(--ui-scale));
+  --text-md: calc(14px * var(--ui-scale));
+  --text-lg: calc(20px * var(--ui-scale));
+  --text-xl: calc(32px * var(--ui-scale));
+  --space-1: calc(4px * var(--ui-scale));
+  --space-2: calc(8px * var(--ui-scale));
+  --space-3: calc(12px * var(--ui-scale));
+  --space-4: calc(16px * var(--ui-scale));
+  --space-6: calc(24px * var(--ui-scale));
+  --space-8: calc(32px * var(--ui-scale));
 }
 
 .button {

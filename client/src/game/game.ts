@@ -217,6 +217,7 @@ export class Game implements GameInternals {
   debugInvulnerable = false;
   readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   readonly shake = new ScreenShake(this.reducedMotion);
+  highContrastOutlines = false;
   readonly camera: FollowCamera;
   readonly localMotion: LocalMotionTracker;
   lastLocalX = 0;
@@ -239,11 +240,28 @@ export class Game implements GameInternals {
     this.input.onHidden = () => callbacks.onHidden?.();
     this.playerColors = options.playerColors ?? createPlayerColors();
     this.audio = options.audio;
+    if (options.shakeScale !== undefined) {
+      this.shake.setScale(options.shakeScale);
+    }
+    this.highContrastOutlines = options.highContrastOutlines === true;
     this.localMotion = createLocalMotionTracker(localPlayerId);
     this.camera = new FollowCamera(options.cameraMode ?? 'follow', {
       width: PLAYFIELD_WIDTH_PX,
       height: PLAYFIELD_HEIGHT_PX,
     });
+  }
+
+  /** Apply the settings shake intensity live; 0 disables shake. */
+  setShakeScale(scale: number): void {
+    this.shake.setScale(scale);
+  }
+
+  /** Apply the high-contrast outline variant to current and future enemies. */
+  setHighContrastOutlines(enabled: boolean): void {
+    this.highContrastOutlines = enabled === true;
+    for (const visual of this.enemyVisuals.values()) {
+      visual.setHighContrastOutline(this.highContrastOutlines);
+    }
   }
 
   async start(host: HTMLElement): Promise<void> {

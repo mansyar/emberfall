@@ -54,6 +54,10 @@ export interface GameOptions {
   readonly cameraMode?: CameraMode;
   /** Optional so headless unit callers can construct a `Game` without audio. */
   readonly audio?: GameAudio;
+  /** Shake intensity 0..1 from settings; defaults to full shake. */
+  readonly shakeScale?: number;
+  /** High-contrast enemy outlines from settings; defaults off. */
+  readonly highContrastOutlines?: boolean;
 }
 
 export interface PendingBossAttack {

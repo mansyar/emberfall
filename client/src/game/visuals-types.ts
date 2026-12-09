@@ -112,6 +112,7 @@ export interface EnemyVisualShape {
   setState(x: number, y: number, hp: number, maxHp: number): void;
   setMotion(pose: MotionPose): void;
   setTell(tell: EnemyTell, angleRad?: number): void;
+  setHighContrastOutline(enabled: boolean): void;
   flash(nowMs: number): void;
   update(nowMs: number): void;
   destroy(): void;
@@ -269,6 +270,7 @@ export interface GameInternals {
   debugInvulnerable: boolean;
   readonly reducedMotion: boolean;
   readonly shake: ScreenShake;
+  highContrastOutlines: boolean;
   readonly camera: FollowCamera;
   readonly localMotion: LocalMotionTracker;
   lastLocalX: number;

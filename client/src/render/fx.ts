@@ -22,6 +22,7 @@ import {
 } from '../game/constants';
 import { pelletAngles } from '../game/projectiles';
 import {
+  enemyOutlineSpec,
   enemySpriteIdForKind,
   SLOW_MARK_COLOR,
   SLOW_TINT,
@@ -325,6 +326,7 @@ export class EnemyVisual {
   readonly kind: number;
 
   private readonly body = new Container();
+  private readonly outline = new Graphics();
   private readonly shape = new Graphics();
   private readonly sprite: Sprite | null;
   private readonly shadow = new Graphics();
@@ -345,6 +347,7 @@ export class EnemyVisual {
   private tellAngleRad = 0;
   private tellDrawn = false;
   private slowed = false;
+  private outlineEnabled = false;
 
   constructor(
     kind: number,
@@ -352,11 +355,13 @@ export class EnemyVisual {
     radiusPx: number,
     loader: AssetLoader | null = null,
     reducedMotion = false,
+    highContrastOutlines = false,
   ) {
     this.kind = kind;
     this.maxHp = maxHp;
     this.radiusPx = radiusPx;
     this.reducedMotion = reducedMotion;
+    this.outlineEnabled = highContrastOutlines === true;
     this.hp = maxHp;
     this.shadow
       .ellipse(0, radiusPx - 1, radiusPx + 2, Math.max(2, radiusPx * 0.28))
@@ -380,12 +385,41 @@ export class EnemyVisual {
     this.container.addChild(
       this.shadow,
       this.body,
+      this.outline,
       this.flashRing,
       this.slowMark,
       this.bar,
       this.tell,
     );
     this.drawSlowMark();
+    this.drawOutline();
+  }
+
+  /** Whether the high-contrast outline ring is currently drawn. */
+  get hasHighContrastOutline(): boolean {
+    return this.outlineEnabled;
+  }
+
+  /**
+   * Toggle the high-contrast outline ring. Off (the default) leaves the
+   * outline graphics cleared, so rendering is exactly as before this variant.
+   */
+  setHighContrastOutline(enabled: boolean): void {
+    const next = enabled === true;
+    if (next === this.outlineEnabled) {
+      return;
+    }
+    this.outlineEnabled = next;
+    this.drawOutline();
+  }
+
+  private drawOutline(): void {
+    this.outline.clear();
+    const spec = enemyOutlineSpec(this.outlineEnabled, this.radiusPx);
+    if (spec === null) {
+      return;
+    }
+    this.outline.circle(0, 0, spec.radiusPx).stroke({ width: spec.widthPx, color: spec.color });
   }
 
   /** Slowdown is shape + tint + motion, never color alone (NFR-4). */

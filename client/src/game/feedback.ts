@@ -26,14 +26,24 @@ export function critFeedback(
   return { damage: crit ? baseDamage * multiplier : baseDamage, crit };
 }
 
+/** Clamp a shake intensity scale to 0..1; non-finite input means full shake. */
+export function clampShakeScale(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return 1;
+  }
+  return Math.min(1, Math.max(0, value));
+}
+
 export function shakeOffset(
   nowMs: number,
   startedAtMs: number,
   durationMs: number,
   amplitudePx: number,
   reducedMotion: boolean,
+  shakeScale = 1,
 ): Vec2 {
-  if (reducedMotion || durationMs <= 0) {
+  const scale = clampShakeScale(shakeScale);
+  if (reducedMotion || durationMs <= 0 || scale === 0) {
     return ZERO_OFFSET;
   }
 
@@ -42,7 +52,7 @@ export function shakeOffset(
     return ZERO_OFFSET;
   }
 
-  const strength = 1 - elapsedMs / durationMs;
+  const strength = (1 - elapsedMs / durationMs) * scale;
   return {
     x: Math.sin(elapsedMs * 0.9) * amplitudePx * strength,
     y: Math.cos(elapsedMs * 1.3) * amplitudePx * strength,
