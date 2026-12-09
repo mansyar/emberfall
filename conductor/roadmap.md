@@ -22,7 +22,6 @@
 | id     | title                                                             | type    | priority | depends_on | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | ---------- | ----- | ------ |
 | RM-30  | E2E reliability: reconnect regression test and boss-spec deflake | chore   | medium   | —                           | —                                   | user   |
-| RM-31  | Test speed and flake hardening: bounded vitest workers, fast verify, parallel-safe smoke | chore   | high   | 20261209-test-speed-flake-hardening | -                                   | user   |
 
 ## Later
 
