@@ -14,26 +14,28 @@
 - **Covers:** FR-1, FR-2, FR-3, FR-4, AC-1, AC-2, AC-3, AC-4, AC-5, AC-13
 - **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `shared/src/constants.ts`, `content/src/tuning.ts`, `content/src/index.ts`, `server/src/rooms.ts`, `server/src/session.ts`, `server/src/handlers.ts`, `server/src/broadcast.ts`, `server/src/sim/world.ts`, `server/src/sim/nights.ts`, `server/src/sim/enemies.ts`, `server/src/sim/world-helpers.ts`, `server/src/sim/revive.ts`, `client/src/app.ts`, `client/src/net/connection.ts`, `client/src/ui/lobby.ts`, `client/src/ui/hud.ts`, `client/src/ui/victory.ts`, `tests/unit/*.test.ts`, `tests/integration/*.test.ts`, `tests/e2e/*.spec.ts`
 - **Verification:** `bun run verify && bun run test:integration && bun run test:e2e:smoke`
-- **Status:** pending
+- **Status:** verified
+- **Checkpoint:** `8252470` feat(presets): lock difficulty preset at room creation (protocol v13)
+- **Evidence:** `verification/phase-1.md` (primary independent re-run green: verify 0, integration 149/149, e2e smoke 0 on rebuilt image)
 
-- [ ] **P1.T1: Preset definitions and validation** — covers: FR-1, FR-2
-  - [ ] **P1.T1.1: Add preset table (fire HP, shrink, revive multiplier, scaling) to content tuning with shared enum type and Blaze default**
-  - [ ] **P1.T1.2: Validate preset values at the schema/protocol boundary (unknown value rejected, missing defaults to Blaze)**
-- [ ] **P1.T2: Protocol — preset on the wire** — covers: FR-1, FR-4, AC-13
-  - [ ] **P1.T2.1: Add create-only `preset` to join, `preset` to welcome and snapshot; bump PROTOCOL_VERSION**
-  - [ ] **P1.T2.2: Update codec/protocol fixtures for the new version and fields**
-- [ ] **P1.T3: Server room and world wiring** — covers: FR-1, FR-4
-  - [ ] **P1.T3.1: Store the locked preset on the room; handlers reject invalid create presets and ignore preset on join-by-code**
-  - [ ] **P1.T3.2: Pass preset into world creation/session; emit preset on welcome and snapshot; restart keeps the preset**
-- [ ] **P1.T4: Sim effects per preset** — covers: FR-2, FR-3, AC-1, AC-2, AC-5
-  - [ ] **P1.T4.1: Apply preset fire HP and light shrink at world creation/restart (Blaze values unchanged)**
-  - [ ] **P1.T4.2: Apply preset scaling multiplier to non-boss enemy HP and spawn-count scaling; apply Ember revive-rate multiplier**
-  - [ ] **P1.T4.3: Parameterised tests for all three presets plus Blaze golden regression against pre-track tuning**
-- [ ] **P1.T5: Client selection and display** — covers: FR-1, FR-4, AC-4
-  - [ ] **P1.T5.1: Host-Room preset picker in the lobby flow; connection sends preset only when creating**
-  - [ ] **P1.T5.2: Show locked preset in HUD and end-of-run/victory summary for all clients**
-- [ ] **P1.T6: Integration and smoke coverage** — covers: AC-3, AC-4, AC-13
-  - [ ] **P1.T6.1: Integration tests — create/invalid/late-join/restart preset round-trip; e2e smoke asserts preset visibility**
+- [x] **P1.T1: Preset definitions and validation** — covers: FR-1, FR-2
+  - [x] **P1.T1.1: Add preset table (fire HP, shrink, revive multiplier, scaling) to content tuning with shared enum type and Blaze default**
+  - [x] **P1.T1.2: Validate preset values at the schema/protocol boundary (unknown value rejected, missing defaults to Blaze)**
+- [x] **P1.T2: Protocol — preset on the wire** — covers: FR-1, FR-4, AC-13
+  - [x] **P1.T2.1: Add create-only `preset` to join, `preset` to welcome and snapshot; bump PROTOCOL_VERSION**
+  - [x] **P1.T2.2: Update codec/protocol fixtures for the new version and fields**
+- [x] **P1.T3: Server room and world wiring** — covers: FR-1, FR-4
+  - [x] **P1.T3.1: Store the locked preset on the room; handlers reject invalid create presets and ignore preset on join-by-code**
+  - [x] **P1.T3.2: Pass preset into world creation/session; emit preset on welcome and snapshot; restart keeps the preset**
+- [x] **P1.T4: Sim effects per preset** — covers: FR-2, FR-3, AC-1, AC-2, AC-5
+  - [x] **P1.T4.1: Apply preset fire HP and light shrink at world creation/restart (Blaze values unchanged)**
+  - [x] **P1.T4.2: Apply preset scaling multiplier to non-boss enemy HP and spawn-count scaling; apply Ember revive-rate multiplier**
+  - [x] **P1.T4.3: Parameterised tests for all three presets plus Blaze golden regression against pre-track tuning**
+- [x] **P1.T5: Client selection and display** — covers: FR-1, FR-4, AC-4
+  - [x] **P1.T5.1: Host-Room preset picker in the lobby flow; connection sends preset only when creating**
+  - [x] **P1.T5.2: Show locked preset in HUD and end-of-run/victory summary for all clients**
+- [x] **P1.T6: Integration and smoke coverage** — covers: AC-3, AC-4, AC-13
+  - [x] **P1.T6.1: Integration tests — create/invalid/late-join/restart preset round-trip; e2e smoke asserts preset visibility**
 
 ## Phase 2: Solo Pause — Server Gate and Esc Menu Shell
 
