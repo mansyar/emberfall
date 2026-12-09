@@ -63,3 +63,21 @@
   - Two clients: host leaves → survivor observes badge move + toast; late joiner observes correct host from snapshots.
 - [x] **P3.T2: Integrated verification evidence** — covers: AC-6
   - Run the integrated layering (integration + coverage + e2e affected specs + smoke), record evidence under `verification/`.
+
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1, F2, F3, F4 from `review.md` round 1.
+- **Depends on:** Phase 3
+- **Covers:** F1 (FR-5, FR-6, AC-5), F2 (AC-4, FR-4), F3 (FR-7), F4
+- **Touches:** `shared/src/**`, `server/src/**`, `client/src/**`, `tests/integration/host-migration.test.ts`, `tests/unit/**`, `tests/e2e/**`
+- **Verification:** `bun run verify` + `bun run test:integration` + `bun run test:coverage`
+- **Status:** pending
+
+- [ ] **R1.T1: Away-entry host flag end-to-end (F1)** — covers: F1, FR-5, FR-6, AC-5
+  - `RosterEntry.isHost`; codec away host bit (snapshot flags byte + welcome-roster bitmask, size estimate, protocol versioning per `protocol.ts` convention); `awayRoster` stamps host; client threads it, renders `[Host]` alongside `[Away]`, `detectHostChange` considers away entries (promotion to an away seat-holder toasts). Tests: integration late-joiner-sees-away-host + promotion-to-away-seat-holder (+expiry onward), codec round-trip, client unit away cases.
+- [ ] **R1.T2: Idle-host retention behavioral test (F2)** — covers: F2, AC-4, FR-4
+  - Integration: active host sends no input/state for a sustained period while peers act; host retains `isHost`.
+- [ ] **R1.T3: Hostless intermediate-state registry test (F3)** — covers: F3, FR-7
+  - Unit: `room.hostId === null` and `emptySinceMs` set immediately after solo `leaveRoom`.
+- [ ] **R1.T4: Group roster badge CSS declarations (F4)** — covers: F4
+  - `.hud-roster-tag, .hud-roster-host` shared rule; host rule keeps only its color.
