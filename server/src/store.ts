@@ -10,6 +10,11 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 
+import { MAX_RECORDS_RUNS, type RecordsBests, type RecordsRun } from '@emberfall/shared';
+
+/** Server-side cap on history rows returned per records fetch (FR-6). */
+export const RECORDS_LIMIT = MAX_RECORDS_RUNS;
+
 /**
  * `bun:sqlite` cannot be resolved by Node, and `session.ts` (which statically
  * imports this module) is loaded by Vitest under Node. Load the constructor
@@ -63,7 +68,40 @@ export interface RunStore {
    * run was inserted, false when the id already existed (exactly-once).
    */
   recordRun(run: RunRecord, players: RunPlayerRecord[]): boolean;
+  /**
+   * The token's own history, newest first (capped at `RECORDS_LIMIT`), plus
+   * bests derived over all of the token's rows (FR-6). An unknown token
+   * yields empty history and zeroed bests, and creates no `players` row.
+   */
+  getRecords(token: string): { runs: RecordsRun[]; bests: RecordsBests };
+  /**
+   * Delete the token's `run_players` rows and `players` row, then any
+   * `runs` row left with zero participants, in one transaction (FR-7).
+   */
+  clearPlayer(token: string): void;
   close(): void;
+}
+
+interface RecordsRow {
+  run_id: string;
+  ended_at: string;
+  outcome: string;
+  difficulty: string;
+  arena: string;
+  nights_reached: number;
+  duration_s: number;
+  seed: string;
+  kills: number;
+  revives: number;
+  damage: number;
+  downs: number;
+}
+
+interface BestsRow {
+  best_night: number;
+  most_revives: number;
+  fastest_victory_s: number | null;
+  total_runs: number;
 }
 
 const SCHEMA = `
@@ -140,6 +178,30 @@ export function openRunStore(path: string): RunStore {
     INSERT OR IGNORE INTO run_players (run_id, token, name, kills, revives, damage, downs)
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `);
+  const selectRecords = db.prepare(`
+    SELECT r.id AS run_id, r.ended_at AS ended_at, r.outcome AS outcome,
+           r.difficulty AS difficulty, r.arena AS arena,
+           r.nights_reached AS nights_reached, r.duration_s AS duration_s, r.seed AS seed,
+           rp.kills AS kills, rp.revives AS revives, rp.damage AS damage, rp.downs AS downs
+    FROM run_players rp JOIN runs r ON r.id = rp.run_id
+    WHERE rp.token = ?
+    ORDER BY r.ended_at DESC, r.rowid DESC
+    LIMIT ${RECORDS_LIMIT}
+  `);
+  const selectBests = db.prepare(`
+    SELECT COALESCE(MAX(r.nights_reached), 0) AS best_night,
+           COALESCE(MAX(rp.revives), 0) AS most_revives,
+           MIN(CASE WHEN r.outcome = 'victory' THEN r.duration_s END) AS fastest_victory_s,
+           COUNT(*) AS total_runs
+    FROM run_players rp JOIN runs r ON r.id = rp.run_id
+    WHERE rp.token = ?
+  `);
+  const deleteRunPlayers = db.prepare('DELETE FROM run_players WHERE token = ?');
+  const deletePlayerRow = db.prepare('DELETE FROM players WHERE token = ?');
+  const deleteOrphanRuns = db.prepare(`
+    DELETE FROM runs
+    WHERE NOT EXISTS (SELECT 1 FROM run_players WHERE run_players.run_id = runs.id)
+  `);
 
   const recordRunTx = db.transaction((run: RunRecord, players: RunPlayerRecord[]): boolean => {
     const inserted = insertRun.run(
@@ -174,12 +236,49 @@ export function openRunStore(path: string): RunStore {
     return true;
   });
 
+  const clearPlayerTx = db.transaction((token: string): void => {
+    // Order matters under the foreign keys: participant rows first (so a
+    // shared run kept by partners survives), then the player, then any run
+    // the clear left with nobody in it.
+    deleteRunPlayers.run(token);
+    deletePlayerRow.run(token);
+    deleteOrphanRuns.run();
+  });
+
   return {
     upsertPlayer(token: string, name: string, createdAtIso: string): void {
       upsertPlayer.run(token, name, createdAtIso);
     },
     recordRun(run: RunRecord, players: RunPlayerRecord[]): boolean {
       return recordRunTx(run, players);
+    },
+    getRecords(token: string): { runs: RecordsRun[]; bests: RecordsBests } {
+      const rows = selectRecords.all(token) as unknown as RecordsRow[];
+      const runs = rows.map((row): RecordsRun => ({
+        runId: row.run_id,
+        endedAt: row.ended_at,
+        outcome: row.outcome === 'victory' ? 'victory' : 'defeat',
+        difficulty: row.difficulty,
+        arena: row.arena,
+        nightsReached: row.nights_reached,
+        durationS: row.duration_s,
+        seed: row.seed,
+        kills: row.kills,
+        revives: row.revives,
+        damage: row.damage,
+        downs: row.downs,
+      }));
+      const bestsRow = selectBests.get(token) as unknown as BestsRow | null;
+      const bests: RecordsBests = {
+        bestNight: bestsRow?.best_night ?? 0,
+        mostRevives: bestsRow?.most_revives ?? 0,
+        fastestVictoryS: bestsRow?.fastest_victory_s ?? null,
+        totalRuns: bestsRow?.total_runs ?? 0,
+      };
+      return { runs, bests };
+    },
+    clearPlayer(token: string): void {
+      clearPlayerTx(token);
     },
     close(): void {
       db.close();

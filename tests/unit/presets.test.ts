@@ -119,7 +119,7 @@ describe('difficulty preset definitions (FR-1, FR-2)', () => {
   });
 
   it('bumps the protocol version for presets', () => {
-    expect(PROTOCOL_VERSION).toBe(17);
+    expect(PROTOCOL_VERSION).toBe(18);
   });
 });
 

@@ -156,7 +156,10 @@ function queryDb(): DbDump {
   return JSON.parse(last) as DbDump;
 }
 
-async function fetchRecords(client: TestClient, identityToken: string): Promise<RecordsResponseMessage> {
+async function fetchRecords(
+  client: TestClient,
+  identityToken: string,
+): Promise<RecordsResponseMessage> {
   const pending = client.waitForType('recordsResponse');
   client.send({ type: 'recordsRequest', identityToken });
   const message = await pending;
@@ -300,17 +303,14 @@ describe('run records (FR-6, FR-7)', () => {
     expect(alpha.bests).toEqual(EMPTY_BESTS);
 
     const beta = await fetchRecords(client, BETA);
-    expect(beta.runs.map((run: RecordsRun) => run.runId)).toEqual([
-      'run-beta-0001',
-      SHARED_RUN,
-    ]);
+    expect(beta.runs.map((run: RecordsRun) => run.runId)).toEqual(['run-beta-0001', SHARED_RUN]);
 
     const dump = queryDb();
     expect(dump.players.map((row: { token: string }) => row.token)).toEqual([BETA]);
-    expect(dump.runs.map((row: { id: string }) => row.id)).toEqual([SHARED_RUN, 'run-beta-0001']);
+    expect(dump.runs.map((row: { id: string }) => row.id)).toEqual(['run-beta-0001', SHARED_RUN]);
     expect(dump.runPlayers).toEqual([
-      { run_id: SHARED_RUN, token: BETA },
       { run_id: 'run-beta-0001', token: BETA },
+      { run_id: SHARED_RUN, token: BETA },
     ]);
   });
 

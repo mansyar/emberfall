@@ -27,6 +27,7 @@ import {
   MAX_HP,
   MAX_PLAYERS,
   MAX_PROJECTILES,
+  MAX_RECORDS_RUNS,
   MAX_SNAPSHOT_HAZARDS,
   MAX_STRING_BYTES,
   MAX_WEAPON_WIRE_ID,
@@ -49,6 +50,7 @@ import {
   type DecodeResult,
   type LoadoutCard,
   type ProtocolErrorCode,
+  type RecordsRun,
   type ProtocolMessage,
   type RosterEntry,
   type SnapshotBoss,
@@ -177,6 +179,14 @@ const HAZARD_PHASE_BYTE: Readonly<Record<SnapshotHazardPhase, number>> = {
   [SNAPSHOT_HAZARD_PHASE.crack]: 2,
   [SNAPSHOT_HAZARD_PHASE.open]: 3,
 };
+
+/** Wire outcome byte: 0 defeat, 1 victory (records history, v18). */
+function outcomeByte(outcome: RecordsRun['outcome'], field: string): number {
+  if (outcome !== 'victory' && outcome !== 'defeat') {
+    throw new Error(`${field} outcome must be victory or defeat, received ${String(outcome)}`);
+  }
+  return outcome === 'victory' ? 1 : 0;
+}
 
 /** Bytes per snapshot hazard entry: kind, phase, x, y, radius, phaseRemainingMs. */
 const HAZARD_ENTRY_BYTES = 1 + 1 + 4 + 4 + 4 + 4;
@@ -331,6 +341,12 @@ function assertEmberCount(count: number): void {
 function assertProjectileCount(count: number): void {
   if (count > MAX_PROJECTILES) {
     throw new Error(`Projectile count ${count} exceeds the cap of ${MAX_PROJECTILES}`);
+  }
+}
+
+function assertRecordsRunCount(count: number): void {
+  if (count > MAX_RECORDS_RUNS) {
+    throw new Error(`Records run count ${count} exceeds the cap of ${MAX_RECORDS_RUNS}`);
   }
 }
 
@@ -529,6 +545,47 @@ function payloadByteLength(message: ProtocolMessage): number {
       return 2;
     case 'pause':
       return 1;
+    case 'recordsRequest':
+    case 'clearStats':
+      return stringByteLength(message.identityToken, 'identityToken') + 2;
+    case 'recordsCleared':
+      return 0;
+    case 'recordsResponse': {
+      assertRecordsRunCount(message.runs.length);
+      let size = 1; // run count
+      for (const run of message.runs) {
+        size += stringByteLength(run.runId, 'runId') + 2;
+        size += stringByteLength(run.endedAt, 'endedAt') + 2;
+        size += 1; // outcome
+        size += stringByteLength(run.difficulty, 'difficulty') + 2;
+        size += stringByteLength(run.arena, 'arena') + 2;
+        assertUint16(run.nightsReached, 'nightsReached');
+        size += 2;
+        assertUint32(run.durationS, 'durationS');
+        size += 4;
+        size += stringByteLength(run.seed, 'seed') + 2;
+        assertUint32(run.kills, 'kills');
+        size += 4;
+        assertUint16(run.revives, 'revives');
+        size += 2;
+        assertUint32(run.damage, 'damage');
+        size += 4;
+        assertUint16(run.downs, 'downs');
+        size += 2;
+      }
+      assertUint16(message.bests.bestNight, 'bestNight');
+      size += 2;
+      assertUint16(message.bests.mostRevives, 'mostRevives');
+      size += 2;
+      size += 1; // fastest-victory presence byte
+      if (message.bests.fastestVictoryS !== null) {
+        assertUint32(message.bests.fastestVictoryS, 'fastestVictoryS');
+        size += 4;
+      }
+      assertUint32(message.bests.totalRuns, 'totalRuns');
+      size += 4;
+      return size;
+    }
     case 'flareFired':
       return 1 + 1 + 2 + 1;
     case 'error':
@@ -860,6 +917,37 @@ function writePayload(writer: Writer, message: ProtocolMessage): void {
     case 'pause':
       writer.u8(message.paused ? 1 : 0);
       return;
+    case 'recordsRequest':
+    case 'clearStats':
+      writer.string(message.identityToken);
+      return;
+    case 'recordsCleared':
+      return;
+    case 'recordsResponse': {
+      writer.u8(message.runs.length);
+      for (const run of message.runs) {
+        writer.string(run.runId);
+        writer.string(run.endedAt);
+        writer.u8(outcomeByte(run.outcome, 'records run'));
+        writer.string(run.difficulty);
+        writer.string(run.arena);
+        writer.u16(run.nightsReached);
+        writer.u32(run.durationS);
+        writer.string(run.seed);
+        writer.u32(run.kills);
+        writer.u16(run.revives);
+        writer.u32(run.damage);
+        writer.u16(run.downs);
+      }
+      writer.u16(message.bests.bestNight);
+      writer.u16(message.bests.mostRevives);
+      writer.u8(message.bests.fastestVictoryS === null ? 0 : 1);
+      if (message.bests.fastestVictoryS !== null) {
+        writer.u32(message.bests.fastestVictoryS);
+      }
+      writer.u32(message.bests.totalRuns);
+      return;
+    }
     case 'flareFired':
       writer.u8(message.charge);
       writer.u8(message.tier);
@@ -2101,6 +2189,53 @@ function readPayload(reader: Reader, tag: number): ProtocolMessage {
     }
     case MESSAGE_TAG.pause:
       return { type: 'pause', paused: reader.booleanByte('paused') };
+    case MESSAGE_TAG.recordsRequest:
+      return { type: 'recordsRequest', identityToken: reader.string() };
+    case MESSAGE_TAG.clearStats:
+      return { type: 'clearStats', identityToken: reader.string() };
+    case MESSAGE_TAG.recordsCleared:
+      return { type: 'recordsCleared' };
+    case MESSAGE_TAG.recordsResponse: {
+      const count = reader.boundedU8(MAX_RECORDS_RUNS, 'records run count');
+      const runs: RecordsRun[] = [];
+      for (let index = 0; index < count; index += 1) {
+        const runId = reader.string();
+        const endedAt = reader.string();
+        const outcome = reader.boundedU8(1, 'records outcome') === 1 ? 'victory' : 'defeat';
+        const difficulty = reader.string();
+        const arena = reader.string();
+        const nightsReached = reader.u16();
+        const durationS = reader.u32();
+        const seed = reader.string();
+        const kills = reader.u32();
+        const revives = reader.u16();
+        const damage = reader.u32();
+        const downs = reader.u16();
+        runs.push({
+          runId,
+          endedAt,
+          outcome,
+          difficulty,
+          arena,
+          nightsReached,
+          durationS,
+          seed,
+          kills,
+          revives,
+          damage,
+          downs,
+        });
+      }
+      const bestNight = reader.u16();
+      const mostRevives = reader.u16();
+      const fastestVictoryS = reader.booleanByte('fastest victory present') ? reader.u32() : null;
+      const totalRuns = reader.u32();
+      return {
+        type: 'recordsResponse',
+        runs,
+        bests: { bestNight, mostRevives, fastestVictoryS, totalRuns },
+      };
+    }
     case MESSAGE_TAG.stoke: {
       const phaseByte = reader.boundedU8(MAX_STOKE_PHASE, 'stoke phase');
       const charge = reader.boundedU8(MAX_CHARGE, 'stoke charge');

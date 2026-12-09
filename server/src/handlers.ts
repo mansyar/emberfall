@@ -13,6 +13,7 @@ import {
   encodeMessage,
   isArenaId,
   isDifficultyPreset,
+  type ClearStatsMessage,
   type HitMessage,
   type HitResultMessage,
   type JoinMessage,
@@ -20,6 +21,8 @@ import {
   type PickMessage,
   type ProtocolMessage,
   type ReadyMessage,
+  type RecordsRequestMessage,
+  type RecordsResponseMessage,
   type ReviveBurstMessage,
   type ReviveMessage,
   type RevivedMessage,
@@ -97,6 +100,52 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
     } catch (error) {
       console.error('Could not upsert run-history player:', error);
     }
+  }
+
+  /** The caller's bearer token is usable only as a non-empty string ≤128 chars. */
+  function validIdentityToken(identityToken: string): boolean {
+    return identityToken !== '' && identityToken.length <= 128;
+  }
+
+  function emptyRecordsResponse(): RecordsResponseMessage {
+    return {
+      type: 'recordsResponse',
+      runs: [],
+      bests: { bestNight: 0, mostRevives: 0, fastestVictoryS: null, totalRuns: 0 },
+    };
+  }
+
+  /**
+   * Records fetch (FR-6): scoped strictly to the token carried in the
+   * message — the lobby panel asks before any join (FR-9) — so no seat or
+   * room is involved. Unknown/invalid tokens and a store-less server answer
+   * empty history; a bare query never creates a `players` row.
+   */
+  function handleRecordsRequest(socket: Socket, message: RecordsRequestMessage): void {
+    let response = emptyRecordsResponse();
+    const store = ctx.store;
+    if (store !== null && validIdentityToken(message.identityToken)) {
+      try {
+        const records = store.getRecords(message.identityToken);
+        response = { type: 'recordsResponse', runs: records.runs, bests: records.bests };
+      } catch (error) {
+        console.error('Could not read run records:', error);
+      }
+    }
+    ctx.send(socket, response);
+  }
+
+  /** Clear-stats (FR-7): erase the caller's footprint, then always ack. */
+  function handleClearStats(socket: Socket, message: ClearStatsMessage): void {
+    const store = ctx.store;
+    if (store !== null && validIdentityToken(message.identityToken)) {
+      try {
+        store.clearPlayer(message.identityToken);
+      } catch (error) {
+        console.error('Could not clear run records:', error);
+      }
+    }
+    ctx.send(socket, { type: 'recordsCleared' });
   }
 
   function handleJoin(socket: Socket, message: JoinMessage): void {
@@ -834,6 +883,12 @@ export function createHandlers(ctx: SessionContext): MessageHandlers {
         return;
       case 'stoke':
         handleStoke(socket, message);
+        return;
+      case 'recordsRequest':
+        handleRecordsRequest(socket, message);
+        return;
+      case 'clearStats':
+        handleClearStats(socket, message);
         return;
       default:
         ctx.sendError(socket, 'invalid_message', 'The server does not accept that message.');

@@ -337,7 +337,10 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
     devTools: options.devTools ?? process.env.DEV_TOOLS === '1',
     reconnectWindowMs: options.reconnectWindowMs ?? RECONNECT_WINDOW_MS,
     tick: 0,
-    store: options.databasePath === undefined ? null : openRunStore(options.databasePath),
+    store:
+      options.databasePath === undefined || options.databasePath === ''
+        ? null
+        : openRunStore(options.databasePath),
     send,
     sendError,
     sendWelcome,

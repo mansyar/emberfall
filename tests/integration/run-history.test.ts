@@ -153,7 +153,7 @@ afterEach(async () => {
 
 describe('run history recording', { timeout: 30_000 }, () => {
   it('records exactly one completed run per identity, then a fresh run after restart (AC-1..AC-4)', async () => {
-    expect(PROTOCOL_VERSION).toBe(17);
+    expect(PROTOCOL_VERSION).toBe(18);
 
     const aria = await connect();
     const bram = await connect();
