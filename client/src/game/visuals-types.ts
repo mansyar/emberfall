@@ -7,7 +7,9 @@
  * `game-types → render/fx` coupling, so render/fx changes no longer
  * ripple into simulation type modules. Depends on `core-types.ts`.
  */
+import type { Arena } from '@emberfall/content';
 import type {
+  ArenaId,
   DifficultyPreset,
   Loadout,
   PlayerStats,
@@ -15,6 +17,7 @@ import type {
   SnapshotBoss,
   SnapshotEmber,
   SnapshotEnemy,
+  SnapshotHazard,
   SnapshotPlayer,
   SnapshotProjectile,
   WeaponProfile,
@@ -236,6 +239,14 @@ export interface GameInternals {
   night: number;
   /** Locked difficulty preset from the latest snapshot; drives revive rate. */
   preset: DifficultyPreset;
+  /** Locked arena id from the welcome/latest snapshot; snapshot wins. */
+  arenaId: ArenaId;
+  /** Resolved content arena for physics/rendering paths. */
+  arenaContent: Arena;
+  /** Live snapshot hazards (max 3, absent when none) for telegraphs/feel. */
+  latestHazards: readonly SnapshotHazard[];
+  /** Snapshot `slowed` flag for the local player (debris). */
+  localSlowed: boolean;
   phase: number;
   remainingMs: number;
   loadout: Loadout;

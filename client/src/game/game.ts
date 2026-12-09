@@ -6,8 +6,9 @@
  * come from snapshots. The focused controllers in this folder own the individual
  * systems; this class wires their lifecycle and the public API together.
  */
-import { CAMPSITE, PISTOL } from '@emberfall/content';
+import { CAMPSITE, PISTOL, type Arena } from '@emberfall/content';
 import type {
+  ArenaId,
   BellPulseMessage,
   DifficultyPreset,
   BossAttackMessage,
@@ -20,6 +21,7 @@ import type {
   SnapshotEmber,
   SnapshotEnemy,
   SnapshotMessage,
+  SnapshotHazard,
   SnapshotPlayer,
   SnapshotProjectile,
 } from '@emberfall/shared';
@@ -31,6 +33,7 @@ import {
   type PlayerStats,
   type WeaponProfile,
 } from '@emberfall/shared';
+import { DEFAULT_ARENA_ID } from '@emberfall/shared';
 import { Application, Container } from 'pixi.js';
 
 import { createArena, type ArenaVisual } from '../render/arena';
@@ -98,6 +101,7 @@ import {
   showFlareBurst as showFlareVisual,
   updatePointer as mapPointer,
 } from './presentation';
+import { normalizeArenaId, resolveArena } from './arena-selection';
 import { IDLE_REVIVE } from './revive';
 import {
   applyLoadout as applyLoadoutTo,
@@ -185,6 +189,10 @@ export class Game implements GameInternals {
   lightRadiusPx = 0;
   night = 0;
   preset: DifficultyPreset = 'blaze';
+  arenaId: ArenaId = DEFAULT_ARENA_ID;
+  arenaContent: Arena = CAMPSITE;
+  latestHazards: readonly SnapshotHazard[] = [];
+  localSlowed = false;
   phase: number = NIGHT_PHASE.night;
   remainingMs = 0;
   loadout: Loadout = {};
@@ -245,6 +253,11 @@ export class Game implements GameInternals {
       this.shake.setScale(options.shakeScale);
     }
     this.highContrastOutlines = options.highContrastOutlines === true;
+    // Welcome (which arrives before a run) locks the arena; a later snapshot
+    // may override it in pushSnapshot (snapshot stays the source of truth).
+    this.arenaId = normalizeArenaId(options.arenaId);
+    this.arenaContent = resolveArena(this.arenaId);
+    this.localState = centeredState(this.arenaContent);
     this.localMotion = createLocalMotionTracker(localPlayerId);
     this.camera = new FollowCamera(options.cameraMode ?? 'follow', {
       width: PLAYFIELD_WIDTH_PX,
@@ -302,7 +315,7 @@ export class Game implements GameInternals {
     for (const visual of this.visuals.values()) {
       visual.upgradeArt(loader);
     }
-    this.arena = createArena(CAMPSITE, loader, this.reducedMotion);
+    this.arena = createArena(this.arenaContent, loader, this.reducedMotion);
     const layers = createWorldLayers(this.arena.container);
     this.world = layers.world;
     this.backgroundLayer = layers.backgroundLayer;
@@ -314,12 +327,12 @@ export class Game implements GameInternals {
     this.globLayer = layers.globLayer;
     this.projectileLayer = layers.projectileLayer;
     this.effectLayer = layers.effectLayer;
-    this.backgroundLayer.addChild(createPlayfieldBackground(loader));
+    this.backgroundLayer.addChild(createPlayfieldBackground(loader, this.arenaContent));
     app.stage.addChild(this.world);
-    this.stokeArc.container.position.set(CAMPSITE.fire.x, CAMPSITE.fire.y);
+    this.stokeArc.container.position.set(this.arenaContent.fire.x, this.arenaContent.fire.y);
     this.effectLayer.addChild(this.stokeArc.container);
     // Open on the player instead of panning in from the world origin.
-    this.camera.snap({ x: this.localState.x, y: this.localState.y }, CAMPSITE);
+    this.camera.snap({ x: this.localState.x, y: this.localState.y }, this.arenaContent);
     app.canvas.classList.add('playfield-canvas');
     host.append(app.canvas);
 
@@ -581,7 +594,7 @@ export class Game implements GameInternals {
 
   isInsideLight(): boolean {
     const position = { x: this.localState.x, y: this.localState.y };
-    return isInsideLight(position, CAMPSITE.fire, this.effectiveLightRadiusPx());
+    return isInsideLight(position, this.arenaContent.fire, this.effectiveLightRadiusPx());
   }
 
   applyConditions(): void {

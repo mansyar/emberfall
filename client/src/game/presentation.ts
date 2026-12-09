@@ -3,7 +3,7 @@
  * camera, and canvas input mapping. Kept separate from the simulation so a
  * night's draw order and pointer math can be reasoned about on their own.
  */
-import { CAMPSITE, STOKE } from '@emberfall/content';
+import { STOKE } from '@emberfall/content';
 import {
   BELL_PULSE_FADE_MS,
   BellPulseVisual,
@@ -11,6 +11,7 @@ import {
   CritSparkVisual,
 } from '../render/fx';
 import { createAuraRingMarker, type AuraRingMarker } from '../render/markers';
+import { HazardVisual } from '../render/hazards';
 import { FlareBurstVisual, FLARE_BURST_MS } from '../render/playfield';
 
 import { PLAYFIELD_HEIGHT_PX, PLAYFIELD_WIDTH_PX } from './constants';
@@ -26,6 +27,8 @@ interface PresentationFx {
   readonly pulses: TimedVisual<BellPulseVisual>[];
   readonly crits: TimedVisual<CritSparkVisual>[];
   readonly auraRings: Map<string, AuraRingMarker>;
+  /** Pooled hazard telegraphs on the ground layer (snapshot carries max 3). */
+  readonly hazards: HazardVisual[];
 }
 
 /** Transient presentation state lives beside the game, not inside its save data. */
@@ -36,7 +39,7 @@ function fxOf(self: GameInternals): PresentationFx {
   if (existing !== undefined) {
     return existing;
   }
-  const created: PresentationFx = { pulses: [], crits: [], auraRings: new Map() };
+  const created: PresentationFx = { pulses: [], crits: [], auraRings: new Map(), hazards: [] };
   fxByGame.set(self, created);
   return created;
 }
@@ -47,7 +50,7 @@ export function showFlareBurst(self: GameInternals, charge: number, tier: number
     return;
   }
   const visual = new FlareBurstVisual();
-  visual.container.position.set(CAMPSITE.fire.x, CAMPSITE.fire.y);
+  visual.container.position.set(self.arenaContent.fire.x, self.arenaContent.fire.y);
   visual.setProgress(1, tier, self.reducedMotion);
   attachFlareBurst(self.groundEffectLayer, visual);
   self.flareBursts.push({
@@ -187,6 +190,26 @@ export function updateAuraRings(self: GameInternals, nowMs: number): void {
   }
 }
 
+/**
+ * Redraws the pooled hazard telegraphs from the latest snapshot each frame,
+ * so `phaseRemainingMs` motion (shrinking debris ring, growing cracks) stays
+ * smooth between snapshots. The snapshot carries at most 3 hazards; the pool
+ * grows to that count and surplus visuals are hidden, never leaked.
+ */
+function updateHazardVisuals(self: GameInternals): void {
+  const fx = fxOf(self);
+  const hazards = self.latestHazards;
+  while (fx.hazards.length < hazards.length) {
+    const visual = new HazardVisual();
+    visual.container.label = 'hazardTelegraph';
+    self.groundEffectLayer.addChild(visual.container);
+    fx.hazards.push(visual);
+  }
+  for (let index = 0; index < fx.hazards.length; index += 1) {
+    fx.hazards[index]?.setHazard(hazards[index] ?? null);
+  }
+}
+
 /** Draws one frame: effects, actors, fire, camera, and shake in that order. */
 export function renderWorld(self: GameInternals, nowMs: number, deltaMS: number): void {
   for (const [id, untilMs] of self.reviveBursts) {
@@ -199,6 +222,7 @@ export function renderWorld(self: GameInternals, nowMs: number, deltaMS: number)
   updateBellPulseVisuals(self, nowMs);
   updateCritAccents(self, nowMs);
   updateAuraRings(self, nowMs);
+  updateHazardVisuals(self);
 
   const stoke = self.getStokeState(nowMs);
   self.stokeArc.setProgress(stoke.charge / STOKE.maxCharge, stoke.charging || self.stokeEligible);
@@ -218,7 +242,7 @@ export function renderWorld(self: GameInternals, nowMs: number, deltaMS: number)
 
   self.camera.update(
     { x: self.localState.x, y: self.localState.y },
-    CAMPSITE,
+    self.arenaContent,
     deltaMS,
     self.reducedMotion,
   );

@@ -4,7 +4,7 @@
  * Nothing here reads game state; the game loop owns positions and calls these
  * setters once per frame.
  */
-import { CAMPSITE, STOKE } from '@emberfall/content';
+import { CAMPSITE, STOKE, type Arena } from '@emberfall/content';
 import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 
 import {
@@ -20,8 +20,6 @@ import {
   COLOR_TEXT,
   GRID_SPACING_PX,
   PLAYER_VISUAL_RADIUS_PX,
-  PLAYFIELD_HEIGHT_PX,
-  PLAYFIELD_WIDTH_PX,
 } from '../game/constants';
 import { createPlayerTexture } from './actors';
 import type { AssetLoader } from './assets';
@@ -32,33 +30,92 @@ import { createWorldLayer } from './world';
  * Background for the arena. With art loaded, the campsite world layer replaces
  * the shape grid; otherwise the original 80 px grid and border stay in place.
  */
-export function createPlayfieldBackground(loader: AssetLoader | null = null): Container {
-  const world = createWorldLayer(CAMPSITE, loader);
-  return world ?? createShapeBackground();
+export function createPlayfieldBackground(
+  loader: AssetLoader | null = null,
+  arena: Arena = CAMPSITE,
+): Container {
+  const world = createWorldLayer(arena, loader);
+  const root = new Container();
+  root.addChild(world ?? createShapeBackground(arena));
+  const dressing = createArenaDressing(arena);
+  if (dressing !== null) {
+    root.addChild(dressing);
+  }
+  return root;
+}
+
+/**
+ * Shape-only ground dressing that separates the non-campsite arenas with the
+ * existing palette (no new art): the pond reads as a pale ice sheet with
+ * crack strokes, the chapel as a stone floor inset with a central aisle.
+ * Campsite dressing is `null`, so its painted background is untouched. The
+ * pillars/pews and boulders/pines are the arena's real obstacles, already
+ * drawn as rects by `createArena` on the arena layer above this one.
+ */
+export function createArenaDressing(arena: Arena): Container | null {
+  if (arena.id === 'pond') {
+    const layer = new Container();
+    const ice = new Graphics();
+    ice
+      .ellipse(arena.width / 2, arena.height / 2, 540, 290)
+      .fill({ color: COLOR_COLD_HIGHLIGHT, alpha: 0.13 })
+      .stroke({ width: 2, color: COLOR_COLD_HIGHLIGHT, alpha: 0.55 });
+    layer.addChild(ice);
+    const cracks = new Graphics();
+    const crackSegments: readonly (readonly [number, number, number, number])[] = [
+      [300, 220, 460, 300],
+      [460, 300, 560, 285],
+      [700, 180, 760, 320],
+      [760, 320, 920, 360],
+      [420, 480, 600, 430],
+      [820, 520, 940, 440],
+    ];
+    for (const [x1, y1, x2, y2] of crackSegments) {
+      cracks.moveTo(x1, y1).lineTo(x2, y2);
+    }
+    cracks.stroke({ width: 1.5, color: COLOR_TEXT, alpha: 0.35 });
+    layer.addChild(cracks);
+    return layer;
+  }
+  if (arena.id === 'chapel') {
+    const layer = new Container();
+    const floor = new Graphics();
+    floor
+      .rect(110, 70, arena.width - 220, arena.height - 140)
+      .fill({ color: COLOR_COOL_MID, alpha: 0.28 })
+      .stroke({ width: 2, color: COLOR_COLD_HIGHLIGHT, alpha: 0.5 });
+    layer.addChild(floor);
+    const aisle = new Graphics();
+    aisle
+      .rect(arena.width / 2 - 80, 70, 160, arena.height - 140)
+      .fill({ color: COLOR_COLD_HIGHLIGHT, alpha: 0.1 });
+    layer.addChild(aisle);
+    return layer;
+  }
+  return null;
 }
 
 /** The `?art=off` background: night fill, 80 px grid, and a 2 px border. */
-function createShapeBackground(): Container {
+function createShapeBackground(arena: Arena = CAMPSITE): Container {
   const layer = new Container();
+  const { width, height } = arena;
 
   const background = new Graphics();
-  background.rect(0, 0, PLAYFIELD_WIDTH_PX, PLAYFIELD_HEIGHT_PX).fill(COLOR_NIGHT);
+  background.rect(0, 0, width, height).fill(COLOR_NIGHT);
   layer.addChild(background);
 
   const grid = new Graphics();
-  for (let x = GRID_SPACING_PX; x < PLAYFIELD_WIDTH_PX; x += GRID_SPACING_PX) {
-    grid.moveTo(x, 0).lineTo(x, PLAYFIELD_HEIGHT_PX);
+  for (let x = GRID_SPACING_PX; x < width; x += GRID_SPACING_PX) {
+    grid.moveTo(x, 0).lineTo(x, height);
   }
-  for (let y = GRID_SPACING_PX; y < PLAYFIELD_HEIGHT_PX; y += GRID_SPACING_PX) {
-    grid.moveTo(0, y).lineTo(PLAYFIELD_WIDTH_PX, y);
+  for (let y = GRID_SPACING_PX; y < height; y += GRID_SPACING_PX) {
+    grid.moveTo(0, y).lineTo(width, y);
   }
   grid.stroke({ width: 1, color: COLOR_DEEP_SHADOW });
   layer.addChild(grid);
 
   const border = new Graphics();
-  border
-    .rect(1, 1, PLAYFIELD_WIDTH_PX - 2, PLAYFIELD_HEIGHT_PX - 2)
-    .stroke({ width: 2, color: COLOR_COOL_MID });
+  border.rect(1, 1, width - 2, height - 2).stroke({ width: 2, color: COLOR_COOL_MID });
   layer.addChild(border);
 
   return layer;

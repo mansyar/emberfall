@@ -3,7 +3,7 @@
  * Ember Sight crits, Kind Hands shields, Shared Warmth auras, and Ember Pact's
  * max-HP clamp.
  */
-import { CARDS, DAWN_BELL, FLAME_WAND, PISTOL, SCATTER } from '@emberfall/content';
+import { CAMPSITE, CARDS, DAWN_BELL, FLAME_WAND, PISTOL, SCATTER } from '@emberfall/content';
 import {
   BASE_MAX_HP,
   computeStats,
@@ -107,6 +107,10 @@ function harness(
     projectileVisuals: new Map(),
     nextProjectileUid: 1,
     combatWeaponId: stats.weaponId,
+    arenaId: 'campsite',
+    arenaContent: CAMPSITE,
+    latestHazards: [],
+    localSlowed: false,
     burnGateAtMs: new Map(),
     health: { hp: BASE_MAX_HP, downed: false },
     obstacles: [],

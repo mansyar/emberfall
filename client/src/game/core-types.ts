@@ -5,7 +5,7 @@
  * types live in `visuals-types.ts`, which depends on this module — never the
  * reverse — so a render change cannot touch simulation types.
  */
-import type { BossAttackMessage, HitMessage, ShotMessage } from '@emberfall/shared';
+import type { ArenaId, BossAttackMessage, HitMessage, ShotMessage } from '@emberfall/shared';
 import type { CueId } from '../audio/cues';
 import type { PlayCueOptions } from '../audio/types';
 import type { CameraMode } from '../render/camera';
@@ -61,6 +61,8 @@ export interface GameOptions {
   readonly highContrastOutlines?: boolean;
   /** Remappable keyboard bindings from settings; defaults to WASD/arrows etc. */
   readonly keyBindings?: KeyBindings;
+  /** The room's locked arena from the welcome; absent means the campsite. */
+  readonly arenaId?: ArenaId;
 }
 
 export interface PendingBossAttack {

@@ -9,7 +9,9 @@
 import { EMBER, PRESETS } from '@emberfall/content';
 import {
   BASE_MAX_HP,
+  DEFAULT_ARENA_ID,
   NIGHT_PHASE,
+  type ArenaId,
   type DifficultyPreset,
   type ErrorMessage,
   type RosterEntry,
@@ -27,6 +29,7 @@ import { DomDevConsoleView } from './dev/dom-view';
 import type { DevResultFrame } from './dev/frames';
 import { isCooldownWeapon } from './game/ammo';
 import { PING_INTERVAL_MS, STATE_SEND_INTERVAL_MS } from './game/constants';
+import { normalizeArenaId } from './game/arena-selection';
 import { Game } from './game/game';
 import { createPlayerColors } from './game/player-color';
 import { GameConnection, type ConnectionHandlers } from './net/connection';
@@ -237,6 +240,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
       error: requireElement<HTMLElement>('#lobby-error'),
       createButton: requireElement<HTMLButtonElement>('#create-room'),
       presetSelect: lookup<HTMLSelectElement>('#difficulty-preset') ?? undefined,
+      arenaSelect: lookup<HTMLSelectElement>('#arena-select') ?? undefined,
       joinButton: requireElement<HTMLButtonElement>('#join-room'),
     },
     requestJoin,
@@ -402,6 +406,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
   let pendingJoin: JoinRequest | null = null;
   /** Locked preset from the latest welcome/snapshot; summaries keep showing it. */
   let currentPreset: DifficultyPreset | undefined = undefined;
+  /** Locked arena from the latest welcome/snapshot; campsite before any welcome. */
+  let currentArenaId: ArenaId = DEFAULT_ARENA_ID;
   /** Kept across welcomes so a drop can rejoin with the same name and code. */
   let lastJoin: JoinRequest | null = null;
   let joined = false;
@@ -443,6 +449,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
           pendingJoin.roomCode,
           undefined,
           pendingJoin.preset,
+          pendingJoin.arenaId,
         );
       }
     },
@@ -514,6 +521,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
       const localPlayer = message.players.find((player) => player.id === playerId);
       if (message.preset !== undefined) {
         currentPreset = message.preset;
+      }
+      if (message.arenaId !== undefined) {
+        // Snapshot is the source of truth for the locked arena.
+        currentArenaId = normalizeArenaId(message.arenaId);
       }
       hud.setPreset(currentPreset);
       hud.setFire(message.fireHp, message.fireMaxHp);
@@ -801,6 +812,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
 
     hud.setRoomCode(message.roomCode);
     currentPreset = message.preset;
+    currentArenaId = normalizeArenaId(message.arenaId);
     hud.setPreset(currentPreset);
     hud.setStatus('');
     const welcomeFireHp = PRESETS[currentPreset ?? 'blaze'].fireHp;
@@ -871,6 +883,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
         shakeScale: shakeScaleForPercent(settingsStore.get().shakePercent),
         highContrastOutlines: settingsStore.get().highContrastOutlines,
         keyBindings: settingsStore.get().bindings,
+        arenaId: currentArenaId,
       },
     });
     session.setRoster(message.roster);
@@ -1114,6 +1127,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     gameSection.hidden = true;
     disconnectOverlay.hidden = true;
     currentPreset = undefined;
+    currentArenaId = DEFAULT_ARENA_ID;
     hud.setRoomCode('');
     hud.setStatus('');
     hud.setBoss(null);

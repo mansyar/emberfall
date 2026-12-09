@@ -2,7 +2,7 @@
  * Snapshot-to-visual synchronization for players, enemies, embers, and globs,
  * plus the readability tells and revive presentation derived from that state.
  */
-import { CAMPSITE, CINDER, enemyByKind, REVIVE, SHADE, SPITTER } from '@emberfall/content';
+import { CINDER, enemyByKind, REVIVE, SHADE, SPITTER } from '@emberfall/content';
 import { NIGHT_PHASE, type RosterEntry, type SnapshotEnemy } from '@emberfall/shared';
 import { resolveTell, type EnemyTell } from '../render/actors';
 import { EmberVisual, EnemyVisual, GlobVisual } from '../render/fx';
@@ -258,7 +258,10 @@ export class EntitySync {
       const motion = self.enemyMotion.get(enemy.id);
       const speed =
         motion === undefined ? Number.POSITIVE_INFINITY : Math.hypot(motion.vx, motion.vy);
-      const fireDistance = Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y);
+      const fireDistance = Math.hypot(
+        enemy.x - self.arenaContent.fire.x,
+        enemy.y - self.arenaContent.fire.y,
+      );
       fuse = fireDistance <= 30 && speed < 20;
     }
 
