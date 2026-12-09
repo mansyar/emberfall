@@ -94,14 +94,17 @@ The primary appends after acceptance:
 - **Covers:** FR-10, FR-11, AC-6, AC-7, AC-8
 - **Touches:** `tests/e2e/**`, `docs/GDD.md`, `README.md`
 - **Verification:** `bun run test:e2e`
-- **Status:** pending
+- **Status:** verified
+- **Result:** verified
+- **Checkpoint:** 6fe7830
+- **Evidence:** conductor/tracks/20261209-arenas-chapel-frozen-pond/verification/phase-4.md
 
-- [ ] **P4.T1: E2E arena spec** — covers: AC-6, AC-7
-  - [ ] **P4.T1.1: Two-client spec — creator picks Chapel and Frozen Pond via the picker; both clients render the arena and see hazard telegraphs; in-place Restart keeps the arena**
-- [ ] **P4.T2: Integrated verification run** — covers: AC-8
-  - [ ] **P4.T2.1: Run `bun run verify`, `bun run test:integration`, `bun run test:e2e`, `bun run smoke`; record evidence under `verification/`**
-- [ ] **P4.T3: Doc-sync** — covers: FR-11
-  - [ ] **P4.T3.1: Amend GDD D23 (random → creator-picked at creation, 2026-12-09) and §13 selection wording; update the README arena line**
+- [x] **P4.T1: E2E arena spec** — covers: AC-6, AC-7
+  - [x] **P4.T1.1: Two-client spec — creator picks Chapel and Frozen Pond via the picker; both clients render the arena and see hazard telegraphs; in-place Restart keeps the arena**
+- [x] **P4.T2: Integrated verification run** — covers: AC-8
+  - [x] **P4.T2.1: Run `bun run verify`, `bun run test:integration`, `bun run test:e2e`, `bun run smoke`; record evidence under `verification/`**
+- [x] **P4.T3: Doc-sync** — covers: FR-11
+  - [x] **P4.T3.1: Amend GDD D23 (random → creator-picked at creation, 2026-12-09) and §13 selection wording; update the README arena line**
 
 <!--
 The primary appends after acceptance:

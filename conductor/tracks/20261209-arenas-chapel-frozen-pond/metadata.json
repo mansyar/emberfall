@@ -14,14 +14,14 @@
   "base_sha": "6c35fa25faa0ecd6173b408078eb7c9fab33a628",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 3,
+    "phases_verified": 4,
     "tasks_total": 14,
-    "tasks_done": 11
+    "tasks_done": 14
   },
-  "last_checkpoint": "12dcc5a",
+  "last_checkpoint": "6fe7830",
   "review_verdict": null,
   "review_rounds": 0,
-  "doc_sync": "pending",
+  "doc_sync": "done",
   "pr_url": null,
   "reverted_at": null,
   "revert_commit": null,

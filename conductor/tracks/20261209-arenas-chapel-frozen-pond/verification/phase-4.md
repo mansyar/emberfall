@@ -111,3 +111,25 @@ step from an earlier base).
   was started with a 10s timeout and was killed mid-run
   (`ERR_CONNECTION_REFUSED` thereafter) — an environment artifact, diagnosed
   and rerun with a long-lived server; not a product failure.
+
+## Primary verification (incl. integrated run)
+
+Primary independently re-ran the integrated sequence after doc-sync:
+
+- `bun run verify` — PASS (typecheck 274 files, lint/format clean, unit 1540 passed / 98 files, builds ok).
+- `bun run test:integration` — PASS (174 passed / 23 files).
+- `bun run test:e2e` — first primary attempt failed 15 tests, all with
+  "Dev tools are disabled" (primary's background server was started without
+  `DEV_TOOLS=1` due to a nested-pwsh env expansion mistake) — environment
+  artifact, diagnosed from the server shell output and rerun.
+- `bun run test:e2e` (rerun, correct server) — 26 passed, 2 timed out under
+  full-suite load (arenas chapel 180s test timeout during the pews movement
+  probe; boss Warden 240s timeout at context close after the long-clock run).
+  Targeted reruns of both passed well within budget (chapel 42.2s, Warden
+  1.5m), and the subagent's full run B passed 28/28 — load flakes, not
+  product failures. Recorded per the targeted-rerun protocol.
+- `bun run smoke` — PASS (`smoke: ok — /health 200`).
+
+Phase guard: ok, can_squash true, no outside-touches. Round-0 commits
+squashed into checkpoint `6fe7830` (`test(e2e): two-client arena spec,
+integrated run, GDD/README doc-sync`).
