@@ -12,6 +12,7 @@ import { EnemyVisual } from '../../client/src/render/fx';
 import { ScreenShake } from '../../client/src/render/vfx';
 import {
   applyUiScale,
+  DEFAULT_BINDINGS,
   DEFAULT_SETTINGS,
   effectiveShakeScale,
   healSettings,
@@ -70,6 +71,7 @@ describe('settings defaults', () => {
       uiScale: 1,
       highContrastOutlines: false,
       volume: { ...DEFAULT_AUDIO },
+      bindings: DEFAULT_BINDINGS,
     });
   });
 });
@@ -82,6 +84,7 @@ describe('settings persistence', () => {
       uiScale: 1.5 as const,
       highContrastOutlines: true,
       volume: { master: 0.2, music: 0.4, sfx: 0.6, ambience: 0.8, muted: true },
+      bindings: { ...DEFAULT_BINDINGS, dash: ['k'] },
     };
     saveSettings(settings, storage);
 
@@ -103,6 +106,7 @@ describe('settings persistence', () => {
       uiScale: 1,
       highContrastOutlines: false,
       volume: { master: 1, music: 0.55, sfx: 0, ambience: 0.65, muted: false },
+      bindings: DEFAULT_BINDINGS,
     });
   });
 
@@ -114,12 +118,14 @@ describe('settings persistence', () => {
       uiScale: 1,
       highContrastOutlines: false,
       volume: { ...DEFAULT_AUDIO },
+      bindings: DEFAULT_BINDINGS,
     });
     expect(healSettings({ volume: 0.5 })).toEqual({
       shakePercent: 100,
       uiScale: 1,
       highContrastOutlines: false,
       volume: { ...DEFAULT_AUDIO },
+      bindings: DEFAULT_BINDINGS,
     });
   });
 

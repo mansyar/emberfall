@@ -8,6 +8,7 @@ import { MAX_PLAYERS, type DifficultyPreset, type SnapshotBoss } from '@emberfal
 
 import { bossHudModel } from '../game/boss';
 import { playerColor } from '../game/player-color';
+import { formatControlsHint, type KeyBindings } from '../settings/settings';
 import { formatClock, tagModifier, tagName } from './tags';
 
 export interface HudRosterEntry {
@@ -90,6 +91,8 @@ export interface HudElements {
   readonly endedTitle: HTMLElement;
   readonly endedSummary: HTMLElement;
   readonly endedRestart: HTMLButtonElement;
+  /** Controls hint line; absent in older fixtures (the static text then stays). */
+  readonly controlsHint?: HTMLElement;
 }
 
 export interface DownedState {
@@ -268,12 +271,20 @@ export function formatFlareToast(result: FlareResult): string {
 
 export const DEFAULT_STOKE_PROMPT = 'Hold E to stoke the fire';
 
-/** Idle holds show the action; charging holds show the integer gauge. */
-export function formatStokePrompt(state: {
-  readonly charging: boolean;
-  readonly charge: number;
-}): string {
-  return state.charging ? `Stoking — ${state.charge}%` : DEFAULT_STOKE_PROMPT;
+/**
+ * Idle holds show the action; charging holds show the integer gauge. The key
+ * label follows the interact binding (FR-9) and defaults to the pre-remap `E`.
+ */
+export function formatStokePrompt(
+  state: {
+    readonly charging: boolean;
+    readonly charge: number;
+  },
+  interactKeyLabel = 'E',
+): string {
+  return state.charging
+    ? `Stoking — ${state.charge}%`
+    : `Hold ${interactKeyLabel} to stoke the fire`;
 }
 
 export class Hud {
@@ -546,6 +557,14 @@ export class Hud {
       return;
     }
     this.elements.preset.textContent = formatPresetName(preset);
+  }
+
+  /** Controls hint rendered from the current bindings; updates on rebind (FR-9). */
+  setControlsHint(bindings: KeyBindings): void {
+    if (this.elements.controlsHint === undefined) {
+      return;
+    }
+    this.elements.controlsHint.textContent = formatControlsHint(bindings);
   }
 
   setPing(rttMs: number | null): void {

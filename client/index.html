@@ -137,6 +137,79 @@
                 aria-label="High-contrast enemy outlines"
               />
             </label>
+            <div class="settings-bindings" aria-label="Keyboard bindings">
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Move up</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-moveUp"
+                  type="button"
+                >
+                  W, ↑
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Move down</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-moveDown"
+                  type="button"
+                >
+                  S, ↓
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Move left</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-moveLeft"
+                  type="button"
+                >
+                  A, ←
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Move right</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-moveRight"
+                  type="button"
+                >
+                  D, →
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Dash</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-dash"
+                  type="button"
+                >
+                  Space
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Interact</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-interact"
+                  type="button"
+                >
+                  E
+                </button>
+              </div>
+              <div class="settings-row settings-row--bind">
+                <span class="settings-label">Help ping</span>
+                <button
+                  class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                  id="lobby-settings-bind-helpPing"
+                  type="button"
+                >
+                  Q
+                </button>
+              </div>
+              <p class="settings-bind-status" id="lobby-settings-bind-status" role="status"></p>
+            </div>
             <div
               class="audio-control audio-control--settings"
               id="lobby-settings-audio"
@@ -609,6 +682,83 @@
                           aria-label="High-contrast enemy outlines"
                         />
                       </label>
+                      <div class="settings-bindings" aria-label="Keyboard bindings">
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Move up</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-moveUp"
+                            type="button"
+                          >
+                            W, ↑
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Move down</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-moveDown"
+                            type="button"
+                          >
+                            S, ↓
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Move left</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-moveLeft"
+                            type="button"
+                          >
+                            A, ←
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Move right</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-moveRight"
+                            type="button"
+                          >
+                            D, →
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Dash</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-dash"
+                            type="button"
+                          >
+                            Space
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Interact</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-interact"
+                            type="button"
+                          >
+                            E
+                          </button>
+                        </div>
+                        <div class="settings-row settings-row--bind">
+                          <span class="settings-label">Help ping</span>
+                          <button
+                            class="button button--compact pixel-panel pixel-panel--compact settings-bind"
+                            id="esc-settings-bind-helpPing"
+                            type="button"
+                          >
+                            Q
+                          </button>
+                        </div>
+                        <p
+                          class="settings-bind-status"
+                          id="esc-settings-bind-status"
+                          role="status"
+                        ></p>
+                      </div>
                       <div
                         class="audio-control audio-control--settings"
                         id="esc-settings-audio"
@@ -815,8 +965,9 @@
               </div>
             </div>
 
-            <p class="hud-hint pixel-backing">
-              WASD / arrows move · mouse aim · hold LMB fire · Space dash
+            <p class="hud-hint pixel-backing" id="hud-controls-hint">
+              W, ↑ / S, ↓ / A, ← / D, → move · mouse aim · hold LMB fire · Space dash · E interact ·
+              Q help ping
             </p>
             <p class="hud-ping pixel-backing" id="hud-ping">Ping —</p>
             <p class="hud-status pixel-backing" id="hud-status" role="status"></p>

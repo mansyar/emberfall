@@ -37,7 +37,12 @@ import {
   withAuthoritativeRoomCode,
 } from './net/reconnect-token';
 import { readCameraMode } from './render/camera';
-import { applyUiScale, SettingsStore, shakeScaleForPercent } from './settings/settings';
+import {
+  applyUiScale,
+  formatBindingKeys,
+  SettingsStore,
+  shakeScaleForPercent,
+} from './settings/settings';
 import { AudioControls, bindAudioMuteShortcut } from './ui/audio-controls';
 import { formatReconnectCountdown, reconnectExpired, RECONNECT_WINDOW_MS } from './ui/reconnect';
 import type { DawnCallbacks, DawnElements } from './ui/dawn';
@@ -213,6 +218,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
     endedTitle: requireElement<HTMLElement>('#ended-title'),
     endedSummary: requireElement<HTMLElement>('#ended-summary'),
     endedRestart: requireElement<HTMLButtonElement>('#ended-restart'),
+    controlsHint: lookup<HTMLElement>('#hud-controls-hint') ?? undefined,
   });
 
   const lobbySection = requireElement<HTMLElement>('#lobby');
@@ -317,6 +323,15 @@ export function createApp(options: AppOptions = {}): AppHandle {
     if (lookup(`#${prefix}-settings-toggle`) === null) {
       return;
     }
+    // Bind buttons are all-or-nothing: a mount missing any of them gets the
+    // panel without capture UI rather than a half-working remap.
+    const bindMoveUp = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-moveUp`);
+    const bindMoveDown = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-moveDown`);
+    const bindMoveLeft = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-moveLeft`);
+    const bindMoveRight = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-moveRight`);
+    const bindDash = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-dash`);
+    const bindInteract = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-interact`);
+    const bindHelpPing = lookup<HTMLButtonElement>(`#${prefix}-settings-bind-helpPing`);
     const panel = new SettingsPanel(
       { store: settingsStore, audio },
       {
@@ -328,6 +343,25 @@ export function createApp(options: AppOptions = {}): AppHandle {
         outlinesToggle: requireElement<HTMLInputElement>(`#${prefix}-settings-outlines`),
         creditsToggle: requireElement<HTMLButtonElement>(`#${prefix}-settings-credits-toggle`),
         creditsPanel: requireElement<HTMLElement>(`#${prefix}-settings-credits`),
+        bindings:
+          bindMoveUp !== null &&
+          bindMoveDown !== null &&
+          bindMoveLeft !== null &&
+          bindMoveRight !== null &&
+          bindDash !== null &&
+          bindInteract !== null &&
+          bindHelpPing !== null
+            ? {
+                moveUp: bindMoveUp,
+                moveDown: bindMoveDown,
+                moveLeft: bindMoveLeft,
+                moveRight: bindMoveRight,
+                dash: bindDash,
+                interact: bindInteract,
+                helpPing: bindHelpPing,
+              }
+            : undefined,
+        bindingStatus: lookup<HTMLElement>(`#${prefix}-settings-bind-status`) ?? undefined,
         audio: {
           container: requireElement<HTMLElement>(`#${prefix}-settings-audio`),
           muteButton: requireElement<HTMLButtonElement>(`#${prefix}-settings-audio-mute`),
@@ -359,6 +393,8 @@ export function createApp(options: AppOptions = {}): AppHandle {
     applyUiScale(appRoot, settings.uiScale);
     game?.setShakeScale?.(shakeScaleForPercent(settings.shakePercent));
     game?.setHighContrastOutlines?.(settings.highContrastOutlines);
+    game?.setKeyBindings?.(settings.bindings);
+    hud.setControlsHint?.(settings.bindings);
   });
   let playerId: string | null = null;
   const playerColors = createPlayerColors();
@@ -600,6 +636,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
   }
 
   hud.setPing(null);
+  hud.setControlsHint?.(settingsStore.get().bindings);
 
   /** Pulse weapons replace the ammo count with a cooldown bar and readout. */
   function syncAmmo(nowMs: number): void {
@@ -809,6 +846,7 @@ export function createApp(options: AppOptions = {}): AppHandle {
         audio,
         shakeScale: shakeScaleForPercent(settingsStore.get().shakePercent),
         highContrastOutlines: settingsStore.get().highContrastOutlines,
+        keyBindings: settingsStore.get().bindings,
       },
     });
     session.setRoster(message.roster);
@@ -1213,7 +1251,10 @@ export function createApp(options: AppOptions = {}): AppHandle {
     }
     const stoke = session.getStokeState(nowMs);
     hud.setStokeGauge(stoke.charge);
-    hud.setStokePrompt(stoke.charging || session.getStokeEligible(), formatStokePrompt(stoke));
+    hud.setStokePrompt(
+      stoke.charging || session.getStokeEligible(),
+      formatStokePrompt(stoke, formatBindingKeys(settingsStore.get().bindings.interact)),
+    );
   }
 
   function sendState(): void {

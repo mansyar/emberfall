@@ -127,7 +127,7 @@ export class Game implements GameInternals {
   callbacks: GameCallbacks;
   playerColors: PlayerColors;
   audio: GameAudio | undefined;
-  readonly input = new KeyboardInput(window);
+  readonly input: KeyboardInput;
   readonly timeline = new SnapshotTimeline();
   readonly visuals = new Map<string, PlayerVisual>();
   readonly rosterSlots = new Map<string, number>();
@@ -236,6 +236,7 @@ export class Game implements GameInternals {
   constructor(localPlayerId: string, callbacks: GameCallbacks, options: GameOptions = {}) {
     this.localPlayerId = localPlayerId;
     this.callbacks = callbacks;
+    this.input = new KeyboardInput(window, options.keyBindings);
     this.input.onEscape = () => callbacks.onEscape?.();
     this.input.onHidden = () => callbacks.onHidden?.();
     this.playerColors = options.playerColors ?? createPlayerColors();
@@ -249,6 +250,11 @@ export class Game implements GameInternals {
       width: PLAYFIELD_WIDTH_PX,
       height: PLAYFIELD_HEIGHT_PX,
     });
+  }
+
+  /** Apply remapped keyboard bindings live, without restarting input. */
+  setKeyBindings(bindings: unknown): void {
+    this.input.setBindings(bindings);
   }
 
   /** Apply the settings shake intensity live; 0 disables shake. */

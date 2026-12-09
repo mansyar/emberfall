@@ -9,6 +9,7 @@ import type { BossAttackMessage, HitMessage, ShotMessage } from '@emberfall/shar
 import type { CueId } from '../audio/cues';
 import type { PlayCueOptions } from '../audio/types';
 import type { CameraMode } from '../render/camera';
+import type { KeyBindings } from '../settings/settings';
 
 import type { PlayerColors } from './player-color';
 import type { Projectile } from './projectiles';
@@ -58,6 +59,8 @@ export interface GameOptions {
   readonly shakeScale?: number;
   /** High-contrast enemy outlines from settings; defaults off. */
   readonly highContrastOutlines?: boolean;
+  /** Remappable keyboard bindings from settings; defaults to WASD/arrows etc. */
+  readonly keyBindings?: KeyBindings;
 }
 
 export interface PendingBossAttack {

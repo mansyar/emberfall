@@ -52,6 +52,7 @@ export type HudView = Pick<
   | 'setRoomCode'
   | 'setPreset'
   | 'setStatus'
+  | 'setControlsHint'
 >;
 
 export type LobbyView = Pick<LobbyForm, 'setBusy' | 'showError' | 'clearError'>;
@@ -139,6 +140,7 @@ export type GameView = Pick<
   | 'getDashCooldownMs'
   | 'setShakeScale'
   | 'setHighContrastOutlines'
+  | 'setKeyBindings'
   | 'debugSetInvulnerable'
 >;
 

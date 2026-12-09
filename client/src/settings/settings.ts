@@ -21,6 +21,183 @@ export type UiScale = 1 | 1.5 | 2;
 
 export const UI_SCALE_OPTIONS: readonly UiScale[] = [1, 1.5, 2];
 
+/**
+ * Remappable keyboard actions (FR-9). Everything else stays fixed forever:
+ * Escape (menu/pause), mouse fire, dawn keys 1/2/3, and the dev-console
+ * backtick. Each action carries one or more normalized `KeyboardEvent.key`
+ * values; the defaults reproduce the pre-remap behaviour exactly (WASD plus
+ * the arrow keys for movement).
+ */
+export const BINDABLE_ACTIONS = [
+  'moveUp',
+  'moveDown',
+  'moveLeft',
+  'moveRight',
+  'dash',
+  'interact',
+  'helpPing',
+] as const;
+
+export type BindableAction = (typeof BINDABLE_ACTIONS)[number];
+
+export type KeyBindings = Record<BindableAction, readonly string[]>;
+
+export const DEFAULT_BINDINGS: Readonly<KeyBindings> = Object.freeze({
+  moveUp: Object.freeze(['w', 'ArrowUp']),
+  moveDown: Object.freeze(['s', 'ArrowDown']),
+  moveLeft: Object.freeze(['a', 'ArrowLeft']),
+  moveRight: Object.freeze(['d', 'ArrowRight']),
+  dash: Object.freeze([' ']),
+  interact: Object.freeze(['e']),
+  helpPing: Object.freeze(['q']),
+});
+
+/**
+ * Canonical form of a `KeyboardEvent.key` value for storage and matching:
+ * `Spacebar` becomes a space, single characters are lowercased (so `W` and
+ * `w` are the same binding), and named keys keep their spelling. Escape is
+ * the fixed cancel/menu key and can never be bound; `Unidentified`, empty,
+ * and whitespace-bearing values are not bindable either. Returns null when
+ * the value cannot be bound.
+ */
+export function normalizeBindingKey(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  if (value === 'Spacebar') {
+    return ' ';
+  }
+  if (value === 'Escape' || value === 'Unidentified' || value === '') {
+    return null;
+  }
+  if (value.length === 1) {
+    return value.toLowerCase();
+  }
+  if (/\s/.test(value) || value.length > 32) {
+    return null;
+  }
+  return value;
+}
+
+function copyBindings(bindings: KeyBindings): KeyBindings {
+  return {
+    moveUp: [...bindings.moveUp],
+    moveDown: [...bindings.moveDown],
+    moveLeft: [...bindings.moveLeft],
+    moveRight: [...bindings.moveRight],
+    dash: [...bindings.dash],
+    interact: [...bindings.interact],
+    helpPing: [...bindings.helpPing],
+  };
+}
+
+/**
+ * Heal any stored/unknown bindings shape into a complete record, per action:
+ * corrupt entries fall back to that action's default while valid siblings
+ * survive. A key claimed by an earlier action is dropped from later ones
+ * (which then fall back to their defaults), so a healed record never binds
+ * one key to two actions. A bare string is forgiven as a one-key list.
+ */
+export function healBindings(value: unknown): KeyBindings {
+  const record = asRecord(value);
+  const healed = copyBindings(DEFAULT_BINDINGS);
+  if (record === null) {
+    return healed;
+  }
+  const claimed = new Set<string>();
+  for (const action of BINDABLE_ACTIONS) {
+    const raw = record[action];
+    const candidates: unknown[] = typeof raw === 'string' ? [raw] : Array.isArray(raw) ? raw : [];
+    const seen = new Set<string>();
+    const keys: string[] = [];
+    for (const candidate of candidates) {
+      const normalized = normalizeBindingKey(candidate);
+      if (normalized === null || seen.has(normalized) || claimed.has(normalized)) {
+        continue;
+      }
+      seen.add(normalized);
+      keys.push(normalized);
+    }
+    if (keys.length === 0) {
+      // Fall back to this action's defaults that nobody else claimed; only a
+      // pathological record (an earlier action took the default key) keeps
+      // the full default, duplicate included, rather than leaving the
+      // action unbound.
+      const defaults = DEFAULT_BINDINGS[action].filter((key) => !claimed.has(key));
+      keys.push(...(defaults.length > 0 ? defaults : [...DEFAULT_BINDINGS[action]]));
+    }
+    healed[action] = keys;
+    for (const key of keys) {
+      claimed.add(key);
+    }
+  }
+  return healed;
+}
+
+/** Player-facing name for one normalized binding key. */
+export function formatBindingKey(key: string): string {
+  switch (key) {
+    case ' ':
+      return 'Space';
+    case 'ArrowUp':
+      return '↑';
+    case 'ArrowDown':
+      return '↓';
+    case 'ArrowLeft':
+      return '←';
+    case 'ArrowRight':
+      return '→';
+    default:
+      return key.length === 1 ? key.toUpperCase() : key;
+  }
+}
+
+/** All bound keys for one action, display-ready: `W, ↑`. */
+export function formatBindingKeys(keys: readonly string[]): string {
+  return keys.map(formatBindingKey).join(', ');
+}
+
+/** The HUD controls-hint line rendered from the current bindings (FR-9). */
+export function formatControlsHint(bindings: unknown): string {
+  const healed = healBindings(bindings);
+  const move = (action: BindableAction): string => formatBindingKeys(healed[action]);
+  return (
+    `${move('moveUp')} / ${move('moveDown')} / ${move('moveLeft')} / ${move('moveRight')} move · ` +
+    `mouse aim · hold LMB fire · ${formatBindingKeys(healed.dash)} dash · ` +
+    `${formatBindingKeys(healed.interact)} interact · ${formatBindingKeys(healed.helpPing)} help ping`
+  );
+}
+
+export type BindKeyResult =
+  | { readonly status: 'bound'; readonly bindings: KeyBindings }
+  | { readonly status: 'conflict'; readonly conflictWith: BindableAction }
+  | { readonly status: 'refused' };
+
+/**
+ * Try to bind one pressed key to an action, replacing that action's keys.
+ * A key already bound to another remappable action is a conflict (the old
+ * bindings are kept); Escape and other unbindable values are refused.
+ */
+export function applyBinding(
+  bindings: unknown,
+  action: BindableAction,
+  rawKey: unknown,
+): BindKeyResult {
+  const key = normalizeBindingKey(rawKey);
+  if (key === null) {
+    return { status: 'refused' };
+  }
+  const healed = healBindings(bindings);
+  for (const other of BINDABLE_ACTIONS) {
+    if (other !== action && healed[other].includes(key)) {
+      return { status: 'conflict', conflictWith: other };
+    }
+  }
+  const next = copyBindings(healed);
+  next[action] = [key];
+  return { status: 'bound', bindings: next };
+}
+
 export interface GameSettings {
   /** Screen-shake intensity as a percentage 0..100; 0 disables shake. */
   shakePercent: number;
@@ -30,6 +207,8 @@ export interface GameSettings {
   highContrastOutlines: boolean;
   /** Mirror of the authoritative audio settings (see header). */
   volume: AudioSettings;
+  /** Remappable keyboard bindings (FR-9), keyed by action. */
+  bindings: KeyBindings;
 }
 
 export type SettingsStorage = AudioStorage;
@@ -39,6 +218,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = Object.freeze({
   uiScale: 1,
   highContrastOutlines: false,
   volume: DEFAULT_AUDIO_SETTINGS,
+  bindings: DEFAULT_BINDINGS,
 });
 
 export function browserSettingsStorage(): SettingsStorage | undefined {
@@ -105,6 +285,7 @@ export function healSettings(value: unknown): GameSettings {
       uiScale: DEFAULT_SETTINGS.uiScale,
       highContrastOutlines: DEFAULT_SETTINGS.highContrastOutlines,
       volume: copyAudioSettings(DEFAULT_SETTINGS.volume),
+      bindings: healBindings(null),
     };
   }
   return {
@@ -112,6 +293,7 @@ export function healSettings(value: unknown): GameSettings {
     uiScale: healUiScale(record.uiScale),
     highContrastOutlines: record.highContrastOutlines === true,
     volume: healAudioVolume(record.volume),
+    bindings: healBindings(record.bindings),
   };
 }
 
@@ -164,6 +346,14 @@ export function applyUiScale(root: UiScaleRoot | null | undefined, scale: unknow
   }
 }
 
+function bindingsEqual(a: KeyBindings, b: KeyBindings): boolean {
+  return BINDABLE_ACTIONS.every(
+    (action) =>
+      a[action].length === b[action].length &&
+      a[action].every((key, index) => key === b[action][index]),
+  );
+}
+
 function settingsEqual(a: GameSettings, b: GameSettings): boolean {
   return (
     a.shakePercent === b.shakePercent &&
@@ -173,12 +363,17 @@ function settingsEqual(a: GameSettings, b: GameSettings): boolean {
     a.volume.music === b.volume.music &&
     a.volume.sfx === b.volume.sfx &&
     a.volume.ambience === b.volume.ambience &&
-    a.volume.muted === b.volume.muted
+    a.volume.muted === b.volume.muted &&
+    bindingsEqual(a.bindings, b.bindings)
   );
 }
 
 function copySettings(settings: GameSettings): GameSettings {
-  return { ...settings, volume: copyAudioSettings(settings.volume) };
+  return {
+    ...settings,
+    volume: copyAudioSettings(settings.volume),
+    bindings: copyBindings(settings.bindings),
+  };
 }
 
 export type SettingsListener = (settings: GameSettings) => void;
@@ -217,6 +412,9 @@ export class SettingsStore {
     }
     if ('volume' in patch && patch.volume !== undefined) {
       next.volume = healAudioVolume(patch.volume);
+    }
+    if ('bindings' in patch && patch.bindings !== undefined) {
+      next.bindings = healBindings(patch.bindings);
     }
     this.apply(next);
     return this.get();
