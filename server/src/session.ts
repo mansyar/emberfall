@@ -8,6 +8,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
+  DEFAULT_ARENA_ID,
   MAX_HP,
   NIGHT_PHASE,
   createRng,
@@ -38,6 +39,7 @@ import {
 import { broadcast, type BroadcastFrame } from './broadcast.ts';
 import { DevLog, type DevResult } from './dev.ts';
 import { RoomRegistry, type Room, type RoomPlayer } from './rooms.ts';
+import { snapshotHazards } from './sim/hazards.ts';
 import { loadoutCards, statsFor } from './sim/loadout.ts';
 import {
   createWorld,
@@ -383,6 +385,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       light: options.light,
       revive: options.revive,
       preset: room.preset,
+      arenaId: room.arenaId ?? DEFAULT_ARENA_ID,
       seed: room.code,
     });
     ctx.worlds.set(room.code, world);
@@ -420,6 +423,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
         shield: clampShield(combat.shield),
         aura: statsFor(combat.loadout, CARDS, combat.weaponId).auraRegenPerSecond > 0,
         isHost: player.id === room.hostId,
+        slowed: (combat.slowedUntilMs ?? 0) > world.simTimeMs,
       });
     }
 
@@ -448,6 +452,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       };
     }
 
+    const hazards = snapshotHazards(world);
     const message: SnapshotMessage = {
       type: 'snapshot',
       tick: ctx.tick,
@@ -455,6 +460,8 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       serverTimeMs: Math.max(0, nowMs - ctx.startedAtMs) >>> 0,
       boss,
       preset: room.preset,
+      arenaId: room.arenaId ?? DEFAULT_ARENA_ID,
+      ...(hazards.length === 0 ? {} : { hazards }),
       ...(world.paused ? { paused: true } : {}),
       away: awayRoster(ctx, room),
       roomCode: room.code,
@@ -643,6 +650,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
       roster,
       token,
       preset: room.preset,
+      arenaId: room.arenaId ?? DEFAULT_ARENA_ID,
     });
   }
 

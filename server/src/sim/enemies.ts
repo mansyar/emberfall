@@ -3,7 +3,7 @@
  *
  * Bosses live outside this list and never consume the enemy cap.
  */
-import { CAMPSITE, SHADE, SWARMLING, enemyByKind, type Enemy } from '@emberfall/content';
+import { SHADE, SWARMLING, enemyByKind, type Enemy } from '@emberfall/content';
 import {
   MAX_ENEMIES,
   MAX_PROJECTILES,
@@ -27,6 +27,7 @@ import {
   NIGHT_PULSE_MS,
   PLAYER_RADIUS_PX,
   PROJECTILE_LIFETIME_MS,
+  arenaOf,
   chooseSpawnPoint,
   distanceSquared,
   killEnemy,
@@ -165,18 +166,13 @@ export function startCombat(world: WorldState, players: Iterable<ChaseablePlayer
 }
 
 export function rebuildFields(world: WorldState, living: readonly ChaseablePlayer[]): void {
+  const arena = arenaOf(world);
   const keys = new Set<string>();
   for (const player of living) {
-    world.fields.set(
-      player.id,
-      buildFlowField(CAMPSITE.obstacles, CAMPSITE.width, CAMPSITE.height, player),
-    );
+    world.fields.set(player.id, buildFlowField(arena.obstacles, arena.width, arena.height, player));
     keys.add(player.id);
   }
-  world.fields.set(
-    'fire',
-    buildFlowField(CAMPSITE.obstacles, CAMPSITE.width, CAMPSITE.height, CAMPSITE.fire),
-  );
+  world.fields.set('fire', buildFlowField(arena.obstacles, arena.width, arena.height, arena.fire));
   keys.add('fire');
 
   for (const key of world.fields.keys()) {
@@ -200,7 +196,8 @@ function moveAlongField(
     return;
   }
 
-  const direction = sampleDirection(field, CAMPSITE.width, CAMPSITE.height, enemy);
+  const arena = arenaOf(world);
+  const direction = sampleDirection(field, arena.width, arena.height, enemy);
   if (direction.x === 0 && direction.y === 0) {
     return;
   }
@@ -211,9 +208,9 @@ function moveAlongField(
     { x: enemy.x + direction.x * stepPx, y: enemy.y + direction.y * stepPx },
     enemy,
     radius,
-    CAMPSITE.obstacles,
-    CAMPSITE.width,
-    CAMPSITE.height,
+    arena.obstacles,
+    arena.width,
+    arena.height,
   );
   enemy.x = resolved.x;
   enemy.y = resolved.y;
@@ -235,15 +232,16 @@ function moveAwayFrom(
     return;
   }
 
+  const arena = arenaOf(world);
   const slowFactor = Math.max(0, 1 - (enemy.slowPct ?? 0));
   const stepPx = (speed * slowFactor * dtMs) / 1000;
   const resolved = resolveCircleObstacles(
     { x: enemy.x + (dx / length) * stepPx, y: enemy.y + (dy / length) * stepPx },
     enemy,
     radius,
-    CAMPSITE.obstacles,
-    CAMPSITE.width,
-    CAMPSITE.height,
+    arena.obstacles,
+    arena.width,
+    arena.height,
   );
   enemy.x = resolved.x;
   enemy.y = resolved.y;
@@ -271,7 +269,8 @@ function advanceChaser(
 
   // An enemy already at the fire holds its ground and gnaws instead of walking
   // through the flames.
-  if (Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y) <= FIRE_DAMAGE_RANGE_PX) {
+  const fire = arenaOf(world).fire;
+  if (Math.hypot(enemy.x - fire.x, enemy.y - fire.y) <= FIRE_DAMAGE_RANGE_PX) {
     return;
   }
 
@@ -304,7 +303,8 @@ function advanceCharger(
     return;
   }
 
-  if (Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y) <= CINDER_FUSE_RANGE_PX) {
+  const fire = arenaOf(world).fire;
+  if (Math.hypot(enemy.x - fire.x, enemy.y - fire.y) <= CINDER_FUSE_RANGE_PX) {
     enemy.fuseAtMs = simNowMs + CINDER_FUSE_MS;
     return;
   }
@@ -423,12 +423,13 @@ export function advanceEnemies(
  * only from its detonation.
  */
 export function gnawFire(world: WorldState, dtMs: number): void {
+  const fire = arenaOf(world).fire;
   for (const enemy of world.enemies) {
     const config = enemyByKind(enemy.kind);
     if (config === undefined || config.behavior === 'charger' || config.fireDamage <= 0) {
       continue;
     }
-    const distance = Math.hypot(enemy.x - CAMPSITE.fire.x, enemy.y - CAMPSITE.fire.y);
+    const distance = Math.hypot(enemy.x - fire.x, enemy.y - fire.y);
     if (distance <= FIRE_DAMAGE_RANGE_PX) {
       damageFire(world, (config.fireDamage * dtMs) / 1000);
     }
@@ -447,6 +448,7 @@ export function stepProjectiles(
   dtMs: number,
   contacts: EnemyContactEvent[],
 ): void {
+  const arena = arenaOf(world);
   const survivors: ProjectileState[] = [];
 
   for (const projectile of world.projectiles) {
@@ -457,12 +459,12 @@ export function stepProjectiles(
     const x = projectile.x + (projectile.vx * dtMs) / 1000;
     const y = projectile.y + (projectile.vy * dtMs) / 1000;
 
-    if (x < 0 || y < 0 || x > CAMPSITE.width || y > CAMPSITE.height) {
+    if (x < 0 || y < 0 || x > arena.width || y > arena.height) {
       continue;
     }
 
     let blocked = false;
-    for (const obstacle of CAMPSITE.obstacles) {
+    for (const obstacle of arena.obstacles) {
       if (circleIntersectsRect({ x, y }, projectile.radius, obstacle)) {
         blocked = true;
         break;

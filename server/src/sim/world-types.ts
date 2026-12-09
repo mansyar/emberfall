@@ -12,6 +12,7 @@ import type {
   RunSettings,
 } from '@emberfall/content';
 import type {
+  ArenaId,
   BossAttackKind,
   BossPhase,
   BossState,
@@ -76,6 +77,12 @@ export interface PlayerCombatState {
   shield?: number;
   /** Sim time when the current overshield expires, 0 when none is active. */
   shieldUntilMs?: number;
+  /**
+   * Sim time until which an arena-hazard slow applies to this player (the
+   * snapshot `slowed` bit). Optional so older test literals stay valid;
+   * `ensurePlayer` always initializes it in the live simulation.
+   */
+  slowedUntilMs?: number;
 }
 
 /**
@@ -199,6 +206,8 @@ export interface EnemyContactEvent {
   readonly y: number;
   readonly radius: number;
   readonly damage: number;
+  /** Hazard slow (ms) to apply when the contact resolves; absent means none. */
+  readonly slowMs?: number;
 }
 
 /** Why a hit report was refused; the client only learns accepted or not. */
@@ -272,6 +281,8 @@ export interface WorldOptions {
   readonly revive?: ReviveSettings;
   /** Difficulty preset locked for the run; absent means Blaze. */
   readonly preset?: DifficultyPreset;
+  /** Arena locked for the run; absent or unknown means Campsite. */
+  readonly arenaId?: ArenaId;
   /** Seed code the supplied random source came from. */
   readonly seed?: string;
 }
@@ -287,6 +298,42 @@ export interface FlareResolution {
   /** Fire HP restored from the cleared enemies' ember drops. */
   emberHeal: number;
 }
+
+/**
+ * Chapel debris cycle: while waiting, `remainingMs` counts down to the next
+ * telegraph; while telegraphing, the three pillar anchors warn before striking.
+ */
+export interface DebrisHazardState {
+  readonly kind: 'debris';
+  mode: 'wait' | 'telegraph';
+  /** Ms left in the current mode: until telegraph starts, or until the strike. */
+  remainingMs: number;
+  /** Pillar-centre anchors picked for the current telegraph; empty while waiting. */
+  anchors: Vec2[];
+}
+
+/** One pond thin-ice patch: closed → crack → open → closed (seeded rests). */
+export interface ThinIcePatchState {
+  xPx: number;
+  yPx: number;
+  phase: 'closed' | 'crack' | 'open';
+  /** Ms left in the current phase. */
+  remainingMs: number;
+  /**
+   * Enemy damage already dealt by this patch in the current open window,
+   * keyed by enemy id; capped by the per-activation enemy cap.
+   */
+  damageDealt: Map<number, number>;
+}
+
+/** Pond thin-ice state: three independently cycling patches. */
+export interface ThinIceHazardState {
+  readonly kind: 'thinIce';
+  patches: ThinIcePatchState[];
+}
+
+/** Server-owned arena hazard state; null on arenas without hazards (Campsite). */
+export type ArenaHazards = DebrisHazardState | ThinIceHazardState;
 
 /** Everything the server owns for one room's combat. */
 export interface WorldState {
@@ -380,6 +427,13 @@ export interface WorldState {
   readonly revive: ReviveSettings;
   /** Difficulty preset locked for this run; restarts keep it. */
   readonly preset: DifficultyPreset;
+  /**
+   * Arena locked for this run; restarts keep it. Optional so hand-built test
+   * literals stay valid — `createWorld` always sets it (absent = Campsite).
+   */
+  readonly arenaId?: ArenaId;
+  /** Arena hazard schedules for the locked arena; null when it has none. */
+  hazards: ArenaHazards | null;
 }
 
 /** The parts of a client `state` report this module needs. */

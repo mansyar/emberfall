@@ -5,7 +5,6 @@
  * applied here. Timers are simulated, never wall-clock.
  */
 import {
-  CAMPSITE,
   bossByKind,
   bossHpForPlayers,
   enemyByKind,
@@ -25,6 +24,7 @@ import { sampleDirection } from './flow-field.ts';
 import { spawnEnemyAt } from './enemies.ts';
 import { damageFire } from './stoke.ts';
 import {
+  arenaOf,
   bossAttack,
   bossAttackContains,
   chooseSpawnPoint,
@@ -91,7 +91,7 @@ export function spawnBoss(world: WorldState, config: Boss, simNowMs: number): Bo
     attackUntilMs: 0,
     attackImpactMs: 0,
     nextAttackAtMs: 0,
-    facingRad: Math.atan2(CAMPSITE.fire.y - point.y, CAMPSITE.fire.x - point.x),
+    facingRad: Math.atan2(arenaOf(world).fire.y - point.y, arenaOf(world).fire.x - point.x),
     attackStartedAtMs: 0,
     attackResolved: false,
     attackCooldownUntilMs,
@@ -335,7 +335,8 @@ function marchBoss(
   if (field === undefined) {
     return;
   }
-  const direction = sampleDirection(field, CAMPSITE.width, CAMPSITE.height, boss);
+  const arena = arenaOf(world);
+  const direction = sampleDirection(field, arena.width, arena.height, boss);
   if (direction.x === 0 && direction.y === 0) {
     return;
   }
@@ -351,9 +352,9 @@ function marchBoss(
     { x: boss.x + direction.x * stepPx, y: boss.y + direction.y * stepPx },
     boss,
     config.radius,
-    CAMPSITE.obstacles,
-    CAMPSITE.width,
-    CAMPSITE.height,
+    arena.obstacles,
+    arena.width,
+    arena.height,
   );
   boss.x = resolved.x;
   boss.y = resolved.y;
@@ -403,12 +404,13 @@ function resolveSummon(world: WorldState, boss: BossEntity, config: Boss): void 
         x: boss.x + Math.cos(angle) * ringPx,
         y: boss.y + Math.sin(angle) * ringPx,
       };
+      const arena = arenaOf(world);
       if (
         point.x - add.radius < 0 ||
         point.y - add.radius < 0 ||
-        point.x + add.radius > CAMPSITE.width ||
-        point.y + add.radius > CAMPSITE.height ||
-        !clearOfObstacles(point, add.radius)
+        point.x + add.radius > arena.width ||
+        point.y + add.radius > arena.height ||
+        !clearOfObstacles(point, add.radius, arena)
       ) {
         continue;
       }
@@ -472,8 +474,9 @@ export function advanceBoss(
       boss.attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] ?? boss.nextSummonAtMs;
   }
 
-  boss.facingRad = Math.atan2(CAMPSITE.fire.y - boss.y, CAMPSITE.fire.x - boss.x);
-  const distance = Math.hypot(boss.x - CAMPSITE.fire.x, boss.y - CAMPSITE.fire.y);
+  const fire = arenaOf(world).fire;
+  boss.facingRad = Math.atan2(fire.y - boss.y, fire.x - boss.x);
+  const distance = Math.hypot(boss.x - fire.x, boss.y - fire.y);
 
   if (boss.attackKind !== BOSS_ATTACK_KIND.none) {
     const attack = bossAttackForKind(config, boss.attackKind);
@@ -497,7 +500,7 @@ export function advanceBoss(
         } else {
           shape = { x: boss.x, y: boss.y, angle: 0, radius: attack.radiusPx, arcDeg: 360 };
         }
-        if (bossAttackContains(shape, CAMPSITE.fire)) {
+        if (bossAttackContains(shape, fire)) {
           damageFire(world, attack.fireDamage);
         }
         if (attack.id === 'slam') {

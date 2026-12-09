@@ -9,11 +9,14 @@
  * keeps the sweep deterministic under test.
  */
 import {
+  DEFAULT_ARENA_ID,
   DEFAULT_DIFFICULTY_PRESET,
   MAX_DISPLAY_NAME_LENGTH,
   MAX_PLAYERS,
   ROOM_CODE_LENGTH,
+  isArenaId,
   isDifficultyPreset,
+  type ArenaId,
   type DifficultyPreset,
 } from '@emberfall/shared';
 
@@ -48,6 +51,11 @@ export interface Room {
   readonly code: string;
   /** Difficulty preset locked at creation; inherited by joiners and restarts. */
   readonly preset: DifficultyPreset;
+  /**
+   * Arena locked at creation; inherited by joiners and restarts. Optional only
+   * for hand-built test fixtures — the registry always assigns one.
+   */
+  readonly arenaId?: ArenaId;
   /** Insertion order is join order, which is the roster order clients see. */
   readonly players: Map<string, RoomPlayer>;
   /** Wall-clock ms when the last player left, or null while someone is present. */
@@ -165,11 +173,15 @@ export class RoomRegistry {
     displayName: string,
     playerId: string,
     preset: DifficultyPreset = DEFAULT_DIFFICULTY_PRESET,
+    arenaId: ArenaId = DEFAULT_ARENA_ID,
   ): { readonly room: Room; readonly player: RoomPlayer } {
     if (!isDifficultyPreset(preset)) {
       throw new Error(
         `Unknown difficulty preset ${String(preset)}; expected ember, blaze, or inferno`,
       );
+    }
+    if (!isArenaId(arenaId)) {
+      throw new Error(`Unknown arena ${String(arenaId)}; expected campsite, chapel, or pond`);
     }
     for (let attempt = 0; attempt < ROOM_CODE_ATTEMPTS; attempt += 1) {
       const code = randomRoomCode();
@@ -181,6 +193,7 @@ export class RoomRegistry {
       const room: Room = {
         code,
         preset,
+        arenaId,
         players: new Map([[playerId, player]]),
         emptySinceMs: null,
         hostId: playerId,

@@ -128,12 +128,12 @@ describe('night loop message tags', () => {
 });
 
 describe('enemy contact frames', () => {
-  it('uses tag 12 and an 18-byte payload', () => {
+  it('uses tag 12 and a 22-byte payload', () => {
     const encoded = encodeMessage(enemyContact);
     const view = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
 
     expect(encoded.at(5)).toBe(12);
-    expect(view.getUint32(0, true)).toBe(2 + 18);
+    expect(view.getUint32(0, true)).toBe(2 + 22);
   });
 
   it('round-trips an enemy id, position, radius, and damage', () => {
@@ -179,8 +179,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('keeps the v4 tags under protocol version 15', () => {
-    expect(PROTOCOL_VERSION).toBe(15);
+  it('keeps the v4 tags under protocol version 16', () => {
+    expect(PROTOCOL_VERSION).toBe(16);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -517,8 +517,8 @@ describe('v7 boss snapshot and attack messages', () => {
     return writer.frame();
   }
 
-  it('uses tag 27 under protocol version 15', () => {
-    expect(PROTOCOL_VERSION).toBe(15);
+  it('uses tag 27 under protocol version 16', () => {
+    expect(PROTOCOL_VERSION).toBe(16);
     expect(MESSAGE_TAG.bossAttack).toBe(27);
     expect(encodeMessage(bossAttack).at(4)).toBe(PROTOCOL_VERSION);
     expect(encodeMessage(bossAttack).at(5)).toBe(27);
@@ -673,8 +673,8 @@ describe('v7 boss snapshot and attack messages', () => {
 });
 
 describe('v9 burning and chain arcs', () => {
-  it('uses tag 28 for chainArc under protocol version 15', () => {
-    expect(PROTOCOL_VERSION).toBe(15);
+  it('uses tag 28 for chainArc under protocol version 16', () => {
+    expect(PROTOCOL_VERSION).toBe(16);
     expect(MESSAGE_TAG.chainArc).toBe(28);
     expect(ENEMY_STATUS_FLAG.burning).toBe(1);
     expect(ENEMY_STATUS_FLAG.slowed).toBe(2);
@@ -810,8 +810,8 @@ describe('v10 dawn bell wire additions', () => {
   const declared = (encoded: Uint8Array): number =>
     new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
 
-  it('uses tag 29 for bellPulse and bit 1 for slowed under protocol version 15', () => {
-    expect(PROTOCOL_VERSION).toBe(15);
+  it('uses tag 29 for bellPulse and bit 1 for slowed under protocol version 16', () => {
+    expect(PROTOCOL_VERSION).toBe(16);
     expect(MESSAGE_TAG.bellPulse).toBe(29);
     expect(ENEMY_STATUS_FLAG.slowed).toBe(1 << 1);
     expect(encodeMessage(bellPulse).at(4)).toBe(PROTOCOL_VERSION);

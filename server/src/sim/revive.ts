@@ -4,12 +4,13 @@
  * Sim clocks only: no wall clock and no sockets, so the rules are directly
  * testable and deterministic for a given tick sequence.
  */
-import { CAMPSITE, CARDS, REVIVE } from '@emberfall/content';
+import { CARDS, REVIVE } from '@emberfall/content';
 import { NIGHT_PHASE } from '@emberfall/shared';
 
 import { statsFor } from './loadout.ts';
 import {
   REVIVE_STALE_REPORT_GRACE_MS,
+  arenaOf,
   distanceSquared,
   endRun,
   isTargetable,
@@ -28,6 +29,7 @@ export function tickBleedout(
   players: Iterable<ChaseablePlayer>,
   dtMs: number,
 ): void {
+  const fire = arenaOf(world).fire;
   const lightRadiusSquared = world.lightRadius * world.lightRadius;
 
   for (const player of players) {
@@ -36,7 +38,7 @@ export function tickBleedout(
       continue;
     }
 
-    const insideLight = distanceSquared(player, CAMPSITE.fire) <= lightRadiusSquared;
+    const insideLight = distanceSquared(player, fire) <= lightRadiusSquared;
     const factor = insideLight ? world.revive.lightDrainFactor : 1;
     state.bleedoutMs = Math.max(0, Math.round(state.bleedoutMs - dtMs * factor));
   }
