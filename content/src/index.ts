@@ -1,6 +1,6 @@
 import { CAMPSITE as CAMPSITE_DATA } from './arenas/campsite.ts';
 import { CARDS_DATA } from './cards.ts';
-import { WARDEN } from './bosses.ts';
+import { GAUNT, WARDEN } from './bosses.ts';
 import { BRUTE, CINDER, ENEMIES_DATA, SPITTER, SWARMLING } from './enemies.ts';
 import { NIGHTS_DATA } from './nights.ts';
 import {
@@ -78,7 +78,7 @@ export const CONTENT: Content = loadContent({
   nights: NIGHTS_DATA,
   weapons: WEAPONS_DATA,
   enemies: ENEMIES_DATA,
-  bosses: [WARDEN],
+  bosses: [WARDEN, GAUNT],
   cards: CARDS_DATA,
   arena: CAMPSITE_DATA,
 });
@@ -122,8 +122,8 @@ export const ENEMIES: readonly Enemy[] = CONTENT.enemies;
 /** Every boss, validated and typed. */
 export const BOSSES: readonly Boss[] = CONTENT.bosses;
 
-/** The night-five boss, validated and typed. */
-export { WARDEN };
+/** The night-five and night-seven bosses, validated and typed. */
+export { GAUNT, WARDEN };
 export { bossHpForPlayers } from './bosses.ts';
 
 /** Every dawn card, validated and typed. */

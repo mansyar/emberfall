@@ -1,9 +1,10 @@
 /**
- * Integration fixture for the Warden night.
+ * Integration fixture for the boss nights.
  *
- * Nights around the boss night are shortened so a test can reach night 5 quickly;
- * night 5 itself stays long enough for a full attack-and-kill loop. The room
- * registry, WebSocket shell, and snapshot path are the production ones.
+ * Nights around a boss night are shortened so a test can reach it quickly; both
+ * boss nights (the Warden's 5 and the Gaunt's 7) stay long enough for a full
+ * attack-and-kill loop. The room registry, WebSocket shell, and snapshot path
+ * are the production ones.
  */
 import { LIGHT, NIGHTS, RUN } from '@emberfall/content';
 
@@ -18,7 +19,7 @@ const server = createServer({
   port,
   nights: NIGHTS.map((night) => ({
     ...night,
-    durationMs: night.night === 5 ? BOSS_NIGHT_MS : SHORT_NIGHT_MS,
+    durationMs: night.night === 5 || night.night === 7 ? BOSS_NIGHT_MS : SHORT_NIGHT_MS,
   })),
   run: { ...RUN, dawnDurationMs: SHORT_DAWN_MS },
   light: LIGHT,

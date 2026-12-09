@@ -200,8 +200,22 @@ const enemySchema = z.strictObject(enemyFields).superRefine((enemy, ctx) => {
   }
 });
 
-/** Every boss must declare exactly one of each attack. */
-const BOSS_ATTACK_IDS = ['bash', 'wall', 'slam', 'summon'] as const;
+/** Attack ids carried by the boss schemas; each boss declares one complete set. */
+const BOSS_ATTACK_IDS = [
+  'bash',
+  'wall',
+  'slam',
+  'summon',
+  'reaping_sweep',
+  'grave_slam',
+  'triple_grave',
+] as const;
+
+/** The only complete attack sets a boss may declare (Warden, then Gaunt). */
+const BOSS_ATTACK_SETS = [
+  ['bash', 'wall', 'slam', 'summon'],
+  ['reaping_sweep', 'grave_slam', 'triple_grave'],
+] as const;
 
 const bossAttackIdSchema = z.enum(BOSS_ATTACK_IDS);
 const bossKindSchema = z.number().int().min(1).max(255);
@@ -256,11 +270,55 @@ const bossSummonAttackSchema = z.strictObject({
   totalCap: bossCountSchema,
 });
 
+/** The Gaunt's wide cone, usable in both phases. */
+const bossReapingSweepAttackSchema = z.strictObject({
+  id: z.literal('reaping_sweep'),
+  windupMs: positiveNumber,
+  activeMs: positiveNumber,
+  recoveryMs: positiveNumber,
+  cooldownMs: positiveNumber,
+  playerDamage: nonNegativeNumber,
+  fireDamage: nonNegativeNumber,
+  rangePx: positiveNumber,
+  arcDeg: arcDegreesSchema,
+  knockbackPx: nonNegativeNumber,
+});
+
+/** The Gaunt's single ground circle, usable in both phases. */
+const bossGraveSlamAttackSchema = z.strictObject({
+  id: z.literal('grave_slam'),
+  windupMs: positiveNumber,
+  activeMs: positiveNumber,
+  recoveryMs: positiveNumber,
+  cooldownMs: positiveNumber,
+  playerDamage: nonNegativeNumber,
+  fireDamage: nonNegativeNumber,
+  radiusPx: positiveNumber,
+});
+
+/** Three sequential ground circles reserved for the Gaunt's second phase. */
+const bossTripleGraveAttackSchema = z.strictObject({
+  id: z.literal('triple_grave'),
+  windupMs: positiveNumber,
+  activeMs: positiveNumber,
+  recoveryMs: positiveNumber,
+  cooldownMs: positiveNumber,
+  playerDamage: nonNegativeNumber,
+  fireDamage: nonNegativeNumber,
+  radiusPx: positiveNumber,
+  circles: bossCountSchema,
+  intervalMs: positiveNumber,
+  phase: z.literal(2),
+});
+
 const bossAttackSchema = z.discriminatedUnion('id', [
   bossBashAttackSchema,
   bossWallAttackSchema,
   bossSlamAttackSchema,
   bossSummonAttackSchema,
+  bossReapingSweepAttackSchema,
+  bossGraveSlamAttackSchema,
+  bossTripleGraveAttackSchema,
 ]);
 
 const bossEnrageSchema = z.strictObject({
@@ -285,7 +343,7 @@ const bossSchema = z.strictObject({
   phase2SpeedPct: percentFraction,
   standoffPx: nonNegativeNumber,
   warningMs: positiveNumber,
-  attacks: z.array(bossAttackSchema).length(BOSS_ATTACK_IDS.length),
+  attacks: z.array(bossAttackSchema).min(1),
   phase2AtPct: percentFraction,
   staggerMs: positiveNumber,
   weakPointMs: positiveNumber,
@@ -608,13 +666,17 @@ export const contentSchema = z
   )
   .refine(
     (content) =>
-      content.bosses.every((boss) =>
-        BOSS_ATTACK_IDS.every(
-          (id) => boss.attacks.filter((attack) => attack.id === id).length === 1,
-        ),
-      ),
+      content.bosses.every((boss) => {
+        const ids = new Set(boss.attacks.map((attack) => attack.id));
+        return BOSS_ATTACK_SETS.some(
+          (allowed) =>
+            allowed.length === boss.attacks.length &&
+            allowed.length === ids.size &&
+            allowed.every((id) => ids.has(id)),
+        );
+      }),
     {
-      message: 'each boss must declare each boss attack exactly once',
+      message: 'boss attacks must match one complete attack set exactly',
       path: ['bosses'],
     },
   );

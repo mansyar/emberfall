@@ -510,7 +510,7 @@ export function stepWorld(
   }
 
   world.nightRemainingMs = Math.max(0, world.nightRemainingMs - dtMs);
-  // A boss night runs until the Warden dies; the table clock is only a display floor.
+  // A boss night runs until its boss dies; the table clock is only a display floor.
   if (world.nightRemainingMs <= 0 && world.boss === null) {
     endNight(world);
     return [];

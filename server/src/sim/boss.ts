@@ -11,6 +11,7 @@ import {
   enemyByKind,
   type Boss,
   type BossAttack,
+  type BossAttackId,
 } from '@emberfall/content';
 import {
   BOSS_ATTACK_KIND,
@@ -33,6 +34,22 @@ import {
 import type { BossAttackEvent, BossEntity, WorldState } from './world-types.ts';
 
 /**
+ * Internal mapping from content attack ids to the existing wire kinds. The
+ * Gaunt intentionally reuses the cone, circle, and third-slot primitives
+ * already carried by the protocol; the client mirrors this mapping so its
+ * local tells stay in step with the server event.
+ */
+const WIRE_KIND_FOR_ATTACK: Record<BossAttackId, BossAttackKind> = {
+  bash: BOSS_ATTACK_KIND.bash,
+  wall: BOSS_ATTACK_KIND.wall,
+  slam: BOSS_ATTACK_KIND.slam,
+  summon: BOSS_ATTACK_KIND.summon,
+  reaping_sweep: BOSS_ATTACK_KIND.bash,
+  grave_slam: BOSS_ATTACK_KIND.slam,
+  triple_grave: BOSS_ATTACK_KIND.summon,
+};
+
+/**
  * Brings a boss into the world at a clear spawn point. The id comes from the
  * shared enemy id space so clients can report it as `enemyId` without a new
  * wire type, but the boss stays outside `world.enemies` and its cap.
@@ -44,9 +61,14 @@ export function spawnBoss(world: WorldState, config: Boss, simNowMs: number): Bo
   }
 
   const maxHp = bossHpForPlayers(config, world.players.size);
-  // Summons start on their own phase-one gate, not on the enrage timer.
+  // Only a real summon owns the fourth cooldown slot. A boss without one (the
+  // Gaunt) starts every attack gate open instead of inheriting an enrage timer.
   const summon = bossAttack(config, 'summon');
-  const nextSummonAtMs = simNowMs + (summon?.phase1CooldownMs ?? config.enrage.atMs);
+  const nextSummonAtMs = summon === undefined ? simNowMs : simNowMs + summon.phase1CooldownMs;
+  const attackCooldownUntilMs = [0, 0, 0, 0, 0];
+  if (summon !== undefined) {
+    attackCooldownUntilMs[BOSS_ATTACK_KIND.summon] = nextSummonAtMs;
+  }
   const boss: BossEntity = {
     id: world.nextEnemyId,
     kind: config.kind,
@@ -56,7 +78,7 @@ export function spawnBoss(world: WorldState, config: Boss, simNowMs: number): Bo
     maxHp,
     phase: BOSS_PHASE.one,
     state: BOSS_STATE.warning,
-    shieldUp: true,
+    shieldUp: bossAttack(config, 'wall') !== undefined,
     burn: null,
     weakPointUntilMs: 0,
     staggerUntilMs: 0,
@@ -72,7 +94,7 @@ export function spawnBoss(world: WorldState, config: Boss, simNowMs: number): Bo
     facingRad: Math.atan2(CAMPSITE.fire.y - point.y, CAMPSITE.fire.x - point.x),
     attackStartedAtMs: 0,
     attackResolved: false,
-    attackCooldownUntilMs: [0, 0, 0, 0, nextSummonAtMs],
+    attackCooldownUntilMs,
     attackId: 0,
   };
   world.nextEnemyId += 1;
@@ -80,7 +102,7 @@ export function spawnBoss(world: WorldState, config: Boss, simNowMs: number): Bo
   return boss;
 }
 
-/** Switches the Warden to phase two once its HP crosses the content threshold. */
+/** Switches a boss to phase two once its HP crosses the content threshold. */
 export function enterPhaseTwo(world: WorldState, boss: BossEntity, simNowMs: number): void {
   const config = bossByKind(boss.kind);
   if (config === undefined) {
@@ -107,28 +129,26 @@ export function enterPhaseTwo(world: WorldState, boss: BossEntity, simNowMs: num
   world.boss = boss;
 }
 
-/** Maps a wire attack kind to its content id. */
+/** Maps an internal wire attack kind to the boss's content attack. */
 function bossAttackForKind(config: Boss, kind: BossAttackKind): BossAttack | undefined {
-  switch (kind) {
-    case BOSS_ATTACK_KIND.bash:
-      return bossAttack(config, 'bash');
-    case BOSS_ATTACK_KIND.wall:
-      return bossAttack(config, 'wall');
-    case BOSS_ATTACK_KIND.slam:
-      return bossAttack(config, 'slam');
-    case BOSS_ATTACK_KIND.summon:
-      return bossAttack(config, 'summon');
-    default:
-      return undefined;
-  }
+  return config.attacks.find((attack) => WIRE_KIND_FOR_ATTACK[attack.id] === kind);
+}
+
+function attackForBoss(boss: BossEntity, kind: BossAttackKind): BossAttack | undefined {
+  const config = bossByKind(boss.kind);
+  return config === undefined ? undefined : bossAttackForKind(config, kind);
 }
 
 /** True when the phase and shield permit one attack kind, regardless of cooldown. */
 function bossAttackReadyIgnoringCooldown(boss: BossEntity, kind: BossAttackKind): boolean {
-  if (kind === BOSS_ATTACK_KIND.slam) {
-    return boss.phase === BOSS_PHASE.two;
+  const attack = attackForBoss(boss, kind);
+  if (attack === undefined) {
+    return false;
   }
-  if (kind === BOSS_ATTACK_KIND.wall) {
+  if ('phase' in attack && attack.phase === 2 && boss.phase !== BOSS_PHASE.two) {
+    return false;
+  }
+  if (attack.id === 'wall') {
     return boss.shieldUp && boss.phase === BOSS_PHASE.one;
   }
   return true;
@@ -162,12 +182,13 @@ export function startBossAttack(
   ) {
     return false;
   }
-  // An in-flight summon may finish, but enrage never starts another one.
-  if (kind === BOSS_ATTACK_KIND.summon && boss.enraged) {
-    return false;
-  }
   const config = bossByKind(boss.kind);
   const attack = config === undefined ? undefined : bossAttackForKind(config, kind);
+  // An in-flight summon may finish, but enrage never starts another one. The
+  // Gaunt's third slot is a damage attack, not a summon.
+  if (attack?.id === 'summon' && boss.enraged) {
+    return false;
+  }
   if (config === undefined || attack === undefined || !bossAttackReady(boss, kind, simNowMs)) {
     return false;
   }
@@ -178,6 +199,7 @@ export function startBossAttack(
   let event: BossAttackEvent;
   switch (attack.id) {
     case 'bash':
+    case 'reaping_sweep':
       impactAtMs = simNowMs + attack.windupMs;
       untilMs = impactAtMs + attack.activeMs + attack.recoveryMs;
       baseCooldownMs = attack.cooldownMs;
@@ -216,8 +238,29 @@ export function startBossAttack(
       };
       break;
     case 'slam':
+    case 'grave_slam':
       impactAtMs = simNowMs + attack.windupMs;
       untilMs = impactAtMs + attack.activeMs + attack.recoveryMs;
+      baseCooldownMs = attack.cooldownMs;
+      event = {
+        attackId: world.nextBossAttackId,
+        kind,
+        x: boss.x,
+        y: boss.y,
+        angle: 0,
+        startedAtSimMs: simNowMs,
+        impactAtSimMs: impactAtMs,
+        radius: attack.radiusPx,
+        arcDeg: 360,
+        damage: attack.playerDamage,
+        fireDamage: attack.fireDamage,
+        knockback: 0,
+      };
+      break;
+    case 'triple_grave':
+      impactAtMs = simNowMs + attack.windupMs;
+      untilMs =
+        impactAtMs + (attack.circles - 1) * attack.intervalMs + attack.activeMs + attack.recoveryMs;
       baseCooldownMs = attack.cooldownMs;
       event = {
         attackId: world.nextBossAttackId,
@@ -254,6 +297,9 @@ export function startBossAttack(
         knockback: 0,
       };
       break;
+    default:
+      // Unmapped content attack ids await their Phase 3 wire kind.
+      return false;
   }
 
   boss.attackKind = kind;
@@ -432,21 +478,62 @@ export function advanceBoss(
   if (boss.attackKind !== BOSS_ATTACK_KIND.none) {
     const attack = bossAttackForKind(config, boss.attackKind);
     if (!boss.attackResolved && simNowMs >= boss.attackImpactMs) {
-      if (attack?.id === 'bash' || attack?.id === 'slam') {
-        const shape = {
-          x: boss.x,
-          y: boss.y,
-          angle: attack.id === 'slam' ? 0 : boss.facingRad,
-          radius: attack.id === 'bash' ? attack.rangePx : attack.radiusPx,
-          arcDeg: attack.id === 'bash' ? attack.arcDeg : 360,
-        };
+      if (
+        attack?.id === 'bash' ||
+        attack?.id === 'reaping_sweep' ||
+        attack?.id === 'slam' ||
+        attack?.id === 'grave_slam' ||
+        attack?.id === 'triple_grave'
+      ) {
+        let shape: { x: number; y: number; angle: number; radius: number; arcDeg: number };
+        if (attack.id === 'bash' || attack.id === 'reaping_sweep') {
+          shape = {
+            x: boss.x,
+            y: boss.y,
+            angle: boss.facingRad,
+            radius: attack.rangePx,
+            arcDeg: attack.arcDeg,
+          };
+        } else {
+          shape = { x: boss.x, y: boss.y, angle: 0, radius: attack.radiusPx, arcDeg: 360 };
+        }
         if (bossAttackContains(shape, CAMPSITE.fire)) {
           damageFire(world, attack.fireDamage);
         }
         if (attack.id === 'slam') {
           boss.weakPointUntilMs = simNowMs + config.weakPointMs;
         }
-        boss.attackResolved = true;
+        if (attack.id === 'triple_grave') {
+          const firstImpactMs = boss.attackStartedAtMs + attack.windupMs;
+          const lastImpactMs = firstImpactMs + (attack.circles - 1) * attack.intervalMs;
+          if (boss.attackImpactMs < lastImpactMs) {
+            const previousImpactMs = boss.attackImpactMs;
+            boss.attackImpactMs += attack.intervalMs;
+            // Each circle is a separate telegraphed attack event with its own
+            // id, so the client can show a full interval and resolve exactly
+            // one hit per circle. This stays deterministic: ids come from the
+            // world counter and both timestamps come from sim time.
+            world.lastBossAttack = {
+              attackId: world.nextBossAttackId,
+              kind: boss.attackKind,
+              x: boss.x,
+              y: boss.y,
+              angle: 0,
+              startedAtSimMs: previousImpactMs,
+              impactAtSimMs: boss.attackImpactMs,
+              radius: attack.radiusPx,
+              arcDeg: 360,
+              damage: attack.playerDamage,
+              fireDamage: attack.fireDamage,
+              knockback: 0,
+            };
+            world.nextBossAttackId += 1;
+          } else {
+            boss.attackResolved = true;
+          }
+        } else {
+          boss.attackResolved = true;
+        }
       } else if (attack?.id === 'summon') {
         resolveSummon(world, boss, config);
         boss.attackResolved = true;
@@ -476,8 +563,8 @@ export function advanceBoss(
     return;
   }
 
-  // The GDD marches the Warden to a standoff before it attacks. Starting from
-  // spawn would fire a 70 px cone at a fire hundreds of pixels away.
+  // Bosses march to a standoff before attacking. Starting from spawn would fire
+  // a short cone at a fire hundreds of pixels away.
   if (distance > config.standoffPx + 1 || simNowMs < boss.nextAttackAtMs) {
     marchBoss(world, boss, config, distance, dtMs);
     return;
@@ -485,17 +572,20 @@ export function advanceBoss(
 
   // One fixed priority order; phase and availability filter it rather than
   // reorder it, so Wall preempts Bash in phase 1 and Slam preempts it in phase 2.
+  // Enrage only suppresses a real summon; the Gaunt's third slot stays usable.
   const order: BossAttackKind[] = [
     BOSS_ATTACK_KIND.summon,
     BOSS_ATTACK_KIND.wall,
     BOSS_ATTACK_KIND.slam,
     BOSS_ATTACK_KIND.bash,
   ];
+  const isRealSummon = (kind: BossAttackKind): boolean =>
+    attackForBoss(boss, kind)?.id === 'summon';
   for (const kind of order) {
     if (!bossAttackReady(boss, kind, simNowMs)) {
       continue;
     }
-    if (kind === BOSS_ATTACK_KIND.summon && boss.enraged) {
+    if (isRealSummon(kind) && boss.enraged) {
       continue;
     }
     if (startBossAttack(world, kind, simNowMs)) {
@@ -504,9 +594,7 @@ export function advanceBoss(
   }
 
   const enabled = order.filter(
-    (kind) =>
-      !(kind === BOSS_ATTACK_KIND.summon && boss.enraged) &&
-      bossAttackReadyIgnoringCooldown(boss, kind),
+    (kind) => !isRealSummon(kind) && bossAttackReadyIgnoringCooldown(boss, kind),
   );
   if (enabled.length > 0) {
     boss.nextAttackAtMs = Math.min(...enabled.map((kind) => boss.attackCooldownUntilMs[kind] ?? 0));
