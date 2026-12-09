@@ -171,6 +171,19 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
   server, creates a room, and asserts shared state. A 2-client smoke test is the
   PR gate; the full suite runs on `main`. E2E is never part of `bun run verify`.
 - **Balance:** `bun run sim` runs the headless simulation and prints a summary.
+- **Test runner shape (2026-12-09, track `20261209-test-speed-flake-hardening`):**
+  Vitest workers are bounded (`VITEST_MAX_WORKERS`, default 4, invalid → 4) and
+  the unit (5 s) and integration (30 s) projects carry separate test/hook
+  timeouts via `vitest.config.ts` projects; a catch-all `package` project
+  (unit timeouts) keeps colocated package-level `*.test.ts` files discoverable.
+  `bun run verify` is
+  static + unit + build only; integration and coverage run as separate
+  single-run layers (`bun run test:integration`, `bun run test:coverage`) —
+  see `conductor/workflow.md` for the layering, the known-flake registry, and
+  the targeted-rerun protocol. The Chromium smoke runner builds a
+  per-worktree image tag (worktree + HEAD + Dockerfile hash + working-tree
+  hash) so parallel worktrees never share an `emberfall:test` image and
+  uncommitted edits never reuse a stale image.
 - **CI shape (fast but sufficient):** parallel jobs, cached install, PR budget
   under 5 minutes.
   - `static` (check, lint, fmt) and `unit` (Vitest + coverage) run in parallel.

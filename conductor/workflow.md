@@ -22,6 +22,8 @@ commands:
   setup: "bun install"
   dev: "bun run dev"
   test: "bun run test"
+  test:unit: "bun run test:unit"
+  test:integration: "bun run test:integration"
   coverage: "bun run test:coverage"
   lint: "bun lint"
   format: "bun fmt"
@@ -81,10 +83,16 @@ bun install
 # Start client (5173) and server (3000) together
 bun run dev
 
-# Unit and integration tests
+# Unit tests only (inner loop; this is what verify runs)
+bun run test:unit
+
+# Integration tests (one run per verification layering)
+bun run test:integration
+
+# Full suite — unit + integration; not run inside verify
 bun run test
 
-# Coverage (shared/ and server/ only)
+# Coverage (shared/ and server/ only; one run per verification layering)
 bun run test:coverage
 
 # Lint
@@ -112,7 +120,9 @@ bun run test:e2e
 bun run verify
 ```
 
-`verify` = `bun check -b` → `bun lint` → `bun fmt --check` → `bun run test` → `bun run build`. **E2E is deliberately excluded** so the inner loop stays under a minute.
+`verify` = `bun check -b` → `bun lint` → `bun fmt --check` → `bun run test:unit` → `bun run build`. It contains **no integration or coverage run**. **E2E is deliberately excluded** so the inner loop stays under a minute.
+
+Run the remaining layers separately, exactly once each: `bun run test:integration` and, for the 80 % gate, `bun run test:coverage`. Do **not** run the full `test` suite inside `verify` and then again as integration — one layer per command.
 
 ### Dev Console
 
@@ -210,11 +220,18 @@ Manual playtests are a **milestone** activity (M1, M2, M3, M4), not a per-phase 
 
 | Layer | Command | Required |
 | --- | --- | --- |
-| static | `bun check -b && bun lint && bun fmt --check && bun run build` | yes |
-| unit | `bun run test` | yes |
-| integration | `bun run test:integration` | yes |
+| inner loop | `bun run verify` (static + unit + build, no integration) | yes |
+| static | `bun check -b`, `bun lint`, `bun fmt --check` (inside `verify`) | yes |
+| unit | `bun run test:unit` (inside `verify`) | yes |
+| integration | `bun run test:integration` | yes — run once, outside `verify` |
+| coverage | `bun run test:coverage` | yes — run once, outside `verify` |
 | e2e | `bun run test:e2e:smoke` | only for phases touching protocol, rooms, or sync |
 | smoke | `bun run smoke` | yes |
+
+`bun run verify` covers static + unit + build. Integration and coverage are
+separate layers: run each once per verification layering. Do not run the full
+`test` suite inside `verify` and then again as integration — one layer per
+command. CI keeps the same layering (its `unit` job runs `test:coverage` once).
 
 ### Services and Fixtures
 
@@ -266,6 +283,30 @@ Include: title; track, phase, date, branch, base and head commits; result (`veri
 - A failed check may be fixed and re-run at most **2** times.
 - If it still fails, report `failed` with the command and output.
 - Never mark a phase `verified` when a required check did not run.
+
+### Known-Flake Registry
+
+| ID | Symptom | Root cause | Fix / mitigation | Status |
+| --- | --- | --- | --- | --- |
+| FLAKE-1 | `restart-leave` grace assertion: `expected false to be true` on `downed` after restart | Server `restartRun` arms a 1000 ms **sim-time** revive grace; the old test waited a fixed 1200 ms of wall time. Under tick starvation sim time lags wall time, so the fresh down was absorbed by the grace. | Phase 1 replaced the wall delay with a downed-flag condition wait (12 s safety budget); assertions unchanged. | Resolved (Phase 1) |
+| FLAKE-2 | `dawn-cards` explicit 7000 ms frame waits expire under load (lines 153/158/163) | Fixed wall-clock frame waits; pre-existing — also failed in the Phase 1 baseline before any change. | Known transient; watch in the Phase 4 gauntlet. If hit, rerun the targeted file once as below. | Known transient (Phase 4 watch) |
+
+### Targeted-Rerun Protocol
+
+When a check fails with a load/timing symptom (timeout, frame wait, or a
+condition that passes in isolation):
+
+1. Rerun the targeted file exactly once: `bunx vitest run <file>`.
+2. Green on the rerun → treat as a load flake. Add or update its registry row
+   (symptom, root cause, fix/mitigation, status) and record the rerun in the
+   phase evidence. The layer still needs one clean full run before the phase is
+   reported `verified`.
+3. Red again → treat as a real failure. Fix the cause within the phase's
+   `Touches`, or report the phase `failed`. The 2-retry limit still applies.
+
+Never weaken an assertion, skip a test, or inflate a timeout just to make a
+flake pass. Only a mechanical clock race may change the wait *strategy* (fixed
+wall delay → condition wait), with the reason recorded in evidence.
 
 ### Human-Only Exceptions
 
