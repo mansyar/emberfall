@@ -59,6 +59,7 @@ export async function installRoomSocketControl(page: Page): Promise<RoomSocketCo
     sever: async () => {
       const current = active.page;
       if (current === null) throw new Error('No /ws socket was routed for this page.');
+      active.page = null;
       await current.close({ code: 1011, reason: 'Simulated connection drop' });
     },
     opened: () => opened.length,

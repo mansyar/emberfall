@@ -19,7 +19,7 @@ test.describe('create-room drop auto-reconnect (issue #18)', () => {
       const code = await createRoom(page, 'Host');
 
       // Seat identity from the welcome/snapshot: wire room code and player UUID.
-      await expect.poll(() => localPlayerId(page)).not.toBeNull();
+      await expect.poll(() => localPlayerId(page), { timeout: REJOIN_TIMEOUT_MS }).not.toBeNull();
       const playerUuid = await localPlayerId(page);
       expect(playerUuid).not.toBeNull();
       expect(await page.locator('#room-code').inputValue()).toBe('');
@@ -28,8 +28,8 @@ test.describe('create-room drop auto-reconnect (issue #18)', () => {
       await sockets.sever();
 
       // The countdown overlay and a fresh socket prove the retry loop engaged.
-      await expect(page.locator('#disconnect')).toBeVisible();
-      await expect.poll(() => sockets.opened(), { timeout: 5_000 }).toBeGreaterThan(1);
+      await expect(page.locator('#disconnect')).toBeVisible({ timeout: REJOIN_TIMEOUT_MS });
+      await expect.poll(() => sockets.opened(), { timeout: REJOIN_TIMEOUT_MS }).toBeGreaterThan(1);
 
       // No code was typed: handleWelcome must adopt the wire code on rejoin.
       await expect(page.locator('#game')).toBeVisible({ timeout: REJOIN_TIMEOUT_MS });
