@@ -1,38 +1,113 @@
 # Run history and the end-of-run summary — Implementation Plan
 
-Source: [spec.md](./spec.md) · Roadmap: RM-19 · Workflow: tests-after per phase; phase = checkpoint commit (`conductor/implementation-notes.md` pattern)
+> **Branch:** `feat/20261210-run-history-end-of-run-summary`
+> **Base:** `main` @ `f0a9f1881c628878f2a642ec48fd5d7e3ac217c1`
+>
+> Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
+> Only the primary agent writes this file. Phase subagents report results and the
+> primary records them.
 
 ## Phase 1: Per-player damage and downs counters in the sim
 
-- [ ] Task 1.1: Add `damage` and `downs` to per-player sim state; attribute weapon/ability damage (including own DoT ticks) to the source player at the damage-application sites; stoke/world ambient damage unattributed
-- [ ] Task 1.2: Increment `downs` at the single downed-entry path so every revivable down counts exactly once
-- [ ] Task 1.3: Sim tests — attribution totals in solo and co-op, DoT credit to applier, stoke exclusion, downs/revives counting across a down-revive cycle
+- **Goal:** Every player state carries `damage`/`downs`; weapon/ability hits and own burn ticks credit the source player, ambient damage (stoke flare, arena hazards, fire) credits nobody, and each alive→downed transition counts once.
+- **Depends on:** none
+- **Covers:** FR-5, AC-7
+- **Touches:** `server/src/sim/world-types.ts`, `server/src/sim/world-helpers.ts`, `server/src/sim/combat.ts`, `server/src/sim/burn.ts`, `server/src/sim/world.ts`, `tests/unit/sim-counters.test.ts`
+- **Verification:** `bun run test:unit`
+- **Status:** pending
+
+- [ ] **P1.T1: Counter fields and damage attribution** — covers: FR-5
+  - [ ] **P1.T1.1: Add `damage` and `downs` to `PlayerCombatState`; initialize in `ensurePlayer`; old test literals stay valid (optional or defaulted via ensure)**
+  - [ ] **P1.T1.2: Credit applied (HP-removed, clamped) damage in `applyResolvedDamage` to the shooter; credit burn tick damage (enemy and boss) to `burn.applierId` in `stepBurn`; no credit for hazard/flare/fire damage**
+- [ ] **P1.T2: Downs counting** — covers: FR-5
+  - [ ] **P1.T2.1: Increment `downs` at the single alive→downed transition in `applyReport` (`!wasDowned && state.downed`) and in the dev `down` path if it bypasses `applyReport`**
+- [ ] **P1.T3: Sim tests** — covers: AC-7
+  - [ ] **P1.T3.1: Solo/co-op attribution totals, burn credit to applier (incl. boss), hazard/stoke exclusion, one down→revive cycle yields `downs=1` and reviver `revives=1`**
 
 ## Phase 2: Server persistence (SQLite writer)
 
-- [ ] Task 2.1: Store module — open DB at `DATABASE_PATH` (server-local default), create §20.5 schema idempotently at boot, prepared statements for players/runs/run_players
-- [ ] Task 2.2: Identity intake — accept token + display name at join, upsert `players` row (name updates propagate, `created_at` preserved); server mints `run_id` at run start and carries it in run-started/summary broadcasts
-- [ ] Task 2.3: Exactly-once run-end write — on victory/defeat only, one transaction writes `runs` + `run_players` keyed by `run_id` (UNIQUE, insert-or-ignore); transaction completes before the summary broadcast; aborted runs write nothing
-- [ ] Task 2.4: Server tests — idempotent boot with surviving rows, victory/defeat field correctness (preset, arena, seed, nights, duration), duplicate run-end no-op, abort writes nothing, rename preserves `run_players` snapshots
+- **Goal:** `bun:sqlite` store creates the §20.5 schema idempotently at boot; join carries D103 identity into `players` upserts; server mints `run_id` per run and carries it on the wire; a completed ending writes exactly one `runs` + `run_players` set in one transaction before the ending snapshot broadcasts; aborted runs write nothing.
+- **Depends on:** Phase 1
+- **Covers:** FR-1, FR-2 (server), FR-3, FR-4, FR-10, AC-1, AC-2, AC-3, AC-4, AC-5, AC-6
+- **Touches:** `server/src/store.ts`, `server/src/rooms.ts`, `server/src/session.ts`, `server/src/handlers.ts`, `server/src/server.ts`, `server/src/index.ts`, `shared/src/protocol.ts`, `shared/src/codec.ts`, `tests/integration/run-history.test.ts`, `tests/unit/run-store.test.ts`
+- **Verification:** `bun run test:integration`
+- **Status:** pending
+
+- [ ] **P2.T1: Store module** — covers: FR-10, AC-1
+  - [ ] **P2.T1.1: Open DB at `DATABASE_PATH` (server-local default file), `CREATE TABLE IF NOT EXISTS` for `players`/`runs`/`run_players` per §20.5, prepared statements; `version = 1` rows**
+- [ ] **P2.T2: Identity intake and run identity** — covers: FR-1, FR-2, AC-6
+  - [ ] **P2.T2.1: Accept optional identity token + display name on join (protocol-additive, version bump); upsert `players(token, name, created_at)` on join — name updates `players.name` only, `created_at` preserved; attach token to the room seat**
+  - [ ] **P2.T2.2: Mint UUID `run_id` at world creation and on `restartRun`; carry it on `runRestarted` and the snapshot (protocol-additive)**
+- [ ] **P2.T3: Exactly-once completed-run write** — covers: FR-3, FR-4, AC-2, AC-3, AC-4, AC-5
+  - [ ] **P2.T3.1: On first entering victory/defeat phase, write `runs` + one `run_players` per roster participant (name snapshot, kills/revives/damage/downs) in one transaction with insert-or-ignore on `run_id`, completed before the ending snapshot broadcast; fields: preset, arena, outcome, nights reached, `duration_s` from sim time, seed = `world.seed` (must match summary), `ended_at`**
+  - [ ] **P2.T3.2: Aborts (host quit, room close, restart before ending) write nothing; a restarted run that completes writes its own row under its fresh `run_id`**
+- [ ] **P2.T4: Server tests** — covers: AC-1–AC-6
+  - [ ] **P2.T4.1: Idempotent boot with surviving rows; victory/defeat field correctness; duplicate run-end signals no-op; abort writes nothing; rename preserves `run_players.name` snapshots while `players.name` updates**
 
 ## Phase 3: Records protocol (WebSocket fetch + clear)
 
-- [ ] Task 3.1: Protocol messages in `shared/src/protocol.ts` — records request/response (history date-desc under a server cap constant + derived bests: best night, most revives, fastest victory, total runs) and clear-stats request/ack; unknown token returns empty, not error
-- [ ] Task 3.2: Server handlers + tests — token scoping (caller sees own rows only), cap enforcement, bests derivation against seeded rows, clear deletes caller's footprint with shared-run survival (AC-9/AC-10)
+- **Goal:** Token-scoped records request returns capped date-descending history plus derived bests (unknown token → empty, no error, no player row created); clear-stats deletes only the caller's footprint with shared-run survival, acked to the client.
+- **Depends on:** Phase 2
+- **Covers:** FR-6, FR-7, AC-8, AC-9, AC-10
+- **Touches:** `shared/src/protocol.ts`, `shared/src/codec.ts`, `server/src/store.ts`, `server/src/handlers.ts`, `server/src/session.ts`, `tests/integration/run-records.test.ts`
+- **Verification:** `bun run test:integration`
+- **Status:** pending
+
+- [ ] **P3.T1: Protocol messages** — covers: FR-6, FR-7
+  - [ ] **P3.T1.1: Add records request/response and clear-stats request/ack message types + codec; response carries history rows (ended_at, outcome, difficulty, arena, nights_reached, duration_s, seed, own kills/revives/damage/downs) under a named server cap constant, plus bests {bestNight, mostRevives, fastestVictoryS|null, totalRuns}**
+- [ ] **P3.T2: Server handlers and tests** — covers: AC-8, AC-9, AC-10
+  - [ ] **P3.T2.1: Scope every query to the caller's token (identity from the join, never a client-supplied arbitrary token); enforce cap; derive bests in SQL**
+  - [ ] **P3.T2.2: Clear deletes caller's `players` + `run_players` rows and any `runs` row left with zero `run_players`; tests cover scoping, cap, bests vs seeded rows, unknown token, and shared-run survival**
 
 ## Phase 4: Client identity and lobby Records panel
 
-- [ ] Task 4.1: Identity module mirroring the settings store pattern — `emberfall.identity.v1` in localStorage (`crypto.randomUUID()`, tolerant parse/regenerate), token+name sent at join and kept current on name change
-- [ ] Task 4.2: Lobby Records panel — personal bests + recent-run history (date, outcome, difficulty, arena, nights), empty state, refresh on open; reachable without starting a run
-- [ ] Task 4.3: "Clear my stats" in the panel — confirm-gated, sends the WS clear request, empties the panel on server ack
+- **Goal:** Client mints/stores its D103 identity, sends token+name at join, and the lobby gains a Records panel (bests + recent runs, empty state, refresh on open) with a confirm-gated "Clear my stats".
+- **Depends on:** Phase 3
+- **Covers:** FR-2 (client), FR-7 (UI), FR-9, AC-10 (UI), AC-11 (panel)
+- **Touches:** `client/src/settings/identity.ts`, `client/src/ui/records.ts`, `client/src/ui/lobby.ts`, `client/src/app.ts`, `client/src/net/connection.ts`, `client/index.html`, `tests/unit/client-identity.test.ts`, `tests/unit/client-records.test.ts`
+- **Verification:** `bun run test:unit`
+- **Status:** pending
+
+- [ ] **P4.T1: Identity module** — covers: FR-2
+  - [ ] **P4.T1.1: Mirror `settings.ts`: versioned localStorage key `emberfall.identity.v1`, `crypto.randomUUID()` mint, tolerant parse/regenerate on missing/corrupt; token+name sent at join and kept current on name change**
+- [ ] **P4.T2: Lobby Records panel** — covers: FR-9
+  - [ ] **P4.T2.1: Panel reachable from the lobby without starting a run; bests first, then recent runs (date, outcome, difficulty, arena, nights); empty state before first recorded run; fetch on open and after a run ends**
+- [ ] **P4.T3: Clear my stats** — covers: FR-7 (UI), AC-10
+  - [ ] **P4.T3.1: Confirm-gated distinct action (never beside ready-up misclick paths); sends WS clear request; empties panel on server ack**
 
 ## Phase 5: Summary screen completion
 
-- [ ] Task 5.1: Personal-best callouts on both endings (new best night, first victory, fastest victory) driven by the records fetch, additive to existing summary content/actions
-- [ ] Task 5.2: Copy-seed affordance on the defeat summary (extend the victory path per §17.7); difficulty + arena labels and embers shown per §17.1 (add embers to the summary broadcast only if the protocol lacks it)
-- [ ] Task 5.3: Client tests — callout conditions, defeat-summary seed copy wiring, empty-records states
+- **Goal:** Both endings show personal-best callouts when the just-finished run sets a record, difficulty/arena labels, and a copyable seed (defeat included per §17.7); existing summary content/actions keep working unchanged.
+- **Depends on:** Phase 4
+- **Covers:** FR-8, AC-11
+- **Touches:** `client/src/ui/victory.ts`, `client/src/ui/hud.ts`, `client/src/app.ts`, `tests/unit/client-summary-records.test.ts`
+- **Verification:** `bun run test:unit`
+- **Status:** pending
+
+- [ ] **P5.T1: Personal-best callouts** — covers: FR-8, AC-11
+  - [ ] **P5.T1.1: Fetch records at summary mount; compare the just-finished run (from snapshot + records) and call out new best night / first victory / fastest victory; additive and non-blocking**
+- [ ] **P5.T2: Defeat seed copy and labels** — covers: FR-8
+  - [ ] **P5.T2.1: Copy-seed affordance on the defeat summary reusing the victory copy pattern incl. "Copied" feedback; difficulty + arena labels on both endings; embers shown from the snapshot player field when present**
+- [ ] **P5.T3: Client tests** — covers: AC-11
+  - [ ] **P5.T3.1: Callout conditions (first victory, new best night, fastest victory, no-record quiet), defeat copy wiring, empty-records states**
 
 ## Phase 6: Verification
 
-- [ ] Task 6.1: Run the workflow.md verify layers — client tests, sim tests, build; Docker first-run smoke (boots, creates DB at the configured path, serves a run)
-- [ ] Task 6.2: Manual browser pass — solo win and loss both persist, rejoin in a new session shows history in the lobby panel, clear-stats empties only the caller's records
+- **Goal:** Full workflow verification layers pass; Docker first-run smoke proves DB creation at the configured path; manual browser pass proves persist/rejoin-panel/clear end to end.
+- **Depends on:** Phase 5
+- **Covers:** AC-12, AC-2, AC-11 (manual)
+- **Touches:** `conductor/tracks/20261210-run-history-end-of-run-summary/verification/`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **P6.T1: Automated layers** — covers: AC-12
+  - [ ] **P6.T1.1: `bun run verify`, `bun run test:integration`, `bun run test:coverage` (80% gate on new shared/server code), `bun run smoke`; Docker first-run: boots, creates DB at `DATABASE_PATH`, serves a run**
+- [ ] **P6.T2: Manual browser pass** — covers: AC-2, AC-11
+  - [ ] **P6.T2.1: Solo win and loss both persist; rejoin in a new session (same localStorage) shows history + bests in the lobby panel; clear-stats empties only the caller's records**
+
+<!--
+The primary appends after acceptance:
+**Result:** verified
+**Checkpoint:** <short-sha>
+**Evidence:** conductor/tracks/<track-id>/verification/phase-<n>.md
+-->
