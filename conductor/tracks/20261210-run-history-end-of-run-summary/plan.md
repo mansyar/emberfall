@@ -94,13 +94,16 @@
 - **Covers:** FR-8, AC-11
 - **Touches:** `client/src/ui/victory.ts`, `client/src/ui/hud.ts`, `client/src/app.ts`, `tests/unit/client-summary-records.test.ts`
 - **Verification:** `bun run test:unit`
-- **Status:** pending
+- **Status:** verified
+- **Checkpoint:** 48d50c4
+- **Evidence:** `conductor/tracks/20261210-run-history-end-of-run-summary/verification/phase-5.md`
+- **Result:** Pre-run bests captured at welcome/restart; immediate callouts refined by the summary-mount fetch (runId-matched server duration); formatSummary extended once (arena label, embers, callouts), byte-identical when absent; defeat seed copy mirrors victory. Deviations: records.ts helper, index.html defeat markup, client-app.test.ts pin. Unit 1603/1603 (primary-confirmed); E2E 28/28.
 
-- [ ] **P5.T1: Personal-best callouts** — covers: FR-8, AC-11
+- [x] **P5.T1: Personal-best callouts** — covers: FR-8, AC-11
   - [ ] **P5.T1.1: Fetch records at summary mount; compare the just-finished run (from snapshot + records) and call out new best night / first victory / fastest victory; additive and non-blocking**
-- [ ] **P5.T2: Defeat seed copy and labels** — covers: FR-8
+- [x] **P5.T2: Defeat seed copy and labels** — covers: FR-8
   - [ ] **P5.T2.1: Copy-seed affordance on the defeat summary reusing the victory copy pattern incl. "Copied" feedback; difficulty + arena labels on both endings; embers shown from the snapshot player field when present**
-- [ ] **P5.T3: Client tests** — covers: AC-11
+- [x] **P5.T3: Client tests** — covers: AC-11
   - [ ] **P5.T3.1: Callout conditions (first victory, new best night, fastest victory, no-record quiet), defeat copy wiring, empty-records states**
 
 ## Phase 6: Verification
