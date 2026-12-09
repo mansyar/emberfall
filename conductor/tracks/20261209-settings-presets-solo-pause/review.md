@@ -122,7 +122,7 @@ All four phases verified with checkpoints and evidence; 57/57 tasks checked. Dev
 
 ## Doc sync
 
-`pending` — pre-review check found no drift (product/guidelines already describe presets/solo pause; tech-stack carries no stale protocol version). Post-fix sync recorded at completion.
+`updated` — product/guidelines/tech-stack needed no changes (already describe presets/solo pause; no stale protocol version). README "Limits in M1b" bullets falsified by this track ("No difficulty presets", "No settings") updated in the post-review sync commit. Other pre-existing staleness in that section (Gaunt/audio/reconnect lines from earlier tracks) left untouched as out of scope.
 
 ## History
 
