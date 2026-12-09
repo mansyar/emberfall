@@ -324,14 +324,19 @@ test('two clients see the night-seven Gaunt phase two and victory', async ({ bro
     const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
     await setLongClock(aria, 600);
     await setPaused(aria, false);
+    // Freeze the sim before the entry so the one-second warning cannot expire
+    // while this client catches up (mirrors the Warden test above).
+    await dev(aria, 'pause on');
     await dev(aria, 'night 7');
+    // jumpToNight may reset the pause, so freeze the warning again.
     await dev(aria, 'pause on');
     await dev(aria, 'clock 600');
 
     await expect
-      .poll(async () => (await bossState(aria))?.kind, { timeout: 15_000 })
-      .toBe(GAUNT.kind);
+      .poll(async () => (await bossState(aria))?.state, { timeout: 15_000 })
+      .toBe(BOSS_STATE.warning);
     const warning = await bossState(aria);
+    expect(warning?.kind).toBe(GAUNT.kind);
     if (warning === null) {
       throw new Error('the night-seven Gaunt did not spawn');
     }
