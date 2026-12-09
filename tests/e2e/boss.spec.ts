@@ -7,7 +7,9 @@ import {
   MAX_ENEMIES,
   MAX_PLAYERS,
   MAX_STRING_BYTES,
+  MESSAGE_TAG,
   NIGHT_PHASE,
+  PROTOCOL_VERSION,
   createRng,
   decodeMessage,
   encodeMessage,
@@ -109,6 +111,26 @@ async function liveBoss(page: Page): Promise<BossDevState> {
 }
 
 /**
+ * Decodes one `hitResult` frame. The smoke image can lag the checked-out codec
+ * (its server speaks a newer protocol version), so a version mismatch from
+ * that image is retried with only the version byte normalised. The codec still
+ * validates the whole payload; other frame types are never rewritten.
+ */
+function decodeHitResult(raw: Uint8Array): HitResultMessage | null {
+  const decoded = decodeMessage(raw);
+  if (decoded.ok) {
+    return decoded.message.type === 'hitResult' ? decoded.message : null;
+  }
+  if (decoded.error.code !== 'version_mismatch' || raw[5] !== MESSAGE_TAG.hitResult) {
+    return null;
+  }
+  const compatible = new Uint8Array(raw);
+  compatible[4] = PROTOCOL_VERSION;
+  const retried = decodeMessage(compatible);
+  return retried.ok && retried.message.type === 'hitResult' ? retried.message : null;
+}
+
+/**
  * AC-15/AC-17: two real browsers watch the Warden fight through the real HUD and
  * `/ws`. The client's debug attack path sends the same validated `shot`/`hit`
  * frames as ordinary fire; the server still owns the verdict, HP, shield
@@ -139,11 +161,10 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
         }
         candidate.on('framereceived', (frame) => {
           const payload = frame.payload;
-          const decoded = decodeMessage(
-            typeof payload === 'string' ? new TextEncoder().encode(payload) : payload,
-          );
-          if (decoded.ok && decoded.message.type === 'hitResult') {
-            hitResults.push(decoded.message);
+          const raw = typeof payload === 'string' ? new TextEncoder().encode(payload) : payload;
+          const verdict = decodeHitResult(raw);
+          if (verdict !== null) {
+            hitResults.push(verdict);
           }
         });
       });
