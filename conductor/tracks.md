@@ -22,3 +22,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Reconnect: 60 s window, token, and 50% HP respawn** — [20261209-reconnect-resync](./archive/20261209-reconnect-resync/index.md) — feature — medium
 - [x] **Track: The Gaunt: second boss and its night-7 fight** — [20261209-the-gaunt-second-boss](./archive/20261209-the-gaunt-second-boss/index.md) — feature — medium
 - [x] **Track: Settings, three difficulty presets, and solo pause** — [20261209-settings-presets-solo-pause](./archive/20261209-settings-presets-solo-pause/index.md) — feature — medium
+- [ ] **Track: Test speed and flake hardening** - [20261209-test-speed-flake-hardening](./tracks/20261209-test-speed-flake-hardening/index.md) - chore - high
