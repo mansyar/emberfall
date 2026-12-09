@@ -9,7 +9,7 @@
 
 ## Track diff
 
-`git diff --stat c6c642c..HEAD`: 12 files, +685/−9.
+`git diff --stat c6c642c..HEAD`: 12 files, +684/−8.
 
 Code/test changes (the only non-conductor files):
 
