@@ -1,6 +1,6 @@
 # E2E Probe Clock Control: Deterministic Sim Time for Probes — Implementation Plan
 
-> **Branch:** `chore/20261211-e2e-probe-clock-control`
+> **Branch:** `t3/e0a65f04`
 > **Base:** `main` @ `ca2ccfbb29f57d771cc6c51e3292071008fe2ca8`
 >
 > Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
