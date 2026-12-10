@@ -5,7 +5,7 @@
 - **Branch:** `feat/20261210-run-history-end-of-run-summary`
 - **Range:** `f0a9f1881c628878f2a642ec48fd5d7e3ac217c1..c6813da` (code; `ede6926` is a docs-only commit after the reviewed tree)
 - **Date:** `2026-12-10`
-- **Verdict:** `PASS WITH FINDINGS`
+- **Verdict:** `PASS`
 
 ## Summary
 
@@ -83,6 +83,7 @@ code changed since, only `conductor/tech-stack.md` at `ede6926`).
   - **Fix:** Write a named `RUN_RECORD_SCHEMA_VERSION = 1` constant from `server/src/store.ts` instead.
   - **Requirement:** FR-4
   - **Test gap:** `tests/integration/run-history.test.ts` asserts the stored version equals PROTOCOL_VERSION; change expectation to 1 (and update any probe assertions).
+  - **Resolution:** fixed in R1 (`2f65b1e`) — `RUN_RECORD_SCHEMA_VERSION = 1` in `server/src/store.ts`, used by the session insert; expectations updated to 1. Confirmed fixed by delta re-review round 2.
 
 - **F2 — Summary callouts silently suppressed on the first run of a page session (null pre-run baseline)**
   - **File:** `client/src/app.ts:858`
@@ -91,6 +92,7 @@ code changed since, only `conductor/tech-stack.md` at `ede6926`).
   - **Fix:** Adopt the run-start fetch as the baseline when `runStartBests === null`: in `onRecordsResponse`, if the response predates this run's recording (its runs do not contain `currentRunId`), set `runStartBests = message.bests`; if it already contains `currentRunId` (summary-mount refinement race), derive the prior bests from the runs list excluding that row.
   - **Requirement:** FR-8, AC-11
   - **Test gap:** App-level test: welcome with no prior records response, end in victory, expect `First victory!` after the records response refines the summary.
+  - **Resolution:** fixed in R1 (`5bcec56`) — baseline adoption in `onRecordsResponse` plus `deriveBestsExcluding` in `records.ts`, with app-level regressions for both branches. Confirmed fixed by delta re-review round 2.
 
 ### Low
 
@@ -125,16 +127,20 @@ evidence files. The Phase 6 fix commits (`79e1f73`, `886adb7`, `e41d4e6`,
 
 ## Debt
 
-- **F3** — deferred to post-review doc sync: amend spec FR-2 + plan P4.T1.1 to
-  record token-only identity storage as intentional. Reason: deliberate Phase 4
-  deviation, zero functional impact.
+- **F3** — resolved at post-review doc sync (2026-12-10): spec FR-2 amended to
+  record token-only identity storage as intentional (the plan's P4.T1.1 text is
+  superseded by that amendment). Reason: deliberate Phase 4 deviation, zero
+  functional impact.
 
 ## Doc sync
 
-`pending`
+`updated` — 2026-12-10: spec FR-2 amended for F3 (token-only identity
+storage); `conductor/tech-stack.md` was already synchronized pre-review
+(`ede6926`, `DATABASE_PATH` correction). No product/guideline changes.
 
 ## History
 
 | Round | Verdict | Critical | High | Medium | Low | Fixed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | PASS WITH FINDINGS | 0 | 0 | 2 | 1 | 0 |
+| 2 | PASS | 0 | 0 | 0 | 1 | F1, F2 confirmed fixed (delta re-review); F3 resolved via spec amendment |
