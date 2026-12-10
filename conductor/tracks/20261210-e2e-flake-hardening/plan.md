@@ -37,16 +37,19 @@
 - **Covers:** FR-2, FR-6, AC-2, AC-5
 - **Touches:** `tests/e2e/**`
 - **Verification:** `bun run test:e2e` green locally; `bun run test:e2e:smoke` green
-- **Status:** pending
+- **Status:** verified
+- **Result:** All four fixed assertion sleeps (A-4/A-5, B-6, R-6, V-7) converted to condition polls; duplicate-client waits parallelized; every per-test cap recomputed from internal budgets (R-B/R-C); boss 480s and reconnect (R-D ceiling) retained; no product/config/workflow changes.
+- **Checkpoint:** `42f3c97cef64113eef2599acc88b276af04b46fb`
+- **Evidence:** `verification/phase-2.md`
 
-- [ ] **P2.T1: Harden restart/reconnect/host and dev-fixture waits** — covers: FR-2
-  - [ ] **P2.T1.1: Replace restart HP/ready polls with condition polls at inventory budgets**
-  - [ ] **P2.T1.2: Audit reconnect/host spec waits the same way**
-- [ ] **P2.T2: Harden arenas waits (movement, HP, pond steering)** — covers: FR-2
-  - [ ] **P2.T2.1: Fix arenas movement/HP poll budgets for contended runs**
-  - [ ] **P2.T2.2: Fix pond steering budgets or isolate the spec with recorded justification**
-- [ ] **P2.T3: Sweep boss and remaining specs (stoke, revive, dev-console, art, audio, smoke)** — covers: FR-2, FR-6
-  - [ ] **P2.T3.1: Apply inventory budgets; confirm no fixed sleep remains (grep evidence)**
+- [x] **P2.T1: Harden restart/reconnect/host and dev-fixture waits** — covers: FR-2
+  - [x] **P2.T1.1: Replace restart HP/ready polls with condition polls at inventory budgets**
+  - [x] **P2.T1.2: Audit reconnect/host spec waits the same way**
+- [x] **P2.T2: Harden arenas waits (movement, HP, pond steering)** — covers: FR-2
+  - [x] **P2.T2.1: Fix arenas movement/HP poll budgets for contended runs**
+  - [x] **P2.T2.2: Fix pond steering budgets or isolate the spec with recorded justification**
+- [x] **P2.T3: Sweep boss and remaining specs (stoke, revive, dev-console, art, audio, smoke)** — covers: FR-2, FR-6
+  - [x] **P2.T3.1: Apply inventory budgets; confirm no fixed sleep remains (grep evidence)**
 
 ## Phase 3: Timeout Alignment and Diagnostics
 
