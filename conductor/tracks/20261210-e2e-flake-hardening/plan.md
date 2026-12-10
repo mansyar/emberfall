@@ -60,13 +60,16 @@
 - **Touches:** `.github/workflows/**`, `playwright.config.*`, `tests/e2e/**`
 - **Verification:** `bun run smoke:container` succeeds locally; hierarchy table
   recorded in `verification/phase-3.md`
-- **Status:** pending
+- **Status:** verified
+- **Result:** Σcaps 6170s→6380s (boss Node tests B-13 now explicit: 60s×4 + 120s); docker job 45m→117m = ceil(Σcaps×1.10) with inventory justification (no cap shrunk); wire gate extended so test-only changes run E2E (was vacuous green); `expect.timeout` 15s (P-2); env-gated `webServer`; FR-5 poll diagnostics (return-form) + container log tail; dev-console pause-at-creation. Rework 1: V-7/R-6 phase-exit after primary-verification failure (ended-run unsatisfiable poll).
+- **Checkpoint:** `f2dc09ba5b6303539fff6cf54a056d18805f078a`
+- **Evidence:** `verification/phase-3.md`
 
-- [ ] **P3.T1: Align job/test/internal timeouts per the inventory hierarchy** — covers: FR-3
-  - [ ] **P3.T1.1: Adjust workflow job timeout and Playwright config timeouts**
-  - [ ] **P3.T1.2: Adjust per-test caps to exceed internal budgets + margin**
-- [ ] **P3.T2: Add diagnostic state dumps on poll timeouts** — covers: FR-5
-  - [ ] **P3.T2.1: Shared poll helper dumps relevant state on timeout**
+- [x] **P3.T1: Align job/test/internal timeouts per the inventory hierarchy** — covers: FR-3
+  - [x] **P3.T1.1: Adjust workflow job timeout and Playwright config timeouts**
+  - [x] **P3.T1.2: Adjust per-test caps to exceed internal budgets + margin**
+- [x] **P3.T2: Add diagnostic state dumps on poll timeouts** — covers: FR-5
+  - [x] **P3.T2.1: Shared poll helper dumps relevant state on timeout**
 
 ## Phase 4: Reliability Proof
 
