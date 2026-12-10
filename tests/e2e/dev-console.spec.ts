@@ -16,7 +16,7 @@ interface DevStateData {
 test('two clients see a forced night, a forced spawn, and dawn from the dev console', async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -36,14 +36,22 @@ test('two clients see a forced night, a forced spawn, and dawn from the dev cons
   // page cold-loads; M1b nights end if the fire is left unattended too long.
   await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
 
-  const code = await createDevRoom(aria, 'Aria', false);
+  // Pause at creation (the revive/boss fixture pattern): the night clock
+  // and fire must not run during Bram's join and the invulnerability loop
+  // below. On a degraded full-suite runner that setup can outlast night
+  // one's unattended-fire window, ending the run before the console
+  // `pause on` lands (`night 4` then rejects with invalid_phase). The
+  // console `pause on` below still drives the real overlay verb; it is
+  // now an idempotent confirmation rather than the first freeze.
+  const code = await createDevRoom(aria, 'Aria', false, { pause: true });
   await joinDevRoom(bram, 'Bram', code, false);
 
   // Keep both avatars up while the commands land so a downed player cannot
   // interfere with the dawn overlay assertions.
   for (const page of [aria, bram]) {
     await expect
-      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
+      // U-8: debug-hook readiness is a cross-client setup wait; 15s rung.
+      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 15_000 })
       .toBe(true);
     await page.evaluate(() => window.__emberfallDebug?.invulnerable());
   }

@@ -1,0 +1,33 @@
+{
+  "id": "20261204-first-sibling-playtest",
+  "title": "Run the first sibling playtest on the co-op build",
+  "type": "chore",
+  "status": "complete",
+  "priority": "high",
+  "depends_on": [
+    "20261203-down-revive"
+  ],
+  "created_at": "2026-12-04T09:00:00Z",
+  "updated_at": "2026-12-04T13:32:00Z",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261204-first-sibling-playtest",
+  "base_branch": "main",
+  "base_sha": "a44a3b21205a0b6d36dffd9fdcf6aee29c8e5102",
+  "progress": {
+    "phases_total": 5,
+    "phases_verified": 5,
+    "tasks_total": 22,
+    "tasks_done": 22
+  },
+  "last_checkpoint": "fe17dd6",
+  "review_verdict": "PASS WITH FINDINGS",
+  "review_rounds": 3,
+  "doc_sync": "none",
+  "pr_url": "https://github.com/mansyar/emberfall/pull/7",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-04T13:20:00Z",
+  "archive_path": "conductor/archive/20261204-first-sibling-playtest"
+}

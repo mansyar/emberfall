@@ -22,6 +22,21 @@ async function debugPlayers(page: Page): Promise<DebugPlayer[]> {
   return page.evaluate(() => window.__emberfallDebug?.players() ?? []);
 }
 
+/**
+ * Sim-clock state (V-7 grace waits poll this). `phase` (0 = night, per
+ * dev-fixtures `setLongClock`) is read together with `remainingMs`: the
+ * server zeroes `remainingMs` outside night/dawn, so a drop-only condition
+ * is unsatisfiable once the run has ended.
+ */
+async function nightClock(
+  page: Page,
+): Promise<{ readonly remainingMs: number; readonly phase: number }> {
+  return page.evaluate(() => {
+    const state = window.__emberfallDebug?.getDebugState();
+    return { remainingMs: state?.remainingMs ?? Number.NaN, phase: state?.phase ?? Number.NaN };
+  });
+}
+
 function playerNamed(players: readonly DebugPlayer[], name: string): DebugPlayer | undefined {
   return players.find((player) => player.name === name);
 }
@@ -58,9 +73,13 @@ async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> 
     await setLongClock(aria);
     await setPaused(aria, false);
 
-    for (const page of [aria, bram]) {
-      await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 5000 });
-    }
+    // V-1: roster convergence is a cross-client setup wait at the unified
+    // 15s rung, and the two pages wait concurrently.
+    await Promise.all(
+      [aria, bram].map((page) =>
+        expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 15_000 }),
+      ),
+    );
 
     return { aria, bram, contexts: [contextA, contextB] };
   } catch (error) {
@@ -82,7 +101,7 @@ async function closeDuo(duo: Duo): Promise<void> {
 test('a downed player is revived by an ally and the summary counts the revive', async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
@@ -102,7 +121,7 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     );
     expect(moved?.ok, moved?.error ?? 'the teleport dev verb was rejected').toBe(true);
     await expect
-      .poll(() => distanceBetween(bram, 'Aria', 'Bram'), { timeout: 5000 })
+      .poll(() => distanceBetween(bram, 'Aria', 'Bram'), { timeout: 15_000 })
       .toBeLessThanOrEqual(20);
 
     // Down proof: the overlay appears and the server clock drains. Read the
@@ -121,7 +140,7 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     await expect.poll(readBleedout, { timeout: 10_000 }).toBeLessThan(before);
     await expect
       .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? false, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBe(true);
 
@@ -177,12 +196,12 @@ test('a downed player is revived by an ally and the summary counts the revive', 
       .toBe(true);
     await expect
       .poll(async () => playerNamed(await debugPlayers(aria), 'Aria')?.downed ?? true, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBe(false);
     await expect
       .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? true, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBe(false);
 
@@ -200,22 +219,67 @@ test('a downed player is revived by an ally and the summary counts the revive', 
           const x = playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NEGATIVE_INFINITY;
           return key === 'd' ? x - startX : startX - x;
         },
-        { timeout: 5000 },
+        { timeout: 15_000 },
       )
       .toBeGreaterThanOrEqual(10);
 
-    // The server ignores a down report that races the revive grace window, so
-    // let it clear before the wipe.
-    await aria.waitForTimeout(1_200);
+    // The server ignores a down report that races the revive grace window
+    // (1,000 ms of sim time), so let it clear before the wipe. V-7: poll the
+    // sim clock (night remainingMs) instead of a fixed 1200 ms wall sleep,
+    // which races tick starvation (FLAKE-1 pattern); 15s rung per table (c).
+    // The phase is read with remainingMs because the server zeroes
+    // remainingMs outside night/dawn: if the run already ended unattended
+    // during the revive proof above (fire died under load), the baseline
+    // is remainingMs=0 in a non-night phase and a drop-only condition can
+    // never pass — the grace wait is moot there (the #ended/summary
+    // assertions below are the proof), so the poll is skipped. A mid-poll
+    // phase exit also passes for the same reason. The pre-conversion fixed
+    // sleep was end-state-agnostic; this preserves that property.
+    const graceBaseline = await nightClock(aria);
+    if (graceBaseline.phase === 0) {
+      expect(Number.isFinite(graceBaseline.remainingMs)).toBe(true);
+      // FR-5: non-passing samples return a diagnostic string carrying the
+      // last observed sim state, so the poll timeout error surfaces
+      // remainingMs/phase vs baseline as the received value. Returning
+      // (not throwing) is deliberate: this Playwright version propagates a
+      // callback throw immediately, failing the first not-yet-ready sample.
+      // Pass semantics unchanged for a live night: previously NaN never
+      // satisfied <= target; now a NaN phase/remainingMs is returned and
+      // retried alike (the finite-phase guard only excludes missing state).
+      await expect
+        .poll(
+          async (): Promise<boolean | string> => {
+            const observed = await nightClock(aria);
+            if (
+              (Number.isFinite(observed.phase) && observed.phase !== 0) ||
+              observed.remainingMs <= graceBaseline.remainingMs - 1200
+            ) {
+              return true;
+            }
+            return (
+              `V-7 revive-grace poll: remainingMs=${String(observed.remainingMs)} ` +
+              `phase=${String(observed.phase)} baselineMs=${String(graceBaseline.remainingMs)} ` +
+              `baselinePhase=${String(graceBaseline.phase)} ` +
+              `targetMs=${graceBaseline.remainingMs - 1200}`
+            );
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+    }
 
     // Summary proof: every roster player down ends the run; only the reviver
     // is credited. Down the reviver first so the downed player can still report.
     await bram.evaluate(() => window.__emberfallDebug?.down());
     await aria.evaluate(() => window.__emberfallDebug?.down());
-    await expect(bram.locator('#ended')).toBeVisible({ timeout: 5000 });
-    await expect(aria.locator('#ended')).toBeVisible({ timeout: 5000 });
-    await expect(bram.locator('#ended-summary')).toContainText('Revives 1', { timeout: 5000 });
-    await expect(aria.locator('#ended-summary')).toContainText('Revives 0', { timeout: 5000 });
+    // V-8: both clients' ended/summary waits observed-failed at 5s; they are
+    // independent pages, so run them concurrently at the 15s rung.
+    await Promise.all([
+      expect(bram.locator('#ended')).toBeVisible({ timeout: 15_000 }),
+      expect(aria.locator('#ended')).toBeVisible({ timeout: 15_000 }),
+      expect(bram.locator('#ended-summary')).toContainText('Revives 1', { timeout: 15_000 }),
+      expect(aria.locator('#ended-summary')).toContainText('Revives 0', { timeout: 15_000 }),
+    ]);
 
     expect(pageErrors).toEqual([]);
   } finally {

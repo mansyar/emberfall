@@ -188,7 +188,9 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
         boss.id,
       );
       expect(sent).toBe(true);
-      await expect.poll(() => hitResults.length > before, { timeout: 5000 }).toBe(true);
+      // B-3: the hit-verdict poll is a cross-client wait in the 5s failed
+      // class; it takes the unified 15s setup rung.
+      await expect.poll(() => hitResults.length > before, { timeout: 15_000 }).toBe(true);
       const result = hitResults[hitResults.length - 1];
       if (result === undefined) {
         throw new Error('no hit verdict for the client attack');
@@ -248,11 +250,43 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
     // wall-clock seconds of a one-timescale wind-up on a slow runner.
     await dev(aria, 'timescale 0.25');
     await dev(aria, 'pause off');
-    // A fixed pause point beats polling the dev console: each state read is a
-    // WebSocket round trip through a busy renderer, and on a slow runner the
-    // 3.3-second wall can expire between samples. At quarter speed 1.5 s of
-    // wall clock is 375 ms of sim, inside the 300 ms wind-up..3.3 s window.
-    await aria.waitForTimeout(1500);
+    // B-6: poll the sim clock instead of a fixed wall-clock pause point. The
+    // attack is already started (dev verb above, while paused), so the
+    // condition is sim-time progress since it started: at least the 300 ms
+    // wind-up floor, proven by simTimeMs - attackStartedAtMs. At quarter
+    // speed the 3.3 s window is ~13 s of wall clock, so a 250 ms sample
+    // interval cannot step over it on a slow runner, and tick starvation
+    // only stretches wall time, never the sim-time condition. 60s rung (B-5).
+    // FR-5: non-passing samples return a diagnostic string carrying the
+    // last observed boss state (attackKind, shieldUp, simTimeMs,
+    // attackStartedAtMs), so expect.poll's timeout error surfaces it as
+    // the received value for triage from CI logs. Returning (not throwing)
+    // is deliberate: this Playwright version propagates a callback throw
+    // immediately, which would fail on the first not-yet-ready sample.
+    // Pass semantics are unchanged: it returns true exactly when the
+    // previous boolean condition held.
+    await expect
+      .poll(
+        async (): Promise<boolean | string> => {
+          const boss = await bossState(aria);
+          if (
+            boss !== null &&
+            boss.attackKind === BOSS_ATTACK_KIND.wall &&
+            boss.shieldUp &&
+            boss.simTimeMs - boss.attackStartedAtMs >= 300
+          ) {
+            return true;
+          }
+          return (
+            `B-6 wall-attack poll: attackKind=${String(boss?.attackKind)} ` +
+            `shieldUp=${String(boss?.shieldUp)} simTimeMs=${String(boss?.simTimeMs)} ` +
+            `attackStartedAtMs=${String(boss?.attackStartedAtMs)} ` +
+            `elapsedMs=${boss === null ? 'n/a' : String(boss.simTimeMs - boss.attackStartedAtMs)}`
+          );
+        },
+        { timeout: 60_000, intervals: [250] },
+      )
+      .toBe(true);
     await dev(aria, 'pause on');
     await dev(aria, 'timescale 1');
 
@@ -468,6 +502,10 @@ function stepTicks(world: WorldState, players: readonly ChaseablePlayer[], ticks
 }
 
 test('Gaunt edge cases: death wins the clock race, enrage waits out stagger, hits reject', async () => {
+  // B-13: explicit cap (was the invisible 30s config default). In-process
+  // sim only, completes in well under a second locally; 60s leaves a wide
+  // loaded-runner margin without hiding a hang.
+  test.setTimeout(60_000);
   // A kill on the same tick the table clock reaches zero must end in victory,
   // not dawn: killBoss ends the night first and the Gaunt finale then wins.
   const race = gauntSim();
@@ -600,6 +638,8 @@ function gauntReplay(seed: number, clockOffsetMs = 0): string {
 }
 
 test('identical seeds replay the same Gaunt fight with no wall-clock dependence (AC-13/NFR-3)', async () => {
+  // B-13: explicit 60s cap for this in-process replay test (see above).
+  test.setTimeout(60_000);
   const replay = gauntReplay(7);
   expect(gauntReplay(7)).toBe(replay);
   // Sim time comes only from the caller's ticks; a different wall clock cannot
@@ -609,6 +649,8 @@ test('identical seeds replay the same Gaunt fight with no wall-clock dependence 
 });
 
 test('the four-player Gaunt snapshot stays under 2 KB (AC-3/NFR-1)', async () => {
+  // B-13: explicit 60s cap for this in-process codec test (see above).
+  test.setTimeout(60_000);
   const longName = 'n'.repeat(MAX_STRING_BYTES);
   const snapshot: SnapshotMessage = {
     type: 'snapshot',
@@ -684,6 +726,9 @@ test('the four-player Gaunt snapshot stays under 2 KB (AC-3/NFR-1)', async () =>
 });
 
 test('20 Hz loop holds at four players with the Gaunt and full enemy cap (AC-14/NFR-4)', async () => {
+  // B-13: explicit 60s cap. The <1000ms elapsed assertion below stays; the
+  // cap only needs to contain spawning the full enemy cap plus 20 ticks.
+  test.setTimeout(60_000);
   const ids = ['p1', 'p2', 'p3', 'p4'];
   const world = gauntSim(ids, 13);
   const players = simRoster(ids);
@@ -706,6 +751,11 @@ test('20 Hz loop holds at four players with the Gaunt and full enemy cap (AC-14/
 });
 
 test('a mid-boss join receives the Gaunt boss block in its first snapshot (edge case)', async () => {
+  // B-13: unlike the in-process Node tests above (60s), this one spawns a
+  // real server: boot budget 10s plus five 6s frame waits in
+  // tests/integration/helpers.ts bounds its internal sequential waits at
+  // ~40s worst-case, so the cap is 120s (observed: a few seconds).
+  test.setTimeout(120_000);
   const server = await startServer('server/src/index.ts', { DEV_TOOLS: '1' });
   const clients: TestClient[] = [];
   try {

@@ -49,9 +49,19 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
-    # The E2E suite runs sequentially against the container and takes
-    # ~20 min on a slow runner; 30 min left no headroom for retries.
-    timeout-minutes: 45
+    # Timeout hierarchy (FR-3, phase 3): the job bounds the sum of the
+    # per-test caps plus a 10% margin. Σcaps = 6380s (23 explicit caps
+    # totalling 6020s in tests/e2e, plus explicit boss Node-test caps
+    # 60s x4 + 120s = 360s replacing the former 5x30s harness defaults).
+    # Smallest whole minutes >= 6380s x 1.10 (= 7018s) is 117m. Caps are
+    # failure ceilings, not expected durations: with CI retries: 1 the
+    # absolute worst case is ~2xΣcaps, which no sane job timeout covers;
+    # observed full-suite wall time is ~7-10m, so a healthy run finishes
+    # far inside this bound. This exceeds the spec's 45m edge-case cap,
+    # justified by the phase-1 inventory (~5500s+ of derived targets vs
+    # the old 2700s job) and its "unless the inventory justifies
+    # otherwise" clause. No cap was shrunk to fit a smaller job.
+    timeout-minutes: 117
     permissions:
       contents: read
       packages: write
@@ -68,6 +78,12 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
 
+      # Wire gate: the E2E step runs only when output `changed` is true.
+      # It must also fire on E2E-relevant changes (tests/e2e/,
+      # playwright.config.ts, Dockerfile, the integration harness that
+      # boss.spec.ts Node tests import, and this workflow itself);
+      # otherwise a test-only change gets a vacuous green docker job
+      # with the E2E step skipped.
       - name: Detect wire changes
         id: wire
         run: |
@@ -75,7 +91,7 @@ jobs:
           if [ -z "$base" ]; then base="${{ github.event.before }}"; fi
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$base" HEAD | grep -Eq '^(shared/|client/|server/)'; then
+          elif git diff --name-only "$base" HEAD | grep -Eq '^(shared/|client/|server/|tests/e2e/|tests/integration/helpers\.ts$|playwright\.config\.ts$|Dockerfile$|\.github/workflows/)'; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"

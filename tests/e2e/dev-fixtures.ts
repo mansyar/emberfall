@@ -29,7 +29,7 @@ export async function createDevRoom(
   await page.getByRole('button', { name: 'Create room' }).click();
   if (options.invulnerable || options.pause) {
     await expect
-      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 10_000 })
+      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 15_000 })
       .toBe(true);
     if (options.invulnerable) {
       await page.evaluate(() => window.__emberfallDebug?.invulnerable());
@@ -48,7 +48,7 @@ export async function createDevRoom(
 /** Polls for the debug hook and arms contact-damage invulnerability for E2E. */
 export async function makeInvulnerable(page: Page): Promise<void> {
   await expect
-    .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
+    .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 15_000 })
     .toBe(true);
   await page.evaluate(() => window.__emberfallDebug?.invulnerable());
 }
@@ -67,7 +67,7 @@ export async function joinDevRoom(
   await page.getByRole('button', { name: 'Join room' }).click();
   if (options.invulnerable) {
     await expect
-      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 10_000 })
+      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 15_000 })
       .toBe(true);
     await page.evaluate(() => window.__emberfallDebug?.invulnerable());
   }

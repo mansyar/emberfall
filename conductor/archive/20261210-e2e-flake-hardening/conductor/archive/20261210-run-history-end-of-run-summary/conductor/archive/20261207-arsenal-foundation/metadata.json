@@ -1,0 +1,31 @@
+{
+  "id": "20261207-arsenal-foundation",
+  "title": "Arsenal foundation: weapon schema, Scattergun, and Needle Bow",
+  "type": "feature",
+  "status": "complete",
+  "priority": "high",
+  "depends_on": [],
+  "created_at": "2026-12-07T19:40:00+11:00",
+  "updated_at": "2026-12-08T05:54:00+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261207-arsenal-foundation",
+  "base_branch": "main",
+  "base_sha": "864f36cd016d3539f2653541681c87763b96a47d",
+  "progress": {
+    "phases_total": 6,
+    "phases_verified": 6,
+    "tasks_total": 30,
+    "tasks_done": 30
+  },
+  "last_checkpoint": "3bf818b",
+  "review_verdict": "PASS",
+  "review_rounds": 2,
+  "doc_sync": "none",
+  "pr_url": "https://github.com/mansyar/emberfall/pull/13",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-08T05:54:00+11:00",
+  "archive_path": "conductor/archive/20261207-arsenal-foundation"
+}

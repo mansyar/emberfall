@@ -69,14 +69,21 @@ async function walkToFire(page: Page): Promise<void> {
     for (const key of keys) {
       await page.keyboard.down(key);
     }
-    // At ~150 px/s an 80 px walk needs well under a second; 1.5 s is a ceiling.
-    const deadline = Date.now() + 1500;
+    // At ~150 px/s an 80 px walk needs well under a second locally; the
+    // ceiling is the 10s rung (T-1, table (c)). Expiry without reaching the
+    // fire throws instead of returning silently, which hid starved walks
+    // behind the caller's later prompt assertion (diagnostics defect).
+    const deadline = Date.now() + 10_000;
     while (Date.now() < deadline) {
       if ((await distanceToFire(page)) <= 30) {
         return;
       }
       await page.waitForTimeout(100);
     }
+    if ((await distanceToFire(page)) <= STOKE_RANGE_PX) {
+      return;
+    }
+    throw new Error('walkToFire did not reach the fire within 10s');
   } finally {
     for (const key of keys) {
       await page.keyboard.up(key);
@@ -141,9 +148,13 @@ async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> 
     await setLongClock(aria);
     await setPaused(aria, false);
 
-    for (const page of [aria, bram]) {
-      await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 5000 });
-    }
+    // T-6: roster convergence is a cross-client setup wait at the unified
+    // 15s rung, and the two pages wait concurrently.
+    await Promise.all(
+      [aria, bram].map((page) =>
+        expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 15_000 }),
+      ),
+    );
 
     return { aria, bram, contexts: [contextA, contextB] };
   } catch (error) {
@@ -164,7 +175,7 @@ async function closeDuo(duo: Duo): Promise<void> {
  * Brutes at fire 40 heal exactly 10 and the toast reads `fire +10` on both.
  */
 test('a real stoke hold clears heavies at dawn on both clients', async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
@@ -247,7 +258,7 @@ test('a real stoke hold clears heavies at dawn on both clients', async ({ browse
  * the above-tier Brute was removed without entering the count or the heal.
  */
 test('a sub-34 charge clears only trash and does not pay for a heavy', async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;

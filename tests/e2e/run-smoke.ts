@@ -206,6 +206,29 @@ function cleanup(): void {
   spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
 }
 
+/**
+ * FR-5 diagnostics: print the tail of the container logs after a spec
+ * failure, before cleanup removes the container. Best-effort only — a
+ * logs fetch failure must never mask the spec result or change the exit
+ * code. Only meaningful for the container this runner started; the
+ * external-runner path (E2E_BASE_URL set) owns no container to log.
+ */
+function printContainerLogTail(): void {
+  if (!started) return;
+  try {
+    const result = spawnSync('docker', ['logs', '--tail', '200', container], {
+      encoding: 'utf8',
+      maxBuffer: LARGE_MAX_BUFFER,
+    });
+    const text = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
+    if (text.length > 0) {
+      console.error(`\n--- tail of container logs (${container}) ---\n${text}`);
+    }
+  } catch {
+    // Diagnostics only; retain-on-failure traces remain the fallback.
+  }
+}
+
 async function waitForHealth(baseUrl: string): Promise<void> {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
@@ -297,7 +320,9 @@ async function main(): Promise<number> {
   await waitForHealth(baseUrl);
 
   try {
-    return await runPlaywright(baseUrl);
+    const result = await runPlaywright(baseUrl);
+    if (result !== 0) printContainerLogTail();
+    return result;
   } finally {
     cleanup();
   }

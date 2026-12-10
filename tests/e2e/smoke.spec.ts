@@ -83,7 +83,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
   browser,
 }) => {
   // Cold container startup plus two browsers can approach the default 30 s.
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -122,6 +122,18 @@ test('two players share a room, see each other move, kill the same Shade, and se
     await expect(bram.locator('#enemy-count')).toHaveText(/^Enemies [1-9]\d*$/);
     expect(await enemyCount(bram)).toBe(await enemyCount(aria));
 
+    // Keep-run-alive (rework 2): the roster/enemy waits above run live
+    // after unpause, and on a slow runner enemies can drain the unattended
+    // fire to 0 before the read below (CI run 48490484344: fireAriaHp=0 on
+    // both attempts) even though the label itself is painted. Stoke the
+    // shared fire full immediately before the read — between phases, no
+    // movement hold is running — so the assertions keep proving exactly
+    // what they proved: both clients read the same live fire HP > 0.
+    const stoked = await aria.evaluate(async () =>
+      window.__emberfallDebug?.dev?.('set fire - hp 100'),
+    );
+    expect(stoked?.ok, stoked?.error ?? 'set fire - hp 100 was rejected').toBe(true);
+
     // The fire meter is painted after the first snapshot; poll it into shape
     // before parsing so a slow runner cannot fail this on an empty label.
     for (const page of [aria, bram]) {
@@ -150,7 +162,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
 
     // Read-only telemetry proves the light and magazine without timing a hold.
     await expect
-      .poll(async () => (await debugState(aria))?.lightRadiusPx ?? 0, { timeout: 5000 })
+      .poll(async () => (await debugState(aria))?.lightRadiusPx ?? 0, { timeout: 15_000 })
       .toBeGreaterThan(0);
     const state = await debugState(aria);
     expect(state).not.toBeNull();
@@ -167,7 +179,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
     // Movement proof: Bram's sampled view of Aria must move, not just pixels.
     await expect
       .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.name ?? '', {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBe('Aria');
     const ariaStart = playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NaN;
@@ -188,7 +200,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
       .toBeGreaterThanOrEqual(bramStart + 30);
     await expect
       .poll(async () => playerNamed(await debugPlayers(aria), 'Aria')?.x ?? MISSING, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBeGreaterThanOrEqual(ariaStart + 30);
 
@@ -220,7 +232,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
     for (const page of [aria, bram]) {
       await expect
         .poll(async () => (await debugEnemies(page)).some((enemy) => enemy.id === targetId), {
-          timeout: 5000,
+          timeout: 15_000,
         })
         .toBe(false);
     }

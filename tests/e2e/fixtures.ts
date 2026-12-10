@@ -9,7 +9,7 @@ export async function createRoom(page: Page, name: string, navigate = true): Pro
   if (navigate) await page.goto('/?debug=1');
   await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: 'Create room' }).click();
-  await expect(page.locator('.playfield-canvas')).toBeVisible();
+  await expect(page.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
 
   const code = (await page.locator('#room-code-display').textContent())?.trim() ?? '';
   expect(code).toMatch(/^[A-Z2-9]{4}$/);
@@ -27,7 +27,7 @@ export async function joinRoom(
   await page.getByLabel('Name').fill(name);
   await page.locator('#room-code').fill(code);
   await page.getByRole('button', { name: 'Join room' }).click();
-  await expect(page.locator('.playfield-canvas')).toBeVisible();
+  await expect(page.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
 }
 
 /** Controls the page's `/ws` route so a test can drop the live room socket. */
