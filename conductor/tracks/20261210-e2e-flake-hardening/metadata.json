@@ -2,7 +2,7 @@
   "id": "20261210-e2e-flake-hardening",
   "title": "E2E Flake Hardening: Poll and Budget Audit",
   "type": "chore",
-  "status": "merged-pending",
+  "status": "merged",
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-10T14:16:18.6419920+11:00",
