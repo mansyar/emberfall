@@ -59,7 +59,7 @@ if (mode === 'read') {
     nightsReached: 10,
     durationS: 605,
     seed: 'ABCD',
-    version: 18,
+    version: 1,
   };
   store.recordRun(base, [
     { token: 'token-ada', name: 'Ada', kills: 12, revives: 1, damage: 3456, downs: 2 },
@@ -117,7 +117,7 @@ if (mode === 'read') {
     nightsReached: 10,
     durationS: 605,
     seed: 'ABCD',
-    version: 17,
+    version: 1,
   };
   const first = store.recordRun(run, [
     { token: 'token-ada', name: 'Ada Lovelace', kills: 12, revives: 1, damage: 3456, downs: 2 },

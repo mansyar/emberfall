@@ -205,7 +205,7 @@ describe('run history recording', { timeout: 30_000 }, () => {
       outcome: 'victory',
       nights_reached: 10,
       seed: ariaWelcome.roomCode,
-      version: PROTOCOL_VERSION,
+      version: 1,
     });
     expect(typeof firstRun?.ended_at).toBe('string');
     expect(firstRun?.duration_s).toBeGreaterThanOrEqual(1);

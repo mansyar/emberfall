@@ -1,4 +1,10 @@
-import { NIGHT_PHASE, type SnapshotMessage, type WelcomeMessage } from '@emberfall/shared';
+import {
+  NIGHT_PHASE,
+  type RecordsResponseMessage,
+  type RecordsRun,
+  type SnapshotMessage,
+  type WelcomeMessage,
+} from '@emberfall/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -487,6 +493,76 @@ describe('createApp', () => {
       embers: 1,
       seed: 'EMBER',
     });
+  });
+
+  it('calls out a first victory on the first run when the summary-mount response adopts a derived baseline', () => {
+    const fixture = createFixture();
+    const { connection, views, game } = fixture;
+
+    // Welcome arrives with NO prior records response (panel never opened):
+    // captureRunStartBests snapshots a null baseline.
+    connection.handlers?.onWelcome(welcome());
+    game.setPhase(NIGHT_PHASE.victory);
+    connection.handlers?.onSnapshot({ ...snapshot(), runId: 'run-42' });
+
+    // No callout yet: the pre-run baseline was null.
+    expect(views.victory.show).toHaveBeenLastCalledWith({
+      night: 1,
+      kills: 3,
+      revives: 1,
+      embers: 1,
+      seed: 'EMBER',
+    });
+
+    // The summary-mount response already contains this run's row with zeroed
+    // prior bests; the baseline is derived excluding run-42, so refinement
+    // shows the callout.
+    const finishedRun: RecordsRun = {
+      runId: 'run-42',
+      endedAt: '2026-12-10T01:00:00.000Z',
+      outcome: 'victory',
+      difficulty: 'ember',
+      arena: 'campsite',
+      nightsReached: 1,
+      durationS: 42,
+      seed: 'EMBER',
+      kills: 3,
+      revives: 1,
+      damage: 0,
+      downs: 0,
+    };
+    const response: RecordsResponseMessage = {
+      type: 'recordsResponse',
+      runs: [finishedRun],
+      bests: { bestNight: 1, mostRevives: 1, fastestVictoryS: 42, totalRuns: 1 },
+    };
+    connection.handlers?.onRecordsResponse(response);
+
+    expect(views.victory.show).toHaveBeenLastCalledWith(
+      expect.objectContaining({ callouts: ['First victory!'] }),
+    );
+  });
+
+  it('adopts the response bests as the baseline when the response predates this run', () => {
+    const fixture = createFixture();
+    const { connection, views, game } = fixture;
+
+    connection.handlers?.onWelcome(welcome());
+    // A records response arrives before any snapshot carries a run id; the
+    // baseline must adopt its bests verbatim (no current run to exclude).
+    const response: RecordsResponseMessage = {
+      type: 'recordsResponse',
+      runs: [],
+      bests: { bestNight: 10, mostRevives: 2, fastestVictoryS: null, totalRuns: 3 },
+    };
+    connection.handlers?.onRecordsResponse(response);
+
+    game.setPhase(NIGHT_PHASE.victory);
+    connection.handlers?.onSnapshot({ ...snapshot(), runId: 'run-77' });
+
+    expect(views.victory.show).toHaveBeenLastCalledWith(
+      expect.objectContaining({ callouts: ['First victory!'] }),
+    );
   });
 
   it('shows the waiting dawn card on a dawn phase', () => {

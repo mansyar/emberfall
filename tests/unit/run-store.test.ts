@@ -122,7 +122,7 @@ const EXPECTED_RUNS: RunRow[] = [
     nightsReached: 10,
     durationS: 605,
     seed: 'ABCD',
-    version: 17,
+    version: 1,
   },
   {
     id: 'run-2',
@@ -134,7 +134,7 @@ const EXPECTED_RUNS: RunRow[] = [
     nightsReached: 3,
     durationS: 61,
     seed: 'ABCD',
-    version: 17,
+    version: 1,
   },
 ];
 

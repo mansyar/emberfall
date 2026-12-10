@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { RecordsRun } from '@emberfall/shared';
+
 import { formatSummary, Hud, type HudElements } from '../../client/src/ui/hud';
-import { computeRecordCallouts } from '../../client/src/ui/records';
+import { computeRecordCallouts, deriveBestsExcluding } from '../../client/src/ui/records';
 import { VictoryOverlay, type VictoryElements } from '../../client/src/ui/victory';
 
 const PRIOR = { bestNight: 10, mostRevives: 2, fastestVictoryS: 900, totalRuns: 5 } as const;
@@ -59,6 +61,73 @@ describe('computeRecordCallouts', () => {
     expect(
       computeRecordCallouts(PRIOR, { outcome: 'defeat', nightsReached: 4, durationS: 120 }),
     ).toEqual([]);
+  });
+});
+
+function recordsRun(partial: Partial<RecordsRun> & Pick<RecordsRun, 'runId'>): RecordsRun {
+  return {
+    endedAt: '2026-12-10T01:00:00.000Z',
+    outcome: 'defeat',
+    difficulty: 'ember',
+    arena: 'campsite',
+    nightsReached: 1,
+    durationS: 10,
+    seed: 'EMBER',
+    kills: 0,
+    revives: 0,
+    damage: 0,
+    downs: 0,
+    ...partial,
+  };
+}
+
+describe('deriveBestsExcluding', () => {
+  it('returns zeroed bests with null fastest victory for an empty list', () => {
+    expect(deriveBestsExcluding([], 'run-x')).toEqual({
+      bestNight: 0,
+      mostRevives: 0,
+      fastestVictoryS: null,
+      totalRuns: 0,
+    });
+  });
+
+  it('derives zeroed bests when the only row is excluded', () => {
+    const runs = [
+      recordsRun({ runId: 'run-1', outcome: 'victory', nightsReached: 10, durationS: 300, revives: 5 }),
+    ];
+    expect(deriveBestsExcluding(runs, 'run-1')).toEqual({
+      bestNight: 0,
+      mostRevives: 0,
+      fastestVictoryS: null,
+      totalRuns: 0,
+    });
+  });
+
+  it('computes maxes and the victory-only minimum over the included rows', () => {
+    const runs = [
+      recordsRun({ runId: 'run-1', outcome: 'victory', nightsReached: 10, durationS: 900, revives: 2 }),
+      recordsRun({ runId: 'run-2', outcome: 'defeat', nightsReached: 4, durationS: 120, revives: 7 }),
+      recordsRun({ runId: 'run-3', outcome: 'victory', nightsReached: 6, durationS: 300, revives: 1 }),
+    ];
+    expect(deriveBestsExcluding(runs, 'run-absent')).toEqual({
+      bestNight: 10,
+      mostRevives: 7,
+      fastestVictoryS: 300,
+      totalRuns: 3,
+    });
+  });
+
+  it('excludes only the named run and keeps defeats out of fastest victory', () => {
+    const runs = [
+      recordsRun({ runId: 'run-1', outcome: 'victory', nightsReached: 10, durationS: 60, revives: 9 }),
+      recordsRun({ runId: 'run-2', outcome: 'defeat', nightsReached: 5, durationS: 120, revives: 3 }),
+    ];
+    expect(deriveBestsExcluding(runs, 'run-1')).toEqual({
+      bestNight: 5,
+      mostRevives: 3,
+      fastestVictoryS: null,
+      totalRuns: 1,
+    });
   });
 });
 
