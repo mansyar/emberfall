@@ -161,6 +161,39 @@ V-7 revive-grace poll: remainingMs=0 baselineMs=0 targetMs=-1200   (15s timeout)
 
 Note on coverage: the ended-run branch is timing/load-dependent and did not trigger in these runs (live-night path exercised instead); coverage of the observed failure rests on the branch logic above applied to the primary's exact diagnostic values (`baselineMs=0` ⇒ non-night phase ⇒ skip; mid-poll end ⇒ phase-exit), plus the primary's diagnosis. No `.skip`/`.only` introduced; no budgets, caps, thresholds, or other sites changed.
 
+## Rework 2 — Chapel restart ordering, keep-run-alive probes, smoke fire-HP read
+
+Authorized follow-up after Phase 4's two docker CI failures (runs `48490484344`, `48494596054`; see `verification/phase-4.md` Primary verification classification: harness wall-clock fragility, not a product timing bug). Scope honored: `tests/e2e/**` only (`arenas.spec.ts`, `smoke.spec.ts`); no product code, config, or workflow changes; no `.skip`/`.only`/quarantine/expected-fail; no assertion weakened (pews bounds `465 < y < 496`, restart-keeps-arena polls, `HP 100` 60s assertion, smoke shared-fire `>0` + parity ≤10, movement/kill/downed proofs all unchanged).
+
+### Item 1 — Chapel restart re-arm ordering (`arenas.spec.ts:322`)
+
+Before: `makeInvulnerable(aria/bram)` ran immediately after the `#ended-restart` click, then `#ended`-hidden was awaited. Server-side `restartRun` resets join-armed invulnerability, so on a slow runner the re-arm could land **before** the reset and be wiped — CI run `48494596054` attempt 1 then read sustained `HP 0` at the `HP 100` assertion.
+
+After: await `#ended` hidden on **both** clients first (existing 60s budgets, unchanged assertions), **then** re-arm both clients (`Promise.all([makeInvulnerable(aria), makeInvulnerable(bram)])` — parallel to minimise the exposure window; previously sequential), then the existing night-label/`HP 100`/room-code assertions unchanged. No poll-until-stable re-arm loop was needed: `#ended`-hidden is only reachable via the post-restart snapshot/state broadcast, which the server sends after `restartRun` has performed the reset, so a re-arm issued after that point cannot be wiped by it. The in-file comment records this reasoning.
+
+### Item 2 — Keep-run-alive in long movement probes
+
+Mechanisms used are existing dev-fixture/debug mechanisms only: `setPaused` (dev-fixtures.ts:9), `setLongClock` (dev-fixtures.ts:88), invulnerable joins (already in `prepareDuo`), and the programmatic dev verb `set fire - hp 100` (`server/src/dev.ts:985` `setFireField`, sets `world.fireHp`; same verb `boss.spec.ts:437` already drives). No new fixture surface; a 4-line local `stokeFireFull` helper (`arenas.spec.ts:142`) wraps the verb with an `ok` assertion. **Constraint honored everywhere: never paused while a movement hold is driven; pause/stoke/repin only between phases, unpause before driving.**
+
+- **Chapel pre-restart pews probes (aria → bram, sequential):** `stokeFireFull(aria)` before the sequence (:289; fire may have ticked during Bram's join and the arena polls — `setLongClock` pins night length only, not fire fuel), then between the two probes `setPaused(true) → stokeFireFull → setPaused(false)` (:290-293) so stretched test-side waits between probes cost no sim/fire time and Bram starts from a full fire. Each hold itself runs fully live (9s stall poll unchanged).
+- **Pond steering rounds (same exposure, worse duration — measure applied):** `stokeFireFull` before the sequence (:245), and between rounds (only when another round follows) `setPaused(true) → setLongClock(page) → stokeFireFull → setPaused(false)` (:255-260). The `setLongClock` repin was added after the first rework smoke attempt failed pond at its 410s cap with `#ended` intercepting canvas clicks: the 300s night pin from `prepareDuo` itself expires when stretched wall-clock rounds accumulate >300s of live sim, dawn-ending the run mid-probe — stoking alone cannot fix timer expiry, repinning between rounds resets it (and `setLongClock` self-heals an already-ended run via its existing restart path). With a fresh 300s pin + full fire at each round start, a single round (≤50s of hold budgets) cannot plausibly dawn- or fire-end the run.
+- **Campsite south probe — no measure, by justification:** a single 9s-budget hold immediately after the arena-id polls, with invulnerable joins + long-clock pin already applied in `prepareDuo`; there is no second sequential client and no multi-round tail, so exposure is one short probe (observed 15.0–50.0s total test time locally). Out of the authorized item's named sites.
+- **Chapel post-restart pews probe — no measure, by justification:** single aria probe immediately after the restart-landing assertions on a fresh restarted night with re-armed invulnerability; the authorized item names the pre-restart sequential probes. Left unchanged to keep scope exact (noted here for the reviewer).
+
+### Item 3 — Smoke fire-HP read hardening (`smoke.spec.ts:125-135`)
+
+Flow inspected: room created paused + invulnerable, clock pinned, unpaused (:102-106); roster waits, second clock pin, enemy parity — all live — then `#fire-label` is polled into shape and read once (`fireAriaHp > 0` at old :140 failed with 0 on both attempts of CI run 1). The label poll already handled empty-label timing (regex allows `Fire 0/100`); the failure was the fire actually reaching 0 during the preceding live waits on a slow runner. Fix: immediately before the fire-label reads (after enemy parity, between phases, no hold running), stoke the shared fire to full via the same programmatic dev verb with an `ok` assertion. The assertions are byte-identical — both clients still read the same server-owned fire HP from their HUD labels and must agree (`> 0`, parity ≤10) — so the shared-fire-across-clients proof is preserved; only the read point is controlled, as authorized.
+
+### Rework 2 verification (foreground, fixed tree)
+
+| Command (exact) | Result |
+|---|---|
+| `bun run verify` | **Pass** — check 286 files, lint clean, fmt 313 files, unit 1611 passed, build green (re-run after the pond repin strengthening) |
+| `bunx playwright test tests/e2e/arenas.spec.ts tests/e2e/smoke.spec.ts` (webServer path, `E2E_BASE_URL` unset) | **6/6 pass, twice on the final tree** — run A: chapel 1.1m, pond 48.0s, campsite 15.0s, smoke main 1.0m (3.8m total); run B: chapel 3.0m, pond 2.2m, campsite 17.5s, smoke main 50.1s (7.2m total). Two earlier standalone runs on the pre-repin tree also passed 6/6 (chapel 46.6s/1.5m, pond 2.1m/1.8m, smoke main 41.6s/46.7s). |
+| `bun run test:e2e:smoke` | **28/28 pass on final tree** — chapel 1.2m, pond 2.2m, campsite 15.1s, smoke main 45.0s, Warden 2.2m. Honesty: the first rework attempt at this command (pre-repin pond measure) failed pond only — 410s cap, `#ended` intercepting `focusCanvas` clicks in `holdKeyUntil` — which motivated the between-rounds `setLongClock` repin above; no other spec failed that attempt. |
+
+**Honesty statement:** CI-only behavior cannot be reproduced locally. These local greens are necessary, not sufficient — the proof remains Phase 4's 3-consecutive-green docker CI runs on the pushed branch (primary pushes; this session did not push/amend/squash). No evidence encountered during rework pointed to a real product timing bug: every failure resolved at the harness layer (restart ordering, unattended fire/night expiry during stretched phases, fire-HP read point) with product code untouched.
+
 ## Primary verification
 
 Primary (conductor-implement) independently verified Phase 3 including Rework 1:
