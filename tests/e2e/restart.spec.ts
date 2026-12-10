@@ -11,6 +11,7 @@ interface DebugPlayer {
 
 interface DebugState {
   readonly night: number;
+  readonly phase: number;
   readonly remainingMs: number;
   readonly downed: boolean;
   readonly spectating: boolean;
@@ -197,13 +198,48 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
     // instead: the night's remainingMs must drop a full grace window past the
     // baseline read here, which proves at least 1,000 ms of sim time elapsed
     // since the restart (R-6, 60s rung per table (c)).
-    const graceBaselineMs = (await debugState(aria))?.remainingMs;
-    expect(Number.isFinite(graceBaselineMs)).toBe(true);
-    await expect
-      .poll(async () => (await debugState(aria))?.remainingMs ?? Number.POSITIVE_INFINITY, {
-        timeout: 60_000,
-      })
-      .toBeLessThanOrEqual((graceBaselineMs ?? 0) - 1000);
+    // Phase is read with remainingMs (identical treatment to revive V-7):
+    // the server zeroes remainingMs outside night/dawn, so a drop-only
+    // condition is unsatisfiable once the run has ended. Latent here (this
+    // runs on a fresh restarted night), but the exit keeps the poll honest:
+    // a non-night baseline skips the wait, and a mid-poll phase exit passes.
+    const baselineState = await debugState(aria);
+    const graceBaselineMs = baselineState?.remainingMs;
+    const graceBaselinePhase = baselineState?.phase;
+    if (graceBaselinePhase === 0) {
+      expect(Number.isFinite(graceBaselineMs)).toBe(true);
+      // FR-5: non-passing samples return a diagnostic string carrying the
+      // last observed sim state, so the poll timeout error surfaces
+      // remainingMs/phase vs baseline as the received value. Returning
+      // (not throwing) is deliberate: this Playwright version propagates a
+      // callback throw immediately, failing the first not-yet-ready sample.
+      // Pass semantics unchanged for a live night: previously a missing
+      // state mapped to +Infinity (never <= target); now
+      // remainingMs=undefined (phase undefined) is returned and retried
+      // alike — the phase-exit guard only fires on a real non-night phase.
+      await expect
+        .poll(
+          async (): Promise<boolean | string> => {
+            const observed = await debugState(aria);
+            const observedMs = observed?.remainingMs;
+            const observedPhase = observed?.phase;
+            if (
+              (observedPhase !== undefined && observedPhase !== 0) ||
+              (observedMs !== undefined && observedMs <= (graceBaselineMs ?? 0) - 1000)
+            ) {
+              return true;
+            }
+            return (
+              `R-6 restart-grace poll: remainingMs=${String(observedMs)} ` +
+              `phase=${String(observedPhase)} baselineMs=${String(graceBaselineMs)} ` +
+              `baselinePhase=${String(graceBaselinePhase)} ` +
+              `targetMs=${(graceBaselineMs ?? 0) - 1000}`
+            );
+          },
+          { timeout: 60_000 },
+        )
+        .toBe(true);
+    }
     await wipe(duo);
 
     await aria.locator('#ended-lobby').click();

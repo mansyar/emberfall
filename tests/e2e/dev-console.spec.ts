@@ -36,7 +36,14 @@ test('two clients see a forced night, a forced spawn, and dawn from the dev cons
   // page cold-loads; M1b nights end if the fire is left unattended too long.
   await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
 
-  const code = await createDevRoom(aria, 'Aria', false);
+  // Pause at creation (the revive/boss fixture pattern): the night clock
+  // and fire must not run during Bram's join and the invulnerability loop
+  // below. On a degraded full-suite runner that setup can outlast night
+  // one's unattended-fire window, ending the run before the console
+  // `pause on` lands (`night 4` then rejects with invalid_phase). The
+  // console `pause on` below still drives the real overlay verb; it is
+  // now an idempotent confirmation rather than the first freeze.
+  const code = await createDevRoom(aria, 'Aria', false, { pause: true });
   await joinDevRoom(bram, 'Bram', code, false);
 
   // Keep both avatars up while the commands land so a downed player cannot

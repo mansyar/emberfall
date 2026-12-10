@@ -22,9 +22,19 @@ async function debugPlayers(page: Page): Promise<DebugPlayer[]> {
   return page.evaluate(() => window.__emberfallDebug?.players() ?? []);
 }
 
-/** Sim-clock milliseconds left in the night (V-7 grace waits poll this). */
-async function remainingMs(page: Page): Promise<number> {
-  return page.evaluate(() => window.__emberfallDebug?.getDebugState().remainingMs ?? Number.NaN);
+/**
+ * Sim-clock state (V-7 grace waits poll this). `phase` (0 = night, per
+ * dev-fixtures `setLongClock`) is read together with `remainingMs`: the
+ * server zeroes `remainingMs` outside night/dawn, so a drop-only condition
+ * is unsatisfiable once the run has ended.
+ */
+async function nightClock(
+  page: Page,
+): Promise<{ readonly remainingMs: number; readonly phase: number }> {
+  return page.evaluate(() => {
+    const state = window.__emberfallDebug?.getDebugState();
+    return { remainingMs: state?.remainingMs ?? Number.NaN, phase: state?.phase ?? Number.NaN };
+  });
 }
 
 function playerNamed(players: readonly DebugPlayer[], name: string): DebugPlayer | undefined {
@@ -217,11 +227,46 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     // (1,000 ms of sim time), so let it clear before the wipe. V-7: poll the
     // sim clock (night remainingMs) instead of a fixed 1200 ms wall sleep,
     // which races tick starvation (FLAKE-1 pattern); 15s rung per table (c).
-    const graceBaselineMs = await remainingMs(aria);
-    expect(Number.isFinite(graceBaselineMs)).toBe(true);
-    await expect
-      .poll(() => remainingMs(aria), { timeout: 15_000 })
-      .toBeLessThanOrEqual(graceBaselineMs - 1200);
+    // The phase is read with remainingMs because the server zeroes
+    // remainingMs outside night/dawn: if the run already ended unattended
+    // during the revive proof above (fire died under load), the baseline
+    // is remainingMs=0 in a non-night phase and a drop-only condition can
+    // never pass — the grace wait is moot there (the #ended/summary
+    // assertions below are the proof), so the poll is skipped. A mid-poll
+    // phase exit also passes for the same reason. The pre-conversion fixed
+    // sleep was end-state-agnostic; this preserves that property.
+    const graceBaseline = await nightClock(aria);
+    if (graceBaseline.phase === 0) {
+      expect(Number.isFinite(graceBaseline.remainingMs)).toBe(true);
+      // FR-5: non-passing samples return a diagnostic string carrying the
+      // last observed sim state, so the poll timeout error surfaces
+      // remainingMs/phase vs baseline as the received value. Returning
+      // (not throwing) is deliberate: this Playwright version propagates a
+      // callback throw immediately, failing the first not-yet-ready sample.
+      // Pass semantics unchanged for a live night: previously NaN never
+      // satisfied <= target; now a NaN phase/remainingMs is returned and
+      // retried alike (the finite-phase guard only excludes missing state).
+      await expect
+        .poll(
+          async (): Promise<boolean | string> => {
+            const observed = await nightClock(aria);
+            if (
+              (Number.isFinite(observed.phase) && observed.phase !== 0) ||
+              observed.remainingMs <= graceBaseline.remainingMs - 1200
+            ) {
+              return true;
+            }
+            return (
+              `V-7 revive-grace poll: remainingMs=${String(observed.remainingMs)} ` +
+              `phase=${String(observed.phase)} baselineMs=${String(graceBaseline.remainingMs)} ` +
+              `baselinePhase=${String(graceBaseline.phase)} ` +
+              `targetMs=${graceBaseline.remainingMs - 1200}`
+            );
+          },
+          { timeout: 15_000 },
+        )
+        .toBe(true);
+    }
 
     // Summary proof: every roster player down ends the run; only the reviver
     // is credited. Down the reviver first so the downed player can still report.
