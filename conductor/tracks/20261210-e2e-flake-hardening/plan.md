@@ -1,6 +1,6 @@
 # E2E Flake Hardening: Poll and Budget Audit — Implementation Plan
 
-> **Branch:** `chore/20261210-e2e-flake-hardening`
+> **Branch:** `t3/e2e-flake-hardening`
 > **Base:** `main` @ `59e9bcdb9e3e2ce7d9d899156b6f29c771a7d132`
 >
 > Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
