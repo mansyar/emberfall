@@ -1,0 +1,80 @@
+# E2E Flake Hardening: Poll and Budget Audit — Implementation Plan
+
+> **Branch:** `chore/20261210-e2e-flake-hardening`
+> **Base:** `main` @ `59e9bcdb9e3e2ce7d9d899156b6f29c771a7d132`
+>
+> Phase states are `pending`, `in_progress`, `verified`, `failed`, or `blocked`.
+> Only the primary agent writes this file. Phase subagents report results and the
+> primary records them.
+
+## Phase 1: Audit and Inventory
+
+- **Goal:** Complete inventory of every E2E timing wait and workflow timeout,
+  each mapped to observed CI failure evidence.
+- **Depends on:** none
+- **Covers:** FR-1, AC-1
+- **Touches:** `tests/e2e/**` (read), `.github/workflows/**` (read),
+  `conductor/tracks/20261210-e2e-flake-hardening/verification/**`
+- **Verification:** `verification/phase-1.md` exists and cross-checks against
+  `rg -n "waitForTimeout|setTimeout|sleep|timeout" tests/e2e .github/workflows`
+- **Status:** pending
+
+- [ ] **P1.T1: Inventory all timing waits with run evidence** — covers: FR-1
+  - [ ] **P1.T1.1: List every fixed sleep, poll, and budget per spec with file/line**
+  - [ ] **P1.T1.2: Attach observed CI failures (run ID + failing surface) to each site**
+- [ ] **P1.T2: Map the timeout hierarchy and set per-spec budget table** — covers: FR-1
+  - [ ] **P1.T2.1: Document job timeout, Playwright timeouts, per-test caps, internal budgets**
+  - [ ] **P1.T2.2: Derive target budgets from observed CI timings (no arbitrary multiples)**
+
+## Phase 2: Harden Polls and Budgets
+
+- **Goal:** No fixed sleeps on critical paths; every wait is a condition poll
+  with an evidence-sized budget (FR-6: no blanket inflation).
+- **Depends on:** Phase 1
+- **Covers:** FR-2, FR-6, AC-2, AC-5
+- **Touches:** `tests/e2e/**`
+- **Verification:** `bun run test:e2e` green locally; `bun run test:e2e:smoke` green
+- **Status:** pending
+
+- [ ] **P2.T1: Harden restart/reconnect/host and dev-fixture waits** — covers: FR-2
+  - [ ] **P2.T1.1: Replace restart HP/ready polls with condition polls at inventory budgets**
+  - [ ] **P2.T1.2: Audit reconnect/host spec waits the same way**
+- [ ] **P2.T2: Harden arenas waits (movement, HP, pond steering)** — covers: FR-2
+  - [ ] **P2.T2.1: Fix arenas movement/HP poll budgets for contended runs**
+  - [ ] **P2.T2.2: Fix pond steering budgets or isolate the spec with recorded justification**
+- [ ] **P2.T3: Sweep boss and remaining specs (stoke, revive, dev-console, art, audio, smoke)** — covers: FR-2, FR-6
+  - [ ] **P2.T3.1: Apply inventory budgets; confirm no fixed sleep remains (grep evidence)**
+
+## Phase 3: Timeout Alignment and Diagnostics
+
+- **Goal:** Workflow, Playwright config, and per-test caps form a consistent,
+  documented hierarchy; poll timeouts dump diagnostic state.
+- **Depends on:** Phase 2
+- **Covers:** FR-3, FR-5, AC-3
+- **Touches:** `.github/workflows/**`, `playwright.config.*`, `tests/e2e/**`
+- **Verification:** `bun run smoke:container` succeeds locally; hierarchy table
+  recorded in `verification/phase-3.md`
+- **Status:** pending
+
+- [ ] **P3.T1: Align job/test/internal timeouts per the inventory hierarchy** — covers: FR-3
+  - [ ] **P3.T1.1: Adjust workflow job timeout and Playwright config timeouts**
+  - [ ] **P3.T1.2: Adjust per-test caps to exceed internal budgets + margin**
+- [ ] **P3.T2: Add diagnostic state dumps on poll timeouts** — covers: FR-5
+  - [ ] **P3.T2.1: Shared poll helper dumps relevant state on timeout**
+
+## Phase 4: Reliability Proof
+
+- **Goal:** 3 consecutive successful docker CI jobs on the track branch, with
+  run-ID evidence; local suite re-verified end to end.
+- **Depends on:** Phase 3
+- **Covers:** FR-4, AC-4, AC-5, AC-6
+- **Touches:** `conductor/tracks/20261210-e2e-flake-hardening/verification/**`
+- **Verification:** 3 consecutive green docker jobs recorded in
+  `verification/phase-4.md`; `bun run verify` green
+- **Status:** pending
+
+- [ ] **P4.T1: Run CI until 3 consecutive docker jobs pass** — covers: FR-4
+  - [ ] **P4.T1.1: Push and observe; record each run ID and verdict**
+  - [ ] **P4.T1.2: If a run fails on a new surface, return to Phase 2/3 scope and report**
+- [ ] **P4.T2: Final local verification and diff audit** — covers: FR-6, NFR-2
+  - [ ] **P4.T2.1: Full local suite green; confirm no skip/quarantine annotations in diff**

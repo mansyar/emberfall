@@ -1,0 +1,31 @@
+{
+  "id": "20261203-down-revive",
+  "title": "Down, Bleedout, and Revive",
+  "type": "feature",
+  "status": "complete",
+  "priority": "high",
+  "depends_on": [],
+  "created_at": "2026-12-03T12:10:00Z",
+  "updated_at": "2026-12-03T18:45:00Z",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261203-down-revive",
+  "base_branch": "main",
+  "base_sha": "cc3dd146468e498f35003e460b535ab52e56cfff",
+  "progress": {
+    "phases_total": 5,
+    "phases_verified": 5,
+    "tasks_total": 23,
+    "tasks_done": 23
+  },
+  "last_checkpoint": "88b627a",
+  "review_verdict": "PASS",
+  "review_rounds": 2,
+  "doc_sync": "none",
+  "pr_url": "https://github.com/mansyar/emberfall/pull/6",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-03T18:45:00Z",
+  "archive_path": "conductor/archive/20261203-down-revive"
+}
