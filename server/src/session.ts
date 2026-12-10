@@ -11,7 +11,6 @@ import {
   DEFAULT_ARENA_ID,
   MAX_HP,
   NIGHT_PHASE,
-  PROTOCOL_VERSION,
   createRng,
   encodeMessage,
   seedFromString,
@@ -40,7 +39,12 @@ import {
 import { broadcast, type BroadcastFrame } from './broadcast.ts';
 import { DevLog, type DevResult } from './dev.ts';
 import { RoomRegistry, type Room, type RoomPlayer } from './rooms.ts';
-import { openRunStore, type RunPlayerRecord, type RunStore } from './store.ts';
+import {
+  RUN_RECORD_SCHEMA_VERSION,
+  openRunStore,
+  type RunPlayerRecord,
+  type RunStore,
+} from './store.ts';
 import { snapshotHazards } from './sim/hazards.ts';
 import { loadoutCards, statsFor } from './sim/loadout.ts';
 import {
@@ -482,7 +486,7 @@ export function createSessionContext(options: SessionOptions = {}): SessionConte
           nightsReached: world.night,
           durationS: Math.round(world.simTimeMs / 1000),
           seed: world.seed,
-          version: PROTOCOL_VERSION,
+          version: RUN_RECORD_SCHEMA_VERSION,
         },
         participants,
       );

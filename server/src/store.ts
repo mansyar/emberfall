@@ -15,6 +15,9 @@ import { MAX_RECORDS_RUNS, type RecordsBests, type RecordsRun } from '@emberfall
 /** Server-side cap on history rows returned per records fetch (FR-6). */
 export const RECORDS_LIMIT = MAX_RECORDS_RUNS;
 
+/** Schema version of the runs row (per spec FR-4/FR-10); distinct from the wire protocol version. */
+export const RUN_RECORD_SCHEMA_VERSION = 1;
+
 /**
  * `bun:sqlite` cannot be resolved by Node, and `session.ts` (which statically
  * imports this module) is loaded by Vitest under Node. Load the constructor
