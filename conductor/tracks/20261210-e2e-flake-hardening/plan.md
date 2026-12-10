@@ -81,7 +81,7 @@
 - **Verification:** 3 consecutive green docker jobs recorded in
   `verification/phase-4.md`; `bun run verify` green
 - **Status:** blocked
-- **Result:** Blocked twice. First attempt: runs `48490484344` + `48494596054` failed on chapel surfaces, leading to tower-authorized Rework 2 (Phase 3 attempt 2/2). Re-attempt: runs `48516049086` + `48519492769` both failed identically at `arenas.spec.ts:326` (post-restart HP 0/50 sustained despite re-arm ordering; refined diagnosis in phase-4.md Primary verification: killable window between `restartRun` reset and re-arm landing). AC-4 not proven (0/3; 0/5 across all post-hardening attempts). No product code touched; `bun run verify` PASS. Draft PR #27 open; further rework needs new tower/user authorization (proposed: pause-on-`#ended`-hidden handshake).
+- **Result:** Blocked three times. Attempts: runs `48490484344` + `48494596054` (pre-Rework-2), `48516049086` + `48519492769` (post-Rework-2), `48578604062` + `48585543773` (post-Rework-3 pause handshake; failure moved earlier - run ends during live probes / `#ended`-hidden await under extreme CI latency). AC-4 not proven (0/6 docker jobs). No product code touched; `bun run verify` PASS. Draft PR #27 open; Rework 4 requires a fresh tower/user decision (product pacing vs deeper harness pause vs follow-up track - see phase-4.md Primary verification blocked #3).
 - **Evidence:** `verification/phase-4.md`
 
 - [ ] **P4.T1: Run CI until 3 consecutive docker jobs pass** — covers: FR-4
