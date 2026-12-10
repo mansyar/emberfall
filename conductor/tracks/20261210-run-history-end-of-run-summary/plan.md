@@ -81,11 +81,11 @@
 - **Result:** D103 identity (localStorage `emberfall.identity.v1`, tolerant heal, never throws) sent on every join incl. rejoin; lobby Records panel (bests first, newest-first runs, empty state, fetch on open/socket-open/lobby-return) with inline confirm-gated clear acked by `recordsCleared`. Deviations: lobby.css, app-types.ts, client-app.test.ts pin. Unit 1588/1588 (primary-confirmed); E2E 28/28.
 
 - [x] **P4.T1: Identity module** — covers: FR-2
-  - [ ] **P4.T1.1: Mirror `settings.ts`: versioned localStorage key `emberfall.identity.v1`, `crypto.randomUUID()` mint, tolerant parse/regenerate on missing/corrupt; token+name sent at join and kept current on name change**
+  - [x] **P4.T1.1: Mirror `settings.ts`: versioned localStorage key `emberfall.identity.v1`, `crypto.randomUUID()` mint, tolerant parse/regenerate on missing/corrupt; token+name sent at join and kept current on name change**
 - [x] **P4.T2: Lobby Records panel** — covers: FR-9
-  - [ ] **P4.T2.1: Panel reachable from the lobby without starting a run; bests first, then recent runs (date, outcome, difficulty, arena, nights); empty state before first recorded run; fetch on open and after a run ends**
+  - [x] **P4.T2.1: Panel reachable from the lobby without starting a run; bests first, then recent runs (date, outcome, difficulty, arena, nights); empty state before first recorded run; fetch on open and after a run ends**
 - [x] **P4.T3: Clear my stats** — covers: FR-7 (UI), AC-10
-  - [ ] **P4.T3.1: Confirm-gated distinct action (never beside ready-up misclick paths); sends WS clear request; empties panel on server ack**
+  - [x] **P4.T3.1: Confirm-gated distinct action (never beside ready-up misclick paths); sends WS clear request; empties panel on server ack**
 
 ## Phase 5: Summary screen completion
 
@@ -100,11 +100,11 @@
 - **Result:** Pre-run bests captured at welcome/restart; immediate callouts refined by the summary-mount fetch (runId-matched server duration); formatSummary extended once (arena label, embers, callouts), byte-identical when absent; defeat seed copy mirrors victory. Deviations: records.ts helper, index.html defeat markup, client-app.test.ts pin. Unit 1603/1603 (primary-confirmed); E2E 28/28.
 
 - [x] **P5.T1: Personal-best callouts** — covers: FR-8, AC-11
-  - [ ] **P5.T1.1: Fetch records at summary mount; compare the just-finished run (from snapshot + records) and call out new best night / first victory / fastest victory; additive and non-blocking**
+  - [x] **P5.T1.1: Fetch records at summary mount; compare the just-finished run (from snapshot + records) and call out new best night / first victory / fastest victory; additive and non-blocking**
 - [x] **P5.T2: Defeat seed copy and labels** — covers: FR-8
-  - [ ] **P5.T2.1: Copy-seed affordance on the defeat summary reusing the victory copy pattern incl. "Copied" feedback; difficulty + arena labels on both endings; embers shown from the snapshot player field when present**
+  - [x] **P5.T2.1: Copy-seed affordance on the defeat summary reusing the victory copy pattern incl. "Copied" feedback; difficulty + arena labels on both endings; embers shown from the snapshot player field when present**
 - [x] **P5.T3: Client tests** — covers: AC-11
-  - [ ] **P5.T3.1: Callout conditions (first victory, new best night, fastest victory, no-record quiet), defeat copy wiring, empty-records states**
+  - [x] **P5.T3.1: Callout conditions (first victory, new best night, fastest victory, no-record quiet), defeat copy wiring, empty-records states**
 
 ## Phase 6: Verification
 
@@ -119,9 +119,9 @@
 - **Result:** verify/integration/coverage/smoke green; Docker first-run DB creation + store-less degradation verified; manual browser pass end-to-end (2 defects found + fixed: 886adb7, 41d4e6/8d53698)
 
 - [x] **P6.T1: Automated layers** — covers: AC-12
-  - [ ] **P6.T1.1: `bun run verify`, `bun run test:integration`, `bun run test:coverage` (80% gate on new shared/server code), `bun run smoke`; Docker first-run: boots, creates DB at `DATABASE_PATH`, serves a run**
+  - [x] **P6.T1.1: `bun run verify`, `bun run test:integration`, `bun run test:coverage` (80% gate on new shared/server code), `bun run smoke`; Docker first-run: boots, creates DB at `DATABASE_PATH`, serves a run**
 - [x] **P6.T2: Manual browser pass** — covers: AC-2, AC-11
-  - [ ] **P6.T2.1: Solo win and loss both persist; rejoin in a new session (same localStorage) shows history + bests in the lobby panel; clear-stats empties only the caller's records**
+  - [x] **P6.T2.1: Solo win and loss both persist; rejoin in a new session (same localStorage) shows history + bests in the lobby panel; clear-stats empties only the caller's records**
 
 <!--
 The primary appends after acceptance:
