@@ -49,3 +49,24 @@ Assessment: the chapel restart/HP surface remains fragile under CI load despite 
 - Independent check by the primary implementer (2026-12-10): re-read the revised evidence above; `gh run view 48519492769 --log-failed` confirms the identical signature (chapel `arenas.spec.ts:326` HP 0/50 sustained, attempt + retry; all other specs green). Tree at the tested code head `aa9fc3c` was primary-verified before push (`bun run verify` PASS; local smoke 28/28 after one load-transient pond failure - see `verification/phase-3.md`).
 - **Refined diagnosis:** line 326 is the post-restart HP assert. Rework 2 ordered the re-arm after `#ended` hidden, which proves `restartRun`'s reset landed - but the avatar is killable from that reset until the `makeInvulnerable` evaluate actually lands. On the slow runner that window stretches enough for shades to land 50-damage hits (call log: HP 0, then 50, then 0); invulnerability prevents further damage but does not restore HP, so the assert never sees HP 100. The ordering fix narrowed the window; it did not close it.
 - **Acceptance:** Phase 4 accepted as **blocked** again. Phase 3 rework attempts are exhausted (2/2: V-7/R-6, chapel/smoke) and the tower's rework authorization forbids unbounded looping, so no Rework 3 is launched from this thread. Proposed follow-up (needs user/tower authorization): pause the sim the moment `#ended` hides, re-arm invulnerability, confirm via debug state, then unpause - or poll re-arm until HP is stable above 0 after a heal. AC-4 remains not proven (0/3 in this re-attempt; 0/5 across all post-hardening docker attempts on this branch).
+
+## Re-attempt 2 (post-Rework-3) — proof in progress
+
+Rework 3 (`00ebb7f`, pause handshake; primary verification in `verification/phase-3.md` "Primary verification (Rework 3)") was authorized and pushed by the primary at head `07e2f4426fb0ce6993d092c2b43ee067b1b5fa2e`. That push triggered proof run 1 automatically; this re-attempt collects 3 consecutive successful docker CI jobs on PR #27, strictly sequentially, with a single restart allowed after a failure. Evidence-only commits between runs; no code changes in this re-attempt.
+
+| Attempt | Run ID | Head SHA tested | Docker job | Conclusion | Duration | Run URL |
+|---|---|---|---|---|---|---|
+| 1 (post-Rework-3) | 48578604062 | 07e2f4426fb0ce6993d092c2b43ee067b1b5fa2e | 149265789654 | failure | 29m24s | https://github.com/mansyar/emberfall/actions/runs/48578604062 |
+
+Static and unit jobs succeeded; the failing step was `Run bun run test:e2e:smoke`.
+
+### Run 1 failure record (48578604062)
+
+Diagnostics via `gh run view 48578604062 --log-failed` (GitHub API returned transient 502/503/504s during collection; recovered). The only ultimately-failing spec was again `tests/e2e/arenas.spec.ts`, but the signature moved earlier than the pre-Rework-3 runs: chapel test `arenas.spec.ts:305` ("creator-picked chapel: both clients play the chapel, restart keeps it") failed on attempt 1 (2.9m) and on retry #1 (2.8m) at the Rework-3 `#ended`-hidden await:
+
+- `expect(bram.locator('#ended')).toBeHidden()` (`arenas.spec.ts:372`) — `Received: visible`, `Timeout: 60000ms`; call log: 87 × locator resolved to visible `#ended` div. I.e. after the restart click + immediate pause attempt, Bram's `#ended` overlay never hid within 60s in either attempt (the prior HP-100 assertion at old line 326 was never reached).
+- Pond (3.1m) and campsite (32.0s) passed. All other specs passed: art 2/2, audio 2/2, boss 7/7, dev-console 1/1, host 2/2, reconnect 1/1, restart 3/3, revive 2/2, smoke 3/3. Stoke test 1 was **flaky** (`#flare-value` expected `100%`, received `48%`, `stoke.spec.ts:208`, 20s timeout) but passed on retry #1, so it did not fail the job.
+
+Per the brief, the single allowed restart is now used: this evidence commit is pushed to trigger the next run and the consecutive-success count restarts. No code changes, no reruns.
+
+Local layer on the tested tree: `bun run verify` PASS (typecheck 286 files, lint clean, format check 313 files, unit 1611/1611 passed, client+server build green). AC-6 grep is recorded at finalization below once the proof concludes.
