@@ -123,6 +123,20 @@
 - [x] **P6.T2: Manual browser pass** — covers: AC-2, AC-11
   - [x] **P6.T2.1: Solo win and loss both persist; rejoin in a new session (same localStorage) shows history + bests in the lobby panel; clear-stats empties only the caller's records**
 
+## Phase R1: Review Fixes
+
+- **Goal:** Resolve review findings F1 (persisted runs.version must be schema version 1, not PROTOCOL_VERSION) and F2 (adopt/derive the pre-run records baseline so first-session callouts render).
+- **Depends on:** Phase 6
+- **Covers:** F1, F2
+- **Touches:** `server/src/store.ts`, `server/src/session.ts`, `tests/integration/run-history.test.ts`, `tests/unit/run-store.test.ts`, `tests/unit/run-store-probe.ts`, `client/src/app.ts`, `client/src/ui/records.ts`, `tests/unit/client-app.test.ts`, `tests/unit/client-summary-records.test.ts`
+- **Verification:** `bun run verify`
+- **Status:** pending
+
+- [ ] **R1.T1: Resolve F1 — write schema version 1 to runs.version** — covers: F1
+  - [ ] **R1.T1.1: Add `RUN_RECORD_SCHEMA_VERSION = 1` in `server/src/store.ts`, use it in `session.ts` record insert, update integration + probe version expectations to 1**
+- [ ] **R1.T2: Resolve F2 — first-session callout baseline** — covers: F2
+  - [ ] **R1.T2.1: In `onRecordsResponse`, adopt `message.bests` as `runStartBests` when it is null and the response does not contain `currentRunId`; derive prior bests excluding the current run when it does. Add app-level regression test (welcome with no prior response -> victory -> `First victory!`)**
+
 <!--
 The primary appends after acceptance:
 **Result:** verified

@@ -18,6 +18,6 @@
     "tasks_total": 18,
     "tasks_done": 0
   },
-  "review_verdict": "PASS WITH FINDINGS",
+  "review_verdict": "BLOCK",
   "review_rounds": 1
 }
