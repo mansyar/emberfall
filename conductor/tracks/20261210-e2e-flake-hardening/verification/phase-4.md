@@ -50,13 +50,16 @@ Assessment: the chapel restart/HP surface remains fragile under CI load despite 
 - **Refined diagnosis:** line 326 is the post-restart HP assert. Rework 2 ordered the re-arm after `#ended` hidden, which proves `restartRun`'s reset landed - but the avatar is killable from that reset until the `makeInvulnerable` evaluate actually lands. On the slow runner that window stretches enough for shades to land 50-damage hits (call log: HP 0, then 50, then 0); invulnerability prevents further damage but does not restore HP, so the assert never sees HP 100. The ordering fix narrowed the window; it did not close it.
 - **Acceptance:** Phase 4 accepted as **blocked** again. Phase 3 rework attempts are exhausted (2/2: V-7/R-6, chapel/smoke) and the tower's rework authorization forbids unbounded looping, so no Rework 3 is launched from this thread. Proposed follow-up (needs user/tower authorization): pause the sim the moment `#ended` hides, re-arm invulnerability, confirm via debug state, then unpause - or poll re-arm until HP is stable above 0 after a heal. AC-4 remains not proven (0/3 in this re-attempt; 0/5 across all post-hardening docker attempts on this branch).
 
-## Re-attempt 2 (post-Rework-3) — proof in progress
+## Re-attempt 2 (post-Rework-3) — BLOCKED (not proven)
+
+**Statement:** 3 consecutive successful docker CI jobs are **not proven** post-Rework-3. Both re-attempt docker jobs failed (restart budget exhausted: one restart). Per the brief, no further restart, rerun, or code fix was attempted after the second failure. This final evidence commit ends with `[skip ci]` so it triggers no third run.
 
 Rework 3 (`00ebb7f`, pause handshake; primary verification in `verification/phase-3.md` "Primary verification (Rework 3)") was authorized and pushed by the primary at head `07e2f4426fb0ce6993d092c2b43ee067b1b5fa2e`. That push triggered proof run 1 automatically; this re-attempt collects 3 consecutive successful docker CI jobs on PR #27, strictly sequentially, with a single restart allowed after a failure. Evidence-only commits between runs; no code changes in this re-attempt.
 
 | Attempt | Run ID | Head SHA tested | Docker job | Conclusion | Duration | Run URL |
 |---|---|---|---|---|---|---|
 | 1 (post-Rework-3) | 48578604062 | 07e2f4426fb0ce6993d092c2b43ee067b1b5fa2e | 149265789654 | failure | 29m24s | https://github.com/mansyar/emberfall/actions/runs/48578604062 |
+| 1 after restart (single allowed restart) | 48585543773 | 5f296272d69c6a17c807eb707df4ccaa6ef8f3fc | 149290805221 | failure | 44m28s | https://github.com/mansyar/emberfall/actions/runs/48585543773 |
 
 Static and unit jobs succeeded; the failing step was `Run bun run test:e2e:smoke`.
 
@@ -70,3 +73,21 @@ Diagnostics via `gh run view 48578604062 --log-failed` (GitHub API returned tran
 Per the brief, the single allowed restart is now used: this evidence commit is pushed to trigger the next run and the consecutive-success count restarts. No code changes, no reruns.
 
 Local layer on the tested tree: `bun run verify` PASS (typecheck 286 files, lint clean, format check 313 files, unit 1611/1611 passed, client+server build green). AC-6 grep is recorded at finalization below once the proof concludes.
+
+### Run 2 failure record (48585543773, after the single restart)
+
+Static (19s) and unit (53s) jobs succeeded; the failing step was again `Run bun run test:e2e:smoke`. Diagnostics via `gh run view 48585543773 --log-failed`. Two specs ultimately failed:
+
+- **Chapel (same spec, earlier sub-surface):** `arenas.spec.ts:305` failed on attempt 1 (10.0m) and retry #1 (10.0m) with `Test timeout of 600000ms exceeded` in `expectBlockedByChapelPews` (`arenas.spec.ts:331` -> `holdKeyUntilStalled` -> `focusCanvas`, line 127): `locator.click: Test ended` because the visible `#ended` overlay intercepted pointer events on `.playfield-canvas` (129-130 x). I.e. in this run the chapel avatar was already on the ended overlay before/during the pew-blocking probe — the Rework-3 restart segment was never reached. Pond passed (3.1m); campsite was flaky (`y` 527.5 vs `> 540`, `arenas.spec.ts:265`) but passed on retry.
+- **Stoke (new ultimate failure surface):** `stoke.spec.ts:177` ("a real stoke hold clears heavies at dawn on both clients") failed both attempts: attempt 1 `distanceToFire` poll `<= 40` received `80` after 10000ms (`stoke.spec.ts:193`); retry #1 `#flare-value` expected `100%`, received `43%` (`stoke.spec.ts:208`, 20000ms). Stoke test 2 passed.
+- All other specs passed: art 2/2, audio 2/2, boss 7/7, dev-console 1/1, host 2/2, reconnect 1/1, restart 3/3, revive 2/2, smoke 3/3. Runner summary: `failed: tests/e2e/arenas.spec.ts, tests/e2e/stoke.spec.ts`.
+
+### Acceptance mapping (re-attempt 2, final)
+
+| Criterion | Result |
+|---|---|
+| AC-4: 3 consecutive successful docker CI jobs, run IDs recorded | **Not proven — 0/3.** Runs `48578604062` and `48585543773` (after the single allowed restart) both failed the docker job; the chapel signature moved earlier each run (post-restart HP -> post-restart `#ended` never hidden -> `#ended` intercepting the pre-restart pew probe) and run 2 added a stoke ultimate failure. No third run was started. |
+| AC-5: local `bun run verify` green | **Pass (local layer).** `bun run verify` PASS on the tested tree (typecheck 286 files, lint clean, format check 313 files, unit 1611/1611 passed, client+server build green); only delta since is this evidence file. Local e2e was not used as gating evidence in this re-attempt (local machine environment-exhausted per brief/phase-3 primary verification). |
+| AC-6: no `.skip`/`.only`/fixme/parallel annotations | **Pass.** Grep pattern `\.skip\(\|\.only\(\|fixme\|test\.describe\.parallel` over `tests/e2e` at final head: no matches. |
+
+Assessment: the Rework-3 pause handshake did not close the chapel failure under CI load; the failure surfaced earlier in the same test, and a second spec (stoke) failed outright in run 2. Per the brief this re-attempt is recorded as **blocked**; no product or test code was changed in this phase (evidence-only commits). Root-cause/follow-up decisions (harness vs product timing on slow runners) remain for the primary/tower.
