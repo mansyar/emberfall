@@ -84,6 +84,36 @@ export function computeRecordCallouts(
   return callouts;
 }
 
+/**
+ * Bests derived over `runs` EXCLUDING the row `excludedRunId`, mirroring the
+ * store's SQL derivation: max `nightsReached`, max `revives`, min
+ * `durationS` over victory rows only (`null` when none), and the included
+ * count. Used to reconstruct the pre-run baseline from a records response
+ * that already contains the just-finished run (F2).
+ */
+export function deriveBestsExcluding(
+  runs: readonly RecordsRun[],
+  excludedRunId: string,
+): RecordsBests {
+  let bestNight = 0;
+  let mostRevives = 0;
+  let fastestVictoryS: number | null = null;
+  let totalRuns = 0;
+  for (const run of runs) {
+    if (run.runId === excludedRunId) {
+      continue;
+    }
+    totalRuns += 1;
+    bestNight = Math.max(bestNight, run.nightsReached);
+    mostRevives = Math.max(mostRevives, run.revives);
+    if (run.outcome === 'victory') {
+      fastestVictoryS =
+        fastestVictoryS === null ? run.durationS : Math.min(fastestVictoryS, run.durationS);
+    }
+  }
+  return { bestNight, mostRevives, fastestVictoryS, totalRuns };
+}
+
 function formatRunDate(endedAtIso: string): string {
   const date = new Date(endedAtIso);
   if (Number.isNaN(date.getTime())) {

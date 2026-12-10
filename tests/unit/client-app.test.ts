@@ -536,10 +536,14 @@ describe('createApp', () => {
       runs: [finishedRun],
       bests: { bestNight: 1, mostRevives: 1, fastestVictoryS: 42, totalRuns: 1 },
     };
-    connection.handlers?.onRecordsResponse(response);
+    connection.handlers!.onRecordsResponse!(response);
 
+    // The fixture run finished on night 1 with no prior rows, so both the
+    // best-night and first-victory lines are correct; assert containment.
     expect(views.victory.show).toHaveBeenLastCalledWith(
-      expect.objectContaining({ callouts: ['First victory!'] }),
+      expect.objectContaining({
+        callouts: expect.arrayContaining(['First victory!', 'New best night: 1']),
+      }),
     );
   });
 
@@ -555,7 +559,7 @@ describe('createApp', () => {
       runs: [],
       bests: { bestNight: 10, mostRevives: 2, fastestVictoryS: null, totalRuns: 3 },
     };
-    connection.handlers?.onRecordsResponse(response);
+    connection.handlers!.onRecordsResponse!(response);
 
     game.setPhase(NIGHT_PHASE.victory);
     connection.handlers?.onSnapshot({ ...snapshot(), runId: 'run-77' });

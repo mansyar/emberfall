@@ -62,7 +62,7 @@ import {
   type HudElements,
 } from './ui/hud';
 import { LobbyForm, type JoinRequest, type LobbyElements } from './ui/lobby';
-import { computeRecordCallouts, RecordsPanel } from './ui/records';
+import { computeRecordCallouts, deriveBestsExcluding, RecordsPanel } from './ui/records';
 import { EscMenu, type EscMenuCallbacks, type EscMenuElements } from './ui/menu';
 import { SettingsPanel } from './ui/settings';
 import type { VictoryElements } from './ui/victory';
@@ -758,6 +758,17 @@ export function createApp(options: AppOptions = {}): AppHandle {
     onRecordsResponse: (message) => {
       recordsPanel?.showResponse(message);
       lastRecordsBests = message.bests;
+      // First-session baseline (F2): the run-start snapshot was captured
+      // before any records response arrived, so adopt one from this response
+      // — verbatim when it predates this run's recording, otherwise derived
+      // excluding the just-finished run's row.
+      if (runStartBests === null) {
+        const containsCurrentRun =
+          currentRunId !== '' && message.runs.some((run) => run.runId === currentRunId);
+        runStartBests = containsCurrentRun
+          ? deriveBestsExcluding(message.runs, currentRunId)
+          : message.bests;
+      }
       refineEndCallouts(message);
     },
     onRecordsCleared: () => {

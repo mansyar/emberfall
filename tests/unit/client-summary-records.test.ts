@@ -93,7 +93,13 @@ describe('deriveBestsExcluding', () => {
 
   it('derives zeroed bests when the only row is excluded', () => {
     const runs = [
-      recordsRun({ runId: 'run-1', outcome: 'victory', nightsReached: 10, durationS: 300, revives: 5 }),
+      recordsRun({
+        runId: 'run-1',
+        outcome: 'victory',
+        nightsReached: 10,
+        durationS: 300,
+        revives: 5,
+      }),
     ];
     expect(deriveBestsExcluding(runs, 'run-1')).toEqual({
       bestNight: 0,
@@ -105,9 +111,27 @@ describe('deriveBestsExcluding', () => {
 
   it('computes maxes and the victory-only minimum over the included rows', () => {
     const runs = [
-      recordsRun({ runId: 'run-1', outcome: 'victory', nightsReached: 10, durationS: 900, revives: 2 }),
-      recordsRun({ runId: 'run-2', outcome: 'defeat', nightsReached: 4, durationS: 120, revives: 7 }),
-      recordsRun({ runId: 'run-3', outcome: 'victory', nightsReached: 6, durationS: 300, revives: 1 }),
+      recordsRun({
+        runId: 'run-1',
+        outcome: 'victory',
+        nightsReached: 10,
+        durationS: 900,
+        revives: 2,
+      }),
+      recordsRun({
+        runId: 'run-2',
+        outcome: 'defeat',
+        nightsReached: 4,
+        durationS: 120,
+        revives: 7,
+      }),
+      recordsRun({
+        runId: 'run-3',
+        outcome: 'victory',
+        nightsReached: 6,
+        durationS: 300,
+        revives: 1,
+      }),
     ];
     expect(deriveBestsExcluding(runs, 'run-absent')).toEqual({
       bestNight: 10,
@@ -119,8 +143,20 @@ describe('deriveBestsExcluding', () => {
 
   it('excludes only the named run and keeps defeats out of fastest victory', () => {
     const runs = [
-      recordsRun({ runId: 'run-1', outcome: 'victory', nightsReached: 10, durationS: 60, revives: 9 }),
-      recordsRun({ runId: 'run-2', outcome: 'defeat', nightsReached: 5, durationS: 120, revives: 3 }),
+      recordsRun({
+        runId: 'run-1',
+        outcome: 'victory',
+        nightsReached: 10,
+        durationS: 60,
+        revives: 9,
+      }),
+      recordsRun({
+        runId: 'run-2',
+        outcome: 'defeat',
+        nightsReached: 5,
+        durationS: 120,
+        revives: 3,
+      }),
     ];
     expect(deriveBestsExcluding(runs, 'run-1')).toEqual({
       bestNight: 5,
