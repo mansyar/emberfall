@@ -18,14 +18,17 @@
 - **Verification:** `verification/phase-1.md` exists, covering all probe
   sequences with disposition + rationale; fixture-gap check recorded (gap →
   stop-and-report before Phase 2)
-- **Status:** pending
+- **Status:** verified
+**Result:** verified
+**Checkpoint:** 66e3094
+**Evidence:** conductor/tracks/20261211-e2e-probe-clock-control/verification/phase-1.md
 
-- [ ] **P1.T1: Inventory and classify probe sequences by clock sensitivity** — covers: FR-1
-  - [ ] **P1.T1.1: Map each probe (arenas, stoke, smoke, restart, others) to live/controlled with rationale**
-  - [ ] **P1.T1.2: Attach RM-32 failure evidence (run IDs, surfaces) to each classification**
-- [ ] **P1.T2: Verify existing dev fixtures suffice for pause/step control** — covers: FR-2
-  - [ ] **P1.T2.1: Confirm pause-confirm/unpause and stepped-clock primitives via debug state**
-  - [ ] **P1.T2.2: If a primitive is missing, stop and report (no dev-surface expansion in scope)**
+- [x] **P1.T1: Inventory and classify probe sequences by clock sensitivity** — covers: FR-1
+  - [x] **P1.T1.1: Map each probe (arenas, stoke, smoke, restart, others) to live/controlled with rationale**
+  - [x] **P1.T1.2: Attach RM-32 failure evidence (run IDs, surfaces) to each classification**
+- [x] **P1.T2: Verify existing dev fixtures suffice for pause/step control** — covers: FR-2
+  - [x] **P1.T2.1: Confirm pause-confirm/unpause and stepped-clock primitives via debug state**
+  - [x] **P1.T2.2: If a primitive is missing, stop and report (no dev-surface expansion in scope)**
 
 ## Phase 2: Convert Probes to Clock Control
 

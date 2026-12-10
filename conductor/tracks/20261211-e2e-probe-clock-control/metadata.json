@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-11T08:46:28.7743024+11:00",
-  "updated_at": "2026-12-11T08:48:39.7184274+11:00",
+  "updated_at": "2026-12-11T08:56:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "t3/e0a65f04",
@@ -14,8 +14,9 @@
   "base_sha": "ca2ccfbb29f57d771cc6c51e3292071008fe2ca8",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 0,
-    "tasks_total": 9,
-    "tasks_done": 0
-  }
+    "phases_verified": 1,
+    "tasks_total": 23,
+    "tasks_done": 6
+  },
+  "last_checkpoint": "66e3094"
 }

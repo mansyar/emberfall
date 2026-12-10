@@ -294,3 +294,11 @@ introduced by any classification (NFR-2).
   48585543773), never on a product timing bug. Every CONTROLLED-BURST row removes cumulative-lifetime
   exposure; the three LIVE rows are short, solo, or in-process.
 
+## Primary verification
+
+- Command: `bun run verify` (run by primary on HEAD `66e3094`)
+- Exit code: 0
+- Result: pass — typecheck clean (286 files), lint clean, format clean (313 files), unit 1611/1611, build ok.
+- Deterministic guard: `phase_guard.py --track 20261211-e2e-probe-clock-control --phase 1 --reported-commits 66e3094` → `ok: true`, working tree clean, no state/secret violations, changed files = evidence file only, `can_squash: true` (single commit `66e3094`, no squash needed).
+- Primary note: §3 GO conditions accepted for Phase 2 — burst composition (pause-confirmed setup/asserts, timescale bursts for keyboard segments, 3600 s clock + fire pins held across sequences); literal pause-held keyboard segments are NO-GO with existing fixtures and would false-pass (input suppressed while paused). No dev-surface expansion. This interpretation is carried into the tower report at awaiting-merge.
+
