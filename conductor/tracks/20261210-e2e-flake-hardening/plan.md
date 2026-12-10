@@ -17,14 +17,17 @@
   `conductor/tracks/20261210-e2e-flake-hardening/verification/**`
 - **Verification:** `verification/phase-1.md` exists and cross-checks against
   `rg -n "waitForTimeout|setTimeout|sleep|timeout" tests/e2e .github/workflows`
-- **Status:** pending
+- **Status:** verified
+- **Result:** Inventory complete: inverted hierarchy confirmed (internal worst-case sums exceed per-test caps in 8 tests; caps sum 3990s vs 2700s job). No product timing bug evidenced — proceed test-only. FR-3 job-sum tension deferred to Phase 3 with parallelization-first recommendation.
+- **Checkpoint:** `6086014` (PhaseComplete: Audit and Inventory)
+- **Evidence:** `verification/phase-1.md` (tables a–c, run evidence `48336434858`, `48439755215`, `48450269860`, `48458789648`)
 
-- [ ] **P1.T1: Inventory all timing waits with run evidence** — covers: FR-1
-  - [ ] **P1.T1.1: List every fixed sleep, poll, and budget per spec with file/line**
-  - [ ] **P1.T1.2: Attach observed CI failures (run ID + failing surface) to each site**
-- [ ] **P1.T2: Map the timeout hierarchy and set per-spec budget table** — covers: FR-1
-  - [ ] **P1.T2.1: Document job timeout, Playwright timeouts, per-test caps, internal budgets**
-  - [ ] **P1.T2.2: Derive target budgets from observed CI timings (no arbitrary multiples)**
+- [x] **P1.T1: Inventory all timing waits with run evidence** — covers: FR-1
+  - [x] **P1.T1.1: List every fixed sleep, poll, and budget per spec with file/line**
+  - [x] **P1.T1.2: Attach observed CI failures (run ID + failing surface) to each site**
+- [x] **P1.T2: Map the timeout hierarchy and set per-spec budget table** — covers: FR-1
+  - [x] **P1.T2.1: Document job timeout, Playwright timeouts, per-test caps, internal budgets**
+  - [x] **P1.T2.2: Derive target budgets from observed CI timings (no arbitrary multiples)**
 
 ## Phase 2: Harden Polls and Budgets
 
