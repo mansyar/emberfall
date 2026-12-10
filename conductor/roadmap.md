@@ -1,6 +1,6 @@
 # Conductor Roadmap
 
-<!-- next-rm-id: 33 -->
+<!-- next-rm-id: 34 -->
 
 > Planned and future work. The roadmap stores **intent** - ordering, priority,
 > and dependencies - not live state. `conductor-status` joins every entry whose
@@ -26,6 +26,7 @@
 
 | id     | title                                                             | type    | priority | depends_on                  | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | --------------------------- | ----- | ------ |
+| RM-33  | E2E probe clock control: deterministic sim time     | chore   | medium   | RM-32                        | [20261211-e2e-probe-clock-control](./tracks/20261211-e2e-probe-clock-control/index.md) | user   |
 | RM-32  | E2E flake hardening: poll and budget audit                      | chore   | medium   | —                           | [20261210-e2e-flake-hardening](./tracks/20261210-e2e-flake-hardening/index.md)                            | user   |
 | RM-7   | Balance and onboarding pass                                       | chore   | medium   | RM-22, RM-5, RM-21, RM-17   | —     | user   |
 | RM-18  | Ping wheel: Help / Here / Danger / Nice                           | feature | low      | —                           | —     | user   |
