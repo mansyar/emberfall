@@ -11,6 +11,7 @@
 | Attempt | Run ID | Head SHA tested | Docker job conclusion | Duration | Run URL |
 |---|---|---|---|---|---|
 | 1 (initial) | 48490484344 | 9580a196598df275c297233f3d9ed662438ba878 | failure | 28m30s (job 148959885343, 06:49:33Z–07:18:03Z) | https://github.com/mansyar/emberfall/actions/runs/48490484344 |
+| 1 (restart) | 48494596054 | 1b9ca9e7252c709ed92f65fcb2c1383390fa671d | failure | 29m44s (job 148973630528, 07:19:05Z–07:48:49Z) | https://github.com/mansyar/emberfall/actions/runs/48494596054 |
 
 ## Run 1 failure record (48490484344)
 
@@ -25,15 +26,23 @@
 
 ## Statement
 
-3 consecutive successful docker CI jobs are **not yet** proven — attempt 1 failed (above). One restart is in progress.
+3 consecutive successful docker CI jobs are **not proven** by the restart either — see below. Two docker jobs failed (initial + the one allowed restart); per brief the phase stops here as blocked. This evidence file is pushed with a `[skip ci]` subject so the final tree stays clean without launching an unwatched run.
 
-## Local layers (filled on final attempt)
+## Restart attempt 1 failure record (48494596054) — second failure, phase blocked
 
-- `bun run verify`: pending final tree.
-- AC-6 grep over `git diff 59e9bcd..HEAD` limited to `tests/e2e/**` for `.skip(`, `.only(`, `fixme`, quarantine/`expected` annotations, and `test.describe.parallel`: pending final tree.
+- Failed step: `Run bun run test:e2e:smoke` (exit 1); static and unit jobs succeeded. Final line: `failed: tests/e2e/arenas.spec.ts` — only the chapel test failed this run; smoke, stoke, and boss (7/7 first attempt) all passed.
+- Key log lines (`gh run view 48494596054 --log-failed`):
+  - chapel attempt 1 (2.4m): `expect(locator).toContainText('HP 100')` on `#hp-label` — `Received: "HP 0"` with `HP 50`/`HP 0` values over 60s (arenas.spec.ts:278); i.e. the avatar was dead/dying, not at full HP.
+  - chapel retry #1 (10.0m): `Test timeout of 600000ms exceeded` — `locator.click: Test ended`, `.playfield-canvas` click blocked because `<div id="ended" …>` intercepts pointer events, via `focusCanvas` (arenas.spec.ts:127) → `holdKeyUntilStalled` (:142) → `expectBlockedByChapelPews` (:195).
+- Pattern across both runs: the chapel test failed on both attempts in both runs (run 1: `#ended` visible 60s, stall at y=460 vs >465; restart: HP 0/50, `#ended` overlay blocking clicks), while the other run-1 failures (smoke fire HP, stoke hold) passed on the restart. The chapel test is systematically fragile under CI slowness (avatar damage/death during slow driven movement), but root-causing/fixing it is out of scope for this proof phase (no product or test changes allowed here).
+
+## Local layers
+
+- `bun run verify`: not run as a final gate — the phase blocked at the second docker failure before the success-path local layers; static + unit CI jobs were green on both runs.
+- AC-6 diagnostic grep over `tests/e2e/**` for `.skip(`, `.only(`, `fixme`, `test.describe.parallel`: no matches (grep tool, this tree). The formal full-track-diff grep remains for the eventual successful completion.
 
 ## Acceptance mapping
 
-- AC-4 (3 consecutive green docker jobs): pending — run 1 failed, restart in progress.
-- AC-5 local layer (`bun run verify` on final tree): pending.
-- AC-6 (no skip/only/quarantine/expected-fail): pending final grep.
+- AC-4 (3 consecutive green docker jobs): FAILED — 0 of 3; two docker failures recorded above.
+- AC-5 local layer (`bun run verify` on final tree): not established on the blocked path.
+- AC-6 (no skip/only/quarantine/expected-fail): diagnostic grep clean (see above); formal gate pending a successful proof.
