@@ -147,6 +147,43 @@ async function stokeFireFull(page: Page): Promise<void> {
 }
 
 /**
+ * Arms server-side invulnerability for the calling player via the dev
+ * `invuln on` verb. This is distinct from `makeInvulnerable` (the client
+ * debug hook sets only a client-local damage gate that `DebugState` does
+ * not expose and the server never sees); the dev verb sets the server
+ * player's `invulnerable` flag, which is what `pausedWithInvulnerableRoster`
+ * below confirms.
+ */
+async function armServerInvulnerable(page: Page): Promise<void> {
+  const result = await page.evaluate(async () => window.__emberfallDebug?.dev?.('invuln on'));
+  expect(result?.ok, result?.error ?? 'invuln on was rejected').toBe(true);
+}
+
+/**
+ * Rework 3 confirmation: the server dev `state` verb's data carries both
+ * `paused` and per-player `invulnerable` (`stateData` in server/src/dev.ts),
+ * so one read proves the pause handshake and the re-arm actually landed
+ * server-side. The client `DebugState` exposes neither flag.
+ */
+async function pausedWithInvulnerableRoster(page: Page): Promise<boolean> {
+  return page.evaluate(async () => {
+    const result = await window.__emberfallDebug?.dev?.('state');
+    const data = result?.data as
+      | {
+          readonly paused?: boolean;
+          readonly players?: ReadonlyArray<{ readonly invulnerable?: boolean }>;
+        }
+      | undefined;
+    return (
+      data?.paused === true &&
+      data.players !== undefined &&
+      data.players.length === 2 &&
+      data.players.every((player) => player.invulnerable === true)
+    );
+  });
+}
+
+/**
  * Holds a movement key until the avatar stops moving (two consecutive
  * position polls within 1px on y, past `minY`), or the deadline passes.
  * A-4/A-5: this replaces the fixed 1400ms hold + 250ms settle sleeps, which
@@ -305,21 +342,40 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     bramCapture.lastArenaId = undefined;
     await aria.locator('#ended-restart').click();
 
-    // Rework 2 ordering: await #ended hidden on BOTH clients first — that
-    // proves the server-side restartRun (which resets per-player state,
-    // including join-armed invulnerability) has landed. Re-arming before
-    // the reset lands is wiped by it: on a slow runner the avatar then
-    // sits killable through the assertions below (CI run 48494596054:
-    // HP 0 sustained). Only then re-arm both clients (in parallel, to
-    // minimise the exposure window) so an idle avatar cannot be killed
-    // while the remaining assertions run. No poll-until-stable loop is
-    // needed: #ended-hidden is only reachable via the post-restart
-    // snapshot, which the server sends after the reset.
+    // Rework 3 pause handshake (closes the kill-window rework 2 left open:
+    // CI runs 48516049086/48519492769 still read HP 0/50 at the HP-100
+    // assert below, because the avatar is killable from restartRun's reset
+    // until the invulnerability evaluate lands, and invulnerability does
+    // not restore HP already lost). Semantics relied on, read-only:
+    // restartRun resets paused=false (server/src/sim/world.ts) and clears
+    // enemies, then the restart handler broadcasts the post-reset snapshot
+    // (server/src/handlers.ts); a paused stepWorld returns before any
+    // clock/entity/damage processing while snapshots keep flowing
+    // (world.ts: "freezes every clock and entity without stopping
+    // snapshots"). Ordering:
+    //  1. Pause attempt immediately after the click. The restart frame and
+    //     this dev frame travel the same socket in order, so this normally
+    //     lands just after restartRun's paused=false and freezes the
+    //     freshly reset world within one roundtrip of the reset.
+    //  2. Await #ended hidden on BOTH clients (60s budgets unchanged) —
+    //    Reachable only via the post-reset broadcast, i.e. proof the reset
+    //     landed even if step 1 was wiped by it.
+    //  3. Pause again (idempotent; now certainly post-reset, with no
+    //     further restartRun to wipe it), re-arm invulnerability on both
+    //     clients while paused — no live tick can deal damage however long
+    //     the evaluates take on a slow runner — then confirm server-side
+    //     via dev `state` (paused && both players invulnerable) before
+    //     unpausing into the assertions below.
+    await setPaused(aria, true);
     await Promise.all([
       expect(aria.locator('#ended')).toBeHidden({ timeout: 60_000 }),
       expect(bram.locator('#ended')).toBeHidden({ timeout: 60_000 }),
     ]);
+    await setPaused(aria, true);
     await Promise.all([makeInvulnerable(aria), makeInvulnerable(bram)]);
+    await Promise.all([armServerInvulnerable(aria), armServerInvulnerable(bram)]);
+    await expect.poll(() => pausedWithInvulnerableRoster(aria), { timeout: 15_000 }).toBe(true);
+    await setPaused(aria, false);
     await expect(aria.locator('#night-label')).toContainText('Night 1', {
       timeout: 60_000,
     });
