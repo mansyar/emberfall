@@ -129,11 +129,19 @@ reports TypeScript 7.0.2 rules, and uses every CPU core.
 ## Data stores and schemas
 
 - **SQLite** at `./data/emberfall.sqlite` in development, on a Coolify
-  persistent volume in production (`DB_PATH`).
+  persistent volume in production (`DATABASE_PATH` env, FR-10).
 - Tables: `players`, `runs`, `run_players` (GDD §20.5).
 - Migrations via `PRAGMA user_version`; no migration framework.
 - Writes happen once at run end, never per tick.
+- Records travel over the WebSocket protocol (v18 `recordsRequest` /
+  `clearStats`); there is no HTTP records endpoint. Client identity is a
+  localStorage UUID (`emberfall.identity.v1`, D103).
+- If the DB cannot be opened at boot, the server logs a warning and
+  continues without persistence.
 - No Redis, no Postgres, no external cache.
+- *Updated 2026-12-10 (track `20261210-run-history-end-of-run-summary`,
+  RM-19):* run-history persistence implemented as above; the env var is
+  `DATABASE_PATH`, correcting the earlier `DB_PATH` note.
 
 ## External services and APIs
 
