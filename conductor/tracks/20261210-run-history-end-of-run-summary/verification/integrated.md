@@ -26,3 +26,19 @@ Notes:
   subprocess probe tests instead.
 - Manual browser pass evidence (identity persistence, lobby Records panel,
   both summaries + callouts, clear-stats, DB footprint): `phase-6.md`.
+
+## Post-review addendum (2026-12-10, after R1 fixes)
+
+Review round 1 found F1/F2 (Medium) + F3 (Low); R1 fixed F1/F2, delta
+re-review round 2 verdict PASS (`review.md`). Because R1 changed code after
+the run above, the affected layers were re-run on the final tree:
+
+| Layer | Command | Exit | Result |
+|---|---|---|---|
+| verify | `bun run verify` | 0 | green (R1 primary verification) |
+| integration | `bun run test:integration` | 0 | 187/187 |
+| coverage | `bun run test:coverage` | 0 | same totals as above; first post-R1 attempt had 1 transient test failure under coverage load, clean rerun exit 0 |
+| smoke | `bun run smoke` | 0 | `/health` 200 |
+| E2E | `bun run test:e2e` | 0 | 28/28 (6.4m) |
+
+No result changed versus the table above.
