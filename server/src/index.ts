@@ -7,6 +7,9 @@ import { createServer } from './server.ts';
 
 if (import.meta.main) {
   const port = Number(Bun.env.PORT ?? 3000);
-  const server = createServer({ port });
+  const server = createServer({
+    port,
+    databasePath: Bun.env.DATABASE_PATH ?? 'data/emberfall.sqlite',
+  });
   console.log(`Emberfall server listening on http://localhost:${server.port}`);
 }

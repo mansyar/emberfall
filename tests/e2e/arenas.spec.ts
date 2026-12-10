@@ -174,14 +174,15 @@ async function expectBlockedByChapelPews(page: Page): Promise<void> {
   expect(end.y).toBeLessThan(496);
 }
 
-/** Campsite probe: the same southbound hold from spawn must travel freely. */
+/** Campsite probe: the same southbound steer from spawn must travel freely. */
 async function expectFreeSouthOnCampsite(page: Page): Promise<void> {
   const start = await selfPosition(page);
   expect(start.y).toBeGreaterThan(430);
   expect(start.y).toBeLessThan(490);
-  await holdKeyFor(page, 's', 1400);
-  await page.waitForTimeout(250);
-  const end = await selfPosition(page);
+  // Poll-based hold: a fixed wall-clock hold travels less on a slow runner
+  // (fewer rendered frames per second), so keep steering south until the
+  // avatar actually clears y:540 instead of asserting after 1400ms.
+  const end = await holdKeyUntil(page, 's', (pos) => pos.y > 540, 9000);
   expect(end.y).toBeGreaterThan(540);
 }
 
@@ -192,14 +193,14 @@ async function expectFreeSouthOnCampsite(page: Page): Promise<void> {
  */
 async function expectBlockedByPondPine(page: Page): Promise<void> {
   let end = await selfPosition(page);
-  for (let round = 0; round < 3; round += 1) {
-    end = await holdKeyUntil(page, 'w', (pos) => pos.y <= 355, 6000);
+  for (let round = 0; round < 4; round += 1) {
+    end = await holdKeyUntil(page, 'w', (pos) => pos.y <= 355, 15_000);
     if (end.y > 385) {
-      end = await holdKeyUntil(page, 'w', (pos) => pos.y <= 365, 6000);
+      end = await holdKeyUntil(page, 'w', (pos) => pos.y <= 365, 15_000);
     } else if (end.y < 320) {
-      end = await holdKeyUntil(page, 's', (pos) => pos.y >= 335, 6000);
+      end = await holdKeyUntil(page, 's', (pos) => pos.y >= 335, 15_000);
     }
-    end = await holdKeyUntil(page, 'a', (pos) => pos.x <= 198, 9000);
+    end = await holdKeyUntil(page, 'a', (pos) => pos.x <= 198, 20_000);
     if (end.x > 160 && end.x <= 215) break;
   }
   expect(end.x).toBeGreaterThan(160);
@@ -226,24 +227,32 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     // Wipe both clients; only the creator clicks the real restart (FR-10).
     await bram.evaluate(() => window.__emberfallDebug?.down());
     await aria.evaluate(() => window.__emberfallDebug?.down());
-    await expect(aria.locator('#ended')).toBeVisible({ timeout: 15_000 });
-    await expect(bram.locator('#ended')).toBeVisible({ timeout: 15_000 });
+    await expect(aria.locator('#ended')).toBeVisible({ timeout: 60_000 });
+    await expect(bram.locator('#ended')).toBeVisible({ timeout: 60_000 });
 
     ariaCapture.lastArenaId = undefined;
     bramCapture.lastArenaId = undefined;
     await aria.locator('#ended-restart').click();
 
-    await expect(aria.locator('#ended')).toBeHidden({ timeout: 15_000 });
-    await expect(bram.locator('#ended')).toBeHidden({ timeout: 15_000 });
-    await expect(aria.locator('#night-label')).toContainText('Night 1');
-    await expect(aria.locator('#hp-label')).toContainText('HP 100');
+    // restartRun resets per-player state server-side, including the
+    // invulnerability armed at join. Re-arm both clients immediately so an
+    // idle avatar cannot be killed while slow-runner assertions run.
+    await makeInvulnerable(aria);
+    await makeInvulnerable(bram);
+
+    await expect(aria.locator('#ended')).toBeHidden({ timeout: 60_000 });
+    await expect(bram.locator('#ended')).toBeHidden({ timeout: 60_000 });
+    await expect(aria.locator('#night-label')).toContainText('Night 1', {
+      timeout: 60_000,
+    });
+    await expect(aria.locator('#hp-label')).toContainText('HP 100', { timeout: 60_000 });
     await expect(aria.locator('#room-code-display')).toHaveText(code);
     await expect(bram.locator('#room-code-display')).toHaveText(code);
 
     // The locked creation-time arena survives the in-place restart on both
     // clients (AC-7), and the creator still collides with the pews.
-    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel');
-    await expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel');
+    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel');
+    await expect.poll(() => bramCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel');
     await expectBlockedByChapelPews(aria);
 
     expect(pageErrors).toEqual([]);

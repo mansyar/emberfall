@@ -45,6 +45,13 @@ export interface RoomPlayer {
    * assigns one.
    */
   readonly joinSeq?: number;
+  /**
+   * Run-history identity (the D103 token from the client's join), set once
+   * when the seat is created from the join intake. Absent means the seat is
+   * not recorded in run history. Mutable so intake can assign it after
+   * `createPlayer`; a rejoin never overwrites it.
+   */
+  identityToken?: string;
 }
 
 export interface Room {

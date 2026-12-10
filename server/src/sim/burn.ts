@@ -168,7 +168,11 @@ export function stepBurn(world: WorldState, dtMs: number): void {
     if (!isBurning(burn) || enemy.hp <= 0) {
       continue;
     }
-    enemy.hp -= burn.dps * (dtMs / 1000);
+    const tick = burn.dps * (dtMs / 1000);
+    const applied = Math.min(tick, Math.max(0, enemy.hp));
+    enemy.hp -= tick;
+    const applier = ensurePlayer(world, burn.applierId);
+    applier.damage = (applier.damage ?? 0) + applied;
     if (enemy.hp <= 0) {
       const position = { x: enemy.x, y: enemy.y };
       killEnemy(world, enemyId);
@@ -190,7 +194,11 @@ export function stepBurn(world: WorldState, dtMs: number): void {
     return;
   }
 
-  boss.hp -= burn.dps * (dtMs / 1000);
+  const bossTick = burn.dps * (dtMs / 1000);
+  const bossApplied = Math.min(bossTick, Math.max(0, boss.hp));
+  boss.hp -= bossTick;
+  const bossApplier = ensurePlayer(world, burn.applierId);
+  bossApplier.damage = (bossApplier.damage ?? 0) + bossApplied;
   if (boss.hp <= 0) {
     killBoss(world, boss, { x: boss.x, y: boss.y });
     return;

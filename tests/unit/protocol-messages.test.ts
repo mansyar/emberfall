@@ -14,6 +14,7 @@ import {
   type BossAttackMessage,
   type ChainArcMessage,
   type LoadoutMessage,
+  type ProtocolMessage,
   type SnapshotBoss,
   type SnapshotMessage,
   type StokeMessage,
@@ -179,8 +180,8 @@ describe('enemy contact frames', () => {
 });
 
 describe('v4 revive and help ping messages', () => {
-  it('keeps the v4 tags under protocol version 16', () => {
-    expect(PROTOCOL_VERSION).toBe(16);
+  it('keeps the v4 tags under protocol version 18', () => {
+    expect(PROTOCOL_VERSION).toBe(18);
   });
 
   it('uses tags 17 through 21 for the revive intents and events', () => {
@@ -298,7 +299,7 @@ describe('v4 revive and help ping messages', () => {
   });
 
   it('rejects an unknown tag after the v10 range', () => {
-    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 31]));
+    const result = decodeMessage(rawFrame([PROTOCOL_VERSION, 35]));
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -324,11 +325,11 @@ describe('v5 end-of-run messages', () => {
       expect(encoded.byteLength).toBe(6);
     }
 
-    // runRestarted carries the recipient's fresh token (empty when absent):
-    // a two-byte length prefix plus the string bytes.
+    // runRestarted carries the recipient's fresh token and the new run id
+    // (both empty when absent): two-byte length prefixes plus string bytes.
     const restarted = encodeMessage({ type: 'runRestarted' });
-    expect(declared(restarted)).toBe(4);
-    expect(restarted.byteLength).toBe(8);
+    expect(declared(restarted)).toBe(6);
+    expect(restarted.byteLength).toBe(10);
   });
 
   it('round-trips restart and leave', () => {
@@ -347,6 +348,69 @@ describe('v5 end-of-run messages', () => {
       ok: true,
       message: { type: 'runRestarted' },
     });
+  });
+
+  it('round-trips records messages under protocol version 18', () => {
+    expect(PROTOCOL_VERSION).toBe(18);
+    expect(encodeMessage({ type: 'recordsRequest', identityToken: 'token-1' }).at(5)).toBe(31);
+    expect(encodeMessage({ type: 'clearStats', identityToken: 'token-1' }).at(5)).toBe(33);
+    expect(encodeMessage({ type: 'recordsCleared' }).at(5)).toBe(34);
+
+    expect(
+      decodeMessage(encodeMessage({ type: 'recordsRequest', identityToken: 'token-1' })),
+    ).toEqual({ ok: true, message: { type: 'recordsRequest', identityToken: 'token-1' } });
+    expect(decodeMessage(encodeMessage({ type: 'clearStats', identityToken: 'token-1' }))).toEqual({
+      ok: true,
+      message: { type: 'clearStats', identityToken: 'token-1' },
+    });
+    expect(decodeMessage(encodeMessage({ type: 'recordsCleared' }))).toEqual({
+      ok: true,
+      message: { type: 'recordsCleared' },
+    });
+
+    const response: ProtocolMessage = {
+      type: 'recordsResponse',
+      runs: [
+        {
+          runId: 'run-2',
+          endedAt: '2026-12-10T02:00:00.000Z',
+          outcome: 'defeat',
+          difficulty: 'ember',
+          arena: 'pond',
+          nightsReached: 4,
+          durationS: 800,
+          seed: 'seed-2',
+          kills: 7,
+          revives: 1,
+          damage: 300,
+          downs: 0,
+        },
+        {
+          runId: 'run-1',
+          endedAt: '2026-12-10T01:00:00.000Z',
+          outcome: 'victory',
+          difficulty: 'blaze',
+          arena: 'chapel',
+          nightsReached: 10,
+          durationS: 605,
+          seed: 'seed-1',
+          kills: 12,
+          revives: 1,
+          damage: 3456,
+          downs: 2,
+        },
+      ],
+      bests: { bestNight: 10, mostRevives: 1, fastestVictoryS: 605, totalRuns: 2 },
+    };
+    expect(encodeMessage(response).at(5)).toBe(32);
+    expect(decodeMessage(encodeMessage(response))).toEqual({ ok: true, message: response });
+
+    const empty: ProtocolMessage = {
+      type: 'recordsResponse',
+      runs: [],
+      bests: { bestNight: 0, mostRevives: 0, fastestVictoryS: null, totalRuns: 0 },
+    };
+    expect(decodeMessage(encodeMessage(empty))).toEqual({ ok: true, message: empty });
   });
 
   it('rejects a v4-tagged restart with version_mismatch', () => {
@@ -517,8 +581,8 @@ describe('v7 boss snapshot and attack messages', () => {
     return writer.frame();
   }
 
-  it('uses tag 27 under protocol version 16', () => {
-    expect(PROTOCOL_VERSION).toBe(16);
+  it('uses tag 27 under protocol version 18', () => {
+    expect(PROTOCOL_VERSION).toBe(18);
     expect(MESSAGE_TAG.bossAttack).toBe(27);
     expect(encodeMessage(bossAttack).at(4)).toBe(PROTOCOL_VERSION);
     expect(encodeMessage(bossAttack).at(5)).toBe(27);
@@ -673,8 +737,8 @@ describe('v7 boss snapshot and attack messages', () => {
 });
 
 describe('v9 burning and chain arcs', () => {
-  it('uses tag 28 for chainArc under protocol version 16', () => {
-    expect(PROTOCOL_VERSION).toBe(16);
+  it('uses tag 28 for chainArc under protocol version 18', () => {
+    expect(PROTOCOL_VERSION).toBe(18);
     expect(MESSAGE_TAG.chainArc).toBe(28);
     expect(ENEMY_STATUS_FLAG.burning).toBe(1);
     expect(ENEMY_STATUS_FLAG.slowed).toBe(2);
@@ -810,8 +874,8 @@ describe('v10 dawn bell wire additions', () => {
   const declared = (encoded: Uint8Array): number =>
     new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength).getUint32(0, true);
 
-  it('uses tag 29 for bellPulse and bit 1 for slowed under protocol version 16', () => {
-    expect(PROTOCOL_VERSION).toBe(16);
+  it('uses tag 29 for bellPulse and bit 1 for slowed under protocol version 18', () => {
+    expect(PROTOCOL_VERSION).toBe(18);
     expect(MESSAGE_TAG.bellPulse).toBe(29);
     expect(ENEMY_STATUS_FLAG.slowed).toBe(1 << 1);
     expect(encodeMessage(bellPulse).at(4)).toBe(PROTOCOL_VERSION);

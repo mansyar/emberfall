@@ -33,8 +33,15 @@ import type { Vec2 } from './geometry';
  * `arenaId` on `welcome` and `snapshot`, a trailing snapshot hazards block, a
  * slowed bit on snapshot players, and a trailing slow duration on enemy
  * contact events (arena hazards, FR-2/FR-8).
+ * v17 adds run-history identity: a trailing join identity string (the D103
+ * token, distinct from the reconnect token), a trailing snapshot `runId`,
+ * and a trailing `runId` on `runRestarted` (run history, FR-2/FR-4).
+ * v18 adds the records protocol: `recordsRequest`/`clearStats` client
+ * messages carrying the caller's D103 token, answered by `recordsResponse`
+ * (capped history + derived bests) and `recordsCleared` (run history,
+ * FR-6/FR-7).
  */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 18;
 
 /** Weapon wire ids start at one; zero would mean "no weapon". */
 export const MIN_WEAPON_WIRE_ID = 1;
@@ -59,6 +66,9 @@ export const MAX_PROJECTILES = 24;
 
 /** Snapshot hazard telegraphs cap at three (the debris trio or the thin-ice patches). */
 export const MAX_SNAPSHOT_HAZARDS = 3;
+
+/** A records response carries at most this many history rows (the server cap). */
+export const MAX_RECORDS_RUNS = 20;
 
 /** Largest frame the decoder will accept, in bytes (snapshots target < 2 KB). */
 export const MAX_FRAME_BYTES = 8 * 1024;
@@ -228,6 +238,10 @@ export const MESSAGE_TAG = {
   chainArc: 28,
   bellPulse: 29,
   pause: 30,
+  recordsRequest: 31,
+  recordsResponse: 32,
+  clearStats: 33,
+  recordsCleared: 34,
 } as const;
 
 export type MessageTag = (typeof MESSAGE_TAG)[keyof typeof MESSAGE_TAG];
@@ -262,6 +276,13 @@ export interface JoinMessage {
    * a newer client's arena never breaks room creation for older peers.
    */
   readonly arenaId?: ArenaId;
+  /**
+   * The player's run-history identity (the D103 token from the client). Not
+   * the reconnect `token`: this changes only when the player signs in as a
+   * different account, and rides new-seat joins only (a rejoin keeps its
+   * seat's identity). Absent/empty means the seat is not recorded.
+   */
+  readonly identityToken?: string;
 }
 
 /** Server → client: the join succeeded; here is the roster and a fresh token. */
@@ -474,6 +495,12 @@ export interface SnapshotMessage {
    * arena byte.
    */
   readonly hazards?: readonly SnapshotHazard[];
+  /**
+   * The server-minted identity of the current run (v17). The server always
+   * sends it when a store is configured; decoding an empty string omits the
+   * field, so tokenless/dev fixtures stay unchanged.
+   */
+  readonly runId?: string;
 }
 
 /** Client → server: the active weapon fired; the server fans it out to the room. */
@@ -671,11 +698,68 @@ export interface PauseMessage {
   readonly paused: boolean;
 }
 
+/**
+ * Client → server: fetch the identity token's own run history (v18, FR-6).
+ * The token is the caller's D103 identity (the same bearer value a join may
+ * carry), never a reconnect token; the server scopes strictly to it and
+ * answers an unknown token with empty history, not an error.
+ */
+export interface RecordsRequestMessage {
+  readonly type: 'recordsRequest';
+  readonly identityToken: string;
+}
+
+/** One history row in a records response: the run plus the caller's counters. */
+export interface RecordsRun {
+  readonly runId: string;
+  /** ISO timestamp of the ending. */
+  readonly endedAt: string;
+  readonly outcome: 'victory' | 'defeat';
+  readonly difficulty: string;
+  readonly arena: string;
+  readonly nightsReached: number;
+  readonly durationS: number;
+  readonly seed: string;
+  readonly kills: number;
+  readonly revives: number;
+  readonly damage: number;
+  readonly downs: number;
+}
+
+/** Personal bests derived over all of the caller's rows (v18, FR-6). */
+export interface RecordsBests {
+  readonly bestNight: number;
+  readonly mostRevives: number;
+  /** Shortest victory in seconds; null when the caller has no victory. */
+  readonly fastestVictoryS: number | null;
+  readonly totalRuns: number;
+}
+
+/** Server → client: the caller's capped newest-first history plus bests. */
+export interface RecordsResponseMessage {
+  readonly type: 'recordsResponse';
+  readonly runs: readonly RecordsRun[];
+  readonly bests: RecordsBests;
+}
+
+/** Client → server: erase the identity token's footprint (v18, FR-7). */
+export interface ClearStatsMessage {
+  readonly type: 'clearStats';
+  readonly identityToken: string;
+}
+
+/** Server → client: the clear-stats request was applied (v18, FR-7). */
+export interface RecordsClearedMessage {
+  readonly type: 'recordsCleared';
+}
+
 /** Server → everyone in the room: the run is back at night one. */
 export interface RunRestartedMessage {
   readonly type: 'runRestarted';
   /** The recipient seat's fresh reconnect token; absent encodes as empty. */
   readonly token?: string;
+  /** The fresh run's identity (v17); absent encodes as empty/unrecorded. */
+  readonly runId?: string;
 }
 
 /** Latency and clock probe. */
@@ -710,6 +794,8 @@ export type ClientMessage =
   | RestartMessage
   | LeaveMessage
   | PauseMessage
+  | RecordsRequestMessage
+  | ClearStatsMessage
   | PingMessage
   | PongMessage;
 
@@ -729,6 +815,8 @@ export type ServerMessage =
   | ChainArcMessage
   | BellPulseMessage
   | RunRestartedMessage
+  | RecordsResponseMessage
+  | RecordsClearedMessage
   | PingMessage
   | PongMessage
   | ErrorMessage;

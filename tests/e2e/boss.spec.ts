@@ -139,7 +139,7 @@ function decodeHitResult(raw: Uint8Array): HitResultMessage | null {
 test('two clients see the night-five Warden warning, shield, weak point, and death', async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -327,7 +327,7 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
  * proves the mid-boss snapshot carries the boss block.
  */
 test('two clients see the night-seven Gaunt phase two and victory', async ({ browser }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();

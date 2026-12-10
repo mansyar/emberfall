@@ -1,0 +1,33 @@
+{
+  "id": "20261203-art-identity",
+  "title": "Art Identity: CC0 Sprites, Tiles, and Lighting",
+  "type": "feature",
+  "status": "complete",
+  "priority": "high",
+  "depends_on": [],
+  "created_at": "2026-12-03T03:04:53Z",
+  "updated_at": "2026-12-03T11:40:00Z",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "feat/20261203-art-identity",
+  "base_branch": "main",
+  "base_sha": "572f6d57883456c3737994533443927d122b49ac",
+  "progress": {
+    "phases_total": 8,
+    "phases_verified": 8,
+    "tasks_total": 41,
+    "tasks_done": 41
+  },
+  "last_checkpoint": "b4dbec2",
+  "review_verdict": "PASS WITH FINDINGS",
+  "review_rounds": 3,
+  "doc_sync": "complete",
+  "pr_url": "https://github.com/mansyar/emberfall/pull/5",
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": "2026-12-03T11:40:00Z",
+  "archive_path": "conductor/archive/20261203-art-identity"
+}
+
+

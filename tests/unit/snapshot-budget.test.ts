@@ -88,7 +88,7 @@ function budgetSnapshot(): SnapshotMessage {
 }
 
 describe('snapshot budget (NFR-1)', () => {
-  it('encodes the four-player, forty-enemy boss snapshot in 1275 bytes and under the 2 KB cap', () => {
+  it('encodes the four-player, forty-enemy boss snapshot in 1277 bytes and under the 2 KB cap', () => {
     const snapshot = budgetSnapshot();
     const encoded = encodeMessage(snapshot);
 
@@ -97,8 +97,9 @@ describe('snapshot budget (NFR-1)', () => {
     // bytes, 1 weapon byte, and 1 shield byte each), 1 ember count, 681 enemies
     // (17 bytes each with a status byte carrying burning and slowed), 1
     // projectile count, 41 boss (one status byte), 1 away count, 1 preset byte,
-    // 1 paused byte (v14), 1 arena byte, 1 hazards count byte (v16).
-    expect(encoded.byteLength).toBe(1275);
+    // 1 paused byte (v14), 1 arena byte, 1 hazards count byte (v16),
+    // 2 run identity bytes (v17, empty).
+    expect(encoded.byteLength).toBe(1277);
     expect(MAX_FRAME_BYTES).toBe(8192);
     expect(encoded.byteLength).toBeLessThan(MAX_FRAME_BYTES);
     expect(decodeMessage(encoded)).toEqual({ ok: true, message: snapshot });

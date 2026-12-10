@@ -1055,6 +1055,7 @@ describe('protocol codec', () => {
         writer.string('');
         writer.u8(0);
         writer.u8(arenaByte);
+        writer.string(''); // v17 identity token
         return writer.frame();
       };
       for (const arenaByte of [0, 9]) {

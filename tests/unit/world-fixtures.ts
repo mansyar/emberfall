@@ -48,6 +48,8 @@ export function freshPlayer(): PlayerCombatState {
     lastHelpPingAtMs: 0,
     reviveGraceUntilMs: 0,
     kills: 0,
+    damage: 0,
+    downs: 0,
     embers: 0,
     emberPity: 0,
     loadout: {},

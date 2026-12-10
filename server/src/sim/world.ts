@@ -226,6 +226,7 @@ export function createWorld(random: () => number, options: WorldOptions = {}): W
     pulseLastTickAtMs: new Map(),
     random,
     seed: options.seed ?? '',
+    runId: options.runId ?? '',
     night: 1,
     phase: NIGHT_PHASE.night,
     nightRemainingMs: nights[0]?.durationMs ?? 0,
@@ -315,6 +316,7 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
   if (!wasDowned && state.downed) {
     settleStoke(world, state);
     state.bleedoutMs = world.revive.bleedoutMs;
+    state.downs = (state.downs ?? 0) + 1;
   }
 
   const arena = arenaOf(world);
@@ -399,8 +401,13 @@ export function applyReport(world: WorldState, previous: Vec2, report: StateRepo
  * The caller reseeds `world.random` first when it wants a different seed, so a
  * restart is deterministic for a given seed and roster.
  */
-export function restartRun(world: WorldState, players: Iterable<ChaseablePlayer>): void {
+export function restartRun(
+  world: WorldState,
+  players: Iterable<ChaseablePlayer>,
+  runId?: string,
+): void {
   const roster = [...players];
+  world.runId = runId ?? '';
 
   clearBurn(world);
   world.enemies = [];

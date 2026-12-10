@@ -77,7 +77,12 @@ function isFile(path: string): boolean {
 }
 
 export function createServer(options: ServerOptions = {}): GameServer {
-  const ctx = createSessionContext(options);
+  const ctx = createSessionContext({
+    ...options,
+    // Env fallback lives here (not in the session factory) so direct
+    // createSessionContext callers stay store-less unless they opt in.
+    databasePath: options.databasePath ?? process.env.DATABASE_PATH,
+  });
   const { registry, devLogs, socketsByRoom, worlds, startedAtMs, devTools } = ctx;
   const clientDir = options.clientDir ?? DEFAULT_CLIENT_DIR;
   ctx.disconnect = handleDisconnect;
@@ -242,6 +247,10 @@ export function createServer(options: ServerOptions = {}): GameServer {
         if (contacts.length > 0) {
           ctx.broadcastContacts(room, contacts);
         }
+
+        // A run that ended this step is recorded before its ending snapshot
+        // broadcasts below; exactly-once enforced by the store (FR-3).
+        ctx.recordEndedRun(room, world);
 
         if (world.lastFlare !== null) {
           const flare = world.lastFlare;

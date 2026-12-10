@@ -82,6 +82,8 @@ export type ConnectionView = Pick<
   | 'sendRestart'
   | 'sendLeave'
   | 'sendPause'
+  | 'sendRecordsRequest'
+  | 'sendClearStats'
   | 'sendDevCommand'
 >;
 

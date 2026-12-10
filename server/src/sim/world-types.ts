@@ -36,6 +36,19 @@ export interface PlayerCombatState {
   /** Sim time until which a stale down report is absorbed, 0 when inactive. */
   reviveGraceUntilMs: number;
   kills: number;
+  /**
+   * Total enemy HP this player has removed with accepted hits and their burn
+   * ticks, clamped to the HP actually removed per hit. Ambient damage (arena
+   * hazards, the dawn flare) credits nobody. Optional so older test literals
+   * stay valid; `ensurePlayer` always initializes it in the live simulation.
+   */
+  damage?: number;
+  /**
+   * Times this player has transitioned from alive to downed during the run.
+   * Optional so older test literals stay valid; `ensurePlayer` always
+   * initializes it in the live simulation.
+   */
+  downs?: number;
   /** Embers currently carried, never above `EMBER.carryCap`. */
   embers: number;
   /** Weighted kills since the last dropped ember. */
@@ -285,6 +298,8 @@ export interface WorldOptions {
   readonly arenaId?: ArenaId;
   /** Seed code the supplied random source came from. */
   readonly seed?: string;
+  /** Run-history identity minted by the server for this run; absent means unrecorded. */
+  readonly runId?: string;
 }
 
 /** One resolved dawn flare, kept for the server to broadcast once. */
@@ -375,6 +390,12 @@ export interface WorldState {
   random: () => number;
   /** Seed code the random source was built from; reported by the dev console. */
   seed: string;
+  /**
+   * Run-history identity for the current run, minted by the server at world
+   * creation / restart and carried on snapshots. Empty means the run is not
+   * recorded (no store, or a dev-console restart).
+   */
+  runId: string;
 
   /** Current night, 1..10. */
   night: number;
