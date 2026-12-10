@@ -174,14 +174,15 @@ async function expectBlockedByChapelPews(page: Page): Promise<void> {
   expect(end.y).toBeLessThan(496);
 }
 
-/** Campsite probe: the same southbound hold from spawn must travel freely. */
+/** Campsite probe: the same southbound steer from spawn must travel freely. */
 async function expectFreeSouthOnCampsite(page: Page): Promise<void> {
   const start = await selfPosition(page);
   expect(start.y).toBeGreaterThan(430);
   expect(start.y).toBeLessThan(490);
-  await holdKeyFor(page, 's', 1400);
-  await page.waitForTimeout(250);
-  const end = await selfPosition(page);
+  // Poll-based hold: a fixed wall-clock hold travels less on a slow runner
+  // (fewer rendered frames per second), so keep steering south until the
+  // avatar actually clears y:540 instead of asserting after 1400ms.
+  const end = await holdKeyUntil(page, 's', (pos) => pos.y > 540, 9000);
   expect(end.y).toBeGreaterThan(540);
 }
 
@@ -233,10 +234,16 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     bramCapture.lastArenaId = undefined;
     await aria.locator('#ended-restart').click();
 
+    // restartRun resets per-player state server-side, including the
+    // invulnerability armed at join. Re-arm both clients immediately so an
+    // idle avatar cannot be killed while slow-runner assertions run.
+    await makeInvulnerable(aria);
+    await makeInvulnerable(bram);
+
     await expect(aria.locator('#ended')).toBeHidden({ timeout: 15_000 });
     await expect(bram.locator('#ended')).toBeHidden({ timeout: 15_000 });
     await expect(aria.locator('#night-label')).toContainText('Night 1');
-    await expect(aria.locator('#hp-label')).toContainText('HP 100');
+    await expect(aria.locator('#hp-label')).toContainText('HP 100', { timeout: 15_000 });
     await expect(aria.locator('#room-code-display')).toHaveText(code);
     await expect(bram.locator('#room-code-display')).toHaveText(code);
 
