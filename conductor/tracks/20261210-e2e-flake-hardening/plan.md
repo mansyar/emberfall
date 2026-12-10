@@ -80,10 +80,12 @@
 - **Touches:** `conductor/tracks/20261210-e2e-flake-hardening/verification/**`
 - **Verification:** 3 consecutive green docker jobs recorded in
   `verification/phase-4.md`; `bun run verify` green
-- **Status:** pending
+- **Status:** blocked
+- **Result:** Two docker CI failures (initial `48490484344`, restart `48494596054`), both on chapel ended-run/HP surfaces under CI slowness; AC-4 not proven (0/3). Primary classification: harness wall-clock fragility (restart re-arm race + real-time clocks during stretched probes), not a product timing bug — no product code touched. `bun run verify` PASS on final tree (primary). Draft PR #27 open; follow-up rework recommended, tower decision pending.
+- **Evidence:** `verification/phase-4.md`
 
 - [ ] **P4.T1: Run CI until 3 consecutive docker jobs pass** — covers: FR-4
-  - [ ] **P4.T1.1: Push and observe; record each run ID and verdict**
-  - [ ] **P4.T1.2: If a run fails on a new surface, return to Phase 2/3 scope and report**
+  - [x] **P4.T1.1: Push and observe; record each run ID and verdict**
+  - [x] **P4.T1.2: If a run fails on a new surface, return to Phase 2/3 scope and report**
 - [ ] **P4.T2: Final local verification and diff audit** — covers: FR-6, NFR-2
   - [ ] **P4.T2.1: Full local suite green; confirm no skip/quarantine annotations in diff**

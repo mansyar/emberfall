@@ -46,3 +46,11 @@
 - AC-4 (3 consecutive green docker jobs): FAILED — 0 of 3; two docker failures recorded above.
 - AC-5 local layer (`bun run verify` on final tree): not established on the blocked path.
 - AC-6 (no skip/only/quarantine/expected-fail): diagnostic grep clean (see above); formal gate pending a successful proof.
+
+## Primary verification (blocked acceptance)
+
+- **AC-4 not met:** two docker CI failures recorded above (initial `48490484344`, restart `48494596054`); 0 of 3 consecutive green. Phase 4 accepted as **blocked**, not verified and not reworked further in this track run.
+- **Classification (primary, from code + logs): harness wall-clock fragility, not a product timing bug.** Evidence: (1) chapel restart ordering race — `makeInvulnerable` runs immediately after the `#ended-restart` click (`arenas.spec.ts:263-269`) while server-side `restartRun` resets join-armed invulnerability; on a slow runner the re-arm can land before the reset, leaving avatars killable (run 2 attempt 1: HP 0 sustained at `:278`). (2) Run-ended exposure during stretched probes in both runs (`#ended` visible 60s run 1; `#ended` intercepting canvas clicks run 2 retry) — sim clocks run in real time while CI stretches wall-clock phases; `setLongClock` pins night length only, not fire fuel. (3) Retry variance (Gaunt/stoke/smoke passed retries/restarts) and repeated full local greens in phases 2–3; static+unit CI jobs green on both runs. No deterministic product misbehavior is evidenced; per spec Out of Scope no product code was touched.
+- **Local layer (primary):** `bun run verify` PASS on the final tree (check 286 files, lint clean, fmt 313, unit 1611 passed, build green). AC-5's full `test:e2e` layer was proven in phases 2–3 on this code, not re-run as a phase-4 gate on the blocked path.
+- **Squash:** Phase 4 commits are already pushed (draft PR #27); squash impossible without force-push — range fallback recorded.
+- **Recommendation to tower:** authorize a follow-up rework in Phase 2/3 scope — chapel: await `#ended` hidden before re-arming invulnerability (or re-arm via poll until HP stable), keep-run-alive measures inside long movement probes (dev-fixture pause/stoke), smoke fire-HP read hardening — then re-attempt the 3-consecutive-green proof; or supersede with a follow-up track.
