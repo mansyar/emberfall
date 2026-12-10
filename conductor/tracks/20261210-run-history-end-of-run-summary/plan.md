@@ -131,12 +131,14 @@
 - **Touches:** `server/src/store.ts`, `server/src/session.ts`, `tests/integration/run-history.test.ts`, `tests/unit/run-store.test.ts`, `tests/unit/run-store-probe.ts`, `client/src/app.ts`, `client/src/ui/records.ts`, `tests/unit/client-app.test.ts`, `tests/unit/client-summary-records.test.ts`
 - **Verification:** `bun run verify`
 - **Status:** verified
-- **Checkpoint:** \2b9aa6\n- **Evidence:** \conductor/tracks/20261210-run-history-end-of-run-summary/verification/phase-R1.md\n- **Result:** F1 schema version 1 written + expectations updated; F2 baseline adopt/derive implemented with app-level regressions. Primary re-verified: \un run verify\ exit 0, targeted run-history/run-store/client-app/client-summary-records 37/37.
+- **Checkpoint:** `b2b9aa6`
+- **Evidence:** `conductor/tracks/20261210-run-history-end-of-run-summary/verification/phase-R1.md`
+- **Result:** F1 schema version 1 written + expectations updated; F2 baseline adopt/derive implemented with app-level regressions. Primary re-verified: `bun run verify` exit 0, targeted run-history/run-store/client-app/client-summary-records 37/37.
 
 - [x] **R1.T1: Resolve F1 — write schema version 1 to runs.version** — covers: F1
-  - [ ] **R1.T1.1: Add `RUN_RECORD_SCHEMA_VERSION = 1` in `server/src/store.ts`, use it in `session.ts` record insert, update integration + probe version expectations to 1**
+  - [x] **R1.T1.1: Add `RUN_RECORD_SCHEMA_VERSION = 1` in `server/src/store.ts`, use it in `session.ts` record insert, update integration + probe version expectations to 1**
 - [x] **R1.T2: Resolve F2 — first-session callout baseline** — covers: F2
-  - [ ] **R1.T2.1: In `onRecordsResponse`, adopt `message.bests` as `runStartBests` when it is null and the response does not contain `currentRunId`; derive prior bests excluding the current run when it does. Add app-level regression test (welcome with no prior response -> victory -> `First victory!`)**
+  - [x] **R1.T2.1: In `onRecordsResponse`, adopt `message.bests` as `runStartBests` when it is null and the response does not contain `currentRunId`; derive prior bests excluding the current run when it does. Add app-level regression test (welcome with no prior response -> victory -> `First victory!`)**
 
 <!--
 The primary appends after acceptance:
