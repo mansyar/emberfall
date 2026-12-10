@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { decodeMessage } from '@emberfall/shared';
 
-import { joinDevRoom, makeInvulnerable, setLongClock } from './dev-fixtures';
+import { joinDevRoom, makeInvulnerable, setLongClock, setPaused } from './dev-fixtures';
 
 /**
  * Two-client arena proof (FR-10/AC-6/AC-7): the room creator picks an arena in
@@ -128,6 +128,25 @@ async function focusCanvas(page: Page): Promise<void> {
 }
 
 /**
+ * Keep-run-alive (rework 2): restore the shared fire to full HP via the
+ * programmatic dev verb (`set fire - hp 100`, the same debug channel
+ * `setLongClock` uses for `clock`). Sim clocks run in real time while a
+ * slow CI runner stretches wall-clock phases between probes, so enemies
+ * can drain the unattended fire to an ended run mid-probe (`#ended` then
+ * intercepts canvas clicks). Called only between phases / before probe
+ * sequences — never while a movement hold is being driven — and paired
+ * with a pause/unpause around the between-probe waits. This changes no
+ * assertion: probes still prove real movement against real obstacles on a
+ * live run.
+ */
+async function stokeFireFull(page: Page): Promise<void> {
+  const result = await page.evaluate(async () =>
+    window.__emberfallDebug?.dev?.('set fire - hp 100'),
+  );
+  expect(result?.ok, result?.error ?? 'set fire - hp 100 was rejected').toBe(true);
+}
+
+/**
  * Holds a movement key until the avatar stops moving (two consecutive
  * position polls within 1px on y, past `minY`), or the deadline passes.
  * A-4/A-5: this replaces the fixed 1400ms hold + 250ms settle sleeps, which
@@ -216,6 +235,14 @@ async function expectFreeSouthOnCampsite(page: Page): Promise<void> {
  */
 async function expectBlockedByPondPine(page: Page): Promise<void> {
   let end = await selfPosition(page);
+  // Keep-run-alive (rework 2): the same unattended-run exposure as the
+  // chapel probes, but worse — up to four live steering rounds. Stoke the
+  // fire full before the sequence, and between rounds pause (test-side
+  // waits then cost no sim/fire time), re-pin the long clock (the 300s pin
+  // from prepareDuo itself expires under stretched wall-clock rounds —
+  // dawn ends the run mid-probe), stoke, and unpause before driving again.
+  // Never paused during a hold, so movement proofs stay real.
+  await stokeFireFull(page);
   for (let round = 0; round < 4; round += 1) {
     end = await holdKeyUntil(page, 'w', (pos) => pos.y <= 355, 15_000);
     if (end.y > 385) {
@@ -225,6 +252,12 @@ async function expectBlockedByPondPine(page: Page): Promise<void> {
     }
     end = await holdKeyUntil(page, 'a', (pos) => pos.x <= 198, 20_000);
     if (end.x > 160 && end.x <= 215) break;
+    if (round < 3) {
+      await setPaused(page, true);
+      await setLongClock(page);
+      await stokeFireFull(page);
+      await setPaused(page, false);
+    }
   }
   expect(end.x).toBeGreaterThan(160);
   expect(end.x).toBeLessThan(230);
@@ -247,7 +280,17 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     ]);
 
     // Both clients physically collide with the chapel pews (rendered arena).
+    // Keep-run-alive (rework 2): stoke the fire full before the probe
+    // sequence (it may have ticked during Bram's join and the arena polls;
+    // setLongClock pins the night length only, not fire fuel), and between
+    // the two sequential probes pause the sim so stretched test-side waits
+    // cost no fire time, stoke, then unpause before Bram's hold. The holds
+    // themselves always run live.
+    await stokeFireFull(aria);
     await expectBlockedByChapelPews(aria);
+    await setPaused(aria, true);
+    await stokeFireFull(aria);
+    await setPaused(aria, false);
     await expectBlockedByChapelPews(bram);
 
     // Wipe both clients; only the creator clicks the real restart (FR-10).
@@ -262,16 +305,21 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     bramCapture.lastArenaId = undefined;
     await aria.locator('#ended-restart').click();
 
-    // restartRun resets per-player state server-side, including the
-    // invulnerability armed at join. Re-arm both clients immediately so an
-    // idle avatar cannot be killed while slow-runner assertions run.
-    await makeInvulnerable(aria);
-    await makeInvulnerable(bram);
-
+    // Rework 2 ordering: await #ended hidden on BOTH clients first — that
+    // proves the server-side restartRun (which resets per-player state,
+    // including join-armed invulnerability) has landed. Re-arming before
+    // the reset lands is wiped by it: on a slow runner the avatar then
+    // sits killable through the assertions below (CI run 48494596054:
+    // HP 0 sustained). Only then re-arm both clients (in parallel, to
+    // minimise the exposure window) so an idle avatar cannot be killed
+    // while the remaining assertions run. No poll-until-stable loop is
+    // needed: #ended-hidden is only reachable via the post-restart
+    // snapshot, which the server sends after the reset.
     await Promise.all([
       expect(aria.locator('#ended')).toBeHidden({ timeout: 60_000 }),
       expect(bram.locator('#ended')).toBeHidden({ timeout: 60_000 }),
     ]);
+    await Promise.all([makeInvulnerable(aria), makeInvulnerable(bram)]);
     await expect(aria.locator('#night-label')).toContainText('Night 1', {
       timeout: 60_000,
     });

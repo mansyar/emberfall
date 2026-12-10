@@ -122,6 +122,18 @@ test('two players share a room, see each other move, kill the same Shade, and se
     await expect(bram.locator('#enemy-count')).toHaveText(/^Enemies [1-9]\d*$/);
     expect(await enemyCount(bram)).toBe(await enemyCount(aria));
 
+    // Keep-run-alive (rework 2): the roster/enemy waits above run live
+    // after unpause, and on a slow runner enemies can drain the unattended
+    // fire to 0 before the read below (CI run 48490484344: fireAriaHp=0 on
+    // both attempts) even though the label itself is painted. Stoke the
+    // shared fire full immediately before the read — between phases, no
+    // movement hold is running — so the assertions keep proving exactly
+    // what they proved: both clients read the same live fire HP > 0.
+    const stoked = await aria.evaluate(async () =>
+      window.__emberfallDebug?.dev?.('set fire - hp 100'),
+    );
+    expect(stoked?.ok, stoked?.error ?? 'set fire - hp 100 was rejected').toBe(true);
+
     // The fire meter is painted after the first snapshot; poll it into shape
     // before parsing so a slow runner cannot fail this on an empty label.
     for (const page of [aria, bram]) {
