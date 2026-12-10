@@ -103,8 +103,10 @@ async function prepareDuo(
   await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
   await setLongClock(aria);
 
-  await expect(aria.locator('.hud-roster-name')).toHaveCount(2);
-  await expect(bram.locator('.hud-roster-name')).toHaveCount(2);
+  await Promise.all([
+    expect(aria.locator('.hud-roster-name')).toHaveCount(2),
+    expect(bram.locator('.hud-roster-name')).toHaveCount(2),
+  ]);
 
   return { context, aria, bram, ariaCapture, bramCapture, pageErrors, code };
 }
@@ -125,12 +127,35 @@ async function focusCanvas(page: Page): Promise<void> {
   await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
 }
 
-/** Holds a movement key for a fixed duration, then releases it. */
-async function holdKeyFor(page: Page, key: string, ms: number): Promise<void> {
+/**
+ * Holds a movement key until the avatar stops moving (two consecutive
+ * position polls within 1px on y, past `minY`), or the deadline passes.
+ * A-4/A-5: this replaces the fixed 1400ms hold + 250ms settle sleeps, which
+ * travelled less on a slow runner; movement is now proven by position.
+ */
+async function holdKeyUntilStalled(
+  page: Page,
+  key: string,
+  minY: number,
+  timeoutMs: number,
+): Promise<{ x: number; y: number }> {
   await focusCanvas(page);
   await page.keyboard.down(key);
   try {
-    await page.waitForTimeout(ms);
+    const deadline = Date.now() + timeoutMs;
+    let pos = await selfPosition(page);
+    let stalledPolls = 0;
+    while (Date.now() < deadline && stalledPolls < 2) {
+      await page.waitForTimeout(150);
+      const next = await selfPosition(page);
+      if (pos.y > minY && Math.abs(next.y - pos.y) < 1) {
+        stalledPolls += 1;
+      } else {
+        stalledPolls = 0;
+      }
+      pos = next;
+    }
+    return pos;
   } finally {
     await page.keyboard.up(key);
   }
@@ -167,9 +192,7 @@ async function expectBlockedByChapelPews(page: Page): Promise<void> {
   const start = await selfPosition(page);
   expect(start.y).toBeGreaterThan(430);
   expect(start.y).toBeLessThan(490);
-  await holdKeyFor(page, 's', 1400);
-  await page.waitForTimeout(250);
-  const end = await selfPosition(page);
+  const end = await holdKeyUntilStalled(page, 's', 465, 9000);
   expect(end.y).toBeGreaterThan(465);
   expect(end.y).toBeLessThan(496);
 }
@@ -212,13 +235,16 @@ async function expectBlockedByPondPine(page: Page): Promise<void> {
 test('creator-picked chapel: both clients play the chapel, restart keeps it', async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(600_000);
   const duo = await prepareDuo(browser, 'chapel');
   const { aria, bram, ariaCapture, bramCapture, pageErrors, code } = duo;
   try {
     // Both clients receive chapel snapshots (creator-picked arena, AC-6).
-    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel');
-    await expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel');
+    // A-10: the two clients' entry polls are independent; run them together.
+    await Promise.all([
+      expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel'),
+      expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('chapel'),
+    ]);
 
     // Both clients physically collide with the chapel pews (rendered arena).
     await expectBlockedByChapelPews(aria);
@@ -227,8 +253,10 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     // Wipe both clients; only the creator clicks the real restart (FR-10).
     await bram.evaluate(() => window.__emberfallDebug?.down());
     await aria.evaluate(() => window.__emberfallDebug?.down());
-    await expect(aria.locator('#ended')).toBeVisible({ timeout: 60_000 });
-    await expect(bram.locator('#ended')).toBeVisible({ timeout: 60_000 });
+    await Promise.all([
+      expect(aria.locator('#ended')).toBeVisible({ timeout: 60_000 }),
+      expect(bram.locator('#ended')).toBeVisible({ timeout: 60_000 }),
+    ]);
 
     ariaCapture.lastArenaId = undefined;
     bramCapture.lastArenaId = undefined;
@@ -240,8 +268,10 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     await makeInvulnerable(aria);
     await makeInvulnerable(bram);
 
-    await expect(aria.locator('#ended')).toBeHidden({ timeout: 60_000 });
-    await expect(bram.locator('#ended')).toBeHidden({ timeout: 60_000 });
+    await Promise.all([
+      expect(aria.locator('#ended')).toBeHidden({ timeout: 60_000 }),
+      expect(bram.locator('#ended')).toBeHidden({ timeout: 60_000 }),
+    ]);
     await expect(aria.locator('#night-label')).toContainText('Night 1', {
       timeout: 60_000,
     });
@@ -251,8 +281,10 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
 
     // The locked creation-time arena survives the in-place restart on both
     // clients (AC-7), and the creator still collides with the pews.
-    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel');
-    await expect.poll(() => bramCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel');
+    await Promise.all([
+      expect.poll(() => ariaCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel'),
+      expect.poll(() => bramCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel'),
+    ]);
     await expectBlockedByChapelPews(aria);
 
     expect(pageErrors).toEqual([]);
@@ -264,12 +296,17 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
 test('creator-picked pond: both clients play the pond, thin ice telegraphs', async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
+  // A-8 fallback pricing (table (c)): the 4-round steering loop keeps its
+  // observed-worst internal budgets, so the cap prices them (R-C ≈410s)
+  // instead of cutting rounds the contended CI runner needs.
+  test.setTimeout(410_000);
   const duo = await prepareDuo(browser, 'pond');
   const { aria, ariaCapture, bramCapture, pageErrors } = duo;
   try {
-    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('pond');
-    await expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('pond');
+    await Promise.all([
+      expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('pond'),
+      expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('pond'),
+    ]);
 
     // The pond's frozen pine blocks the creator's avatar (rendered arena).
     await expectBlockedByPondPine(aria);
@@ -293,12 +330,14 @@ test('creator-picked pond: both clients play the pond, thin ice telegraphs', asy
 });
 
 test('default picker path still lands on the campsite', async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(150_000);
   const duo = await prepareDuo(browser, undefined);
   const { aria, ariaCapture, bramCapture, pageErrors } = duo;
   try {
-    await expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('campsite');
-    await expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('campsite');
+    await Promise.all([
+      expect.poll(() => ariaCapture.lastArenaId, { timeout: 15_000 }).toBe('campsite'),
+      expect.poll(() => bramCapture.lastArenaId, { timeout: 15_000 }).toBe('campsite'),
+    ]);
 
     // Same southbound hold that the chapel pews stop: free on the campsite.
     await expectFreeSouthOnCampsite(aria);

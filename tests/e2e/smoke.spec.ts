@@ -83,7 +83,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
   browser,
 }) => {
   // Cold container startup plus two browsers can approach the default 30 s.
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -150,7 +150,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
 
     // Read-only telemetry proves the light and magazine without timing a hold.
     await expect
-      .poll(async () => (await debugState(aria))?.lightRadiusPx ?? 0, { timeout: 5000 })
+      .poll(async () => (await debugState(aria))?.lightRadiusPx ?? 0, { timeout: 15_000 })
       .toBeGreaterThan(0);
     const state = await debugState(aria);
     expect(state).not.toBeNull();
@@ -167,7 +167,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
     // Movement proof: Bram's sampled view of Aria must move, not just pixels.
     await expect
       .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.name ?? '', {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBe('Aria');
     const ariaStart = playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NaN;
@@ -188,7 +188,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
       .toBeGreaterThanOrEqual(bramStart + 30);
     await expect
       .poll(async () => playerNamed(await debugPlayers(aria), 'Aria')?.x ?? MISSING, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBeGreaterThanOrEqual(ariaStart + 30);
 
@@ -220,7 +220,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
     for (const page of [aria, bram]) {
       await expect
         .poll(async () => (await debugEnemies(page)).some((enemy) => enemy.id === targetId), {
-          timeout: 5000,
+          timeout: 15_000,
         })
         .toBe(false);
     }

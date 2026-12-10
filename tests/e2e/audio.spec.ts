@@ -124,7 +124,10 @@ test('Lobby volume and mute persist across reloads, M is suppressed while typing
     await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
     await page.keyboard.press('m');
     await expect(page.locator('#hud-audio-mute')).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(async () => (await audioState(page))?.muted ?? false).toBe(true);
+    // U-2: explicit 15s rung (was the implicit config timeout) for telemetry polls.
+    await expect
+      .poll(async () => (await audioState(page))?.muted ?? false, { timeout: 15_000 })
+      .toBe(true);
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
@@ -136,7 +139,7 @@ test('Lobby volume and mute persist across reloads, M is suppressed while typing
 test('live match audio telemetry follows cues, dynamic mix, Night 10, restart and leave', async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   const pageErrors: string[] = [];
@@ -148,10 +151,14 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
     await createDevRoom(page, 'Aria', false, { invulnerable: true });
     await setLongClock(page);
 
-    await expect.poll(async () => (await audioState(page))?.unlocked ?? false).toBe(true);
-    await expect.poll(async () => (await audioState(page))?.musicState ?? '').toBe('night');
     await expect
-      .poll(async () => (await audioState(page))?.recentCues.length ?? 0)
+      .poll(async () => (await audioState(page))?.unlocked ?? false, { timeout: 15_000 })
+      .toBe(true);
+    await expect
+      .poll(async () => (await audioState(page))?.musicState ?? '', { timeout: 15_000 })
+      .toBe('night');
+    await expect
+      .poll(async () => (await audioState(page))?.recentCues.length ?? 0, { timeout: 15_000 })
       .toBeGreaterThan(0);
     const initial = await audioState(page);
     expect(initial).not.toBeNull();
@@ -160,12 +167,16 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
     }
     expect(initial.recentCues.length).toBeLessThanOrEqual(50);
     await expect
-      .poll(async () => hasCue(await audioState(page), 'progression.night_start'))
+      .poll(async () => hasCue(await audioState(page), 'progression.night_start'), {
+        timeout: 15_000,
+      })
       .toBe(true);
 
     await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
     await page.keyboard.press('Space');
-    await expect.poll(async () => hasCue(await audioState(page), 'combat.dash')).toBe(true);
+    await expect
+      .poll(async () => hasCue(await audioState(page), 'combat.dash'), { timeout: 15_000 })
+      .toBe(true);
 
     const baseline = await audioState(page);
     expect(baseline).not.toBeNull();
@@ -196,7 +207,9 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
       .poll(async () => (await audioState(page))?.musicState ?? '', { timeout: 15_000 })
       .toBe('dawn');
     await expect
-      .poll(async () => hasCue(await audioState(page), 'progression.dawn_jingle'))
+      .poll(async () => hasCue(await audioState(page), 'progression.dawn_jingle'), {
+        timeout: 15_000,
+      })
       .toBe(true);
 
     await devCommand(page, 'night 10');

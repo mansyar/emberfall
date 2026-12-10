@@ -188,7 +188,9 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
         boss.id,
       );
       expect(sent).toBe(true);
-      await expect.poll(() => hitResults.length > before, { timeout: 5000 }).toBe(true);
+      // B-3: the hit-verdict poll is a cross-client wait in the 5s failed
+      // class; it takes the unified 15s setup rung.
+      await expect.poll(() => hitResults.length > before, { timeout: 15_000 }).toBe(true);
       const result = hitResults[hitResults.length - 1];
       if (result === undefined) {
         throw new Error('no hit verdict for the client attack');
@@ -248,11 +250,27 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
     // wall-clock seconds of a one-timescale wind-up on a slow runner.
     await dev(aria, 'timescale 0.25');
     await dev(aria, 'pause off');
-    // A fixed pause point beats polling the dev console: each state read is a
-    // WebSocket round trip through a busy renderer, and on a slow runner the
-    // 3.3-second wall can expire between samples. At quarter speed 1.5 s of
-    // wall clock is 375 ms of sim, inside the 300 ms wind-up..3.3 s window.
-    await aria.waitForTimeout(1500);
+    // B-6: poll the sim clock instead of a fixed wall-clock pause point. The
+    // attack is already started (dev verb above, while paused), so the
+    // condition is sim-time progress since it started: at least the 300 ms
+    // wind-up floor, proven by simTimeMs - attackStartedAtMs. At quarter
+    // speed the 3.3 s window is ~13 s of wall clock, so a 250 ms sample
+    // interval cannot step over it on a slow runner, and tick starvation
+    // only stretches wall time, never the sim-time condition. 60s rung (B-5).
+    await expect
+      .poll(
+        async () => {
+          const boss = await bossState(aria);
+          return (
+            boss !== null &&
+            boss.attackKind === BOSS_ATTACK_KIND.wall &&
+            boss.shieldUp &&
+            boss.simTimeMs - boss.attackStartedAtMs >= 300
+          );
+        },
+        { timeout: 60_000, intervals: [250] },
+      )
+      .toBe(true);
     await dev(aria, 'pause on');
     await dev(aria, 'timescale 1');
 

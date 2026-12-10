@@ -11,6 +11,7 @@ interface DebugPlayer {
 
 interface DebugState {
   readonly night: number;
+  readonly remainingMs: number;
   readonly downed: boolean;
   readonly spectating: boolean;
   readonly camera: {
@@ -60,15 +61,19 @@ async function prepareDuo(
     const code = await createDevRoom(aria, 'Aria', false);
     await joinDevRoom(bram, 'Bram', code, false);
 
-    for (const page of [aria, bram]) {
-      await expect
-        .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
-        .toBe(true);
-      // Contact damage would down a spectator before the scripted wipe; the
-      // guard is the same E2E-only switch the other two-client specs use.
-      await page.evaluate(() => window.__emberfallDebug?.invulnerable());
-      await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 5000 });
-    }
+    // R-1: the two pages set up independently, so their debug-hook and roster
+    // waits run concurrently at the unified 15s setup rung (S-rows/R-A).
+    await Promise.all(
+      [aria, bram].map(async (page) => {
+        await expect
+          .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 15_000 })
+          .toBe(true);
+        // Contact damage would down a spectator before the scripted wipe; the
+        // guard is the same E2E-only switch the other two-client specs use.
+        await page.evaluate(() => window.__emberfallDebug?.invulnerable());
+        await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 15_000 });
+      }),
+    );
 
     return { aria, bram, contexts: [contextA, contextB], code };
   } catch (error) {
@@ -86,9 +91,13 @@ async function closeDuo(duo: Duo): Promise<void> {
 async function wipe(duo: Duo): Promise<void> {
   await duo.bram.evaluate(() => window.__emberfallDebug?.down());
   await duo.aria.evaluate(() => window.__emberfallDebug?.down());
-  for (const page of [duo.aria, duo.bram]) {
-    await expect(page.locator('#ended')).toBeVisible({ timeout: 15_000 });
-  }
+  // R-2: the 15s restart-class budget observed-failed in CI; the 60s rung is
+  // the one b20f6bc already applied in arenas (R-A). Both pages independently.
+  await Promise.all(
+    [duo.aria, duo.bram].map((page) =>
+      expect(page.locator('#ended')).toBeVisible({ timeout: 60_000 }),
+    ),
+  );
 }
 
 /**
@@ -97,15 +106,20 @@ async function wipe(duo: Duo): Promise<void> {
  * night and downed state come from the server snapshot behind the debug state.
  */
 async function expectFreshRun(duo: Duo): Promise<void> {
-  for (const page of [duo.aria, duo.bram]) {
-    await expect(page.locator('#ended')).toBeHidden({ timeout: 15_000 });
+  // R-3: the two pages' fresh-run chains are independent, so they run
+  // concurrently (Promise.all) instead of summing sequentially. The 15s
+  // restart-class budgets observed-failed in CI (the HP assertion failed at
+  // 60s in arenas), so every explicit poll here takes the 60s rung (R-A);
+  // the per-page chain stays sequential within a page.
+  const expectFreshRunOnPage = async (page: Page): Promise<void> => {
+    await expect(page.locator('#ended')).toBeHidden({ timeout: 60_000 });
     await expect(page.locator('#victory')).toBeHidden();
-    await expect(page.locator('#night-label')).toHaveText(/^Night 1$/, { timeout: 15_000 });
-    await expect(page.locator('#hp-label')).toHaveText('HP 100', { timeout: 15_000 });
+    await expect(page.locator('#night-label')).toHaveText(/^Night 1$/, { timeout: 60_000 });
+    await expect(page.locator('#hp-label')).toHaveText('HP 100', { timeout: 60_000 });
     await expect(page.locator('#room-code-display')).toHaveText(duo.code);
 
     await expect
-      .poll(async () => (await debugState(page))?.night ?? -1, { timeout: 15_000 })
+      .poll(async () => (await debugState(page))?.night ?? -1, { timeout: 60_000 })
       .toBe(1);
     await expect
       .poll(
@@ -113,7 +127,7 @@ async function expectFreshRun(duo: Duo): Promise<void> {
           const players = await debugPlayers(page);
           return players.length === 2 && players.every((player) => !player.downed);
         },
-        { timeout: 15_000 },
+        { timeout: 60_000 },
       )
       .toBe(true);
 
@@ -125,7 +139,8 @@ async function expectFreshRun(duo: Duo): Promise<void> {
     const canvas = await page.locator('.playfield-canvas').boundingBox();
     expect(canvas?.width ?? 0).toBeGreaterThan(0);
     expect(canvas?.height ?? 0).toBeGreaterThan(0);
-  }
+  };
+  await Promise.all([expectFreshRunOnPage(duo.aria), expectFreshRunOnPage(duo.bram)]);
 }
 
 /**
@@ -133,7 +148,7 @@ async function expectFreshRun(duo: Duo): Promise<void> {
  * the defeat card, and both land on night one at full HP in the same room.
  */
 test('a wipe restarts in place on both clients with the same room code', async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(360_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram, code } = duo;
@@ -166,7 +181,7 @@ test('a wipe restarts in place on both clients with the same room code', async (
 test('Back to lobby returns the caller to the lobby and shrinks the roster', async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(600_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram, code } = duo;
@@ -177,20 +192,29 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
     await expectFreshRun(duo);
 
     // A restart arms the 1,000 ms stale-report grace for every roster player so
-    // an in-flight down cannot re-down anyone. Let it pass, then wipe the fresh
-    // run for a real second defeat (tested server-side in restart-leave.test.ts).
-    await aria.waitForTimeout(1_300);
+    // an in-flight down cannot re-down anyone (FLAKE-1: the grace is sim time,
+    // so a fixed wall-clock sleep races tick starvation). Poll the sim clock
+    // instead: the night's remainingMs must drop a full grace window past the
+    // baseline read here, which proves at least 1,000 ms of sim time elapsed
+    // since the restart (R-6, 60s rung per table (c)).
+    const graceBaselineMs = (await debugState(aria))?.remainingMs;
+    expect(Number.isFinite(graceBaselineMs)).toBe(true);
+    await expect
+      .poll(async () => (await debugState(aria))?.remainingMs ?? Number.POSITIVE_INFINITY, {
+        timeout: 60_000,
+      })
+      .toBeLessThanOrEqual((graceBaselineMs ?? 0) - 1000);
     await wipe(duo);
 
     await aria.locator('#ended-lobby').click();
 
-    await expect(aria.locator('#lobby')).toBeVisible({ timeout: 15_000 });
-    await expect(aria.locator('#game')).toBeHidden({ timeout: 15_000 });
+    await expect(aria.locator('#lobby')).toBeVisible({ timeout: 60_000 });
+    await expect(aria.locator('#game')).toBeHidden({ timeout: 60_000 });
     await expect(aria.locator('#room-code')).toHaveValue('');
     await expect(aria.locator('#ended')).toBeHidden();
 
     // Bram keeps playing alone: the server broadcast the one-player roster.
-    await expect(bram.locator('.hud-roster-name')).toHaveCount(1, { timeout: 15_000 });
+    await expect(bram.locator('.hud-roster-name')).toHaveCount(1, { timeout: 60_000 });
     await expect(bram.locator('#room-code-display')).toHaveText(code);
     await expect(bram.locator('#ended')).toBeVisible();
 
@@ -208,7 +232,7 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
 test('the camera reports follow by default and the fixed fallback on demand', async ({
   browser,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors, {
     aria: '/?dev=1&camera=fixed',
@@ -216,19 +240,22 @@ test('the camera reports follow by default and the fixed fallback on demand', as
   });
 
   try {
-    await expect
-      .poll(async () => (await debugState(duo.aria))?.camera.mode ?? '', { timeout: 5000 })
-      .toBe('fixed');
-    await expect
-      .poll(async () => (await debugState(duo.aria))?.camera.zoom ?? 0, { timeout: 5000 })
-      .toBe(1);
-
-    await expect
-      .poll(async () => (await debugState(duo.bram))?.camera.mode ?? '', { timeout: 5000 })
-      .toBe('follow');
-    await expect
-      .poll(async () => (await debugState(duo.bram))?.camera.zoom ?? 0, { timeout: 5000 })
-      .toBe(1.75);
+    // R-9: the two clients' camera polls are independent and take the 15s
+    // failed-class rung; mode and zoom on one page run concurrently too.
+    await Promise.all([
+      expect
+        .poll(async () => (await debugState(duo.aria))?.camera.mode ?? '', { timeout: 15_000 })
+        .toBe('fixed'),
+      expect
+        .poll(async () => (await debugState(duo.aria))?.camera.zoom ?? 0, { timeout: 15_000 })
+        .toBe(1),
+      expect
+        .poll(async () => (await debugState(duo.bram))?.camera.mode ?? '', { timeout: 15_000 })
+        .toBe('follow'),
+      expect
+        .poll(async () => (await debugState(duo.bram))?.camera.zoom ?? 0, { timeout: 15_000 })
+        .toBe(1.75),
+    ]);
 
     expect(pageErrors).toEqual([]);
   } finally {

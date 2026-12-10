@@ -22,6 +22,11 @@ async function debugPlayers(page: Page): Promise<DebugPlayer[]> {
   return page.evaluate(() => window.__emberfallDebug?.players() ?? []);
 }
 
+/** Sim-clock milliseconds left in the night (V-7 grace waits poll this). */
+async function remainingMs(page: Page): Promise<number> {
+  return page.evaluate(() => window.__emberfallDebug?.getDebugState().remainingMs ?? Number.NaN);
+}
+
 function playerNamed(players: readonly DebugPlayer[], name: string): DebugPlayer | undefined {
   return players.find((player) => player.name === name);
 }
@@ -58,9 +63,13 @@ async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> 
     await setLongClock(aria);
     await setPaused(aria, false);
 
-    for (const page of [aria, bram]) {
-      await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 5000 });
-    }
+    // V-1: roster convergence is a cross-client setup wait at the unified
+    // 15s rung, and the two pages wait concurrently.
+    await Promise.all(
+      [aria, bram].map((page) =>
+        expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 15_000 }),
+      ),
+    );
 
     return { aria, bram, contexts: [contextA, contextB] };
   } catch (error) {
@@ -82,7 +91,7 @@ async function closeDuo(duo: Duo): Promise<void> {
 test('a downed player is revived by an ally and the summary counts the revive', async ({
   browser,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
@@ -102,7 +111,7 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     );
     expect(moved?.ok, moved?.error ?? 'the teleport dev verb was rejected').toBe(true);
     await expect
-      .poll(() => distanceBetween(bram, 'Aria', 'Bram'), { timeout: 5000 })
+      .poll(() => distanceBetween(bram, 'Aria', 'Bram'), { timeout: 15_000 })
       .toBeLessThanOrEqual(20);
 
     // Down proof: the overlay appears and the server clock drains. Read the
@@ -121,7 +130,7 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     await expect.poll(readBleedout, { timeout: 10_000 }).toBeLessThan(before);
     await expect
       .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? false, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBe(true);
 
@@ -177,12 +186,12 @@ test('a downed player is revived by an ally and the summary counts the revive', 
       .toBe(true);
     await expect
       .poll(async () => playerNamed(await debugPlayers(aria), 'Aria')?.downed ?? true, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBe(false);
     await expect
       .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? true, {
-        timeout: 5000,
+        timeout: 15_000,
       })
       .toBe(false);
 
@@ -200,22 +209,32 @@ test('a downed player is revived by an ally and the summary counts the revive', 
           const x = playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NEGATIVE_INFINITY;
           return key === 'd' ? x - startX : startX - x;
         },
-        { timeout: 5000 },
+        { timeout: 15_000 },
       )
       .toBeGreaterThanOrEqual(10);
 
-    // The server ignores a down report that races the revive grace window, so
-    // let it clear before the wipe.
-    await aria.waitForTimeout(1_200);
+    // The server ignores a down report that races the revive grace window
+    // (1,000 ms of sim time), so let it clear before the wipe. V-7: poll the
+    // sim clock (night remainingMs) instead of a fixed 1200 ms wall sleep,
+    // which races tick starvation (FLAKE-1 pattern); 15s rung per table (c).
+    const graceBaselineMs = await remainingMs(aria);
+    expect(Number.isFinite(graceBaselineMs)).toBe(true);
+    await expect
+      .poll(() => remainingMs(aria), { timeout: 15_000 })
+      .toBeLessThanOrEqual(graceBaselineMs - 1200);
 
     // Summary proof: every roster player down ends the run; only the reviver
     // is credited. Down the reviver first so the downed player can still report.
     await bram.evaluate(() => window.__emberfallDebug?.down());
     await aria.evaluate(() => window.__emberfallDebug?.down());
-    await expect(bram.locator('#ended')).toBeVisible({ timeout: 5000 });
-    await expect(aria.locator('#ended')).toBeVisible({ timeout: 5000 });
-    await expect(bram.locator('#ended-summary')).toContainText('Revives 1', { timeout: 5000 });
-    await expect(aria.locator('#ended-summary')).toContainText('Revives 0', { timeout: 5000 });
+    // V-8: both clients' ended/summary waits observed-failed at 5s; they are
+    // independent pages, so run them concurrently at the 15s rung.
+    await Promise.all([
+      expect(bram.locator('#ended')).toBeVisible({ timeout: 15_000 }),
+      expect(aria.locator('#ended')).toBeVisible({ timeout: 15_000 }),
+      expect(bram.locator('#ended-summary')).toContainText('Revives 1', { timeout: 15_000 }),
+      expect(aria.locator('#ended-summary')).toContainText('Revives 0', { timeout: 15_000 }),
+    ]);
 
     expect(pageErrors).toEqual([]);
   } finally {

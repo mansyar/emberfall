@@ -43,7 +43,9 @@ function artPaths(urls: readonly string[]): string[] {
 
 /** The playfield and the HUD labels every joined client must show. */
 async function expectPlayfieldAndHud(page: Page): Promise<void> {
-  await expect(page.locator('.playfield-canvas')).toBeVisible();
+  // U-6: the critical canvas wait takes the explicit 20s rung (S-1 class);
+  // the HUD label assertions below keep the implicit timeout (Phase 3, P-2).
+  await expect(page.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#enemy-count')).toHaveText(/^Enemies \d+$/);
   await expect(page.locator('#fire-label')).toHaveText(/^Fire \d+\/100$/);
 }
@@ -51,7 +53,7 @@ async function expectPlayfieldAndHud(page: Page): Promise<void> {
 test('art on: two clients load the manifest, actor and world textures, and the HUD', async ({
   browser,
 }) => {
-  test.setTimeout(45_000);
+  test.setTimeout(90_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -77,8 +79,10 @@ test('art on: two clients load the manifest, actor and world textures, and the H
 
     await expect(aria.locator('#room-code-display')).toHaveText(code);
     await expect(bram.locator('#room-code-display')).toHaveText(code);
-    await expect(aria.locator('.hud-roster-name')).toHaveCount(2);
-    await expect(bram.locator('.hud-roster-name')).toHaveCount(2);
+    await Promise.all([
+      expect(aria.locator('.hud-roster-name')).toHaveCount(2, { timeout: 20_000 }),
+      expect(bram.locator('.hud-roster-name')).toHaveCount(2, { timeout: 20_000 }),
+    ]);
 
     const font = await aria.evaluate(() => ({
       loaded: document.fonts.check('12px Kenpixel'),
@@ -108,7 +112,7 @@ test('art on: two clients load the manifest, actor and world textures, and the H
 test('art off: two clients request no playfield art and still render the HUD', async ({
   browser,
 }) => {
-  test.setTimeout(45_000);
+  test.setTimeout(90_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();

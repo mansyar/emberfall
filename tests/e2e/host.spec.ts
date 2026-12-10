@@ -44,8 +44,11 @@ async function preparePair(aria: Client, bram: Client): Promise<string> {
   await joinDevRoom(bram.page, 'Bram', code, false, { invulnerable: true });
   await setLongClock(aria.page);
   await setPaused(aria.page, false);
-  await expect(aria.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 15_000 });
-  await expect(bram.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 15_000 });
+  // H-2: the two clients' roster convergence waits are independent.
+  await Promise.all([
+    expect(aria.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 60_000 }),
+    expect(bram.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 60_000 }),
+  ]);
   return code;
 }
 
@@ -62,7 +65,9 @@ async function expectRosterNames(page: Page, names: readonly string[]): Promise<
  */
 async function expectHostBadge(page: Page, hostName: string, otherName?: string): Promise<void> {
   const badge = page.locator('.hud-roster-host');
-  await expect(badge).toHaveCount(1, { timeout: 15_000 });
+  // H-2: badge appearance is a cross-client wait; the 15s restart-class rung
+  // observed-failed in CI, so it takes the 60s rung (R-A).
+  await expect(badge).toHaveCount(1, { timeout: 60_000 });
   await expect(badge).toHaveText('[Host]');
   const hostItemBadge = page
     .locator('.hud-roster-item', { hasText: hostName })
@@ -81,11 +86,12 @@ async function leaveRoom(page: Page): Promise<void> {
   await page.evaluate(() => window.__emberfallDebug?.leaveRoom());
 }
 
-test.setTimeout(180_000);
-
+// H-1: per-test caps (recomputed by R-B in phase-2.md) replace the single
+// file-level 180s cap that both tests shared.
 test('host leaves: survivor sees the badge move and a toast naming the new host', async ({
   browser,
 }) => {
+  test.setTimeout(240_000);
   const pageErrors: string[] = [];
   const aria = await openClient(browser, pageErrors);
   const bram = await openClient(browser, pageErrors);
@@ -104,16 +110,16 @@ test('host leaves: survivor sees the badge move and a toast naming the new host'
     // Toast first: its 2500 ms TTL is already running when the promotion
     // snapshot lands, so poll for the exact text before slower roster checks.
     await expect(bram.page.locator('#hud-toast')).toHaveText('Bram is now the host', {
-      timeout: 15_000,
+      timeout: 60_000,
     });
 
     // Bram's roster shrinks to just Bram, now carrying the only badge.
-    await expect(bram.page.locator('.hud-roster-item')).toHaveCount(1, { timeout: 15_000 });
+    await expect(bram.page.locator('.hud-roster-item')).toHaveCount(1, { timeout: 60_000 });
     await expectRosterNames(bram.page, ['Bram']);
     await expectHostBadge(bram.page, 'Bram');
 
     // The leaver is back at the lobby.
-    await expect(aria.page.locator('#lobby')).toBeVisible({ timeout: 15_000 });
+    await expect(aria.page.locator('#lobby')).toBeVisible({ timeout: 60_000 });
   } finally {
     await Promise.all([aria.context.close(), bram.context.close()]);
   }
@@ -121,6 +127,7 @@ test('host leaves: survivor sees the badge move and a toast naming the new host'
 });
 
 test('late joiner sees the promoted host and never toasts', async ({ browser }) => {
+  test.setTimeout(360_000);
   const pageErrors: string[] = [];
   const aria = await openClient(browser, pageErrors);
   const bram = await openClient(browser, pageErrors);
@@ -145,18 +152,18 @@ test('late joiner sees the promoted host and never toasts', async ({ browser }) 
     // Aria (creator/host) leaves; Bram is promoted before Cid joins.
     await expectHostBadge(bram.page, 'Aria', 'Bram');
     await leaveRoom(aria.page);
-    await expect(bram.page.locator('.hud-roster-item')).toHaveCount(1, { timeout: 15_000 });
+    await expect(bram.page.locator('.hud-roster-item')).toHaveCount(1, { timeout: 60_000 });
     await expectHostBadge(bram.page, 'Bram');
 
     // Cid joins late, after the promotion has already settled.
     await joinDevRoom(cid.page, 'Cid', code, false, { invulnerable: true });
 
-    await expect(cid.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 15_000 });
+    await expect(cid.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 60_000 });
     await expectRosterNames(cid.page, ['Bram', 'Cid']);
     await expectHostBadge(cid.page, 'Bram', 'Cid');
 
     // Bram's HUD converges on the same two-player roster.
-    await expect(bram.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 15_000 });
+    await expect(bram.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 60_000 });
     await expectRosterNames(bram.page, ['Bram', 'Cid']);
     await expectHostBadge(bram.page, 'Bram', 'Cid');
 

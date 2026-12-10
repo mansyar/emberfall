@@ -16,7 +16,7 @@ interface DevStateData {
 test('two clients see a forced night, a forced spawn, and dawn from the dev console', async ({
   browser,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -43,7 +43,8 @@ test('two clients see a forced night, a forced spawn, and dawn from the dev cons
   // interfere with the dawn overlay assertions.
   for (const page of [aria, bram]) {
     await expect
-      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 5000 })
+      // U-8: debug-hook readiness is a cross-client setup wait; 15s rung.
+      .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 15_000 })
       .toBe(true);
     await page.evaluate(() => window.__emberfallDebug?.invulnerable());
   }
