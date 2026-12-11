@@ -85,6 +85,19 @@ Protocol (RM-32 precedent):
 
 Run 1 green (all four CI jobs passed: docker, unit, static; deploy skipped as PR-only). Consecutive count: 1/3. Run 2 is triggered by the evidence-only commit recording this row.
 
+| Attempt | Run ID | Head SHA tested | Docker job | Conclusion | Duration | Run URL |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 (attempt 1) | 48700003199 | `04f9765b82d3b7243835341c8c140e574de67a8e` | 149696905368 (`docker`) | **failure** | 67m41s (02:40:44Z–03:48:25Z) | https://github.com/mansyar/emberfall/actions/runs/48700003199 |
+| 2 (attempt 2, single restart per P4.T1.2) | 48700003199 | `04f9765b82d3b7243835341c8c140e574de67a8e` | 149726780161 (`docker`) | **success** | 24m47s (03:51:05Z–04:15:52Z) | https://github.com/mansyar/emberfall/actions/runs/48700003199 |
+
+Failure record (run 2, attempt 1) — preserved per protocol; the run's code is docs-only vs green run 1 (`e1a87bc`), and the same restart handshake passed in `restart.spec.ts` within the same run:
+
+- `arenas.spec.ts` chapel: restart re-arm handshake failed — `#ended` never hid within 60s after the `#ended-restart` click; server dev state readback showed `ended:true, paused:true, phase:3`, both players `downed:true, hp:0` (restart never landed server-side in either attempt). Pond test hit the 410s test timeout in `expectBlockedByPondPine`; campsite picker test failed `expect(end.y).toBeGreaterThan(540)` (southward move short).
+- `boss.spec.ts`: shield test `blocked.accepted` was `true` (expected `false`), and the retry hit `invalid_phase: The Warden cannot start that attack now` in the dev-console log.
+- `revive.spec.ts`: `#downed` never hid within 15s at the revive-burst assert (both attempts).
+
+Diagnosis: load-shaped, not a code delta. The `docker` job's `test:e2e:smoke` step took ~67m vs run 1's ~22m end-to-end, with timeout-shaped failures across three files and no deterministic reproduction locally (full suite green locally repeatedly). No timeout inflation was applied (forbidden in lieu of conversion). Per P4.T1.2 the failed job was restarted once (`gh run rerun --failed`, attempt 2, same head `04f9765`): **success**, 24m47s. Consecutive count: 2/3 (run 1 + run 2 attempt 2). Run 3 is triggered by the evidence-only commit recording these rows; its outcome is recorded the same way.
+
 ## Evidence paths
 
 - This report: `conductor/tracks/20261211-e2e-probe-clock-control/verification/phase-4.md`
