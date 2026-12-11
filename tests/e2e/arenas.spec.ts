@@ -244,8 +244,8 @@ async function expectBlockedByPondPine(page: Page): Promise<void> {
   let end = await selfPosition(page);
   // Burst composition (row #2): each steering round runs unpaused inside
   // `runLiveBurst` — clock/fire pinned while confirmed paused, timescale
-  // set while paused (0.5 halves sim-time burn during the wall-clock holds;
-  // client movement itself is frame-driven and unaffected) — and the burst
+  // set while paused (timescale 1 during the wall-clock holds; client
+  // movement itself is frame-driven and unaffected) — and the burst
   // re-pauses after every round, so re-steer setup costs no sim/fire time.
   // The holds themselves always run on a running room, so the movement
   // proof (real steering into the pine band) is unchanged.
@@ -289,9 +289,9 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     // Burst composition (row #1): each client's hold runs unpaused inside
     // `runLiveBurst` controlled from Aria's page (the room pause is global,
     // so Bram's keyboard segment is released by the same burst) — clock/fire
-    // pinned while confirmed paused, timescale set while paused (0.5 halves
-    // sim-time burn during the wall holds; client movement is frame-driven
-    // and unaffected), re-paused confirmed after each hold. The holds
+    // pinned while confirmed paused, timescale set while paused (timescale
+    // 1 during the wall holds; client movement is frame-driven and
+    // unaffected), re-paused confirmed after each hold. The holds
     // themselves always run on a running room, so the collision proof is
     // unchanged; stretched test-side waits between segments cost no sim time.
     await runLiveBurst(aria, () => expectBlockedByChapelPews(aria), {

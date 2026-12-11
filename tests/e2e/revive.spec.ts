@@ -334,7 +334,10 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     // the credit proof is lost. When the run is already ended, assert the
     // summaries directly: same surfaces, same expected values, no restart.
     const summaryClock = await nightClock(aria);
-    const alreadyEnded = Number.isFinite(summaryClock.phase) && summaryClock.phase !== 0;
+    // Only victory (2) / defeat (3) mean the run ended; dawn (1) must still
+    // take the wipe burst below.
+    const alreadyEnded =
+      Number.isFinite(summaryClock.phase) && (summaryClock.phase === 2 || summaryClock.phase === 3);
     const expectSummaries = async (): Promise<void> => {
       // V-8: both clients' ended/summary waits observed-failed at 5s; they are
       // independent pages, so run them concurrently. Each wait keeps its

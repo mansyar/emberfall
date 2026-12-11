@@ -41,6 +41,7 @@ import {
   runDevCommand,
   runLiveBurst,
   setTimeScaleWhilePaused,
+  stokeFireFull,
 } from './dev-fixtures';
 
 interface BossDevState {
@@ -465,7 +466,7 @@ test('two clients see the night-seven Gaunt phase two and victory', async ({ bro
         await expect
           .poll(
             async () => {
-              await dev(aria, 'set fire - hp 100');
+              await stokeFireFull(aria);
               return aria.evaluate(
                 (enemyId) => window.__emberfallDebug?.attackEnemy?.(enemyId) ?? false,
                 bossId as number,

@@ -26,6 +26,16 @@ No code was changed in this phase (evidence only). No docker smoke was run local
 - `phase_guard.py --track 20261211-e2e-probe-clock-control --phase 4 --reported-commits 47f70aa` → `ok:true`, evidence-only diff (only `verification/phase-4.md`), `can_squash:true`, no blockers.
 - Primary `bun run verify` at `47f70aa` → exit 0: typecheck clean (286 files), lint clean, format clean (313 files), unit 1611/1611 (104 files), client build + server bundle green. The full local `bun run test:e2e` 28/28 (14.7m) was run by the phase subagent at phase-base head `e77cec1`; the only change since is this evidence-only commit, so the suite result carries to the phase checkpoint.
 
+## Conductor review (independent reviewer subagent, 2026-12-11)
+
+- Verdict: **PASS WITH FINDINGS — no blocking/major (Critical/High) findings.** Guardrail audit clean: code diff confined to 11 `tests/e2e/**` files, only pre-existing dev verbs used, no skip/only/quarantine, no timeout inflation, pause confirmed via server dev state, keyboard segments only inside unpaused bursts, LIVE probes (`smoke` Esc, boss 20 Hz, `reconnect`) untouched, assertions preserved (bleedout threshold strengthened). The Phase-3 revive already-ended deviation was assessed as correctness-preserving (same surfaces/values/budgets in both branches).
+- Four Low findings, all fixed by the primary in the review-fix commit on top of `b6b7324` (before PR creation, so the AC-4 docker proof covers the fixed code):
+  - F1 `boss.spec.ts`: Gaunt kill loop fire re-pin now uses shared `stokeFireFull` instead of the per-spec `dev()` shim.
+  - F2 `arenas.spec.ts`: stale "0.5 halves sim-time burn" comments corrected to timescale 1 (matching the burst options).
+  - F3 `revive.spec.ts`: already-ended routing now matches only victory (2) / defeat (3), not dawn (1).
+  - F4 `verification/phase-2.md` row #7: corrected to pause-confirmed-after-canvas (pause-at-create is impossible for the preset flow).
+- Pre-PR gates (primary): `bun run test:integration` 187/187 passed; `bun run test:coverage` passed the 80% gate (88.48% statements overall; no new `shared/`/`server/` code in this track).
+
 ## Acceptance criteria
 
 | ID | Criterion | Evidence | Status |
