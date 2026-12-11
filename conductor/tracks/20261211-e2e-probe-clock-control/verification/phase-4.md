@@ -79,7 +79,11 @@ Protocol (RM-32 precedent):
 - On a docker-job failure, restart the consecutive count **once**; a second failure stops the proof as **blocked**. No reruns beyond the single restart, no code changes between proof runs (evidence-only commits between runs are allowed).
 - The final evidence commit that closes the proof ends with `[skip ci]` so it triggers no extra run (RM-32 precedent).
 
-_The primary replaces this placeholder with the filled per-run table (Attempt | Run ID | Head SHA tested | Docker job | Conclusion | Duration | Run URL), the failure record if any, and the AC-4 verdict._
+| Attempt | Run ID | Head SHA tested | Docker job | Conclusion | Duration | Run URL |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 48696908941 | `e1a87bcee94d547cc000a6e3f0746b298aaced4f` | 149686335250 (`docker`) | **success** | 22m36s (02:17:11Z–02:39:47Z) | https://github.com/mansyar/emberfall/actions/runs/48696908941 |
+
+Run 1 green (all four CI jobs passed: docker, unit, static; deploy skipped as PR-only). Consecutive count: 1/3. Run 2 is triggered by the evidence-only commit recording this row.
 
 ## Evidence paths
 
