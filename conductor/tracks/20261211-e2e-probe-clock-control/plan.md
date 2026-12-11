@@ -60,13 +60,16 @@
 - **Touches:** `tests/e2e/**`
 - **Verification:** `bun run smoke:container` succeeds locally; repeated local
   runs recorded in `verification/phase-3.md`
-- **Status:** pending
+- **Status:** verified
+**Result:** verified
+**Checkpoint:** c9c2bfc
+**Evidence:** conductor/tracks/20261211-e2e-probe-clock-control/verification/phase-3.md
 
-- [ ] **P3.T1: Move lifetime assertions under stepped clocks** — covers: FR-3
-  - [ ] **P3.T1.1: Fire-fuel and night-progression assertions with deterministic step budgets**
-  - [ ] **P3.T1.2: Run-ended surface assertions without racing real clocks**
-- [ ] **P3.T2: Prove local determinism of controlled-time specs** — covers: FR-3, FR-6
-  - [ ] **P3.T2.1: Repeated local runs green; record counts/timings as evidence**
+- [x] **P3.T1: Move lifetime assertions under stepped clocks** — covers: FR-3
+  - [x] **P3.T1.1: Fire-fuel and night-progression assertions with deterministic step budgets**
+  - [x] **P3.T1.2: Run-ended surface assertions without racing real clocks**
+- [x] **P3.T2: Prove local determinism of controlled-time specs** — covers: FR-3, FR-6
+  - [x] **P3.T2.1: Repeated local runs green; record counts/timings as evidence**
 
 ## Phase 4: Reliability Proof
 
