@@ -38,15 +38,18 @@
 - **Covers:** FR-2, FR-4, FR-6, AC-2, AC-5
 - **Touches:** `tests/e2e/**`
 - **Verification:** `bun run test:e2e` green locally; `bun run test:e2e:smoke` green
-- **Status:** pending
+- **Status:** verified
+**Result:** verified
+**Checkpoint:** c4c634c
+**Evidence:** conductor/tracks/20261211-e2e-probe-clock-control/verification/phase-2.md
 
-- [ ] **P2.T1: Add shared pause/step/run-live harness helpers** — covers: FR-4
-  - [ ] **P2.T1.1: Pause-confirm (debug-state poll), stepped-clock, and unpause primitives**
-  - [ ] **P2.T1.2: Re-arm-while-paused ordering for restart sequences (RM-32 kill-window lesson)**
-- [ ] **P2.T2: Convert arenas probe sequences (movement, stall, restart)** — covers: FR-2
-  - [ ] **P2.T2.1: Hold pause across live movement/pew probes; confirm before driving**
-- [ ] **P2.T3: Convert stoke/smoke and remaining classified probes** — covers: FR-2, FR-6
-  - [ ] **P2.T3.1: Apply helpers; record every live→paused conversion with rationale**
+- [x] **P2.T1: Add shared pause/step/run-live harness helpers** — covers: FR-4
+  - [x] **P2.T1.1: Pause-confirm (debug-state poll), stepped-clock, and unpause primitives**
+  - [x] **P2.T1.2: Re-arm-while-paused ordering for restart sequences (RM-32 kill-window lesson)**
+- [x] **P2.T2: Convert arenas probe sequences (movement, stall, restart)** — covers: FR-2
+  - [x] **P2.T2.1: Hold pause across live movement/pew probes; confirm before driving**
+- [x] **P2.T3: Convert stoke/smoke and remaining classified probes** — covers: FR-2, FR-6
+  - [x] **P2.T3.1: Apply helpers; record every live→paused conversion with rationale**
 
 ## Phase 3: Controlled-Time Lifetime Specs
 
