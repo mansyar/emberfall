@@ -7,7 +7,8 @@ import {
   joinDevRoom,
   pinClockWhilePaused,
   rearmAfterRestartWhilePaused,
-  runLiveBurst,
+  runSteppedBurst,
+  steppedTimeoutMs,
 } from './dev-fixtures';
 
 interface DebugPlayer {
@@ -100,11 +101,16 @@ async function closeDuo(duo: Duo): Promise<void> {
 
 /** Downs both avatars; the last report ends the run and shows the defeat card. */
 async function wipe(duo: Duo): Promise<void> {
-  // The downs run inside a controlled burst at timescale 1 (clock/fire pinned
-  // while paused first), so the run ends by scripted reports rather than by
-  // whatever the wall clock happens to do. The burst stays running at the
-  // ended state; the post-restart re-arm owns the pause from there.
-  await runLiveBurst(
+  // Stepped clock (Phase 3): the downs run inside a timescale-4 stepped burst
+  // (clock/fire pinned while paused first), so the run ends by scripted
+  // reports under a derived sim budget rather than by live waiting. Sim
+  // budget: defeat is evaluated per sim tick (`evaluateEnd`/`checkDefeat`),
+  // so 1,000 ms sim (20 ticks; 250 ms wall at timescale 4, plus
+  // confirm/delivery allowances via `steppedTimeoutMs`) covers the dev-verb
+  // downs, the server defeat check, and the ended snapshot reaching both
+  // clients. The burst stays running at the ended state; the post-restart
+  // re-arm owns the pause from there.
+  await runSteppedBurst(
     duo.aria,
     async () => {
       // Client `down()` only flips local health; with server invulnerability
@@ -118,7 +124,7 @@ async function wipe(duo: Duo): Promise<void> {
       // through the teammate's view, whose roster entry is the server copy):
       // a single down claim can be dropped on a contended runner, which
       // otherwise leaves one client locally downed while the run never ends.
-      const deadline = Date.now() + 60_000;
+      const deadline = Date.now() + steppedTimeoutMs(1_000, 4);
       for (;;) {
         const bramView = await debugPlayers(duo.bram);
         const ariaView = await debugPlayers(duo.aria);
@@ -136,15 +142,18 @@ async function wipe(duo: Duo): Promise<void> {
         }
         await duo.aria.waitForTimeout(500);
       }
-      // R-2: the 15s restart-class budget observed-failed in CI; the 60s rung is
-      // the one b20f6bc already applied in arenas (R-A). Both pages independently.
+      // Both pages independently (R-2 concurrency shape kept). The wait takes
+      // the stepped budget above (1,000 ms sim at timescale 4 plus
+      // confirm/delivery allowances) instead of the former flat 60 s rung:
+      // the ended surface is a per-tick server transition, not a wall-clock
+      // lifetime.
       await Promise.all(
         [duo.aria, duo.bram].map((page) =>
-          expect(page.locator('#ended')).toBeVisible({ timeout: 60_000 }),
+          expect(page.locator('#ended')).toBeVisible({ timeout: steppedTimeoutMs(1_000, 4) }),
         ),
       );
     },
-    { timeScale: 1, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
+    { simMs: 1_000, timeScale: 4, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
   );
 }
 
@@ -262,7 +271,7 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
     // so a fixed wall-clock sleep races tick starvation). Poll the sim clock
     // instead: the night's remainingMs must drop a full grace window past the
     // baseline read here, which proves at least 1,000 ms of sim time elapsed
-    // since the restart (R-6, 60s rung per table (c)).
+    // since the restart (R-6; stepped budget below, Phase 3).
     // Phase is read with remainingMs (identical treatment to revive V-7):
     // the server zeroes remainingMs outside night/dawn, so a drop-only
     // condition is unsatisfiable once the run has ended. Latent here (this
@@ -273,11 +282,16 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
     const graceBaselinePhase = baselineState?.phase;
     if (graceBaselinePhase === 0) {
       expect(Number.isFinite(graceBaselineMs)).toBe(true);
-      // The drop is proven inside a controlled burst at timescale 1 (no
-      // re-pin, so the baseline above stays the reference): the helper sets
-      // the timescale while paused, unpauses confirmed, and re-pauses after
-      // the poll, so the grace window is sim time by construction here too.
-      await runLiveBurst(
+      // Stepped burst (Phase 3, no re-pin, so the baseline above stays the
+      // reference): the helper sets the timescale while paused, unpauses
+      // confirmed, and re-pauses after the poll, so the grace window is sim
+      // time by construction here too. Sim budget: the 1,000 ms remainingMs
+      // drop needs >=1,000 ms sim (remainingMs decrements 1:1 with sim
+      // ticks), so the stepped budget is 2,000 ms sim (2x margin) = 500 ms
+      // wall at timescale 4, plus confirm/delivery allowances via
+      // `steppedTimeoutMs` — replacing the former flat 60 s rung, which was
+      // a wall-clock stretch, not a sim derivation.
+      await runSteppedBurst(
         aria,
         async () => {
           await expect
@@ -299,11 +313,11 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
                   `targetMs=${(graceBaselineMs ?? 0) - 1000}`
                 );
               },
-              { timeout: 60_000 },
+              { timeout: steppedTimeoutMs(2_000, 4) },
             )
             .toBe(true);
         },
-        { timeScale: 1 },
+        { simMs: 2_000, timeScale: 4 },
       );
     }
     await wipe(duo);

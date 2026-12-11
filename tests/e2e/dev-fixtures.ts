@@ -367,6 +367,72 @@ export async function runLiveBurst<T>(
   }
 }
 
+/**
+ * Wall-clock allowance for ONE confirmed burst transition (pause-confirm,
+ * timescale-while-paused confirm, or unpause-confirm). The helper confirm
+ * rungs are 15 s, but local confirms land well inside 1 s; 5 s per transition
+ * is the stepped-budget allowance recorded in the Phase 3 evidence, not a
+ * measured-to-pass stretch.
+ */
+export const STEPPED_TRANSITION_ALLOWANCE_MS = 5_000;
+
+/**
+ * Wall-clock allowance for one snapshot/DOM delivery after the sim condition
+ * lands (server tick -> binary snapshot -> client paint/DOM assert).
+ */
+export const STEPPED_DELIVERY_ALLOWANCE_MS = 5_000;
+
+/**
+ * Wall-clock timeout for a stepped-clock poll, derived from sim math:
+ * `ceil(simMs / timeScale)` is the wall time the sim needs to advance `simMs`
+ * at the burst timescale, plus three confirmed transitions (pause, unpause,
+ * re-pause) and one snapshot/DOM delivery allowance. Callers pass the sim
+ * budget they actually rely on (see `runSteppedBurst`), so every stepped poll
+ * timeout in the lifetime specs is this formula — never a copied wall stretch.
+ */
+export function steppedTimeoutMs(simMs: number, timeScale: number): number {
+  if (!Number.isFinite(simMs) || simMs <= 0) {
+    throw new Error(`steppedTimeoutMs: simMs must be positive, got ${simMs}`);
+  }
+  if (!Number.isFinite(timeScale) || timeScale < 0.25 || timeScale > 4) {
+    throw new Error(`steppedTimeoutMs: timeScale must be in [0.25, 4], got ${timeScale}`);
+  }
+  const simWallMs = Math.ceil(simMs / timeScale);
+  return simWallMs + 3 * STEPPED_TRANSITION_ALLOWANCE_MS + STEPPED_DELIVERY_ALLOWANCE_MS;
+}
+
+export interface SteppedBurstOptions extends LiveBurstOptions {
+  /**
+   * Sim milliseconds the burst is budgeted to advance (`simMs / timeScale`
+   * wall ms to reach the condition, before confirm/delivery allowances).
+   * The caller polls with `steppedTimeoutMs(simMs, timeScale)`.
+   */
+  readonly simMs: number;
+  /** Explicit burst timescale in the server's [0.25, 4] range. */
+  readonly timeScale: number;
+}
+
+/**
+ * Phase 3 stepped burst for LIFETIME assertions (bleedout/grace drains,
+ * wipe -> run-ended): composition-identical to `runLiveBurst` (pin while
+ * confirmed paused when clock/fire are given, timescale while paused,
+ * confirmed unpause, confirmed re-pause unless `leaveRunning`), but the
+ * timescale and sim budget are REQUIRED so the poll timeout at the call site
+ * is derived by `steppedTimeoutMs(simMs, timeScale)` instead of wall-clock
+ * waiting at timescale 1. No new server verb: the advance is ordinary sim
+ * ticks at the burst timescale, so sim-clock proxies (remainingMs drop,
+ * bleedoutMs drop, defeat tick) keep their meaning.
+ */
+export async function runSteppedBurst<T>(
+  controlPage: Page,
+  action: () => Promise<T>,
+  options: SteppedBurstOptions,
+): Promise<T> {
+  // Validate the budget derivation up front (throws on out-of-range input).
+  steppedTimeoutMs(options.simMs, options.timeScale);
+  return runLiveBurst(controlPage, action, { ...options, timeScale: options.timeScale });
+}
+
 export interface RestartRearmOptions {
   readonly controlPage: Page;
   readonly pages: readonly Page[];

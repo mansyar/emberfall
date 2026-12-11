@@ -9,6 +9,8 @@ import {
   pinClockWhilePaused,
   rearmAfterRestartWhilePaused,
   runLiveBurst,
+  runSteppedBurst,
+  steppedTimeoutMs,
 } from './dev-fixtures';
 
 /**
@@ -304,9 +306,15 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     });
 
     // Wipe both clients; only the creator clicks the real restart (FR-10).
-    // The defeat transition needs ticks, so it runs as a burst at timescale 1
-    // and is left running (ended) for the restart click below.
-    await runLiveBurst(
+    // Stepped clock (Phase 3): the defeat transition needs ticks, so it runs
+    // as a timescale-4 stepped burst and is left running (ended) for the
+    // restart click below. Sim budget: defeat is evaluated per sim tick
+    // (`evaluateEnd`/`checkDefeat`), so 1,000 ms sim (20 ticks; 250 ms wall
+    // at timescale 4, plus confirm/delivery allowances via
+    // `steppedTimeoutMs`) covers the dev-verb downs, the server defeat
+    // check, and the ended snapshot reaching both clients — replacing the
+    // former flat 60 s polls, which were wall-clock stretch.
+    await runSteppedBurst(
       aria,
       async () => {
         // Client `down()` only flips local health and server-invulnerable
@@ -317,11 +325,11 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
         await devVerb(bram, 'down');
         await devVerb(aria, 'down');
         await Promise.all([
-          expect(aria.locator('#ended')).toBeVisible({ timeout: 60_000 }),
-          expect(bram.locator('#ended')).toBeVisible({ timeout: 60_000 }),
+          expect(aria.locator('#ended')).toBeVisible({ timeout: steppedTimeoutMs(1_000, 4) }),
+          expect(bram.locator('#ended')).toBeVisible({ timeout: steppedTimeoutMs(1_000, 4) }),
         ]);
       },
-      { timeScale: 1, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
+      { simMs: 1_000, timeScale: 4, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
     );
 
     ariaCapture.lastArenaId = undefined;

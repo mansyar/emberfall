@@ -1,6 +1,13 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom, pinClockWhilePaused, runLiveBurst } from './dev-fixtures';
+import {
+  createDevRoom,
+  joinDevRoom,
+  pinClockWhilePaused,
+  runLiveBurst,
+  runSteppedBurst,
+  steppedTimeoutMs,
+} from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -127,10 +134,16 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     // Down proof: the overlay appears and the server clock drains. Read the
     // remaining time from Bram's snapshot: the local label is frame-driven and
     // re-paints too slowly on a loaded runner for a fixed 500 ms sample.
-    // The down + bleedout drain run inside a controlled burst at timescale 1
-    // (clock pinned at 3600 s while paused first), so dawn cannot revive the
-    // player mid-proof however long the wall polls take.
-    await runLiveBurst(
+    // Stepped clock (Phase 3): the down + bleedout drain run inside a
+    // timescale-4 stepped burst (clock pinned at 3600 s while confirmed
+    // paused first), so dawn cannot revive the player mid-proof however long
+    // the wall polls take. Sim budget: a >=1,000 ms bleedout drop needs
+    // >=2,000 ms sim inside the fire light (`revive.lightDrainFactor` 0.5;
+    // full-speed drain outside the light needs only 1,000 ms), so the stepped
+    // budget is 4,000 ms sim (2x the inside-light minimum, covering tick
+    // rounding) = 1,000 ms wall at timescale 4, plus confirm/delivery
+    // allowances via `steppedTimeoutMs`.
+    await runSteppedBurst(
       aria,
       async () => {
         await aria.evaluate(() => window.__emberfallDebug?.down());
@@ -140,14 +153,16 @@ test('a downed player is revived by an ally and the summary counts the revive', 
           playerNamed(await debugPlayers(bram), 'Aria')?.bleedoutMs ?? Number.NaN;
         const before = await readBleedout();
         expect(Number.isNaN(before)).toBe(false);
-        await expect.poll(readBleedout, { timeout: 10_000 }).toBeLessThan(before);
+        await expect
+          .poll(readBleedout, { timeout: steppedTimeoutMs(4_000, 4) })
+          .toBeLessThanOrEqual(before - 1_000);
         await expect
           .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? false, {
             timeout: 15_000,
           })
           .toBe(true);
       },
-      { timeScale: 1, clockSeconds: 3600, fireHp: 100 },
+      { simMs: 4_000, timeScale: 4, clockSeconds: 3600, fireHp: 100 },
     );
 
     // Revive proof: Bram holds E for the two-player 1.5 s channel. The channel
@@ -263,10 +278,16 @@ test('a downed player is revived by an ally and the summary counts the revive', 
       // Pass semantics unchanged for a live night: previously NaN never
       // satisfied <= target; now a NaN phase/remainingMs is returned and
       // retried alike (the finite-phase guard only excludes missing state).
-      // Burst-composed at timescale 1 (no re-pin, so the baseline above
-      // stays the reference): timescale set while paused, confirmed
-      // unpause, this poll, confirmed re-pause.
-      await runLiveBurst(
+      // Stepped burst (Phase 3, no re-pin, so the baseline above stays the
+      // reference): timescale set while paused, confirmed unpause, this poll,
+      // confirmed re-pause. Sim budget: the 1,200 ms remainingMs drop needs
+      // >=1,200 ms sim (remainingMs decrements 1:1 with sim ticks), so the
+      // stepped budget is 2,400 ms sim (2x margin) = 600 ms wall at timescale
+      // 4, plus confirm/delivery allowances via `steppedTimeoutMs`. The
+      // 1,200 ms threshold still exceeds the 1,000 ms revive grace
+      // (`REVIVE_STALE_REPORT_GRACE_MS`), so passing proves the grace window
+      // cleared in sim time.
+      await runSteppedBurst(
         aria,
         async () => {
           await expect
@@ -286,34 +307,62 @@ test('a downed player is revived by an ally and the summary counts the revive', 
                   `targetMs=${graceBaseline.remainingMs - 1200}`
                 );
               },
-              { timeout: 15_000 },
+              { timeout: steppedTimeoutMs(2_400, 4) },
             )
             .toBe(true);
         },
-        { timeScale: 1 },
+        { simMs: 2_400, timeScale: 4 },
       );
     }
 
     // Summary proof: every roster player down ends the run; only the reviver
     // is credited. Down the reviver first so the downed player can still report.
-    // The wipe runs inside a controlled burst at timescale 1 and stays running
-    // at the ended state (the run is over; nothing re-pauses it).
-    await runLiveBurst(
-      aria,
-      async () => {
-        await bram.evaluate(() => window.__emberfallDebug?.down());
-        await aria.evaluate(() => window.__emberfallDebug?.down());
-        // V-8: both clients' ended/summary waits observed-failed at 5s; they are
-        // independent pages, so run them concurrently at the 15s rung.
-        await Promise.all([
-          expect(bram.locator('#ended')).toBeVisible({ timeout: 15_000 }),
-          expect(aria.locator('#ended')).toBeVisible({ timeout: 15_000 }),
-          expect(bram.locator('#ended-summary')).toContainText('Revives 1', { timeout: 15_000 }),
-          expect(aria.locator('#ended-summary')).toContainText('Revives 0', { timeout: 15_000 }),
-        ]);
-      },
-      { timeScale: 1, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
-    );
+    // Stepped clock (Phase 3): the wipe runs inside a timescale-4 stepped
+    // burst and stays running at the ended state (the run is over; nothing
+    // re-pauses it). Sim budget: defeat is evaluated per sim tick
+    // (`evaluateEnd`/`checkDefeat`), so 1,000 ms sim (20 ticks; 250 ms wall at
+    // timescale 4, plus confirm/delivery allowances via `steppedTimeoutMs`)
+    // covers the down reports reaching the server and the ended snapshot
+    // coming back — no live waiting, and the 3,600 s pin still covers the
+    // paused setup so dawn cannot race the wipe.
+    //
+    // Diagnosed hazard (Phase 3, run 2): if the run already ended unattended
+    // during the revive proof above (fire died under load — the V-7 comment
+    // anticipates exactly this), the wipe burst's clock pin would RESTART the
+    // room (`setLongClock` restarts an ended run to pin a fresh night),
+    // resetting combat stats, so the re-wiped summaries read Revives 0/0 and
+    // the credit proof is lost. When the run is already ended, assert the
+    // summaries directly: same surfaces, same expected values, no restart.
+    const summaryClock = await nightClock(aria);
+    const alreadyEnded = Number.isFinite(summaryClock.phase) && summaryClock.phase !== 0;
+    const expectSummaries = async (): Promise<void> => {
+      // V-8: both clients' ended/summary waits observed-failed at 5s; they are
+      // independent pages, so run them concurrently. Each wait keeps its
+      // sim-derived budget (`steppedTimeoutMs`) rather than a flat rung.
+      await Promise.all([
+        expect(bram.locator('#ended')).toBeVisible({ timeout: steppedTimeoutMs(1_000, 4) }),
+        expect(aria.locator('#ended')).toBeVisible({ timeout: steppedTimeoutMs(1_000, 4) }),
+        expect(bram.locator('#ended-summary')).toContainText('Revives 1', {
+          timeout: steppedTimeoutMs(1_000, 4),
+        }),
+        expect(aria.locator('#ended-summary')).toContainText('Revives 0', {
+          timeout: steppedTimeoutMs(1_000, 4),
+        }),
+      ]);
+    };
+    if (alreadyEnded) {
+      await expectSummaries();
+    } else {
+      await runSteppedBurst(
+        aria,
+        async () => {
+          await bram.evaluate(() => window.__emberfallDebug?.down());
+          await aria.evaluate(() => window.__emberfallDebug?.down());
+          await expectSummaries();
+        },
+        { simMs: 1_000, timeScale: 4, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
+      );
+    }
 
     expect(pageErrors).toEqual([]);
   } finally {
