@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { closeDevConsole, createDevRoom, joinDevRoom, runDevCommand } from './dev-fixtures';
-
-interface DevStateData {
-  readonly night: number;
-  readonly enemies: unknown[];
-}
+import {
+  closeDevConsole,
+  createDevRoom,
+  joinDevRoom,
+  readServerDevState,
+  runDevCommand,
+} from './dev-fixtures';
 
 /**
  * AC-10: two real browsers in one room observe a forced night change and a
@@ -44,7 +45,10 @@ test('two clients see a forced night, a forced spawn, and dawn from the dev cons
   // console `pause on` below still drives the real overlay verb; it is
   // now an idempotent confirmation rather than the first freeze.
   const code = await createDevRoom(aria, 'Aria', false, { pause: true });
-  await joinDevRoom(bram, 'Bram', code, false);
+  // The join clears the creation pause; re-pause (confirmed on the server
+  // dev-state readback) before the invulnerability loop so the loop never
+  // burns sim time either.
+  await joinDevRoom(bram, 'Bram', code, false, { pause: true });
 
   // Keep both avatars up while the commands land so a downed player cannot
   // interfere with the dawn overlay assertions.
@@ -60,6 +64,9 @@ test('two clients see a forced night, a forced spawn, and dawn from the dev cons
   // forced enemy count would race the natural spawner.
   await runDevCommand(aria, 'pause on', 'Paused.');
   await runDevCommand(aria, 'night 4', 'Night 4.');
+  // `night` jumps may reset the pause; re-freeze through the overlay
+  // (idempotent) before the clock/spawn edits, mirroring the boss freeze.
+  await runDevCommand(aria, 'pause on', 'Paused.');
   // Ten minutes of night: a loaded runner can spend tens of seconds between two
   // commands, and a 60 s night would end underneath the assertions.
   await runDevCommand(aria, 'clock 600', 'Clock set to 600000 ms.');
@@ -71,17 +78,10 @@ test('two clients see a forced night, a forced spawn, and dawn from the dev cons
   }
 
   // The programmatic path reads the same server truth as the overlay.
-  const state = await bram.evaluate(async () => {
-    const run = window.__emberfallDebug?.dev;
-    if (run === undefined) {
-      throw new Error('window.__emberfallDebug.dev is not installed');
-    }
-    return run('state');
-  });
-  expect(state.ok).toBe(true);
-  const data = state.data as DevStateData;
-  expect(data.night).toBe(4);
-  expect(data.enemies).toHaveLength(1);
+  const data = await readServerDevState(bram);
+  expect(data).not.toBeNull();
+  expect(data?.night).toBe(4);
+  expect(data?.enemies).toHaveLength(1);
 
   await runDevCommand(aria, 'skip', 'dawn');
   await closeDevConsole(aria);

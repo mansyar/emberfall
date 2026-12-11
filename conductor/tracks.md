@@ -28,3 +28,4 @@ Active and completed tracks. Add a row when a track is created; update the statu
 - [x] **Track: Arenas: Chapel and Frozen Pond with per-run selection** - [20261209-arenas-chapel-frozen-pond](./archive/20261209-arenas-chapel-frozen-pond/index.md) - feature - medium
 - [x] **Track: Run history and the end-of-run summary** - [20261210-run-history-end-of-run-summary](./archive/20261210-run-history-end-of-run-summary/index.md) - feature - medium
 - [~] **Track: E2E flake hardening: poll and budget audit** - [20261210-e2e-flake-hardening](./tracks/20261210-e2e-flake-hardening/index.md) - chore - medium
+- [~] **Track: E2E probe clock control: deterministic sim time for probes** - [20261211-e2e-probe-clock-control](./tracks/20261211-e2e-probe-clock-control/index.md) - chore - medium

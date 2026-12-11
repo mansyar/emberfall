@@ -36,9 +36,12 @@ import {
   closeDevConsole,
   createDevRoom,
   joinDevRoom,
+  pauseConfirmed,
+  pinClockWhilePaused,
   runDevCommand,
-  setLongClock,
-  setPaused,
+  runLiveBurst,
+  setTimeScaleWhilePaused,
+  stokeFireFull,
 } from './dev-fixtures';
 
 interface BossDevState {
@@ -175,9 +178,10 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
     await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
 
     const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
-    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
-    await setLongClock(aria);
-    await setPaused(aria, false);
+    // The second join clears the room pause; re-pause (confirmed) and pin the
+    // clock while paused. The room stays paused for the entry freeze below.
+    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true, pause: true });
+    await pinClockWhilePaused(aria, { seconds: 600 });
 
     /** Fires one shot through the client's attack path and waits for its verdict. */
     async function shootBoss(): Promise<HitResultMessage> {
@@ -200,12 +204,12 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
 
     // Freeze the sim before the entry so the one-second warning cannot expire
     // while the second client is still rendering its first snapshot.
-    await runDevCommand(aria, 'pause on', 'Paused.');
+    await pauseConfirmed(aria);
     await runDevCommand(aria, 'boss warden', 'Warden spawned.');
-    // jumpToNight may reset the pause, so freeze the one-second warning again.
-    await runDevCommand(aria, 'pause on', 'Paused.');
-    // jumpToNight resets the clock, so pin it after the boss has entered.
-    await runDevCommand(aria, 'clock 600', 'Clock set to 600000 ms.');
+    // jumpToNight may reset the pause, so freeze the one-second warning again
+    // (confirmed), and pin the clock after the boss has entered.
+    await pauseConfirmed(aria);
+    await pinClockWhilePaused(aria, { seconds: 600 });
 
     await expect
       .poll(async () => (await bossState(aria))?.state, { timeout: 10000 })
@@ -218,79 +222,94 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
       await expect(page.locator('#night-label')).toHaveText('Night 5');
     }
 
-    await dev(aria, 'pause off');
-    // Half speed doubles the real-time window before the Warden reaches its
-    // standoff and starts an attack, which buys a slow runner several samples.
-    await dev(aria, 'timescale 0.5');
-    await expect
-      .poll(async () => (await bossState(bram))?.state, { timeout: 10000 })
-      .toBe(BOSS_STATE.active);
+    // Controlled burst at half speed: the timescale is set while confirmed
+    // paused before the unpause lands (never the reverse order), doubling
+    // the real-time window before the Warden reaches its standoff and starts
+    // an attack, which buys a slow runner several samples. The burst
+    // re-pauses (confirmed) when the march poll resolves.
+    await runLiveBurst(
+      aria,
+      async () => {
+        await expect
+          .poll(async () => (await bossState(bram))?.state, { timeout: 10000 })
+          .toBe(BOSS_STATE.active);
 
-    // Let the Warden march into the fire light. The player spawns on the fire,
-    // which is always the Warden's front arc, so the client's own range check
-    // stays valid without a server teleport. Freeze it well short of the
-    // standoff (and before its own attack cycle), raise the wall, slow the
-    // wind-up, then freeze again inside the block window; the 50% wall march
-    // cannot pass the fire.
-    await expect
-      .poll(
+        // Let the Warden march into the fire light. The player spawns on the
+        // fire, which is always the Warden's front arc, so the client's own
+        // range check stays valid without a server teleport. Freeze it well
+        // short of the standoff (and before its own attack cycle), raise the
+        // wall, slow the wind-up, then freeze again inside the block window;
+        // the 50% wall march cannot pass the fire.
+        await expect
+          .poll(
+            async () => {
+              const boss = await bossState(aria);
+              if (boss === null || boss.state !== BOSS_STATE.active || boss.attackKind !== 0) {
+                return Number.POSITIVE_INFINITY;
+              }
+              return Math.hypot(boss.x - CAMPSITE.fire.x, boss.y - CAMPSITE.fire.y);
+            },
+            { timeout: 60_000, intervals: [250] },
+          )
+          .toBeLessThan(450);
+      },
+      { timeScale: 0.5, clockSeconds: 600, fireHp: 100 },
+    );
+    // Controlled burst at quarter speed: the timescale is set while confirmed
+    // paused, then released (never unpause-first). The freeze can land after
+    // the wall phase on a slow runner (the attack overshoots between the
+    // poll exit and the re-pause), so re-raise the wall and re-freeze until
+    // the frozen readback shows it; the assertions below are unchanged.
+    let beforeWall = await liveBoss(aria);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (beforeWall.attackKind === BOSS_ATTACK_KIND.wall && beforeWall.shieldUp) break;
+      await runDevCommand(aria, 'boss attack wall', 'Warden wall attack started.');
+      await runLiveBurst(
+        aria,
         async () => {
-          const boss = await bossState(aria);
-          if (boss === null || boss.state !== BOSS_STATE.active || boss.attackKind !== 0) {
-            return Number.POSITIVE_INFINITY;
-          }
-          return Math.hypot(boss.x - CAMPSITE.fire.x, boss.y - CAMPSITE.fire.y);
+          // B-6: poll the sim clock instead of a fixed wall-clock pause point. The
+          // attack is already started (dev verb above, while paused), so the
+          // condition is sim-time progress since it started: at least the 300 ms
+          // wind-up floor, proven by simTimeMs - attackStartedAtMs. At quarter
+          // speed the 3.3 s window is ~13 s of wall clock, so a 250 ms sample
+          // interval cannot step over it on a slow runner, and tick starvation
+          // only stretches wall time, never the sim-time condition. 60s rung (B-5).
+          // FR-5: non-passing samples return a diagnostic string carrying the
+          // last observed boss state (attackKind, shieldUp, simTimeMs,
+          // attackStartedAtMs), so expect.poll's timeout error surfaces it as
+          // the received value for triage from CI logs. Returning (not throwing)
+          // is deliberate: this Playwright version propagates a callback throw
+          // immediately, which would fail on the first not-yet-ready sample.
+          // Pass semantics are unchanged: it returns true exactly when the
+          // previous boolean condition held.
+          await expect
+            .poll(
+              async (): Promise<boolean | string> => {
+                const boss = await bossState(aria);
+                if (
+                  boss !== null &&
+                  boss.attackKind === BOSS_ATTACK_KIND.wall &&
+                  boss.shieldUp &&
+                  boss.simTimeMs - boss.attackStartedAtMs >= 300
+                ) {
+                  return true;
+                }
+                return (
+                  `B-6 wall-attack poll: attackKind=${String(boss?.attackKind)} ` +
+                  `shieldUp=${String(boss?.shieldUp)} simTimeMs=${String(boss?.simTimeMs)} ` +
+                  `attackStartedAtMs=${String(boss?.attackStartedAtMs)} ` +
+                  `elapsedMs=${boss === null ? 'n/a' : String(boss.simTimeMs - boss.attackStartedAtMs)}`
+                );
+              },
+              { timeout: 60_000, intervals: [250] },
+            )
+            .toBe(true);
         },
-        { timeout: 60_000, intervals: [250] },
-      )
-      .toBeLessThan(450);
-    await dev(aria, 'pause on');
-    await runDevCommand(aria, 'boss attack wall', 'Warden wall attack started.');
-    // Slow first, then run: unpausing before the timescale lands would burn
-    // wall-clock seconds of a one-timescale wind-up on a slow runner.
-    await dev(aria, 'timescale 0.25');
-    await dev(aria, 'pause off');
-    // B-6: poll the sim clock instead of a fixed wall-clock pause point. The
-    // attack is already started (dev verb above, while paused), so the
-    // condition is sim-time progress since it started: at least the 300 ms
-    // wind-up floor, proven by simTimeMs - attackStartedAtMs. At quarter
-    // speed the 3.3 s window is ~13 s of wall clock, so a 250 ms sample
-    // interval cannot step over it on a slow runner, and tick starvation
-    // only stretches wall time, never the sim-time condition. 60s rung (B-5).
-    // FR-5: non-passing samples return a diagnostic string carrying the
-    // last observed boss state (attackKind, shieldUp, simTimeMs,
-    // attackStartedAtMs), so expect.poll's timeout error surfaces it as
-    // the received value for triage from CI logs. Returning (not throwing)
-    // is deliberate: this Playwright version propagates a callback throw
-    // immediately, which would fail on the first not-yet-ready sample.
-    // Pass semantics are unchanged: it returns true exactly when the
-    // previous boolean condition held.
-    await expect
-      .poll(
-        async (): Promise<boolean | string> => {
-          const boss = await bossState(aria);
-          if (
-            boss !== null &&
-            boss.attackKind === BOSS_ATTACK_KIND.wall &&
-            boss.shieldUp &&
-            boss.simTimeMs - boss.attackStartedAtMs >= 300
-          ) {
-            return true;
-          }
-          return (
-            `B-6 wall-attack poll: attackKind=${String(boss?.attackKind)} ` +
-            `shieldUp=${String(boss?.shieldUp)} simTimeMs=${String(boss?.simTimeMs)} ` +
-            `attackStartedAtMs=${String(boss?.attackStartedAtMs)} ` +
-            `elapsedMs=${boss === null ? 'n/a' : String(boss.simTimeMs - boss.attackStartedAtMs)}`
-          );
-        },
-        { timeout: 60_000, intervals: [250] },
-      )
-      .toBe(true);
-    await dev(aria, 'pause on');
-    await dev(aria, 'timescale 1');
-
-    const beforeWall = await liveBoss(aria);
+        { timeScale: 0.25 },
+      );
+      await setTimeScaleWhilePaused(aria, 1);
+      beforeWall = await liveBoss(aria);
+    }
     expect(beforeWall.attackKind).toBe(BOSS_ATTACK_KIND.wall);
     expect(beforeWall.shieldUp).toBe(true);
     const blocked = await shootBoss();
@@ -377,15 +396,13 @@ test('two clients see the night-seven Gaunt phase two and victory', async ({ bro
     await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
 
     const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
-    await setLongClock(aria, 600);
-    await setPaused(aria, false);
+    await pinClockWhilePaused(aria, { seconds: 600 });
     // Freeze the sim before the entry so the one-second warning cannot expire
     // while this client catches up (mirrors the Warden test above).
-    await dev(aria, 'pause on');
     await dev(aria, 'night 7');
     // jumpToNight may reset the pause, so freeze the warning again.
-    await dev(aria, 'pause on');
-    await dev(aria, 'clock 600');
+    await pauseConfirmed(aria);
+    await pinClockWhilePaused(aria, { seconds: 600 });
 
     await expect
       .poll(async () => (await bossState(aria))?.state, { timeout: 15_000 })
@@ -405,17 +422,26 @@ test('two clients see the night-seven Gaunt phase two and victory', async ({ bro
 
     // Bram joins after the boss is already on the field.
     await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
+    // The join cleared the room pause; re-freeze (confirmed) so the warning
+    // cannot expire while Bram's first snapshot settles.
+    await pauseConfirmed(aria);
     await expect
       .poll(async () => (await bossState(bram))?.id, { timeout: 20_000 })
       .toBe(warning.id);
     await expect(bram.locator('#boss-name')).toHaveText('The Gaunt');
     await expect(bram.locator('#night-label')).toHaveText('Night 7');
 
-    await dev(aria, 'pause off');
-    await dev(aria, 'timescale 0.5');
-    await expect
-      .poll(async () => (await bossState(bram))?.state, { timeout: 20_000 })
-      .toBe(BOSS_STATE.active);
+    // Controlled burst at half speed (timescale set while confirmed paused,
+    // then released; the burst re-pauses on exit).
+    await runLiveBurst(
+      aria,
+      async () => {
+        await expect
+          .poll(async () => (await bossState(bram))?.state, { timeout: 20_000 })
+          .toBe(BOSS_STATE.active);
+      },
+      { timeScale: 0.5, clockSeconds: 600 },
+    );
 
     await dev(aria, 'boss phase 2');
     await expect
@@ -431,18 +457,27 @@ test('two clients see the night-seven Gaunt phase two and victory', async ({ bro
     expect(bossId).toBeDefined();
     // The debug shot path uses the ordinary pistol range check, so poll until
     // the boss has marched close enough; keep the fire up during the wait.
-    await expect
-      .poll(
-        async () => {
-          await dev(aria, 'set fire - hp 100');
-          return aria.evaluate(
-            (enemyId) => window.__emberfallDebug?.attackEnemy?.(enemyId) ?? false,
-            bossId as number,
-          );
-        },
-        { timeout: 120_000, intervals: [500] },
-      )
-      .toBe(true);
+    // The wait runs as a controlled burst at half speed with the 600 s clock
+    // pinned while paused, so the 120 s wall budget cannot lose the night to
+    // dawn; the burst re-pauses when the shot lands.
+    await runLiveBurst(
+      aria,
+      async () => {
+        await expect
+          .poll(
+            async () => {
+              await stokeFireFull(aria);
+              return aria.evaluate(
+                (enemyId) => window.__emberfallDebug?.attackEnemy?.(enemyId) ?? false,
+                bossId as number,
+              );
+            },
+            { timeout: 120_000, intervals: [500] },
+          )
+          .toBe(true);
+      },
+      { timeScale: 0.5, clockSeconds: 600, fireHp: 100 },
+    );
     await expect.poll(async () => (await bossState(bram)) === null, { timeout: 10_000 }).toBe(true);
     for (const page of [aria, bram]) {
       await expect(page.locator('#boss-hud')).toBeHidden();

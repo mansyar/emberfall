@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createRoom, joinRoom } from './fixtures';
+import { createDevRoom, joinDevRoom } from './dev-fixtures';
 
 /**
  * `?art=off` disables the playfield art loader, not the Phase 5 DOM shell:
@@ -68,10 +68,13 @@ test('art on: two clients load the manifest, actor and world textures, and the H
   try {
     // Warm both browsers before the room exists; a cold second page otherwise
     // leaves the fire unattended while the container starts.
-    await Promise.all([aria.goto('/?debug=1'), bram.goto('/?debug=1')]);
+    await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
 
-    const code = await createRoom(aria, 'Aria', false);
-    await joinRoom(bram, 'Bram', code, false);
+    // Pause at creation and re-pause (confirmed) after the join clears it:
+    // these probes assert rendered art/HUD only, so the room clock never
+    // needs to run (snapshots paint the HUD while paused).
+    const code = await createDevRoom(aria, 'Aria', false, { pause: true });
+    await joinDevRoom(bram, 'Bram', code, false, { pause: true });
 
     for (const page of [aria, bram]) {
       await expectPlayfieldAndHud(page);
@@ -125,10 +128,12 @@ test('art off: two clients request no playfield art and still render the HUD', a
   }
 
   try {
-    await Promise.all([aria.goto('/?debug=1&art=off'), bram.goto('/?debug=1&art=off')]);
+    await Promise.all([aria.goto('/?dev=1&art=off'), bram.goto('/?dev=1&art=off')]);
 
-    const code = await createRoom(aria, 'Aria', false);
-    await joinRoom(bram, 'Bram', code, false);
+    // Pause-at-create harness only (see the art-on test): nothing here
+    // needs sim time to elapse.
+    const code = await createDevRoom(aria, 'Aria', false, { pause: true });
+    await joinDevRoom(bram, 'Bram', code, false, { pause: true });
 
     for (const page of [aria, bram]) {
       await expectPlayfieldAndHud(page);

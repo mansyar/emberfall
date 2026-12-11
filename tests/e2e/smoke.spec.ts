@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom, setLongClock, setPaused } from './dev-fixtures';
+import {
+  createDevRoom,
+  joinDevRoom,
+  pauseConfirmed,
+  pinClockWhilePaused,
+  runLiveBurst,
+} from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -100,10 +106,14 @@ test('two players share a room, see each other move, kill the same Shade, and se
     await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
 
     const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
-    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
-    // Pin the clock while paused, then resume with both clients at full HP.
-    await setLongClock(aria);
-    await setPaused(aria, false);
+    // The second active join clears the room pause; re-pause (confirmed)
+    // before pinning so no setup sim time burns, and leave the room paused
+    // for the setup reads below (snapshots/HUD flow while paused).
+    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true, pause: true });
+    // Pin the clock at the 3600 s maximum and the shared fire full while
+    // confirmed paused; a late startCombat report can otherwise reset a long
+    // night, and unattended enemies can drain the fire before the reads.
+    await pinClockWhilePaused(aria, { fireHp: 100 });
 
     await expect(aria.locator('#room-code-display')).toHaveText(code);
     await expect(bram.locator('#room-code-display')).toHaveText(code);
@@ -115,24 +125,11 @@ test('two players share a room, see each other move, kill the same Shade, and se
     ]);
 
     // Combat parity: both tabs report the same opening pack and the same fire.
-    // The roster waits above can outlast a clock reset from a late startCombat
-    // report, so pin the night again before reading enemies.
-    await setLongClock(aria);
+    // The setup pin above already holds the night and stokes the fire full, so
+    // both clients read the same fire HP > 0 with no live window between reads.
     await expect(aria.locator('#enemy-count')).toHaveText(/^Enemies [1-9]\d*$/);
     await expect(bram.locator('#enemy-count')).toHaveText(/^Enemies [1-9]\d*$/);
     expect(await enemyCount(bram)).toBe(await enemyCount(aria));
-
-    // Keep-run-alive (rework 2): the roster/enemy waits above run live
-    // after unpause, and on a slow runner enemies can drain the unattended
-    // fire to 0 before the read below (CI run 48490484344: fireAriaHp=0 on
-    // both attempts) even though the label itself is painted. Stoke the
-    // shared fire full immediately before the read — between phases, no
-    // movement hold is running — so the assertions keep proving exactly
-    // what they proved: both clients read the same live fire HP > 0.
-    const stoked = await aria.evaluate(async () =>
-      window.__emberfallDebug?.dev?.('set fire - hp 100'),
-    );
-    expect(stoked?.ok, stoked?.error ?? 'set fire - hp 100 was rejected').toBe(true);
 
     // The fire meter is painted after the first snapshot; poll it into shape
     // before parsing so a slow runner cannot fail this on an empty label.
@@ -187,45 +184,59 @@ test('two players share a room, see each other move, kill the same Shade, and se
     expect(Number.isFinite(ariaStart)).toBe(true);
     expect(Number.isFinite(bramStart)).toBe(true);
 
-    await aria.bringToFront();
-    await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
-    await aria.keyboard.down('d');
-    await aria.waitForTimeout(400);
-    await aria.keyboard.up('d');
+    // Movement and kill run as one controlled burst at timescale 1: the
+    // clock/fire are re-pinned while paused and the timescale is set while
+    // paused before the confirmed unpause, so the night cannot end mid-fight
+    // however long the wall polls take; the burst re-pauses on exit. The
+    // movement hold and the enemy approach are real held simulation — only
+    // the wall-clock budget around them is controlled.
+    const targetId = await runLiveBurst(
+      aria,
+      async () => {
+        await aria.bringToFront();
+        await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+        await aria.keyboard.down('d');
+        await aria.waitForTimeout(400);
+        await aria.keyboard.up('d');
 
-    await expect
-      .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.x ?? MISSING, {
-        timeout: 15_000,
-      })
-      .toBeGreaterThanOrEqual(bramStart + 30);
-    await expect
-      .poll(async () => playerNamed(await debugPlayers(aria), 'Aria')?.x ?? MISSING, {
-        timeout: 15_000,
-      })
-      .toBeGreaterThanOrEqual(ariaStart + 30);
+        await expect
+          .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.x ?? MISSING, {
+            timeout: 15_000,
+          })
+          .toBeGreaterThanOrEqual(bramStart + 30);
+        await expect
+          .poll(async () => playerNamed(await debugPlayers(aria), 'Aria')?.x ?? MISSING, {
+            timeout: 15_000,
+          })
+          .toBeGreaterThanOrEqual(ariaStart + 30);
 
-    // Kill proof: the healthiest target in pistol range is night one's Shade,
-    // which two-player HP scaling leaves above three pistol hits. Fire spaced
-    // validated shots until it dies, then assert the id, not the count, is gone.
-    const targetId = await waitForEnemyNear(aria, ATTACK_RANGE_PX);
-    let acceptedShots = 0;
+        // Kill proof: the healthiest target in pistol range is night one's
+        // Shade, which two-player HP scaling leaves above three pistol hits.
+        // Fire spaced validated shots until it dies, then assert the id, not
+        // the count, is gone.
+        const huntedId = await waitForEnemyNear(aria, ATTACK_RANGE_PX);
+        let acceptedShots = 0;
 
-    for (let shot = 0; shot < 6; shot += 1) {
-      const present = (await debugEnemies(aria)).some((enemy) => enemy.id === targetId);
-      if (!present) {
-        break;
-      }
-      const accepted = await aria.evaluate(
-        (enemyId) => window.__emberfallDebug?.attackEnemy(enemyId) ?? false,
-        targetId,
-      );
-      expect(accepted).toBe(true);
-      acceptedShots += 1;
-      await aria.waitForTimeout(300);
-    }
+        for (let shot = 0; shot < 6; shot += 1) {
+          const present = (await debugEnemies(aria)).some((enemy) => enemy.id === huntedId);
+          if (!present) {
+            break;
+          }
+          const accepted = await aria.evaluate(
+            (enemyId) => window.__emberfallDebug?.attackEnemy(enemyId) ?? false,
+            huntedId,
+          );
+          expect(accepted).toBe(true);
+          acceptedShots += 1;
+          await aria.waitForTimeout(300);
+        }
 
-    // The Shade's 36 scaled HP takes five 8-damage hits; three is the floor.
-    expect(acceptedShots).toBeGreaterThanOrEqual(3);
+        // The Shade's 36 scaled HP takes five 8-damage hits; three is the floor.
+        expect(acceptedShots).toBeGreaterThanOrEqual(3);
+        return huntedId;
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100 },
+    );
 
     // Ramp-proof check: the target id must be gone from both snapshots. A count
     // delta is not asserted because the 5 s spawn ramp can refill the room.
@@ -237,11 +248,17 @@ test('two players share a room, see each other move, kill the same Shade, and se
         .toBe(false);
     }
 
-    // Downed proof: Aria goes down without ending Bram's room. Re-pin first so a
+    // Downed proof: Aria goes down without ending Bram's room. The down runs
+    // inside a short burst whose clock pin lands while paused first, so a
     // night ending during the fight cannot dawn-revive her before the overlay.
-    await setLongClock(aria);
-    await aria.evaluate(() => window.__emberfallDebug?.down());
-    await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
+    await runLiveBurst(
+      aria,
+      async () => {
+        await aria.evaluate(() => window.__emberfallDebug?.down());
+        await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100 },
+    );
     await expect(bram.locator('.hud-roster-item', { hasText: 'Aria' })).toHaveClass(
       /hud-roster-item--downed/,
       { timeout: 15_000 },
@@ -274,6 +291,9 @@ test('creator difficulty preset locks for joiners and shows in the HUD', async (
     await creator.locator('#difficulty-preset').selectOption('inferno');
     await creator.getByRole('button', { name: 'Create room' }).click();
     await expect(creator.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
+    // Hold the room paused across the preset reads (clock pinned by the
+    // pause) so no setup sim time burns while the guest joins.
+    await pauseConfirmed(creator);
     await expect(creator.locator('#hud-preset')).toHaveText('Inferno');
     await expect(creator.locator('#room-code-display')).toHaveText(/^[A-Z2-9]{4}$/);
     const code = (await creator.locator('#room-code-display').textContent())?.trim() ?? '';
@@ -282,6 +302,9 @@ test('creator difficulty preset locks for joiners and shows in the HUD', async (
     await guest.locator('#room-code').fill(code);
     await guest.getByRole('button', { name: 'Join room' }).click();
     await expect(guest.locator('.playfield-canvas')).toBeVisible({ timeout: 20_000 });
+    // The join cleared the creator's pause; re-pause (confirmed) before the
+    // guest's preset read.
+    await pauseConfirmed(guest);
     await expect(guest.locator('#room-code-display')).toHaveText(code);
     await expect(guest.locator('#hud-preset')).toHaveText('Inferno');
 

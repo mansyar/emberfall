@@ -1,6 +1,15 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom } from './dev-fixtures';
+import {
+  armInvulnerableWhilePaused,
+  createDevRoom,
+  devVerb,
+  joinDevRoom,
+  pinClockWhilePaused,
+  rearmAfterRestartWhilePaused,
+  runSteppedBurst,
+  steppedTimeoutMs,
+} from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -57,23 +66,25 @@ async function prepareDuo(
     }
 
     // `?dev=1` installs the debug hook and the dev console together, so both
-    // `dev()` and the read-only helpers are available on either page.
+    // `dev()` and the read-only helpers are available on either page. The
+    // room is created paused and re-paused (confirmed) after the second join
+    // clears the pause, so setup burns no sim time.
     await Promise.all([aria.goto(urls.aria ?? '/?dev=1'), bram.goto(urls.bram ?? '/?dev=1')]);
-    const code = await createDevRoom(aria, 'Aria', false);
-    await joinDevRoom(bram, 'Bram', code, false);
+    const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
+    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true, pause: true });
 
-    // R-1: the two pages set up independently, so their debug-hook and roster
-    // waits run concurrently at the unified 15s setup rung (S-rows/R-A).
+    // Contact damage would down a spectator before the scripted wipe; arm the
+    // guard on both surfaces while confirmed paused, then pin the clock/fire.
+    await armInvulnerableWhilePaused(aria, [aria, bram], { playerCount: 2 });
+    await pinClockWhilePaused(aria, { fireHp: 100, invulnerablePlayerCount: 2 });
+
+    // R-1: the two pages' roster waits run concurrently at the unified 15s
+    // setup rung (S-rows/R-A). Snapshots flow while paused, so the roster
+    // converges without unpausing.
     await Promise.all(
-      [aria, bram].map(async (page) => {
-        await expect
-          .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 15_000 })
-          .toBe(true);
-        // Contact damage would down a spectator before the scripted wipe; the
-        // guard is the same E2E-only switch the other two-client specs use.
-        await page.evaluate(() => window.__emberfallDebug?.invulnerable());
-        await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 15_000 });
-      }),
+      [aria, bram].map((page) =>
+        expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 15_000 }),
+      ),
     );
 
     return { aria, bram, contexts: [contextA, contextB], code };
@@ -90,14 +101,59 @@ async function closeDuo(duo: Duo): Promise<void> {
 
 /** Downs both avatars; the last report ends the run and shows the defeat card. */
 async function wipe(duo: Duo): Promise<void> {
-  await duo.bram.evaluate(() => window.__emberfallDebug?.down());
-  await duo.aria.evaluate(() => window.__emberfallDebug?.down());
-  // R-2: the 15s restart-class budget observed-failed in CI; the 60s rung is
-  // the one b20f6bc already applied in arenas (R-A). Both pages independently.
-  await Promise.all(
-    [duo.aria, duo.bram].map((page) =>
-      expect(page.locator('#ended')).toBeVisible({ timeout: 60_000 }),
-    ),
+  // Stepped clock (Phase 3): the downs run inside a timescale-4 stepped burst
+  // (clock/fire pinned while paused first), so the run ends by scripted
+  // reports under a derived sim budget rather than by live waiting. Sim
+  // budget: defeat is evaluated per sim tick (`evaluateEnd`/`checkDefeat`),
+  // so 1,000 ms sim (20 ticks; 250 ms wall at timescale 4, plus
+  // confirm/delivery allowances via `steppedTimeoutMs`) covers the dev-verb
+  // downs, the server defeat check, and the ended snapshot reaching both
+  // clients. The burst stays running at the ended state; the post-restart
+  // re-arm owns the pause from there.
+  await runSteppedBurst(
+    duo.aria,
+    async () => {
+      // Client `down()` only flips local health; with server invulnerability
+      // armed, the server ignores reported HP/downed pairs, so the wipe
+      // also force-downs through the dev verb (server-side, deterministic).
+      await duo.bram.evaluate(() => window.__emberfallDebug?.down());
+      await duo.aria.evaluate(() => window.__emberfallDebug?.down());
+      await devVerb(duo.bram, 'down');
+      await devVerb(duo.aria, 'down');
+      // Re-issue a down only for a player the SERVER still sees alive (read
+      // through the teammate's view, whose roster entry is the server copy):
+      // a single down claim can be dropped on a contended runner, which
+      // otherwise leaves one client locally downed while the run never ends.
+      const deadline = Date.now() + steppedTimeoutMs(1_000, 4);
+      for (;;) {
+        const bramView = await debugPlayers(duo.bram);
+        const ariaView = await debugPlayers(duo.aria);
+        const ariaAlive = bramView.find((player) => player.name === 'Aria');
+        const bramAlive = ariaView.find((player) => player.name === 'Bram');
+        if (ariaAlive?.downed === true && bramAlive?.downed === true) break;
+        if (Date.now() >= deadline) break;
+        if (ariaAlive !== undefined && ariaAlive.downed !== true) {
+          await duo.aria.evaluate(() => window.__emberfallDebug?.down());
+          await devVerb(duo.aria, 'down');
+        }
+        if (bramAlive !== undefined && bramAlive.downed !== true) {
+          await duo.bram.evaluate(() => window.__emberfallDebug?.down());
+          await devVerb(duo.bram, 'down');
+        }
+        await duo.aria.waitForTimeout(500);
+      }
+      // Both pages independently (R-2 concurrency shape kept). The wait takes
+      // the stepped budget above (1,000 ms sim at timescale 4 plus
+      // confirm/delivery allowances) instead of the former flat 60 s rung:
+      // the ended surface is a per-tick server transition, not a wall-clock
+      // lifetime.
+      await Promise.all(
+        [duo.aria, duo.bram].map((page) =>
+          expect(page.locator('#ended')).toBeVisible({ timeout: steppedTimeoutMs(1_000, 4) }),
+        ),
+      );
+    },
+    { simMs: 1_000, timeScale: 4, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
   );
 }
 
@@ -166,6 +222,15 @@ test('a wipe restarts in place on both clients with the same room code', async (
 
     // Only one client asks; the reset is room-wide and the room code survives.
     await aria.locator('#ended-restart').click();
+    // The restart resets pause/timescale/players; re-arm both invuln surfaces
+    // while confirmed paused and re-pin before any fresh-run read.
+    await rearmAfterRestartWhilePaused({
+      controlPage: aria,
+      pages: [aria, bram],
+      clockSeconds: 3600,
+      fireHp: 100,
+      playerCount: 2,
+    });
     await expectFreshRun(duo);
 
     expect(pageErrors).toEqual([]);
@@ -190,6 +255,15 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
   try {
     await wipe(duo);
     await aria.locator('#ended-restart').click();
+    // The restart resets pause/timescale/players; re-arm both invuln surfaces
+    // while confirmed paused and re-pin before any fresh-run read.
+    await rearmAfterRestartWhilePaused({
+      controlPage: aria,
+      pages: [aria, bram],
+      clockSeconds: 3600,
+      fireHp: 100,
+      playerCount: 2,
+    });
     await expectFreshRun(duo);
 
     // A restart arms the 1,000 ms stale-report grace for every roster player so
@@ -197,7 +271,7 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
     // so a fixed wall-clock sleep races tick starvation). Poll the sim clock
     // instead: the night's remainingMs must drop a full grace window past the
     // baseline read here, which proves at least 1,000 ms of sim time elapsed
-    // since the restart (R-6, 60s rung per table (c)).
+    // since the restart (R-6; stepped budget below, Phase 3).
     // Phase is read with remainingMs (identical treatment to revive V-7):
     // the server zeroes remainingMs outside night/dawn, so a drop-only
     // condition is unsatisfiable once the run has ended. Latent here (this
@@ -208,37 +282,43 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
     const graceBaselinePhase = baselineState?.phase;
     if (graceBaselinePhase === 0) {
       expect(Number.isFinite(graceBaselineMs)).toBe(true);
-      // FR-5: non-passing samples return a diagnostic string carrying the
-      // last observed sim state, so the poll timeout error surfaces
-      // remainingMs/phase vs baseline as the received value. Returning
-      // (not throwing) is deliberate: this Playwright version propagates a
-      // callback throw immediately, failing the first not-yet-ready sample.
-      // Pass semantics unchanged for a live night: previously a missing
-      // state mapped to +Infinity (never <= target); now
-      // remainingMs=undefined (phase undefined) is returned and retried
-      // alike — the phase-exit guard only fires on a real non-night phase.
-      await expect
-        .poll(
-          async (): Promise<boolean | string> => {
-            const observed = await debugState(aria);
-            const observedMs = observed?.remainingMs;
-            const observedPhase = observed?.phase;
-            if (
-              (observedPhase !== undefined && observedPhase !== 0) ||
-              (observedMs !== undefined && observedMs <= (graceBaselineMs ?? 0) - 1000)
-            ) {
-              return true;
-            }
-            return (
-              `R-6 restart-grace poll: remainingMs=${String(observedMs)} ` +
-              `phase=${String(observedPhase)} baselineMs=${String(graceBaselineMs)} ` +
-              `baselinePhase=${String(graceBaselinePhase)} ` +
-              `targetMs=${(graceBaselineMs ?? 0) - 1000}`
-            );
-          },
-          { timeout: 60_000 },
-        )
-        .toBe(true);
+      // Stepped burst (Phase 3, no re-pin, so the baseline above stays the
+      // reference): the helper sets the timescale while paused, unpauses
+      // confirmed, and re-pauses after the poll, so the grace window is sim
+      // time by construction here too. Sim budget: the 1,000 ms remainingMs
+      // drop needs >=1,000 ms sim (remainingMs decrements 1:1 with sim
+      // ticks), so the stepped budget is 2,000 ms sim (2x margin) = 500 ms
+      // wall at timescale 4, plus confirm/delivery allowances via
+      // `steppedTimeoutMs` — replacing the former flat 60 s rung, which was
+      // a wall-clock stretch, not a sim derivation.
+      await runSteppedBurst(
+        aria,
+        async () => {
+          await expect
+            .poll(
+              async (): Promise<boolean | string> => {
+                const observed = await debugState(aria);
+                const observedMs = observed?.remainingMs;
+                const observedPhase = observed?.phase;
+                if (
+                  (observedPhase !== undefined && observedPhase !== 0) ||
+                  (observedMs !== undefined && observedMs <= (graceBaselineMs ?? 0) - 1000)
+                ) {
+                  return true;
+                }
+                return (
+                  `R-6 restart-grace poll: remainingMs=${String(observedMs)} ` +
+                  `phase=${String(observedPhase)} baselineMs=${String(graceBaselineMs)} ` +
+                  `baselinePhase=${String(graceBaselinePhase)} ` +
+                  `targetMs=${(graceBaselineMs ?? 0) - 1000}`
+                );
+              },
+              { timeout: steppedTimeoutMs(2_000, 4) },
+            )
+            .toBe(true);
+        },
+        { simMs: 2_000, timeScale: 4 },
+      );
     }
     await wipe(duo);
 

@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { createDevRoom, joinDevRoom, setLongClock, setPaused } from './dev-fixtures';
+import { createDevRoom, joinDevRoom, pinClockWhilePaused } from './dev-fixtures';
 
 /**
  * Phase 3 host-migration e2e (AC-5).
@@ -41,9 +41,11 @@ async function loadClients(clients: readonly Client[]): Promise<void> {
 /** Aria creates (and therefore hosts); Bram joins. Night is pinned long. */
 async function preparePair(aria: Client, bram: Client): Promise<string> {
   const code = await createDevRoom(aria.page, 'Aria', false, { invulnerable: true, pause: true });
-  await joinDevRoom(bram.page, 'Bram', code, false, { invulnerable: true });
-  await setLongClock(aria.page);
-  await setPaused(aria.page, false);
+  // The second join clears the room pause; re-pause (confirmed) and pin the
+  // clock/fire while paused. The roster/badge reads below run paused —
+  // snapshots flow — and the leave/promotion wire events are not tick-gated.
+  await joinDevRoom(bram.page, 'Bram', code, false, { invulnerable: true, pause: true });
+  await pinClockWhilePaused(aria.page, { fireHp: 100 });
   // H-2: the two clients' roster convergence waits are independent.
   await Promise.all([
     expect(aria.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 60_000 }),
@@ -155,8 +157,10 @@ test('late joiner sees the promoted host and never toasts', async ({ browser }) 
     await expect(bram.page.locator('.hud-roster-item')).toHaveCount(1, { timeout: 60_000 });
     await expectHostBadge(bram.page, 'Bram');
 
-    // Cid joins late, after the promotion has already settled.
-    await joinDevRoom(cid.page, 'Cid', code, false, { invulnerable: true });
+    // Cid joins late, after the promotion has already settled. The join
+    // clears the room pause; re-pause (confirmed) so the roster reads below
+    // run against a frozen clock.
+    await joinDevRoom(cid.page, 'Cid', code, false, { invulnerable: true, pause: true });
 
     await expect(cid.page.locator('.hud-roster-item')).toHaveCount(2, { timeout: 60_000 });
     await expectRosterNames(cid.page, ['Bram', 'Cid']);
