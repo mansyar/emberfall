@@ -80,10 +80,10 @@
 - **Touches:** `conductor/tracks/20261211-e2e-probe-clock-control/verification/**`
 - **Verification:** 3 consecutive green docker jobs recorded in
   `verification/phase-4.md`; `bun run verify` green
-- **Status:** pending
+- **Status:** verified
 
-- [ ] **P4.T1: Run the proof sequence on the track PR** — covers: FR-5
-  - [ ] **P4.T1.1: Collect 3 consecutive green docker jobs; record run IDs**
-  - [ ] **P4.T1.2: On failure, restart count once per protocol; second failure stops as blocked**
-- [ ] **P4.T2: Final local verification and diff audit** — covers: FR-6, NFR-2
-  - [ ] **P4.T2.1: Full local suite green; confirm no skip/quarantine annotations in diff**
+- [x] **P4.T1: Run the proof sequence on the track PR** — covers: FR-5
+  - [x] **P4.T1.1: Collect 3 consecutive green docker jobs; record run IDs**
+  - [x] **P4.T1.2: On failure, restart count once per protocol; second failure stops as blocked**
+- [x] **P4.T2: Final local verification and diff audit** — covers: FR-6, NFR-2
+  - [x] **P4.T2.1: Full local suite green; confirm no skip/quarantine annotations in diff**

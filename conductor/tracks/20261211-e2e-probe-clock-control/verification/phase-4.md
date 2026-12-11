@@ -98,6 +98,12 @@ Failure record (run 2, attempt 1) — preserved per protocol; the run's code is 
 
 Diagnosis: load-shaped, not a code delta. The `docker` job's `test:e2e:smoke` step took ~67m vs run 1's ~22m end-to-end, with timeout-shaped failures across three files and no deterministic reproduction locally (full suite green locally repeatedly). No timeout inflation was applied (forbidden in lieu of conversion). Per P4.T1.2 the failed job was restarted once (`gh run rerun --failed`, attempt 2, same head `04f9765`): **success**, 24m47s. Consecutive count: 2/3 (run 1 + run 2 attempt 2). Run 3 is triggered by the evidence-only commit recording these rows; its outcome is recorded the same way.
 
+| Attempt | Run ID | Head SHA tested | Docker job | Conclusion | Duration | Run URL |
+| --- | --- | --- | --- | --- | --- | --- |
+| 3 | 48712245658 | `be8be42ab8692bd4ea2400521e56d31759a5c0f5` | 149738160909 (`docker`) | **success** | 23m06s (04:18:36Z–04:41:42Z) | https://github.com/mansyar/emberfall/actions/runs/48712245658 |
+
+**AC-4 verdict: MET.** Three consecutive green docker CI jobs on the track PR: run 1 `48696908941` @ `e1a87bc`, run 2 `48700003199` @ `04f9765` (attempt 2, the single protocol restart after the recorded attempt-1 failure above), run 3 `48712245658` @ `be8be42`. Test-code head is `e1a87bc` throughout (runs 2–3 differ only by evidence commits). This final evidence commit is marked `[skip ci]` so the proof sequence terminates instead of self-triggering.
+
 ## Evidence paths
 
 - This report: `conductor/tracks/20261211-e2e-probe-clock-control/verification/phase-4.md`
