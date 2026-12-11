@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom, setLongClock, setPaused } from './dev-fixtures';
+import { createDevRoom, joinDevRoom, pinClockWhilePaused, runLiveBurst } from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -68,10 +68,10 @@ async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> 
     // `dev()` and the read-only helpers are available on either page.
     await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
     const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
-    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
-    // Pin the clock while paused, then resume with both clients at full HP.
-    await setLongClock(aria);
-    await setPaused(aria, false);
+    // The second join clears the room pause; re-pause (confirmed) and pin the
+    // clock while paused, leaving the room paused for the first burst.
+    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true, pause: true });
+    await pinClockWhilePaused(aria);
 
     // V-1: roster convergence is a cross-client setup wait at the unified
     // 15s rung, and the two pages wait concurrently.
@@ -127,22 +127,28 @@ test('a downed player is revived by an ally and the summary counts the revive', 
     // Down proof: the overlay appears and the server clock drains. Read the
     // remaining time from Bram's snapshot: the local label is frame-driven and
     // re-paints too slowly on a loaded runner for a fixed 500 ms sample.
-    // A late startCombat report can reset the clock after the first pin; re-pin
-    // immediately before the down so dawn cannot revive the player mid-proof.
-    await setLongClock(aria);
-    await aria.evaluate(() => window.__emberfallDebug?.down());
-    await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
-    await expect(aria.locator('#downed-timer')).toHaveText(/^Bleedout \d+\.\ds$/);
-    const readBleedout = async (): Promise<number> =>
-      playerNamed(await debugPlayers(bram), 'Aria')?.bleedoutMs ?? Number.NaN;
-    const before = await readBleedout();
-    expect(Number.isNaN(before)).toBe(false);
-    await expect.poll(readBleedout, { timeout: 10_000 }).toBeLessThan(before);
-    await expect
-      .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? false, {
-        timeout: 15_000,
-      })
-      .toBe(true);
+    // The down + bleedout drain run inside a controlled burst at timescale 1
+    // (clock pinned at 3600 s while paused first), so dawn cannot revive the
+    // player mid-proof however long the wall polls take.
+    await runLiveBurst(
+      aria,
+      async () => {
+        await aria.evaluate(() => window.__emberfallDebug?.down());
+        await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
+        await expect(aria.locator('#downed-timer')).toHaveText(/^Bleedout \d+\.\ds$/);
+        const readBleedout = async (): Promise<number> =>
+          playerNamed(await debugPlayers(bram), 'Aria')?.bleedoutMs ?? Number.NaN;
+        const before = await readBleedout();
+        expect(Number.isNaN(before)).toBe(false);
+        await expect.poll(readBleedout, { timeout: 10_000 }).toBeLessThan(before);
+        await expect
+          .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? false, {
+            timeout: 15_000,
+          })
+          .toBe(true);
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100 },
+    );
 
     // Revive proof: Bram holds E for the two-player 1.5 s channel. The channel
     // advances on frames, Pixi clamps deltaMS, and CI thins the background page,
@@ -162,66 +168,77 @@ test('a downed player is revived by an ally and the summary counts the revive', 
         }
       }).observe(toast, { childList: true, characterData: true, subtree: true });
     });
-    await bram.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
-    await bram.keyboard.down('e');
-    try {
-      await expect(aria.locator('#downed')).toBeHidden({ timeout: 15_000 });
-    } finally {
-      await bram.keyboard.up('e');
-    }
-    // `#downed` hides from the `revived` handler, while `#hp-label` is written by the next
-    // rendered frame, so a one-shot read can catch the pre-revive value.
-    await expect
-      .poll(
-        async () => {
-          const hpLabel = (await aria.locator('#hp-label').textContent()) ?? '';
-          return Number(/^HP (\d+)$/.exec(hpLabel)?.[1] ?? Number.NaN);
-        },
-        { timeout: 10_000 },
-      )
-      .toBeGreaterThanOrEqual(50);
-    // The server sends `revived` to the target and then broadcasts
-    // `reviveBurst` to the room; the target keeps its personal toast.
-    await expect
-      .poll(
-        () =>
-          aria.evaluate(
+    // The hold, its server echo, and the movement proof run inside one
+    // controlled burst at timescale 1 (clock pinned while paused), so the
+    // 1.5 s channel and the position polls are sim-paced, not wall-paced;
+    // the burst re-pauses on exit.
+    await runLiveBurst(
+      aria,
+      async () => {
+        await bram.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+        await bram.keyboard.down('e');
+        try {
+          await expect(aria.locator('#downed')).toBeHidden({ timeout: 15_000 });
+        } finally {
+          await bram.keyboard.up('e');
+        }
+        // `#downed` hides from the `revived` handler, while `#hp-label` is written by the next
+        // rendered frame, so a one-shot read can catch the pre-revive value.
+        await expect
+          .poll(
+            async () => {
+              const hpLabel = (await aria.locator('#hp-label').textContent()) ?? '';
+              return Number(/^HP (\d+)$/.exec(hpLabel)?.[1] ?? Number.NaN);
+            },
+            { timeout: 10_000 },
+          )
+          .toBeGreaterThanOrEqual(50);
+        // The server sends `revived` to the target and then broadcasts
+        // `reviveBurst` to the room; the target keeps its personal toast.
+        await expect
+          .poll(
             () =>
-              (window as unknown as { __toastLog?: string[] }).__toastLog?.some((text) =>
-                /Bram revived you/.test(text),
-              ) ?? false,
-          ),
-        { timeout: 10_000 },
-      )
-      .toBe(true);
-    await expect
-      .poll(async () => playerNamed(await debugPlayers(aria), 'Aria')?.downed ?? true, {
-        timeout: 15_000,
-      })
-      .toBe(false);
-    await expect
-      .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? true, {
-        timeout: 15_000,
-      })
-      .toBe(false);
+              aria.evaluate(
+                () =>
+                  (window as unknown as { __toastLog?: string[] }).__toastLog?.some((text) =>
+                    /Bram revived you/.test(text),
+                  ) ?? false,
+              ),
+            { timeout: 10_000 },
+          )
+          .toBe(true);
+        await expect
+          .poll(async () => playerNamed(await debugPlayers(aria), 'Aria')?.downed ?? true, {
+            timeout: 15_000,
+          })
+          .toBe(false);
+        await expect
+          .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? true, {
+            timeout: 15_000,
+          })
+          .toBe(false);
 
-    // Movement proof: the revive restored input, not just health.
-    const startX = playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NaN;
-    expect(Number.isFinite(startX)).toBe(true);
-    await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
-    const key = startX > 640 ? 'a' : 'd';
-    await aria.keyboard.down(key);
-    await aria.waitForTimeout(300);
-    await aria.keyboard.up(key);
-    await expect
-      .poll(
-        async () => {
-          const x = playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NEGATIVE_INFINITY;
-          return key === 'd' ? x - startX : startX - x;
-        },
-        { timeout: 15_000 },
-      )
-      .toBeGreaterThanOrEqual(10);
+        // Movement proof: the revive restored input, not just health.
+        const startX = playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NaN;
+        expect(Number.isFinite(startX)).toBe(true);
+        await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+        const key = startX > 640 ? 'a' : 'd';
+        await aria.keyboard.down(key);
+        await aria.waitForTimeout(300);
+        await aria.keyboard.up(key);
+        await expect
+          .poll(
+            async () => {
+              const x =
+                playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NEGATIVE_INFINITY;
+              return key === 'd' ? x - startX : startX - x;
+            },
+            { timeout: 15_000 },
+          )
+          .toBeGreaterThanOrEqual(10);
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100 },
+    );
 
     // The server ignores a down report that races the revive grace window
     // (1,000 ms of sim time), so let it clear before the wipe. V-7: poll the
@@ -246,40 +263,57 @@ test('a downed player is revived by an ally and the summary counts the revive', 
       // Pass semantics unchanged for a live night: previously NaN never
       // satisfied <= target; now a NaN phase/remainingMs is returned and
       // retried alike (the finite-phase guard only excludes missing state).
-      await expect
-        .poll(
-          async (): Promise<boolean | string> => {
-            const observed = await nightClock(aria);
-            if (
-              (Number.isFinite(observed.phase) && observed.phase !== 0) ||
-              observed.remainingMs <= graceBaseline.remainingMs - 1200
-            ) {
-              return true;
-            }
-            return (
-              `V-7 revive-grace poll: remainingMs=${String(observed.remainingMs)} ` +
-              `phase=${String(observed.phase)} baselineMs=${String(graceBaseline.remainingMs)} ` +
-              `baselinePhase=${String(graceBaseline.phase)} ` +
-              `targetMs=${graceBaseline.remainingMs - 1200}`
-            );
-          },
-          { timeout: 15_000 },
-        )
-        .toBe(true);
+      // Burst-composed at timescale 1 (no re-pin, so the baseline above
+      // stays the reference): timescale set while paused, confirmed
+      // unpause, this poll, confirmed re-pause.
+      await runLiveBurst(
+        aria,
+        async () => {
+          await expect
+            .poll(
+              async (): Promise<boolean | string> => {
+                const observed = await nightClock(aria);
+                if (
+                  (Number.isFinite(observed.phase) && observed.phase !== 0) ||
+                  observed.remainingMs <= graceBaseline.remainingMs - 1200
+                ) {
+                  return true;
+                }
+                return (
+                  `V-7 revive-grace poll: remainingMs=${String(observed.remainingMs)} ` +
+                  `phase=${String(observed.phase)} baselineMs=${String(graceBaseline.remainingMs)} ` +
+                  `baselinePhase=${String(graceBaseline.phase)} ` +
+                  `targetMs=${graceBaseline.remainingMs - 1200}`
+                );
+              },
+              { timeout: 15_000 },
+            )
+            .toBe(true);
+        },
+        { timeScale: 1 },
+      );
     }
 
     // Summary proof: every roster player down ends the run; only the reviver
     // is credited. Down the reviver first so the downed player can still report.
-    await bram.evaluate(() => window.__emberfallDebug?.down());
-    await aria.evaluate(() => window.__emberfallDebug?.down());
-    // V-8: both clients' ended/summary waits observed-failed at 5s; they are
-    // independent pages, so run them concurrently at the 15s rung.
-    await Promise.all([
-      expect(bram.locator('#ended')).toBeVisible({ timeout: 15_000 }),
-      expect(aria.locator('#ended')).toBeVisible({ timeout: 15_000 }),
-      expect(bram.locator('#ended-summary')).toContainText('Revives 1', { timeout: 15_000 }),
-      expect(aria.locator('#ended-summary')).toContainText('Revives 0', { timeout: 15_000 }),
-    ]);
+    // The wipe runs inside a controlled burst at timescale 1 and stays running
+    // at the ended state (the run is over; nothing re-pauses it).
+    await runLiveBurst(
+      aria,
+      async () => {
+        await bram.evaluate(() => window.__emberfallDebug?.down());
+        await aria.evaluate(() => window.__emberfallDebug?.down());
+        // V-8: both clients' ended/summary waits observed-failed at 5s; they are
+        // independent pages, so run them concurrently at the 15s rung.
+        await Promise.all([
+          expect(bram.locator('#ended')).toBeVisible({ timeout: 15_000 }),
+          expect(aria.locator('#ended')).toBeVisible({ timeout: 15_000 }),
+          expect(bram.locator('#ended-summary')).toContainText('Revives 1', { timeout: 15_000 }),
+          expect(aria.locator('#ended-summary')).toContainText('Revives 0', { timeout: 15_000 }),
+        ]);
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
+    );
 
     expect(pageErrors).toEqual([]);
   } finally {
@@ -300,23 +334,31 @@ test('a downed player Help ping reaches both clients', async ({ browser }) => {
   const { aria, bram } = duo;
 
   try {
-    await setLongClock(aria);
-    await aria.evaluate(() => window.__emberfallDebug?.down());
-    await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
+    // The down and the Q ping run inside a controlled burst at timescale 1
+    // (clock pinned at 3600 s while paused first), so the ping's server
+    // cooldown and the toast reads are sim-paced; the burst re-pauses on exit.
+    await runLiveBurst(
+      aria,
+      async () => {
+        await aria.evaluate(() => window.__emberfallDebug?.down());
+        await expect(aria.locator('#downed')).toBeVisible({ timeout: 15_000 });
 
-    // The ping is only accepted once the server has the down report.
-    await expect
-      .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? false, {
-        timeout: 15_000,
-      })
-      .toBe(true);
+        // The ping is only accepted once the server has the down report.
+        await expect
+          .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.downed ?? false, {
+            timeout: 15_000,
+          })
+          .toBe(true);
 
-    await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
-    await aria.keyboard.press('q');
+        await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+        await aria.keyboard.press('q');
 
-    for (const page of [aria, bram]) {
-      await expect(page.locator('#hud-toast')).toHaveText(/needs help/, { timeout: 10_000 });
-    }
+        for (const page of [aria, bram]) {
+          await expect(page.locator('#hud-toast')).toHaveText(/needs help/, { timeout: 10_000 });
+        }
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100 },
+    );
 
     expect(pageErrors).toEqual([]);
   } finally {

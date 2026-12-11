@@ -1,7 +1,15 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { decodeMessage } from '@emberfall/shared';
 
-import { joinDevRoom, makeInvulnerable, setLongClock, setPaused } from './dev-fixtures';
+import {
+  armInvulnerableWhilePaused,
+  devVerb,
+  joinDevRoom,
+  makeInvulnerable,
+  pinClockWhilePaused,
+  rearmAfterRestartWhilePaused,
+  runLiveBurst,
+} from './dev-fixtures';
 
 /**
  * Two-client arena proof (FR-10/AC-6/AC-7): the room creator picks an arena in
@@ -101,7 +109,15 @@ async function prepareDuo(
   expect(code).toMatch(/^[A-Z2-9]{4}$/);
 
   await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
-  await setLongClock(aria);
+  // Joint sequencing (row #1-3 conversion): the second join clears any room
+  // pause and resets nothing else, so arm invulnerability on both surfaces
+  // while confirmed paused, then pin clock (3600 s) and fire before any
+  // probe. The roster polls below and the arena-entry polls in each test run
+  // against this paused room — snapshots keep flowing while paused, which is
+  // what those assertions read. Movement segments release the pause only
+  // inside `runLiveBurst` (see below).
+  await armInvulnerableWhilePaused(aria, [aria, bram], { playerCount: 2 });
+  await pinClockWhilePaused(aria, { seconds: 3600, fireHp: 100, invulnerablePlayerCount: 2 });
 
   await Promise.all([
     expect(aria.locator('.hud-roster-name')).toHaveCount(2),
@@ -128,60 +144,12 @@ async function focusCanvas(page: Page): Promise<void> {
 }
 
 /**
- * Keep-run-alive (rework 2): restore the shared fire to full HP via the
- * programmatic dev verb (`set fire - hp 100`, the same debug channel
- * `setLongClock` uses for `clock`). Sim clocks run in real time while a
- * slow CI runner stretches wall-clock phases between probes, so enemies
- * can drain the unattended fire to an ended run mid-probe (`#ended` then
- * intercepts canvas clicks). Called only between phases / before probe
- * sequences — never while a movement hold is being driven — and paired
- * with a pause/unpause around the between-probe waits. This changes no
- * assertion: probes still prove real movement against real obstacles on a
- * live run.
+ * Fire stoking, server invulnerability arming and the paused-roster confirm
+ * are shared helpers in `dev-fixtures.ts` (`pinClockWhilePaused` with
+ * `fireHp`, `armInvulnerableWhilePaused`, `confirmServerPaused`); the local
+ * copies that used to live here were removed so no arena path keeps its own
+ * ad-hoc clock handling (rows #1-3).
  */
-async function stokeFireFull(page: Page): Promise<void> {
-  const result = await page.evaluate(async () =>
-    window.__emberfallDebug?.dev?.('set fire - hp 100'),
-  );
-  expect(result?.ok, result?.error ?? 'set fire - hp 100 was rejected').toBe(true);
-}
-
-/**
- * Arms server-side invulnerability for the calling player via the dev
- * `invuln on` verb. This is distinct from `makeInvulnerable` (the client
- * debug hook sets only a client-local damage gate that `DebugState` does
- * not expose and the server never sees); the dev verb sets the server
- * player's `invulnerable` flag, which is what `pausedWithInvulnerableRoster`
- * below confirms.
- */
-async function armServerInvulnerable(page: Page): Promise<void> {
-  const result = await page.evaluate(async () => window.__emberfallDebug?.dev?.('invuln on'));
-  expect(result?.ok, result?.error ?? 'invuln on was rejected').toBe(true);
-}
-
-/**
- * Rework 3 confirmation: the server dev `state` verb's data carries both
- * `paused` and per-player `invulnerable` (`stateData` in server/src/dev.ts),
- * so one read proves the pause handshake and the re-arm actually landed
- * server-side. The client `DebugState` exposes neither flag.
- */
-async function pausedWithInvulnerableRoster(page: Page): Promise<boolean> {
-  return page.evaluate(async () => {
-    const result = await window.__emberfallDebug?.dev?.('state');
-    const data = result?.data as
-      | {
-          readonly paused?: boolean;
-          readonly players?: ReadonlyArray<{ readonly invulnerable?: boolean }>;
-        }
-      | undefined;
-    return (
-      data?.paused === true &&
-      data.players !== undefined &&
-      data.players.length === 2 &&
-      data.players.every((player) => player.invulnerable === true)
-    );
-  });
-}
 
 /**
  * Holds a movement key until the avatar stops moving (two consecutive
@@ -272,29 +240,28 @@ async function expectFreeSouthOnCampsite(page: Page): Promise<void> {
  */
 async function expectBlockedByPondPine(page: Page): Promise<void> {
   let end = await selfPosition(page);
-  // Keep-run-alive (rework 2): the same unattended-run exposure as the
-  // chapel probes, but worse — up to four live steering rounds. Stoke the
-  // fire full before the sequence, and between rounds pause (test-side
-  // waits then cost no sim/fire time), re-pin the long clock (the 300s pin
-  // from prepareDuo itself expires under stretched wall-clock rounds —
-  // dawn ends the run mid-probe), stoke, and unpause before driving again.
-  // Never paused during a hold, so movement proofs stay real.
-  await stokeFireFull(page);
+  // Burst composition (row #2): each steering round runs unpaused inside
+  // `runLiveBurst` — clock/fire pinned while confirmed paused, timescale
+  // set while paused (0.5 halves sim-time burn during the wall-clock holds;
+  // client movement itself is frame-driven and unaffected) — and the burst
+  // re-pauses after every round, so re-steer setup costs no sim/fire time.
+  // The holds themselves always run on a running room, so the movement
+  // proof (real steering into the pine band) is unchanged.
   for (let round = 0; round < 4; round += 1) {
-    end = await holdKeyUntil(page, 'w', (pos) => pos.y <= 355, 15_000);
-    if (end.y > 385) {
-      end = await holdKeyUntil(page, 'w', (pos) => pos.y <= 365, 15_000);
-    } else if (end.y < 320) {
-      end = await holdKeyUntil(page, 's', (pos) => pos.y >= 335, 15_000);
-    }
-    end = await holdKeyUntil(page, 'a', (pos) => pos.x <= 198, 20_000);
+    end = await runLiveBurst(
+      page,
+      async () => {
+        let pos = await holdKeyUntil(page, 'w', (candidate) => candidate.y <= 355, 15_000);
+        if (pos.y > 385) {
+          pos = await holdKeyUntil(page, 'w', (candidate) => candidate.y <= 365, 15_000);
+        } else if (pos.y < 320) {
+          pos = await holdKeyUntil(page, 's', (candidate) => candidate.y >= 335, 15_000);
+        }
+        return holdKeyUntil(page, 'a', (candidate) => candidate.x <= 198, 20_000);
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100 },
+    );
     if (end.x > 160 && end.x <= 215) break;
-    if (round < 3) {
-      await setPaused(page, true);
-      await setLongClock(page);
-      await stokeFireFull(page);
-      await setPaused(page, false);
-    }
   }
   expect(end.x).toBeGreaterThan(160);
   expect(end.x).toBeLessThan(230);
@@ -317,65 +284,65 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     ]);
 
     // Both clients physically collide with the chapel pews (rendered arena).
-    // Keep-run-alive (rework 2): stoke the fire full before the probe
-    // sequence (it may have ticked during Bram's join and the arena polls;
-    // setLongClock pins the night length only, not fire fuel), and between
-    // the two sequential probes pause the sim so stretched test-side waits
-    // cost no fire time, stoke, then unpause before Bram's hold. The holds
-    // themselves always run live.
-    await stokeFireFull(aria);
-    await expectBlockedByChapelPews(aria);
-    await setPaused(aria, true);
-    await stokeFireFull(aria);
-    await setPaused(aria, false);
-    await expectBlockedByChapelPews(bram);
+    // Burst composition (row #1): each client's hold runs unpaused inside
+    // `runLiveBurst` controlled from Aria's page (the room pause is global,
+    // so Bram's keyboard segment is released by the same burst) — clock/fire
+    // pinned while confirmed paused, timescale set while paused (0.5 halves
+    // sim-time burn during the wall holds; client movement is frame-driven
+    // and unaffected), re-paused confirmed after each hold. The holds
+    // themselves always run on a running room, so the collision proof is
+    // unchanged; stretched test-side waits between segments cost no sim time.
+    await runLiveBurst(aria, () => expectBlockedByChapelPews(aria), {
+      timeScale: 1,
+      clockSeconds: 3600,
+      fireHp: 100,
+    });
+    await runLiveBurst(aria, () => expectBlockedByChapelPews(bram), {
+      timeScale: 1,
+      clockSeconds: 3600,
+      fireHp: 100,
+    });
 
     // Wipe both clients; only the creator clicks the real restart (FR-10).
-    await bram.evaluate(() => window.__emberfallDebug?.down());
-    await aria.evaluate(() => window.__emberfallDebug?.down());
-    await Promise.all([
-      expect(aria.locator('#ended')).toBeVisible({ timeout: 60_000 }),
-      expect(bram.locator('#ended')).toBeVisible({ timeout: 60_000 }),
-    ]);
+    // The defeat transition needs ticks, so it runs as a burst at timescale 1
+    // and is left running (ended) for the restart click below.
+    await runLiveBurst(
+      aria,
+      async () => {
+        // Client `down()` only flips local health and server-invulnerable
+        // reports are ignored server-side, so also force the downs through
+        // the dev verb (deterministic, server-side).
+        await bram.evaluate(() => window.__emberfallDebug?.down());
+        await aria.evaluate(() => window.__emberfallDebug?.down());
+        await devVerb(bram, 'down');
+        await devVerb(aria, 'down');
+        await Promise.all([
+          expect(aria.locator('#ended')).toBeVisible({ timeout: 60_000 }),
+          expect(bram.locator('#ended')).toBeVisible({ timeout: 60_000 }),
+        ]);
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
+    );
 
     ariaCapture.lastArenaId = undefined;
     bramCapture.lastArenaId = undefined;
     await aria.locator('#ended-restart').click();
 
-    // Rework 3 pause handshake (closes the kill-window rework 2 left open:
-    // CI runs 48516049086/48519492769 still read HP 0/50 at the HP-100
-    // assert below, because the avatar is killable from restartRun's reset
-    // until the invulnerability evaluate lands, and invulnerability does
-    // not restore HP already lost). Semantics relied on, read-only:
-    // restartRun resets paused=false (server/src/sim/world.ts) and clears
-    // enemies, then the restart handler broadcasts the post-reset snapshot
-    // (server/src/handlers.ts); a paused stepWorld returns before any
-    // clock/entity/damage processing while snapshots keep flowing
-    // (world.ts: "freezes every clock and entity without stopping
-    // snapshots"). Ordering:
-    //  1. Pause attempt immediately after the click. The restart frame and
-    //     this dev frame travel the same socket in order, so this normally
-    //     lands just after restartRun's paused=false and freezes the
-    //     freshly reset world within one roundtrip of the reset.
-    //  2. Await #ended hidden on BOTH clients (60s budgets unchanged) —
-    //    Reachable only via the post-reset broadcast, i.e. proof the reset
-    //     landed even if step 1 was wiped by it.
-    //  3. Pause again (idempotent; now certainly post-reset, with no
-    //     further restartRun to wipe it), re-arm invulnerability on both
-    //     clients while paused — no live tick can deal damage however long
-    //     the evaluates take on a slow runner — then confirm server-side
-    //     via dev `state` (paused && both players invulnerable) before
-    //     unpausing into the assertions below.
-    await setPaused(aria, true);
-    await Promise.all([
-      expect(aria.locator('#ended')).toBeHidden({ timeout: 60_000 }),
-      expect(bram.locator('#ended')).toBeHidden({ timeout: 60_000 }),
-    ]);
-    await setPaused(aria, true);
-    await Promise.all([makeInvulnerable(aria), makeInvulnerable(bram)]);
-    await Promise.all([armServerInvulnerable(aria), armServerInvulnerable(bram)]);
-    await expect.poll(() => pausedWithInvulnerableRoster(aria), { timeout: 15_000 }).toBe(true);
-    await setPaused(aria, false);
+    // Shared restart re-arm handshake (P2.T1.2, extracted from the former
+    // Rework-3 inline block): pause attempt, bounded `#ended`-hidden wait on
+    // both clients with the server dev readback surfaced on failure, then
+    // invulnerability re-arm on both surfaces while confirmed paused and a
+    // 3600 s clock / full-fire re-pin. It ends confirmed paused; the fresh-run
+    // assertions below read snapshots/DOM only, so they run paused — no live
+    // tick can deal damage before they read HP 100, however long the reads
+    // take on a slow runner (the kill window Rework 3 closed).
+    await rearmAfterRestartWhilePaused({
+      controlPage: aria,
+      pages: [aria, bram],
+      clockSeconds: 3600,
+      fireHp: 100,
+      playerCount: 2,
+    });
     await expect(aria.locator('#night-label')).toContainText('Night 1', {
       timeout: 60_000,
     });
@@ -384,12 +351,17 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
     await expect(bram.locator('#room-code-display')).toHaveText(code);
 
     // The locked creation-time arena survives the in-place restart on both
-    // clients (AC-7), and the creator still collides with the pews.
+    // clients (AC-7, read while paused), and the creator still collides with
+    // the pews inside a burst exactly as before the restart.
     await Promise.all([
       expect.poll(() => ariaCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel'),
       expect.poll(() => bramCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel'),
     ]);
-    await expectBlockedByChapelPews(aria);
+    await runLiveBurst(aria, () => expectBlockedByChapelPews(aria), {
+      timeScale: 1,
+      clockSeconds: 3600,
+      fireHp: 100,
+    });
 
     expect(pageErrors).toEqual([]);
   } finally {
@@ -421,9 +393,19 @@ test('creator-picked pond: both clients play the pond, thin ice telegraphs', asy
     // hazard block rides the shared snapshot on every client.
     const sawThinIce = (capture: SnapshotCapture) =>
       capture.hazardsSeen.has('thinIce:crack') || capture.hazardsSeen.has('thinIce:open');
-    await expect
-      .poll(() => sawThinIce(ariaCapture) || sawThinIce(bramCapture), { timeout: 60_000 })
-      .toBe(true);
+    // The telegraph is a sim-scheduled hazard, so it is proven inside a
+    // timescale-1 burst (pinned clock/fire held); the 60 s poll budget is
+    // unchanged and the radius reads below use the captures recorded during
+    // the burst.
+    await runLiveBurst(
+      aria,
+      async () => {
+        await expect
+          .poll(() => sawThinIce(ariaCapture) || sawThinIce(bramCapture), { timeout: 60_000 })
+          .toBe(true);
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100 },
+    );
     expect(ariaCapture.thinIceRadiusPx).toBeGreaterThan(0);
     expect(bramCapture.thinIceRadiusPx).toBeGreaterThan(0);
 
@@ -444,7 +426,12 @@ test('default picker path still lands on the campsite', async ({ browser }) => {
     ]);
 
     // Same southbound hold that the chapel pews stop: free on the campsite.
-    await expectFreeSouthOnCampsite(aria);
+    // Run as a burst (row #3) exactly like the chapel hold.
+    await runLiveBurst(aria, () => expectFreeSouthOnCampsite(aria), {
+      timeScale: 1,
+      clockSeconds: 3600,
+      fireHp: 100,
+    });
 
     expect(pageErrors).toEqual([]);
   } finally {

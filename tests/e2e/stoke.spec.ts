@@ -1,6 +1,14 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom, setLongClock, setPaused } from './dev-fixtures';
+import {
+  createDevRoom,
+  devVerb,
+  joinDevRoom,
+  pauseConfirmed,
+  pinClockWhilePaused,
+  runLiveBurst,
+  unpauseConfirmed,
+} from './dev-fixtures';
 
 const FIRE_X = 640;
 const FIRE_Y = 380;
@@ -20,12 +28,6 @@ interface Duo {
   readonly aria: Page;
   readonly bram: Page;
   readonly contexts: readonly BrowserContext[];
-}
-
-/** Runs one dev verb and turns a rejected result into a readable assertion failure. */
-async function dev(page: Page, command: string): Promise<void> {
-  const result = await page.evaluate((text) => window.__emberfallDebug?.dev?.(text), command);
-  expect(result?.ok, result?.error ?? `the dev command "${command}" was rejected`).toBe(true);
 }
 
 /** The local avatar's distance from the fire, read from the interpolated debug roster. */
@@ -143,10 +145,11 @@ async function prepareDuo(browser: Browser, pageErrors: string[]): Promise<Duo> 
     // `dev()` and the read-only helpers are available on either page.
     await Promise.all([aria.goto('/?dev=1'), bram.goto('/?dev=1')]);
     const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
-    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true });
-    // Pin the clock while paused, then resume with both clients at full HP.
-    await setLongClock(aria);
-    await setPaused(aria, false);
+    // The second active join clears the room pause; re-pause (confirmed)
+    // before pinning the clock so no setup sim time burns, and leave the
+    // room paused for the caller's first burst.
+    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true, pause: true });
+    await pinClockWhilePaused(aria);
 
     // T-6: roster convergence is a cross-client setup wait at the unified
     // 15s rung, and the two pages wait concurrently.
@@ -181,49 +184,62 @@ test('a real stoke hold clears heavies at dawn on both clients', async ({ browse
   const { aria, bram } = duo;
 
   try {
-    // Walk onto the fire and prove the idle prompt is armed before E. A dev
-    // teleport would move only the server copy and snap back on the next client
-    // position report, leaving the player a full 80 px away.
-    await walkToFire(aria);
-    // Re-pin after the slow cold start: a late startCombat report can otherwise
-    // reset a long night and end the run before the hold begins.
-    await setLongClock(aria);
-    await expect
-      .poll(() => distanceToFire(aria), { timeout: 10_000 })
-      .toBeLessThanOrEqual(STOKE_RANGE_PX);
-    await expect(aria.locator('#stoke-prompt')).toBeVisible({ timeout: 10_000 });
-    await expect(aria.locator('#stoke-prompt-text')).toHaveText('Hold E to stoke the fire', {
-      timeout: 10_000,
-    });
-
     await recordToasts(aria);
     await recordToasts(bram);
 
-    // Frame throttling cannot slow the gauge: the channel advances on wall
-    // time. Poll it while E is held, then release and wait for the server to
-    // echo the credited charge before ending the night.
-    await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
-    await aria.keyboard.down('e');
+    // Walk onto the fire inside a controlled burst: from the paused room the
+    // clock is re-pinned at 3600 s (a late startCombat report can otherwise
+    // reset a long night), the timescale is set to 1 while paused, and the
+    // room is confirmed running only for the walk, then re-paused. The walk
+    // itself is real held input from the spawn start: a dev teleport would
+    // move only the server copy and snap back on the next client position
+    // report, leaving the player a full 80 px away.
+    await runLiveBurst(
+      aria,
+      async () => {
+        await walkToFire(aria);
+        await expect
+          .poll(() => distanceToFire(aria), { timeout: 10_000 })
+          .toBeLessThanOrEqual(STOKE_RANGE_PX);
+        await expect(aria.locator('#stoke-prompt')).toBeVisible({ timeout: 10_000 });
+        await expect(aria.locator('#stoke-prompt-text')).toHaveText('Hold E to stoke the fire', {
+          timeout: 10_000,
+        });
+      },
+      { timeScale: 1, clockSeconds: 3600, fireHp: 100 },
+    );
+
+    // The E channel bills on wall time, so the hold runs at timescale 1 with
+    // the 3600 s pin held — dawn cannot interrupt it however long the wall
+    // hold takes (frame throttling cannot slow the gauge). Release, then
+    // wait for the server to echo the credited charge before ending the night.
+    await unpauseConfirmed(aria, { timeScale: 1 });
     try {
-      await expect(aria.locator('#flare-value')).toHaveText('100%', { timeout: 20_000 });
+      await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+      await aria.keyboard.down('e');
+      try {
+        await expect(aria.locator('#flare-value')).toHaveText('100%', { timeout: 20_000 });
+      } finally {
+        await aria.keyboard.up('e');
+      }
+      await expect.poll(() => flareCharge(bram), { timeout: 10_000 }).toBe(100);
     } finally {
-      await aria.keyboard.up('e');
+      await pauseConfirmed(aria);
     }
-    await expect.poll(() => flareCharge(bram), { timeout: 10_000 }).toBe(100);
 
     // Freeze the wave and leave exactly two in-tier heavies for the flare, so
-    // the cleared count cannot be inflated by the night's own spawns.
-    await dev(aria, 'pause on');
-    await dev(aria, 'clear');
-    await dev(aria, 'set fire - hp 40');
+    // the cleared count cannot be inflated by the night's own spawns. The
+    // room is confirmed paused (above) before every edit.
+    await devVerb(aria, 'clear');
+    await devVerb(aria, 'set fire - hp 40');
     await expect.poll(() => fireHp(aria), { timeout: 10_000 }).toBe(40);
     const before = await fireHp(aria);
     expect(Number.isFinite(before)).toBe(true);
-    await dev(aria, 'spawn brute 2');
+    await devVerb(aria, 'spawn brute 2');
 
     // `skip` ends the night and resolves the flare; it is a dev verb, so the
     // paused clock is irrelevant here.
-    await dev(aria, 'skip');
+    await devVerb(aria, 'skip');
 
     const flareToast = /^Dawn flare: cleared 2 — fire \+10\.$/;
     await expect
@@ -270,20 +286,20 @@ test('a sub-34 charge clears only trash and does not pay for a heavy', async ({ 
     // Set up a deterministic field: no scripted spawns, one Brute above the
     // tier, two Swarmlings inside it, and a damaged fire to make the dawn heal
     // observable. The charge is set directly because this case is about tier
-    // gating, not about the hold (which test 1 proves).
-    await setLongClock(aria);
-    await dev(aria, 'pause on');
-    await dev(aria, 'clear');
-    await dev(aria, 'spawn brute 1');
-    await dev(aria, 'spawn swarmling 2');
-    await dev(aria, 'set fire - hp 40');
+    // gating, not about the hold (which test 1 proves). Every edit is a dev
+    // verb against the confirmed-paused room (the clock pin re-confirms it).
+    await pinClockWhilePaused(aria);
+    await devVerb(aria, 'clear');
+    await devVerb(aria, 'spawn brute 1');
+    await devVerb(aria, 'spawn swarmling 2');
+    await devVerb(aria, 'set fire - hp 40');
     await expect.poll(() => fireHp(aria), { timeout: 10_000 }).toBe(40);
     const before = await fireHp(aria);
     expect(Number.isFinite(before)).toBe(true);
-    await dev(aria, 'charge 20');
+    await devVerb(aria, 'charge 20');
     await expect.poll(() => flareCharge(bram), { timeout: 10_000 }).toBe(20);
 
-    await dev(aria, 'skip');
+    await devVerb(aria, 'skip');
 
     // Two cleared, not three: the Brute is removed by dawn but pays nothing.
     const flareToast = /^Dawn flare: cleared 2 — fire \+10\.$/;

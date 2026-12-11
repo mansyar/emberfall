@@ -1,6 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createDevRoom, setLongClock } from './dev-fixtures';
+import {
+  createDevRoom,
+  devVerb,
+  pauseConfirmed,
+  pinClockWhilePaused,
+  unpauseConfirmed,
+} from './dev-fixtures';
 
 interface RecentCue {
   readonly cueId: string;
@@ -38,11 +44,6 @@ async function audioState(page: Page): Promise<AudioState | null> {
 
 function hasCue(state: AudioState | null, cueId: string): boolean {
   return state?.recentCues.some((cue) => cue.cueId === cueId) ?? false;
-}
-
-async function devCommand(page: Page, command: string): Promise<void> {
-  const result = await page.evaluate((text) => window.__emberfallDebug?.dev?.(text), command);
-  expect(result?.ok, `dev verb "${command}" failed: ${result?.error ?? 'no result'}`).toBe(true);
 }
 
 async function setRangeValue(page: Page, selector: string, value: number): Promise<void> {
@@ -95,7 +96,9 @@ test('Lobby volume and mute persist across reloads, M is suppressed while typing
 
     await page.getByRole('button', { name: 'Create room' }).click();
     await expect(page.locator('.playfield-canvas')).toBeVisible();
-    await setLongClock(page);
+    // Pin the clock while confirmed paused; the HUD sync reads below run
+    // against the frozen snapshot.
+    await pinClockWhilePaused(page);
     await page.evaluate(() => window.__emberfallDebug?.invulnerable());
     await expect(page.locator('#hud-audio-master')).toHaveValue('40');
     await expect(page.locator('#hud-audio-music')).toHaveValue('25');
@@ -109,25 +112,36 @@ test('Lobby volume and mute persist across reloads, M is suppressed while typing
       expect(hudAudioBox.y).toBeGreaterThanOrEqual(hudRoomBox.y + hudRoomBox.height);
     }
 
-    await page.locator('#hud-audio-toggle').click();
-    await expect(page.locator('#hud-audio-popover')).toBeVisible();
-    await expect(page.locator('#hud-audio-toggle')).toHaveAttribute('aria-expanded', 'true');
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#hud-audio-popover')).toBeHidden();
-    await expect(page.locator('#hud-audio-toggle')).toHaveAttribute('aria-expanded', 'false');
+    // The toggle/Esc/M probes below are real pointer+keyboard input. A
+    // paused solo snapshot opens the Esc menu, which intercepts the toggle
+    // click, and the client suppresses keyboard input while paused — so
+    // release the room for exactly this segment (timescale 1, clock still
+    // pinned at 3600 s), then re-pause (confirmed). The solo-Esc product
+    // behaviour itself stays live, as in smoke.spec.ts (#8/#24).
+    await unpauseConfirmed(page, { timeScale: 1 });
+    try {
+      await page.locator('#hud-audio-toggle').click();
+      await expect(page.locator('#hud-audio-popover')).toBeVisible();
+      await expect(page.locator('#hud-audio-toggle')).toHaveAttribute('aria-expanded', 'true');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#hud-audio-popover')).toBeHidden();
+      await expect(page.locator('#hud-audio-toggle')).toHaveAttribute('aria-expanded', 'false');
 
-    // Solo Esc also opens the pause menu (FR-5); dismiss it before canvas input.
-    await expect(page.locator('#esc-menu')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#esc-menu')).toBeHidden();
+      // Solo Esc also opens the pause menu (FR-5); dismiss it before canvas input.
+      await expect(page.locator('#esc-menu')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#esc-menu')).toBeHidden();
 
-    await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
-    await page.keyboard.press('m');
-    await expect(page.locator('#hud-audio-mute')).toHaveAttribute('aria-pressed', 'true');
-    // U-2: explicit 15s rung (was the implicit config timeout) for telemetry polls.
-    await expect
-      .poll(async () => (await audioState(page))?.muted ?? false, { timeout: 15_000 })
-      .toBe(true);
+      await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+      await page.keyboard.press('m');
+      await expect(page.locator('#hud-audio-mute')).toHaveAttribute('aria-pressed', 'true');
+      // U-2: explicit 15s rung (was the implicit config timeout) for telemetry polls.
+      await expect
+        .poll(async () => (await audioState(page))?.muted ?? false, { timeout: 15_000 })
+        .toBe(true);
+    } finally {
+      await pauseConfirmed(page);
+    }
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
@@ -148,8 +162,10 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
 
   try {
     await page.goto('/?dev=1');
-    await createDevRoom(page, 'Aria', false, { invulnerable: true });
-    await setLongClock(page);
+    await createDevRoom(page, 'Aria', false, { invulnerable: true, pause: true });
+    // Freeze the room (confirmed paused, clock pinned) for the telemetry
+    // reads; only the dash keypress below needs a running segment.
+    await pinClockWhilePaused(page);
 
     await expect
       .poll(async () => (await audioState(page))?.unlocked ?? false, { timeout: 15_000 })
@@ -172,22 +188,29 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
       })
       .toBe(true);
 
-    await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
-    await page.keyboard.press('Space');
-    await expect
-      .poll(async () => hasCue(await audioState(page), 'combat.dash'), { timeout: 15_000 })
-      .toBe(true);
+    // Dash input is suppressed while paused, so release the room at
+    // timescale 1 for the keypress only, then re-pause (confirmed).
+    await unpauseConfirmed(page, { timeScale: 1 });
+    try {
+      await page.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+      await page.keyboard.press('Space');
+      await expect
+        .poll(async () => hasCue(await audioState(page), 'combat.dash'), { timeout: 15_000 })
+        .toBe(true);
+    } finally {
+      await pauseConfirmed(page);
+    }
 
     const baseline = await audioState(page);
     expect(baseline).not.toBeNull();
     if (baseline === null) {
       throw new Error('The audio telemetry getter is not installed.');
     }
-    await devCommand(page, 'spawn swarmling 12');
+    await devVerb(page, 'spawn swarmling 12');
     await expect
       .poll(async () => (await audioState(page))?.mix.enemyCount ?? 0, { timeout: 15_000 })
       .toBeGreaterThanOrEqual(12);
-    await devCommand(page, 'set fire - hp 30');
+    await devVerb(page, 'set fire - hp 30');
     await expect
       .poll(async () => (await audioState(page))?.mix.fireHpRatio ?? 1, { timeout: 15_000 })
       .toBeLessThanOrEqual(0.3);
@@ -202,7 +225,7 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
       .poll(async () => hasCue(await audioState(page), 'campfire.hit'), { timeout: 15_000 })
       .toBe(true);
 
-    await devCommand(page, 'phase dawn');
+    await devVerb(page, 'phase dawn');
     await expect
       .poll(async () => (await audioState(page))?.musicState ?? '', { timeout: 15_000 })
       .toBe('dawn');
@@ -212,12 +235,15 @@ test('live match audio telemetry follows cues, dynamic mix, Night 10, restart an
       })
       .toBe(true);
 
-    await devCommand(page, 'night 10');
+    await devVerb(page, 'night 10');
     await expect
       .poll(async () => (await audioState(page))?.musicState ?? '', { timeout: 15_000 })
       .toBe('night10');
+    // Night jumps may reset the pause; re-freeze (confirmed) so the restart
+    // below is the only reset in this segment.
+    await pauseConfirmed(page);
 
-    await devCommand(page, 'restart');
+    await devVerb(page, 'restart');
     await expect
       .poll(async () => (await audioState(page))?.musicState ?? '', { timeout: 15_000 })
       .toBe('night');

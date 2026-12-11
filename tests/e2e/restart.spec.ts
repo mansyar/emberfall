@@ -1,6 +1,14 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { createDevRoom, joinDevRoom } from './dev-fixtures';
+import {
+  armInvulnerableWhilePaused,
+  createDevRoom,
+  devVerb,
+  joinDevRoom,
+  pinClockWhilePaused,
+  rearmAfterRestartWhilePaused,
+  runLiveBurst,
+} from './dev-fixtures';
 
 interface DebugPlayer {
   readonly id: string;
@@ -57,23 +65,25 @@ async function prepareDuo(
     }
 
     // `?dev=1` installs the debug hook and the dev console together, so both
-    // `dev()` and the read-only helpers are available on either page.
+    // `dev()` and the read-only helpers are available on either page. The
+    // room is created paused and re-paused (confirmed) after the second join
+    // clears the pause, so setup burns no sim time.
     await Promise.all([aria.goto(urls.aria ?? '/?dev=1'), bram.goto(urls.bram ?? '/?dev=1')]);
-    const code = await createDevRoom(aria, 'Aria', false);
-    await joinDevRoom(bram, 'Bram', code, false);
+    const code = await createDevRoom(aria, 'Aria', false, { invulnerable: true, pause: true });
+    await joinDevRoom(bram, 'Bram', code, false, { invulnerable: true, pause: true });
 
-    // R-1: the two pages set up independently, so their debug-hook and roster
-    // waits run concurrently at the unified 15s setup rung (S-rows/R-A).
+    // Contact damage would down a spectator before the scripted wipe; arm the
+    // guard on both surfaces while confirmed paused, then pin the clock/fire.
+    await armInvulnerableWhilePaused(aria, [aria, bram], { playerCount: 2 });
+    await pinClockWhilePaused(aria, { fireHp: 100, invulnerablePlayerCount: 2 });
+
+    // R-1: the two pages' roster waits run concurrently at the unified 15s
+    // setup rung (S-rows/R-A). Snapshots flow while paused, so the roster
+    // converges without unpausing.
     await Promise.all(
-      [aria, bram].map(async (page) => {
-        await expect
-          .poll(() => page.evaluate(() => Boolean(window.__emberfallDebug)), { timeout: 15_000 })
-          .toBe(true);
-        // Contact damage would down a spectator before the scripted wipe; the
-        // guard is the same E2E-only switch the other two-client specs use.
-        await page.evaluate(() => window.__emberfallDebug?.invulnerable());
-        await expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 15_000 });
-      }),
+      [aria, bram].map((page) =>
+        expect(page.locator('.hud-roster-name')).toHaveCount(2, { timeout: 15_000 }),
+      ),
     );
 
     return { aria, bram, contexts: [contextA, contextB], code };
@@ -90,14 +100,51 @@ async function closeDuo(duo: Duo): Promise<void> {
 
 /** Downs both avatars; the last report ends the run and shows the defeat card. */
 async function wipe(duo: Duo): Promise<void> {
-  await duo.bram.evaluate(() => window.__emberfallDebug?.down());
-  await duo.aria.evaluate(() => window.__emberfallDebug?.down());
-  // R-2: the 15s restart-class budget observed-failed in CI; the 60s rung is
-  // the one b20f6bc already applied in arenas (R-A). Both pages independently.
-  await Promise.all(
-    [duo.aria, duo.bram].map((page) =>
-      expect(page.locator('#ended')).toBeVisible({ timeout: 60_000 }),
-    ),
+  // The downs run inside a controlled burst at timescale 1 (clock/fire pinned
+  // while paused first), so the run ends by scripted reports rather than by
+  // whatever the wall clock happens to do. The burst stays running at the
+  // ended state; the post-restart re-arm owns the pause from there.
+  await runLiveBurst(
+    duo.aria,
+    async () => {
+      // Client `down()` only flips local health; with server invulnerability
+      // armed, the server ignores reported HP/downed pairs, so the wipe
+      // also force-downs through the dev verb (server-side, deterministic).
+      await duo.bram.evaluate(() => window.__emberfallDebug?.down());
+      await duo.aria.evaluate(() => window.__emberfallDebug?.down());
+      await devVerb(duo.bram, 'down');
+      await devVerb(duo.aria, 'down');
+      // Re-issue a down only for a player the SERVER still sees alive (read
+      // through the teammate's view, whose roster entry is the server copy):
+      // a single down claim can be dropped on a contended runner, which
+      // otherwise leaves one client locally downed while the run never ends.
+      const deadline = Date.now() + 60_000;
+      for (;;) {
+        const bramView = await debugPlayers(duo.bram);
+        const ariaView = await debugPlayers(duo.aria);
+        const ariaAlive = bramView.find((player) => player.name === 'Aria');
+        const bramAlive = ariaView.find((player) => player.name === 'Bram');
+        if (ariaAlive?.downed === true && bramAlive?.downed === true) break;
+        if (Date.now() >= deadline) break;
+        if (ariaAlive !== undefined && ariaAlive.downed !== true) {
+          await duo.aria.evaluate(() => window.__emberfallDebug?.down());
+          await devVerb(duo.aria, 'down');
+        }
+        if (bramAlive !== undefined && bramAlive.downed !== true) {
+          await duo.bram.evaluate(() => window.__emberfallDebug?.down());
+          await devVerb(duo.bram, 'down');
+        }
+        await duo.aria.waitForTimeout(500);
+      }
+      // R-2: the 15s restart-class budget observed-failed in CI; the 60s rung is
+      // the one b20f6bc already applied in arenas (R-A). Both pages independently.
+      await Promise.all(
+        [duo.aria, duo.bram].map((page) =>
+          expect(page.locator('#ended')).toBeVisible({ timeout: 60_000 }),
+        ),
+      );
+    },
+    { timeScale: 1, clockSeconds: 3600, fireHp: 100, leaveRunning: true },
   );
 }
 
@@ -166,6 +213,15 @@ test('a wipe restarts in place on both clients with the same room code', async (
 
     // Only one client asks; the reset is room-wide and the room code survives.
     await aria.locator('#ended-restart').click();
+    // The restart resets pause/timescale/players; re-arm both invuln surfaces
+    // while confirmed paused and re-pin before any fresh-run read.
+    await rearmAfterRestartWhilePaused({
+      controlPage: aria,
+      pages: [aria, bram],
+      clockSeconds: 3600,
+      fireHp: 100,
+      playerCount: 2,
+    });
     await expectFreshRun(duo);
 
     expect(pageErrors).toEqual([]);
@@ -190,6 +246,15 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
   try {
     await wipe(duo);
     await aria.locator('#ended-restart').click();
+    // The restart resets pause/timescale/players; re-arm both invuln surfaces
+    // while confirmed paused and re-pin before any fresh-run read.
+    await rearmAfterRestartWhilePaused({
+      controlPage: aria,
+      pages: [aria, bram],
+      clockSeconds: 3600,
+      fireHp: 100,
+      playerCount: 2,
+    });
     await expectFreshRun(duo);
 
     // A restart arms the 1,000 ms stale-report grace for every roster player so
@@ -208,37 +273,38 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
     const graceBaselinePhase = baselineState?.phase;
     if (graceBaselinePhase === 0) {
       expect(Number.isFinite(graceBaselineMs)).toBe(true);
-      // FR-5: non-passing samples return a diagnostic string carrying the
-      // last observed sim state, so the poll timeout error surfaces
-      // remainingMs/phase vs baseline as the received value. Returning
-      // (not throwing) is deliberate: this Playwright version propagates a
-      // callback throw immediately, failing the first not-yet-ready sample.
-      // Pass semantics unchanged for a live night: previously a missing
-      // state mapped to +Infinity (never <= target); now
-      // remainingMs=undefined (phase undefined) is returned and retried
-      // alike — the phase-exit guard only fires on a real non-night phase.
-      await expect
-        .poll(
-          async (): Promise<boolean | string> => {
-            const observed = await debugState(aria);
-            const observedMs = observed?.remainingMs;
-            const observedPhase = observed?.phase;
-            if (
-              (observedPhase !== undefined && observedPhase !== 0) ||
-              (observedMs !== undefined && observedMs <= (graceBaselineMs ?? 0) - 1000)
-            ) {
-              return true;
-            }
-            return (
-              `R-6 restart-grace poll: remainingMs=${String(observedMs)} ` +
-              `phase=${String(observedPhase)} baselineMs=${String(graceBaselineMs)} ` +
-              `baselinePhase=${String(graceBaselinePhase)} ` +
-              `targetMs=${(graceBaselineMs ?? 0) - 1000}`
-            );
-          },
-          { timeout: 60_000 },
-        )
-        .toBe(true);
+      // The drop is proven inside a controlled burst at timescale 1 (no
+      // re-pin, so the baseline above stays the reference): the helper sets
+      // the timescale while paused, unpauses confirmed, and re-pauses after
+      // the poll, so the grace window is sim time by construction here too.
+      await runLiveBurst(
+        aria,
+        async () => {
+          await expect
+            .poll(
+              async (): Promise<boolean | string> => {
+                const observed = await debugState(aria);
+                const observedMs = observed?.remainingMs;
+                const observedPhase = observed?.phase;
+                if (
+                  (observedPhase !== undefined && observedPhase !== 0) ||
+                  (observedMs !== undefined && observedMs <= (graceBaselineMs ?? 0) - 1000)
+                ) {
+                  return true;
+                }
+                return (
+                  `R-6 restart-grace poll: remainingMs=${String(observedMs)} ` +
+                  `phase=${String(observedPhase)} baselineMs=${String(graceBaselineMs)} ` +
+                  `baselinePhase=${String(graceBaselinePhase)} ` +
+                  `targetMs=${(graceBaselineMs ?? 0) - 1000}`
+                );
+              },
+              { timeout: 60_000 },
+            )
+            .toBe(true);
+        },
+        { timeScale: 1 },
+      );
     }
     await wipe(duo);
 
