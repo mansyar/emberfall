@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import {
+  confirmServerPaused,
   createDevRoom,
   joinDevRoom,
   pauseConfirmed,
@@ -58,26 +59,35 @@ async function enemyCount(page: Page): Promise<string> {
  * Polls until the healthiest enemy in the room is within `maxDistancePx` of the
  * page's avatar, so the debug shot starts from the real muzzle inside pistol
  * range. Night one's Shade has more HP than the Swarmlings, so a damage target
- * survives more than one validated hit; 75 attempts at 200 ms is the 15 s ceiling.
+ * survives more than one validated hit; the condition poll carries the 15 s
+ * ceiling (a missing self/enemy reads as +∞, never as a throw, which would
+ * abort the poll at once).
  */
 async function waitForEnemyNear(page: Page, maxDistancePx: number): Promise<number> {
-  for (let attempt = 0; attempt < 75; attempt += 1) {
+  const healthiestNear = async (): Promise<DebugEnemy | undefined> => {
     const self = (await debugPlayers(page)).find((player) => player.self);
-    if (self !== undefined) {
-      const healthiest = (await debugEnemies(page)).reduce<DebugEnemy | undefined>(
-        (best, candidate) => (best === undefined || candidate.hp > best.hp ? candidate : best),
-        undefined,
-      );
-      if (
-        healthiest !== undefined &&
-        Math.hypot(healthiest.x - self.x, healthiest.y - self.y) <= maxDistancePx
-      ) {
-        return healthiest.id;
-      }
-    }
-    await page.waitForTimeout(200);
+    if (self === undefined) return undefined;
+    return (await debugEnemies(page)).reduce<DebugEnemy | undefined>(
+      (best, candidate) => (best === undefined || candidate.hp > best.hp ? candidate : best),
+      undefined,
+    );
+  };
+  await expect
+    .poll(
+      async () => {
+        const self = (await debugPlayers(page)).find((player) => player.self);
+        const healthiest = await healthiestNear();
+        if (self === undefined || healthiest === undefined) return Number.POSITIVE_INFINITY;
+        return Math.hypot(healthiest.x - self.x, healthiest.y - self.y);
+      },
+      { timeout: 15_000 },
+    )
+    .toBeLessThanOrEqual(maxDistancePx);
+  const healthiest = await healthiestNear();
+  if (healthiest === undefined) {
+    throw new Error(`No enemy came within ${maxDistancePx} px of the avatar.`);
   }
-  throw new Error(`No enemy came within ${maxDistancePx} px of the avatar.`);
+  return healthiest.id;
 }
 
 const MISSING = Number.NEGATIVE_INFINITY;
@@ -195,9 +205,19 @@ test('two players share a room, see each other move, kill the same Shade, and se
       async () => {
         await aria.bringToFront();
         await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
+        // Hold until Bram's view itself shows the +30 px displacement the
+        // assertions below require, instead of a fixed hold duration; the
+        // key is always released (finally), and both polls stay asserted.
         await aria.keyboard.down('d');
-        await aria.waitForTimeout(400);
-        await aria.keyboard.up('d');
+        try {
+          await expect
+            .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.x ?? MISSING, {
+              timeout: 15_000,
+            })
+            .toBeGreaterThanOrEqual(bramStart + 30);
+        } finally {
+          await aria.keyboard.up('d');
+        }
 
         await expect
           .poll(async () => playerNamed(await debugPlayers(bram), 'Aria')?.x ?? MISSING, {
@@ -218,8 +238,8 @@ test('two players share a room, see each other move, kill the same Shade, and se
         let acceptedShots = 0;
 
         for (let shot = 0; shot < 6; shot += 1) {
-          const present = (await debugEnemies(aria)).some((enemy) => enemy.id === huntedId);
-          if (!present) {
+          const before = (await debugEnemies(aria)).find((enemy) => enemy.id === huntedId);
+          if (before === undefined) {
             break;
           }
           const accepted = await aria.evaluate(
@@ -227,8 +247,18 @@ test('two players share a room, see each other move, kill the same Shade, and se
             huntedId,
           );
           expect(accepted).toBe(true);
+          // The shot counts only once the snapshot proves it landed (HP
+          // drop, or the enemy gone at 0): this replaces the fixed spacing
+          // sleep, paces shots well under the server hit-rate bucket
+          // (20 accepted/1s), and refuses to credit a rejected hit.
+          await expect
+            .poll(
+              async () =>
+                (await debugEnemies(aria)).find((enemy) => enemy.id === huntedId)?.hp ?? 0,
+              { timeout: 15_000 },
+            )
+            .toBeLessThan(before.hp);
           acceptedShots += 1;
-          await aria.waitForTimeout(300);
         }
 
         // The Shade's 36 scaled HP takes five 8-damage hits; three is the floor.
@@ -335,10 +365,29 @@ test('solo Esc opens the pause overlay and freezes the night clock', async ({ br
     await expect(page.locator('#esc-menu-resume')).toBeVisible();
     await expect(page.locator('#esc-menu-leave')).toBeVisible();
 
+    // Freeze proof without a fixed sleep: the server-confirmed pause
+    // readback proves the sim is frozen at the source, then the client
+    // clock must hold one value across three consecutive samples. The
+    // baseline is taken after the freeze is confirmed, so it is the frozen
+    // value itself rather than a pre-pause snapshot racing the pause frame.
+    await confirmServerPaused(page);
     const frozenAt = (await debugState(page))?.remainingMs ?? Number.NaN;
     expect(Number.isFinite(frozenAt)).toBe(true);
-    await page.waitForTimeout(600);
-    expect((await debugState(page))?.remainingMs).toBe(frozenAt);
+    let stableSamples = 0;
+    await expect
+      .poll(
+        async (): Promise<boolean | string> => {
+          const observed = (await debugState(page))?.remainingMs;
+          if (observed === frozenAt) {
+            stableSamples += 1;
+            return stableSamples >= 3 ? true : `esc-freeze: stable ${stableSamples}/3`;
+          }
+          stableSamples = 0;
+          return `esc-freeze: remainingMs=${String(observed)} frozenAt=${frozenAt}`;
+        },
+        { timeout: 10_000, intervals: [100] },
+      )
+      .toBe(true);
 
     await page.keyboard.press('Escape');
     await expect(page.locator('#esc-menu')).toBeHidden({ timeout: 10_000 });

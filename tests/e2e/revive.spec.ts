@@ -238,9 +238,24 @@ test('a downed player is revived by an ally and the summary counts the revive', 
         expect(Number.isFinite(startX)).toBe(true);
         await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
         const key = startX > 640 ? 'a' : 'd';
+        // Hold the key until the movement condition itself is observed
+        // (instead of a fixed hold), then release; the ≥10 px polls below
+        // remain as the assertion.
         await aria.keyboard.down(key);
-        await aria.waitForTimeout(300);
-        await aria.keyboard.up(key);
+        try {
+          await expect
+            .poll(
+              async () => {
+                const x =
+                  playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NEGATIVE_INFINITY;
+                return key === 'd' ? x - startX : startX - x;
+              },
+              { timeout: 15_000 },
+            )
+            .toBeGreaterThanOrEqual(10);
+        } finally {
+          await aria.keyboard.up(key);
+        }
         await expect
           .poll(
             async () => {

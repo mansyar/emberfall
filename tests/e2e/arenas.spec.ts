@@ -168,18 +168,27 @@ async function holdKeyUntilStalled(
   await focusCanvas(page);
   await page.keyboard.down(key);
   try {
-    const deadline = Date.now() + timeoutMs;
     let pos = await selfPosition(page);
     let stalledPolls = 0;
-    while (Date.now() < deadline && stalledPolls < 2) {
-      await page.waitForTimeout(150);
-      const next = await selfPosition(page);
-      if (pos.y > minY && Math.abs(next.y - pos.y) < 1) {
-        stalledPolls += 1;
-      } else {
-        stalledPolls = 0;
-      }
-      pos = next;
+    try {
+      await expect
+        .poll(
+          async (): Promise<boolean | string> => {
+            const next = await selfPosition(page);
+            if (pos.y > minY && Math.abs(next.y - pos.y) < 1) {
+              stalledPolls += 1;
+            } else {
+              stalledPolls = 0;
+            }
+            pos = next;
+            return stalledPolls >= 2 ? true : `hold-stalled: y=${next.y} polls=${stalledPolls}`;
+          },
+          { timeout: timeoutMs, intervals: [150] },
+        )
+        .toBe(true);
+    } catch {
+      // Deadline passed without a stall: return the last observed position
+      // so the caller's range assertion reports it, exactly as the loop did.
     }
     return pos;
   } finally {
@@ -197,11 +206,20 @@ async function holdKeyUntil(
   await focusCanvas(page);
   await page.keyboard.down(key);
   try {
-    const deadline = Date.now() + timeoutMs;
     let pos = await selfPosition(page);
-    while (!reached(pos) && Date.now() < deadline) {
-      await page.waitForTimeout(150);
-      pos = await selfPosition(page);
+    try {
+      await expect
+        .poll(
+          async (): Promise<boolean | string> => {
+            pos = await selfPosition(page);
+            return reached(pos) ? true : `hold-key: x=${pos.x} y=${pos.y}`;
+          },
+          { timeout: timeoutMs, intervals: [150] },
+        )
+        .toBe(true);
+    } catch {
+      // Deadline passed without reaching the target: return the last
+      // observed position so the caller's assertion reports it.
     }
     return pos;
   } finally {

@@ -36,23 +36,23 @@
 - Touches: `tests/e2e/*.spec.ts`, `tests/e2e/dev-fixtures.ts`
 - Verification: grep `waitForTimeout` = 0; converted specs green locally
   (`bun run test:e2e` scoped runs + `bun run test:e2e:smoke`)
-- Status: pending
+- Status: verified
 
 ### Tasks
 
-- [ ] **P2.T1: Convert the 12 waitForTimeout sites to condition polls** —
+- [x] **P2.T1: Convert the 12 waitForTimeout sites to condition polls** —
   covers: FR-2
-  - [ ] **P2.T1.1: Inventory the sites** (arenas, stoke, smoke, revive,
+  - [x] **P2.T1.1: Inventory the sites** (arenas, stoke, smoke, revive,
     restart, dev-fixtures) with the assertion each one guards
-  - [ ] **P2.T1.2: Replace each sleep with an equivalent condition poll** —
+  - [x] **P2.T1.2: Replace each sleep with an equivalent condition poll** —
     no assertion removed or weakened (NFR-2)
-- [ ] **P2.T2: Extend clock control to full scenarios** — covers: FR-3
-  - [ ] **P2.T2.1: Pause/step around lifetime-sensitive sequences** in
+- [x] **P2.T2: Extend clock control to full scenarios** — covers: FR-3
+  - [x] **P2.T2.1: Pause/step around lifetime-sensitive sequences** in
     restart/revive/arenas journeys; confirm state via debug fixtures
-  - [ ] **P2.T2.2: Confirm no scenario outcome depends on wall-clock**
+  - [x] **P2.T2.2: Confirm no scenario outcome depends on wall-clock**
     lifetime (repeat runs green)
-- [ ] **P2.T3: Determinism sweep** — covers: AC-2, NFR-3
-  - [ ] **P2.T3.1: Grep-verify zero `waitForTimeout`** and record in
+- [x] **P2.T3: Determinism sweep** — covers: AC-2, NFR-3
+  - [x] **P2.T3.1: Grep-verify zero `waitForTimeout`** and record in
     `verification/phase-2.md`
 
 ## Phase 3: Evidence Budgets and CI Speed

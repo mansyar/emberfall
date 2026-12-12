@@ -72,15 +72,17 @@ async function walkToFire(page: Page): Promise<void> {
       await page.keyboard.down(key);
     }
     // At ~150 px/s an 80 px walk needs well under a second locally; the
-    // ceiling is the 10s rung (T-1, table (c)). Expiry without reaching the
-    // fire throws instead of returning silently, which hid starved walks
-    // behind the caller's later prompt assertion (diagnostics defect).
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline) {
-      if ((await distanceToFire(page)) <= 30) {
-        return;
-      }
-      await page.waitForTimeout(100);
+    // condition poll carries the 10s rung (T-1, table (c)) as its budget.
+    // Expiry without reaching the fire throws instead of returning silently,
+    // which hid starved walks behind the caller's later prompt assertion
+    // (diagnostics defect) — preserved by the range re-check below.
+    try {
+      await expect
+        .poll(() => distanceToFire(page), { timeout: 10_000, intervals: [100] })
+        .toBeLessThanOrEqual(30);
+    } catch {
+      // Poll budget spent: fall through to the range re-check, which either
+      // accepts the walk or throws the original diagnostic.
     }
     if ((await distanceToFire(page)) <= STOKE_RANGE_PX) {
       return;
