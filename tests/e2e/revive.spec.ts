@@ -108,8 +108,9 @@ async function closeDuo(duo: Duo): Promise<void> {
 test('a downed player is revived by an ally and the summary counts the revive', async ({
   browser,
 }) => {
-  // Phase-3 evidence budget: worst observed 60 s x2 headroom.
-  test.setTimeout(120_000);
+  // CI-derived budget (run 48966696158): passed CI at 96.0 s attempt 2;
+  // cap = ceil5(1.5x96s).
+  test.setTimeout(145_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;

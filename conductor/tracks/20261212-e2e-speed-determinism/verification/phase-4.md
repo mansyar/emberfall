@@ -99,3 +99,49 @@ meet it; only shard 2's balance and the boss/smoke caps are out of line.
   no budget inflation performed in this session. Awaiting tower decision:
   authorize the proposed rework above, order a protocol rerun anyway, or
   accept blocked/close.
+
+## Rework (tower-authorized one-shot, CONDUCTOR_DECISION action=rework)
+
+Head confirmed `5a95f04` (local == remote) before rework. Rule (ceil5 =
+round up to nearest 5 s), applied per test from run 48966696158 evidence:
+
+- passed in CI: cap = max(old, ceil5(1.5 × CI observed duration))
+- censored at cap, later passed: cap = ceil5(1.5 × censored bound)
+- censored, never passed in CI: cap = ceil5(2 × censored bound) (true CI
+  duration unknown above the bound)
+- unobserved in CI (restart lobby/camera): cap = ceil5(2.5 × phase-3 local
+  worst)
+
+| Test | Evidence (CI run 48966696158) | Cap old → new |
+|---|---|---|
+| arenas campsite :449 | passed 57.2s | 83s → 90s |
+| audio lobby :57 | censored >31s a1; passed 21.2s a2 | 31s → 50s |
+| audio live :154 | censored >30s (default) a1; passed 19.5s a2 | (none) → 45s |
+| dev-console :17 | censored >64s a1; passed 49.3s a2 | 64s → 100s |
+| boss Warden :142 | censored 204s both attempts, never passed | 204s → 410s |
+| boss Gaunt :383 | censored 81s both attempts, never passed | 81s → 165s |
+| host :93 / :131 | passed 30.6s / 40.3s (margins 1.27/1.24) | 39s → 50s; 50s → 65s |
+| restart wipe :219 | censored 88s both attempts, never passed | 88s → 180s |
+| restart lobby :260 | unobserved (cancelled before it ran) | 120s → 150s |
+| restart camera :362 | unobserved (cancelled before it ran) | (none) → 40s |
+| revive :108 | passed 96.0s a2 | 120s → 145s |
+| smoke :102 | censored >112s a1; passed 72.0s a2 | 112s → 170s |
+| stoke sub-34 :279 | passed 26.1s | 39s → 40s |
+
+Unchanged (CI evidence sufficient): arenas 336s (passed 210s) / 204s (126s),
+revive Help ping 48s (30.1s), stoke hold 106s (60s), all sub-20s CI tests on
+the 30s default.
+
+Rebalance: `restart.spec.ts` moved shard 2 → shard 3 in `SPEC_SHARDS`
+(run-smoke.ts). Effective cap sums now: shard 1 630s, shard 2 840s,
+shard 3 1224s (suite 2694s) — ceilings, not walls; `timeout-minutes: 15`
+unchanged (ci.yml comment rewritten to say so honestly). Healthy CI wall
+estimates from run 48966696158: shard 1 ≈7m (observed 7.2m), shard 2 ≈8m
+(boss healthy ≈5–6m + host 1.2m), shard 3 ≈12–13m (attempt-2 green 7.7m +
+restart healthy ≈4.5–5m). All < 15m; if a fresh proof run shows a healthy
+shard wall >15m, stop and report blocked again per tower instruction.
+
+Fresh proof (same protocol): 3 consecutive green workflow runs on PR #29,
+all shard jobs green, each docker job <15m; failed-job restart counts once
+per run, second failure = blocked. Results recorded below as runs complete.
+

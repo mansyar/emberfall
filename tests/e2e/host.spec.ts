@@ -88,12 +88,12 @@ async function leaveRoom(page: Page): Promise<void> {
   await page.evaluate(() => window.__emberfallDebug?.leaveRoom());
 }
 
-// H-1: per-test caps. Phase-3 evidence budgets: worst observed x2 headroom
-// (see verification/phase-3.md, track 20261212-e2e-speed-determinism).
+// H-1: per-test caps. CI-derived budgets (run 48966696158): passed CI at
+// 30.6 s / 40.3 s; caps = ceil5(1.5x observed). See verification/phase-4.md.
 test('host leaves: survivor sees the badge move and a toast naming the new host', async ({
   browser,
 }) => {
-  test.setTimeout(39_000);
+  test.setTimeout(50_000);
   const pageErrors: string[] = [];
   const aria = await openClient(browser, pageErrors);
   const bram = await openClient(browser, pageErrors);
@@ -129,7 +129,7 @@ test('host leaves: survivor sees the badge move and a toast naming the new host'
 });
 
 test('late joiner sees the promoted host and never toasts', async ({ browser }) => {
-  test.setTimeout(50_000);
+  test.setTimeout(65_000);
   const pageErrors: string[] = [];
   const aria = await openClient(browser, pageErrors);
   const bram = await openClient(browser, pageErrors);

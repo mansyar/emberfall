@@ -24,15 +24,19 @@ const SMOKE_SPEC = 'tests/e2e/smoke.spec.ts';
  * measured local per-spec time, so the longest shard — not the suite sum —
  * sets CI wall time. The union must equal the spec glob exactly; specFiles
  * fails loudly if a spec is added without extending this table.
+ * Rebalanced after CI run 48966696158 (verification/phase-4.md): restart
+ * moved shard 2 -> 3 — shard 2's healthy CI wall exceeded the 15m job
+ * timeout with it, while shard 3 finished in 7.7m with ~7m slack.
  */
 const SPEC_SHARDS: string[][] = [
   ['tests/e2e/arenas.spec.ts'],
-  ['tests/e2e/boss.spec.ts', 'tests/e2e/host.spec.ts', 'tests/e2e/restart.spec.ts'],
+  ['tests/e2e/boss.spec.ts', 'tests/e2e/host.spec.ts'],
   [
     'tests/e2e/art.spec.ts',
     'tests/e2e/audio.spec.ts',
     'tests/e2e/dev-console.spec.ts',
     'tests/e2e/reconnect.spec.ts',
+    'tests/e2e/restart.spec.ts',
     'tests/e2e/revive.spec.ts',
     'tests/e2e/smoke.spec.ts',
     'tests/e2e/stoke.spec.ts',

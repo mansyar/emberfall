@@ -447,8 +447,8 @@ test('creator-picked pond: both clients play the pond, thin ice telegraphs', asy
 });
 
 test('default picker path still lands on the campsite', async ({ browser }) => {
-  // Phase-3 evidence budget: worst observed 41.3 s (phase 1) x2 headroom.
-  test.setTimeout(83_000);
+  // CI-derived budget (run 48966696158): passed CI at 57.2 s; cap = ceil5(1.5x57.2s).
+  test.setTimeout(90_000);
   const duo = await prepareDuo(browser, undefined);
   const { aria, ariaCapture, bramCapture, pageErrors } = duo;
   try {

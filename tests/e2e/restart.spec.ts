@@ -217,8 +217,9 @@ async function expectFreshRun(duo: Duo): Promise<void> {
  * the defeat card, and both land on night one at full HP in the same room.
  */
 test('a wipe restarts in place on both clients with the same room code', async ({ browser }) => {
-  // Phase-3 evidence budget: worst observed 44.0 s x2 headroom.
-  test.setTimeout(88_000);
+  // CI-derived budget (run 48966696158): censored at 88 s on both attempts
+  // (never passed in CI); cap = ceil5(2x88s).
+  test.setTimeout(180_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram, code } = duo;
@@ -260,8 +261,9 @@ test('a wipe restarts in place on both clients with the same room code', async (
 test('Back to lobby returns the caller to the lobby and shrinks the roster', async ({
   browser,
 }) => {
-  // Phase-3 evidence budget: worst observed 59.8 s x2 headroom.
-  test.setTimeout(120_000);
+  // CI-derived budget (run 48966696158): unobserved in CI (cancelled before it
+  // ran); cap = ceil5(2.5x59.8s local worst).
+  test.setTimeout(150_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram, code } = duo;
@@ -362,7 +364,9 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
 test('the camera reports follow by default and the fixed fallback on demand', async ({
   browser,
 }) => {
-  // No explicit cap: phase-3 measured 13.6 s (x2 = 27.2 s); the 30 s default covers it.
+  // CI-derived budget (run 48966696158): unobserved in CI (cancelled before
+  // it ran); cap = 2.5x phase-3 local worst (13.6 s), rounded up.
+  test.setTimeout(40_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors, {
     aria: '/?dev=1&camera=fixed',

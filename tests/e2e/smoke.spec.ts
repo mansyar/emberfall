@@ -102,10 +102,10 @@ const ATTACK_RANGE_PX = 450;
 test('two players share a room, see each other move, kill the same Shade, and see a downed teammate', async ({
   browser,
 }) => {
-  // Phase-3 evidence budget: worst observed 56.0 s x2 headroom. Cold
-  // container startup is outside this cap: the runner waits for /health
-  // before spawning Playwright.
-  test.setTimeout(112_000);
+  // CI-derived budget (run 48966696158): censored >112 s attempt 1, passed
+  // 72.0 s attempt 2; cap = ceil5(1.5x112s). Cold container startup is outside
+  // this cap: the runner waits for /health before spawning Playwright.
+  test.setTimeout(170_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();

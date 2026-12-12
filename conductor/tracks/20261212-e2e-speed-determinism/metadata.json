@@ -29,6 +29,6 @@
   "archived_at": null,
   "archive_path": null,
   "tasks_done": 15,
-  "phase4_proof": "blocked",
-  "blocked_reason": "proof run 48966696158 failed attempts 1+2 (docker 2 cancelled at 15m timeout both); CI stretch 2-4x falsifies x2-local caps; shard2 healthy wall 15-17m > 15m. See verification/phase-4.md"
+  "phase4_proof": "rework_in_progress",
+  "rework": "tower CONDUCTOR_DECISION action=rework: CI-derived caps (run 48966696158) + restart shard2->shard3; fresh 3-run proof on PR #29"
 }

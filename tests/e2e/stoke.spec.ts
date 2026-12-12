@@ -277,8 +277,8 @@ test('a real stoke hold clears heavies at dawn on both clients', async ({ browse
  * the above-tier Brute was removed without entering the count or the heal.
  */
 test('a sub-34 charge clears only trash and does not pay for a heavy', async ({ browser }) => {
-  // Phase-3 evidence budget: worst observed 19.5 s x2 headroom.
-  test.setTimeout(39_000);
+  // CI-derived budget (run 48966696158): passed CI at 26.1 s; cap = ceil5(1.5x26.1s).
+  test.setTimeout(40_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;

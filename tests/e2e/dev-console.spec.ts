@@ -17,8 +17,9 @@ import {
 test('two clients see a forced night, a forced spawn, and dawn from the dev console', async ({
   browser,
 }) => {
-  // Phase-3 evidence budget: worst observed 31.9 s x2 headroom.
-  test.setTimeout(64_000);
+  // CI-derived budget (run 48966696158): censored >64 s attempt 1, passed 49.3 s
+  // attempt 2; cap = ceil5(1.5x64s).
+  test.setTimeout(100_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();

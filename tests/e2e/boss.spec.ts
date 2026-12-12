@@ -142,8 +142,9 @@ function decodeHitResult(raw: Uint8Array): HitResultMessage | null {
 test('two clients see the night-five Warden warning, shield, weak point, and death', async ({
   browser,
 }) => {
-  // Phase-3 evidence budget: worst observed 102 s x2 headroom.
-  test.setTimeout(204_000);
+  // CI-derived budget (run 48966696158): censored at 204 s on both attempts
+  // (never passed in CI); cap = ceil5(2x204s).
+  test.setTimeout(410_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -381,8 +382,9 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
  * proves the mid-boss snapshot carries the boss block.
  */
 test('two clients see the night-seven Gaunt phase two and victory', async ({ browser }) => {
-  // Phase-3 evidence budget: worst observed 40.5 s x2 headroom.
-  test.setTimeout(81_000);
+  // CI-derived budget (run 48966696158): censored at 81 s on both attempts
+  // (never passed in CI); cap = ceil5(2x81s).
+  test.setTimeout(165_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();

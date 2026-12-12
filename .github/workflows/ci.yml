@@ -59,20 +59,18 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
-    # Timeout hierarchy (phase-3 evidence budgets, track
-    # 20261212-e2e-speed-determinism): each shard job bounds its shard's
-    # effective per-test caps (explicit test.setTimeout where present,
-    # else the 30s config default) plus a 10% margin and ~60s of
-    # build/install overhead. Effective caps per shard: shard 1 (arenas)
-    # 623s, shard 2 (boss+host+restart) 762s, shard 3 (rest) 700s; suite
-    # total 2085s. The uniform job timeout uses the largest shard:
-    # 762s x 1.10 + 60s = 898s, so 15m (smallest whole minutes >= 898s).
-    # Caps are failure ceilings, not expected durations: with CI
-    # retries: 1 the absolute worst case is ~2x the shard sum, which no
-    # sane job timeout covers; a healthy sharded run is expected at
-    # roughly 6-9m per shard (local shard test sums 255-285s, scaled by
-    # the observed CI/local stretch ~1.6x, plus overhead), far inside
-    # this bound and under the 15m FR-5 bar.
+    # Timeout hierarchy (CI-derived budgets from run 48966696158, track
+    # 20261212-e2e-speed-determinism): effective per-test caps (explicit
+    # test.setTimeout where present, else the 30s config default) sum per
+    # shard to: shard 1 (arenas) 630s, shard 2 (boss+host) 840s, shard 3
+    # (rest+restart) 1224s; suite total 2694s. Caps are failure ceilings,
+    # not expected durations, and deliberately no longer fit under the job
+    # timeout by construction: healthy CI walls observed/estimated are
+    # shard 1 ~7m (observed 7.2m), shard 2 ~8m, shard 3 ~12-13m — each
+    # under the 15m FR-5 bar that timeout-minutes enforces. With
+    # retries: 1 a shard that burns a full retry on one large test can
+    # still hit the 15m bound; that is intended (the bar is the healthy
+    # wall, not the caps sum).
     timeout-minutes: 15
     permissions:
       contents: read
