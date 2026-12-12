@@ -1,0 +1,41 @@
+{
+  "id": "20261212-e2e-speed-determinism",
+  "title": "E2E Speed and Determinism: Smoke Hang, Poll-Only Waits, Budget Caps",
+  "type": "chore",
+  "status": "in_progress",
+  "priority": "medium",
+  "depends_on": [],
+  "created_at": "2026-12-12T20:13:14.9381838+11:00",
+  "updated_at": "2026-12-12T21:52:00+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "t3/e2e-speed-determinism",
+  "base_branch": "main",
+  "base_sha": "781192535269015d3ed73117198784699faccc97",
+  "progress": {
+    "phases_total": 4,
+    "phases_verified": 3,
+    "tasks_total": 16,
+    "tasks_done": 14
+  },
+  "last_checkpoint": null,
+  "review_verdict": "pass_with_notes",
+  "review_rounds": 1,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null,
+  "tasks_done": 15,
+  "phase4_proof": "blocked_after_rework3",
+  "blocked_reason": "round-3 proof run 1 (48982865740) failed attempts 1+2 on docker(1): arenas chapel censored at unchanged 336s cap x2 per attempt, job cancelled at 15m. Round-3 four caps held (docker4 green 5m29s). Hard stop per tower decision; no round 4 without fresh decision. See verification/phase-4.md",
+  "proof_runs": [
+    {"run": 48976841348, "head": "53addd4", "result": "green", "walls": {"docker1": "8m20s (attempt2)", "docker2": "5m3s", "docker3": "8m51s", "docker4": "10m20s"}},
+    {"run": 48979342864, "head": "7f1456c", "result": "failed", "walls": {"docker1": "8m48s", "docker2": "4m58s", "docker3": "9m43s", "docker4": "attempt1 failed (stoke cap), attempt2 cancelled 15m"}}
+  ],
+  "rework": "tower CONDUCTOR_DECISION action=rework: CI-derived caps (run 48966696158) + restart shard2->shard3; fresh 3-run proof on PR #29",
+  "blocked_reason": null,
+  "rework2": "tower-authorized 4-way shard split (shard3 -> restart+revive | rest); caps unchanged; fresh 3-consecutive-green proof on PR #29. Prior blocked_reason (run 48970563384 healthy 15.05m) superseded — see verification/phase-4.md"
+}

@@ -27,7 +27,7 @@
 | id     | title                                                             | type    | priority | depends_on                  | track | origin |
 | ------ | ----------------------------------------------------------------- | ------- | -------- | --------------------------- | ----- | ------ |
 | RM-7   | Balance and onboarding pass                                       | chore   | medium   | RM-22, RM-5, RM-21, RM-17   | —     | user   |
-| RM-34  | E2E speed and determinism: smoke hang, poll-only waits, budget caps | chore | medium   | —                           | —     | user   |
+| RM-34  | E2E speed and determinism: smoke hang, poll-only waits, budget caps | chore | medium   | -                           | [20261212-e2e-speed-determinism](./tracks/20261212-e2e-speed-determinism/index.md) | user   |
 | RM-35  | Coverage holes: handlers/session edge tests, report-only client coverage | chore | medium | —                       | —     | user   |
 | RM-18  | Ping wheel: Help / Here / Danger / Nice                           | feature | low      | —                           | —     | user   |
 | RM-20  | PWA install: manifest, icons, and offline shell                   | chore   | low      | —                           | —     | user   |

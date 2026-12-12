@@ -124,24 +124,36 @@ async function wipe(duo: Duo): Promise<void> {
       // through the teammate's view, whose roster entry is the server copy):
       // a single down claim can be dropped on a contended runner, which
       // otherwise leaves one client locally downed while the run never ends.
-      const deadline = Date.now() + steppedTimeoutMs(1_000, 4);
-      for (;;) {
-        const bramView = await debugPlayers(duo.bram);
-        const ariaView = await debugPlayers(duo.aria);
-        const ariaAlive = bramView.find((player) => player.name === 'Aria');
-        const bramAlive = ariaView.find((player) => player.name === 'Bram');
-        if (ariaAlive?.downed === true && bramAlive?.downed === true) break;
-        if (Date.now() >= deadline) break;
-        if (ariaAlive !== undefined && ariaAlive.downed !== true) {
-          await duo.aria.evaluate(() => window.__emberfallDebug?.down());
-          await devVerb(duo.aria, 'down');
-        }
-        if (bramAlive !== undefined && bramAlive.downed !== true) {
-          await duo.bram.evaluate(() => window.__emberfallDebug?.down());
-          await devVerb(duo.bram, 'down');
-        }
-        await duo.aria.waitForTimeout(500);
-      }
+      // Condition poll with the stepped budget as its timeout (1,000 ms sim
+      // at timescale 4 plus allowances): each rung re-checks both views and
+      // re-issues a down only for a player the server still sees alive, at
+      // the former 500 ms cadence. The callback must not throw (a throw
+      // aborts the poll at once), so a rejected down is retried next rung.
+      await expect
+        .poll(
+          async (): Promise<boolean | string> => {
+            const bramView = await debugPlayers(duo.bram);
+            const ariaView = await debugPlayers(duo.aria);
+            const ariaAlive = bramView.find((player) => player.name === 'Aria');
+            const bramAlive = ariaView.find((player) => player.name === 'Bram');
+            if (ariaAlive?.downed === true && bramAlive?.downed === true) return true;
+            try {
+              if (ariaAlive !== undefined && ariaAlive.downed !== true) {
+                await duo.aria.evaluate(() => window.__emberfallDebug?.down());
+                await devVerb(duo.aria, 'down');
+              }
+              if (bramAlive !== undefined && bramAlive.downed !== true) {
+                await duo.bram.evaluate(() => window.__emberfallDebug?.down());
+                await devVerb(duo.bram, 'down');
+              }
+            } catch {
+              // Retried on the next rung; the views above are the proof.
+            }
+            return `wipe-confirm: ariaDowned=${String(ariaAlive?.downed)} bramDowned=${String(bramAlive?.downed)}`;
+          },
+          { timeout: steppedTimeoutMs(1_000, 4), intervals: [500] },
+        )
+        .toBe(true);
       // Both pages independently (R-2 concurrency shape kept). The wait takes
       // the stepped budget above (1,000 ms sim at timescale 4 plus
       // confirm/delivery allowances) instead of the former flat 60 s rung:
@@ -205,7 +217,9 @@ async function expectFreshRun(duo: Duo): Promise<void> {
  * the defeat card, and both land on night one at full HP in the same room.
  */
 test('a wipe restarts in place on both clients with the same room code', async ({ browser }) => {
-  test.setTimeout(360_000);
+  // CI-derived budget (run 48966696158): censored at 88 s on both attempts
+  // (never passed in CI); cap = ceil5(2x88s).
+  test.setTimeout(180_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram, code } = duo;
@@ -247,7 +261,9 @@ test('a wipe restarts in place on both clients with the same room code', async (
 test('Back to lobby returns the caller to the lobby and shrinks the roster', async ({
   browser,
 }) => {
-  test.setTimeout(600_000);
+  // CI-derived budget (run 48966696158): unobserved in CI (cancelled before it
+  // ran); cap = ceil5(2.5x59.8s local worst).
+  test.setTimeout(150_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram, code } = duo;
@@ -348,7 +364,9 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
 test('the camera reports follow by default and the fixed fallback on demand', async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
+  // CI-derived budget (run 48966696158): unobserved in CI (cancelled before
+  // it ran); cap = 2.5x phase-3 local worst (13.6 s), rounded up.
+  test.setTimeout(40_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors, {
     aria: '/?dev=1&camera=fixed',

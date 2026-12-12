@@ -49,19 +49,34 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
-    # Timeout hierarchy (FR-3, phase 3): the job bounds the sum of the
-    # per-test caps plus a 10% margin. Σcaps = 6380s (23 explicit caps
-    # totalling 6020s in tests/e2e, plus explicit boss Node-test caps
-    # 60s x4 + 120s = 360s replacing the former 5x30s harness defaults).
-    # Smallest whole minutes >= 6380s x 1.10 (= 7018s) is 117m. Caps are
-    # failure ceilings, not expected durations: with CI retries: 1 the
-    # absolute worst case is ~2xΣcaps, which no sane job timeout covers;
-    # observed full-suite wall time is ~7-10m, so a healthy run finishes
-    # far inside this bound. This exceeds the spec's 45m edge-case cap,
-    # justified by the phase-1 inventory (~5500s+ of derived targets vs
-    # the old 2700s job) and its "unless the inventory justifies
-    # otherwise" clause. No cap was shrunk to fit a smaller job.
-    timeout-minutes: 117
+    # E2E sharding (FR-5): four matrix jobs, each with its own container,
+    # run one balanced spec group (E2E_SHARD, partitioned in
+    # tests/e2e/run-smoke.ts) so the longest shard sets wall time instead
+    # of the ~15m serial suite sum. Every spec runs exactly once across
+    # the shards; fail-fast is off so one shard failure still reports the
+    # other shards' results.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # Timeout hierarchy (CI-derived budgets from runs 48966696158,
+    # 48970563384, 48976841348 and 48979342864, track
+    # 20261212-e2e-speed-determinism): effective per-test caps (explicit
+    # test.setTimeout where present, else the 30s config default) sum per
+    # shard to: shard 1 (arenas) 630s, shard 2 (boss+host) 840s, shard 3
+    # (restart+revive) 563s, shard 4 (rest) 810s; suite total 2803s.
+    # Caps are failure ceilings, not expected
+    # durations, and deliberately do not fit under the job timeout by
+    # construction: healthy CI walls observed/estimated are shard 1 ~7m
+    # (observed 7.2m), shard 2 ~5-8m (observed 4.6m clean), shard 3 ~8m
+    # (restart+revive healthy 426s in run 48970563384), shard 4 ~8m (rest
+    # healthy 400s in the same run) — each under the 15m FR-5 bar that
+    # timeout-minutes enforces. The 3 -> 4 shard split exists because the
+    # old combined shard 3 ran a healthy 15.05m wall (all tests passing)
+    # in run 48970563384. With retries: 1 a shard that burns a full retry
+    # on one large test can still hit the 15m bound; that is intended
+    # (the bar is the healthy wall, not the caps sum).
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -125,10 +140,14 @@ jobs:
       - if: steps.wire.outputs.changed == 'true'
         env:
           E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_SHARD: ${{ matrix.shard }}
         run: bun run test:e2e:smoke
 
-      - name: Publish the image (main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      # Accepted: shard 1 may publish while shards 2/3 are still running or
+      # failed. Bounded: the deploy job needs the whole docker job green, so a
+      # failed shard cannot deploy — at worst it republishes the same sha tag.
+      - name: Publish the image (main only, shard 1 only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           short="${GITHUB_SHA::7}"

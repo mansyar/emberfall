@@ -108,7 +108,9 @@ async function closeDuo(duo: Duo): Promise<void> {
 test('a downed player is revived by an ally and the summary counts the revive', async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  // CI-derived budget (run 48966696158): passed CI at 96.0 s attempt 2;
+  // cap = ceil5(1.5x96s).
+  test.setTimeout(145_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
@@ -238,9 +240,24 @@ test('a downed player is revived by an ally and the summary counts the revive', 
         expect(Number.isFinite(startX)).toBe(true);
         await aria.locator('.playfield-canvas').click({ position: { x: 5, y: 5 } });
         const key = startX > 640 ? 'a' : 'd';
+        // Hold the key until the movement condition itself is observed
+        // (instead of a fixed hold), then release; the ≥10 px polls below
+        // remain as the assertion.
         await aria.keyboard.down(key);
-        await aria.waitForTimeout(300);
-        await aria.keyboard.up(key);
+        try {
+          await expect
+            .poll(
+              async () => {
+                const x =
+                  playerNamed(await debugPlayers(aria), 'Aria')?.x ?? Number.NEGATIVE_INFINITY;
+                return key === 'd' ? x - startX : startX - x;
+              },
+              { timeout: 15_000 },
+            )
+            .toBeGreaterThanOrEqual(10);
+        } finally {
+          await aria.keyboard.up(key);
+        }
         await expect
           .poll(
             async () => {
@@ -380,7 +397,8 @@ test('a downed player is revived by an ally and the summary counts the revive', 
  * marker TTL by the `helpPingRemainingMs` unit test.
  */
 test('a downed player Help ping reaches both clients', async ({ browser }) => {
-  test.setTimeout(180_000);
+  // Phase-3 evidence budget: worst observed 23.6 s x2 headroom.
+  test.setTimeout(48_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;

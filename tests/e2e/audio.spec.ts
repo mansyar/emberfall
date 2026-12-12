@@ -57,7 +57,9 @@ async function setRangeValue(page: Page, selector: string, value: number): Promi
 test('Lobby volume and mute persist across reloads, M is suppressed while typing, and settings sync to the HUD', async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
+  // CI-derived budget (run 48966696158): censored >31 s attempt 1, passed 21.2 s
+  // attempt 2; cap = ceil5(1.5x31s).
+  test.setTimeout(50_000);
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   const pageErrors: string[] = [];
@@ -153,7 +155,10 @@ test('Lobby volume and mute persist across reloads, M is suppressed while typing
 test('live match audio telemetry follows cues, dynamic mix, Night 10, restart and leave', async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  // CI-derived budget (runs 48966696158/48970563384/48976841348/48979342864):
+  // passes 19.5s/28.4s/32.7s/33.0s/34.9s; censored >30s (48966696158 a1) and
+  // >45s x2 (48979342864 a2); cap = ceil5(1.5x45s bound).
+  test.setTimeout(70_000);
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   const pageErrors: string[] = [];

@@ -168,18 +168,29 @@ async function holdKeyUntilStalled(
   await focusCanvas(page);
   await page.keyboard.down(key);
   try {
-    const deadline = Date.now() + timeoutMs;
     let pos = await selfPosition(page);
     let stalledPolls = 0;
-    while (Date.now() < deadline && stalledPolls < 2) {
-      await page.waitForTimeout(150);
-      const next = await selfPosition(page);
-      if (pos.y > minY && Math.abs(next.y - pos.y) < 1) {
-        stalledPolls += 1;
-      } else {
-        stalledPolls = 0;
-      }
-      pos = next;
+    try {
+      await expect
+        .poll(
+          async (): Promise<boolean | string> => {
+            const next = await selfPosition(page);
+            if (pos.y > minY && Math.abs(next.y - pos.y) < 1) {
+              stalledPolls += 1;
+            } else {
+              stalledPolls = 0;
+            }
+            pos = next;
+            return stalledPolls >= 2 ? true : `hold-stalled: y=${next.y} polls=${stalledPolls}`;
+          },
+          { timeout: timeoutMs, intervals: [150] },
+        )
+        .toBe(true);
+    } catch (error) {
+      // Deadline passed without a stall (or the poll errored): return the last
+      // observed position so the caller's range assertion reports it, exactly
+      // as the loop did. Log it — swallowing silently hides evaluate failures.
+      console.warn(`holdKeyUntilStalled poll ended early: ${String(error)}`);
     }
     return pos;
   } finally {
@@ -197,11 +208,22 @@ async function holdKeyUntil(
   await focusCanvas(page);
   await page.keyboard.down(key);
   try {
-    const deadline = Date.now() + timeoutMs;
     let pos = await selfPosition(page);
-    while (!reached(pos) && Date.now() < deadline) {
-      await page.waitForTimeout(150);
-      pos = await selfPosition(page);
+    try {
+      await expect
+        .poll(
+          async (): Promise<boolean | string> => {
+            pos = await selfPosition(page);
+            return reached(pos) ? true : `hold-key: x=${pos.x} y=${pos.y}`;
+          },
+          { timeout: timeoutMs, intervals: [150] },
+        )
+        .toBe(true);
+    } catch (error) {
+      // Deadline passed without reaching the target (or the poll errored):
+      // return the last observed position so the caller's assertion reports
+      // it. Log it — swallowing silently hides evaluate failures.
+      console.warn(`holdKeyUntil poll ended early: ${String(error)}`);
     }
     return pos;
   } finally {
@@ -274,7 +296,8 @@ async function expectBlockedByPondPine(page: Page): Promise<void> {
 test('creator-picked chapel: both clients play the chapel, restart keeps it', async ({
   browser,
 }) => {
-  test.setTimeout(600_000);
+  // Phase-3 evidence budget: worst observed 168 s x2 headroom.
+  test.setTimeout(336_000);
   const duo = await prepareDuo(browser, 'chapel');
   const { aria, bram, ariaCapture, bramCapture, pageErrors, code } = duo;
   try {
@@ -380,10 +403,10 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
 test('creator-picked pond: both clients play the pond, thin ice telegraphs', async ({
   browser,
 }) => {
-  // A-8 fallback pricing (table (c)): the 4-round steering loop keeps its
-  // observed-worst internal budgets, so the cap prices them (R-C ≈410s)
-  // instead of cutting rounds the contended CI runner needs.
-  test.setTimeout(410_000);
+  // Phase-3 evidence budget: worst observed 102 s (phase 1) x2 headroom.
+  // The 4-round steering loop keeps its internal budgets; the cap prices
+  // them from measurement instead of the former ~410 s ceiling.
+  test.setTimeout(204_000);
   const duo = await prepareDuo(browser, 'pond');
   const { aria, ariaCapture, bramCapture, pageErrors } = duo;
   try {
@@ -424,7 +447,8 @@ test('creator-picked pond: both clients play the pond, thin ice telegraphs', asy
 });
 
 test('default picker path still lands on the campsite', async ({ browser }) => {
-  test.setTimeout(150_000);
+  // CI-derived budget (run 48966696158): passed CI at 57.2 s; cap = ceil5(1.5x57.2s).
+  test.setTimeout(90_000);
   const duo = await prepareDuo(browser, undefined);
   const { aria, ariaCapture, bramCapture, pageErrors } = duo;
   try {
