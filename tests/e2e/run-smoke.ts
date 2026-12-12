@@ -11,7 +11,8 @@ import { resolve } from 'node:path';
  * Spec selection: with `E2E_BASE_URL` unset (the local Docker path) only
  * `tests/e2e/smoke.spec.ts` runs by default, so `bun run test:e2e:smoke`
  * stays a ~1-minute check; set `E2E_ALL_SPECS=1` for the full local suite.
- * With `E2E_BASE_URL` set (CI/external runner) every spec runs, unchanged.
+ * With `E2E_BASE_URL` set (CI/external runner) every spec runs, unchanged,
+ * unless `E2E_SHARD` is set.
  * `E2E_SHARD=1|2|3` (CI matrix) runs only that balanced shard group below;
  * across the three shards every spec runs exactly once.
  */
@@ -279,6 +280,9 @@ function specFiles(): string[] {
   // silently dropped from (or duplicated across) shards.
   const shardEnv = process.env.E2E_SHARD;
   if (shardEnv) {
+    if (process.env.E2E_ALL_SPECS === '1') {
+      throw new Error('E2E_SHARD and E2E_ALL_SPECS=1 are mutually exclusive; set only one.');
+    }
     const shard = Number(shardEnv);
     const group = SPEC_SHARDS[shard - 1];
     if (!Number.isInteger(shard) || !group) {
@@ -298,6 +302,11 @@ function specFiles(): string[] {
   // Local Docker path defaults to the smoke spec only (see header comment);
   // the external/CI path (E2E_BASE_URL set) and E2E_ALL_SPECS=1 run everything.
   if (process.env.E2E_BASE_URL || process.env.E2E_ALL_SPECS === '1') return all;
+  if (!all.includes(SMOKE_SPEC)) {
+    throw new Error(
+      `${SMOKE_SPEC} (${SPEC_GLOB}) is missing; the local smoke default selected no specs.`,
+    );
+  }
   return all.filter((spec) => spec === SMOKE_SPEC);
 }
 
@@ -335,8 +344,12 @@ function runSpec(baseUrl: string, spec: string): Promise<number> {
  * frozen clock. A fresh browser per file keeps a hang inside one spec.
  */
 async function runPlaywright(baseUrl: string): Promise<number> {
+  const specs = specFiles();
+  if (specs.length === 0) {
+    throw new Error('No E2E specs selected; refusing to pass vacuously.');
+  }
   const failed: string[] = [];
-  for (const spec of specFiles()) {
+  for (const spec of specs) {
     console.log(`\n=== ${spec} ===`);
     if ((await runSpec(baseUrl, spec)) !== 0) failed.push(spec);
   }

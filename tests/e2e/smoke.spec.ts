@@ -72,22 +72,26 @@ async function waitForEnemyNear(page: Page, maxDistancePx: number): Promise<numb
       undefined,
     );
   };
+  // Capture the satisfying enemy inside the successful rung: re-reading after
+  // the poll could return a different (possibly out-of-range) healthiest enemy.
+  let satisfyingId: number | undefined;
   await expect
     .poll(
       async () => {
         const self = (await debugPlayers(page)).find((player) => player.self);
         const healthiest = await healthiestNear();
         if (self === undefined || healthiest === undefined) return Number.POSITIVE_INFINITY;
-        return Math.hypot(healthiest.x - self.x, healthiest.y - self.y);
+        const distance = Math.hypot(healthiest.x - self.x, healthiest.y - self.y);
+        if (distance <= maxDistancePx) satisfyingId = healthiest.id;
+        return distance;
       },
       { timeout: 15_000 },
     )
     .toBeLessThanOrEqual(maxDistancePx);
-  const healthiest = await healthiestNear();
-  if (healthiest === undefined) {
+  if (satisfyingId === undefined) {
     throw new Error(`No enemy came within ${maxDistancePx} px of the avatar.`);
   }
-  return healthiest.id;
+  return satisfyingId;
 }
 
 const MISSING = Number.NEGATIVE_INFINITY;

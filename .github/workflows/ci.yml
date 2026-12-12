@@ -140,6 +140,9 @@ jobs:
           E2E_SHARD: ${{ matrix.shard }}
         run: bun run test:e2e:smoke
 
+      # Accepted: shard 1 may publish while shards 2/3 are still running or
+      # failed. Bounded: the deploy job needs the whole docker job green, so a
+      # failed shard cannot deploy — at worst it republishes the same sha tag.
       - name: Publish the image (main only, shard 1 only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1
         run: |

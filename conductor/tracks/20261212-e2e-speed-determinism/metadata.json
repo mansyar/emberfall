@@ -16,11 +16,11 @@
     "phases_total": 4,
     "phases_verified": 3,
     "tasks_total": 16,
-    "tasks_done": 9
+    "tasks_done": 14
   },
   "last_checkpoint": null,
-  "review_verdict": null,
-  "review_rounds": 0,
+  "review_verdict": "pass_with_notes",
+  "review_rounds": 1,
   "doc_sync": "pending",
   "pr_url": null,
   "reverted_at": null,

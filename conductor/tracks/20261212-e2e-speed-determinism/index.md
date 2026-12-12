@@ -1,6 +1,6 @@
 # Track: E2E Speed and Determinism: Smoke Hang, Poll-Only Waits, Budget Caps
 
-**Type:** chore · **Priority:** medium · **Branch:** `chore/20261212-e2e-speed-determinism` · **Base:** `main`
+**Type:** chore · **Priority:** medium · **Branch:** `t3/e2e-speed-determinism` · **Base:** `main`
 
 Closes the residual E2E debt left after RM-32/RM-33: diagnose and fix the
 local smoke hang, convert all remaining `waitForTimeout` sites to condition

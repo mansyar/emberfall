@@ -186,9 +186,11 @@ async function holdKeyUntilStalled(
           { timeout: timeoutMs, intervals: [150] },
         )
         .toBe(true);
-    } catch {
-      // Deadline passed without a stall: return the last observed position
-      // so the caller's range assertion reports it, exactly as the loop did.
+    } catch (error) {
+      // Deadline passed without a stall (or the poll errored): return the last
+      // observed position so the caller's range assertion reports it, exactly
+      // as the loop did. Log it — swallowing silently hides evaluate failures.
+      console.warn(`holdKeyUntilStalled poll ended early: ${String(error)}`);
     }
     return pos;
   } finally {
@@ -217,9 +219,11 @@ async function holdKeyUntil(
           { timeout: timeoutMs, intervals: [150] },
         )
         .toBe(true);
-    } catch {
-      // Deadline passed without reaching the target: return the last
-      // observed position so the caller's assertion reports it.
+    } catch (error) {
+      // Deadline passed without reaching the target (or the poll errored):
+      // return the last observed position so the caller's assertion reports
+      // it. Log it — swallowing silently hides evaluate failures.
+      console.warn(`holdKeyUntil poll ended early: ${String(error)}`);
     }
     return pos;
   } finally {

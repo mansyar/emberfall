@@ -170,6 +170,7 @@ async function setPausedUntilConfirmed(
       { timeout: timeoutMs, intervals: [250] },
     )
     .toBe(true);
+  // Safe: the poll only passes on a rung where lastState.paused === paused.
   return lastState as unknown as ServerDevState;
 }
 
