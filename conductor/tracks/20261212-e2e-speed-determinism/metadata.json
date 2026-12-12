@@ -29,6 +29,7 @@
   "archived_at": null,
   "archive_path": null,
   "tasks_done": 15,
-  "phase4_proof": "rework_in_progress",
-  "rework": "tower CONDUCTOR_DECISION action=rework: CI-derived caps (run 48966696158) + restart shard2->shard3; fresh 3-run proof on PR #29"
+  "phase4_proof": "blocked_after_rework",
+  "rework": "tower CONDUCTOR_DECISION action=rework: CI-derived caps (run 48966696158) + restart shard2->shard3; fresh 3-run proof on PR #29",
+  "blocked_reason": "fresh proof run A 48970563384 failed attempts 1+2; attempt2 shard3 all 14 tests passed yet healthy wall 15.05m > 15m bar (cancelled 3s after last test). See verification/phase-4.md"
 }

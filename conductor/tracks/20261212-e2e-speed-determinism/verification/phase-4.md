@@ -145,3 +145,46 @@ Fresh proof (same protocol): 3 consecutive green workflow runs on PR #29,
 all shard jobs green, each docker job <15m; failed-job restart counts once
 per run, second failure = blocked. Results recorded below as runs complete.
 
+## Fresh proof run A (48970563384 @ 99779e7) — FAILED both attempts → BLOCKED
+
+| Job | Attempt 1 | Attempt 2 (single restart) |
+|---|---|---|
+| static / unit | success | — |
+| docker (1) arenas | cancelled 15m (chapel censored at 336s cap ×2 — passed at 210s in run 48966696158; pond cut off) | success 8.7m |
+| docker (2) boss+host | failure 13.4m (Warden `toContainText` expect-timeout under load, final-failed; host late-joiner censored at 65s, retry passed) | success 4.6m |
+| docker (3) rest+restart | cancelled 15m (restart lobby censored at 150s ×2; revive first attempt failed 108s, retry passed; cut off in revive) | **cancelled at 15m timeout — with every test passing** |
+
+Attempt-2 shard 3 detail: all 14 tests passed (art 26.7s, audio 58.2s,
+dev-console 66s, reconnect 8.8s, restart 246s, revive 180s, smoke 126s,
+stoke 114s; spec elapsed sum 826s + ~77s job overhead). Final stoke test
+completed 12:20:18Z; GitHub cancelled the job at 12:20:21Z (started
+12:05:18Z + 15m). **Healthy shard-3 wall = 15.05m > the 15m bar, with zero
+test failures.** All re-derived caps held on attempt 2 (tightest margins:
+revive :108 132s/145s, restart lobby 132s/150s, stoke sub-34 34.8s/40s).
+
+Conclusion: second failure → stop as **blocked** (protocol + tower
+instruction: healthy shard wall still exceeds 15m after rebalance). The
+remaining gap is purely shard-3 wall vs the 15m bar on this CI hardware
+under run-to-run variance (healthy shard walls observed across attempts:
+shard 1: 7.2m / >15m(censored) / 8.7m; shard 2: >15m / 13.4m / 4.6m;
+shard 3: 7.7m (pre-rebalance, no restart) / >15m / 15.05m). No product
+defect evidence: every failure is cap-censoring or expect-timeout under
+load, each passing on retry or in another attempt; locally green
+repeatedly.
+
+Options for tower decision (none executed):
+1. **4-way sharding** — split shard 3 into restart+revive (≈426s tests)
+   and the rest (≈400s), each shard ≈8–9m healthy incl. overhead; matrix
+   [1,2,3,4], caps-sum comment recomputed, `timeout-minutes: 15` kept.
+   This is the smallest change that keeps the FR-5/AC-3 bar intact.
+2. **Raise the bar** — `timeout-minutes: 17` and amend FR-5/AC-3's <15m
+   target (spec change; shard 3 healthy ≈15.0m still leaves no retry
+   headroom at 17m in bad-variance runs).
+3. **Accept blocked / close PR #29** — phases 1–3 + local gates remain
+   green and mergeable; AC-3/AC-4 proof unmet.
+
+Local gates at 99779e7: `bun run verify` PASS (re-run after rework edits,
+incl. fmt fix); shard partition validated against the spec glob (11/11).
+No product-code diff vs base; no skips/quarantine added.
+
+

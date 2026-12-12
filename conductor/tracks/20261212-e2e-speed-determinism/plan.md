@@ -90,8 +90,8 @@
 - Verification: 3 consecutive green docker CI jobs; `bun run verify`,
   `bun run test:integration`, `bun run test:coverage` green;
   `git diff --name-only <base>` has no product paths
-- Status: in progress — tower-authorized one-shot rework (CI-derived caps +
-  shard rebalance); fresh 3-run proof on PR #29 (see verification/phase-4.md)
+- Status: blocked — fresh proof run A (48970563384) failed attempts 1+2;
+  healthy shard-3 wall 15.05m > 15m bar (see verification/phase-4.md)
 
 ### Tasks
 
