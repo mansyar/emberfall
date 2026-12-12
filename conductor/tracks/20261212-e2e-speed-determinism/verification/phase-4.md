@@ -247,4 +247,28 @@ on slower CI runs. Options for tower decision (none executed):
    stated rule, then fresh 3-green proof.
 2. Accept blocked / close PR #29 (phases 1–3 + local gates green).
 
+## Rework 3 (tower-authorized one bounded cap round)
+
+Head confirmed `a18f249` (local == remote) before rework. Rule (same
+family as rework 1): cap = max(old, ceil5(1.5 × tightest censoring
+bound), ceil5(1.5 × max observed CI pass)); only the four censoring
+tests changed, all durations from CI logs of runs 48966696158,
+48970563384, 48976841348, 48979342864:
+
+| Test | CI passes (s) | Censored | Cap old → new |
+|---|---|---|---|
+| stoke sub-34 :279 | 26.1, 34.8, 39.2 | >40 ×2 (48979342864 a1) | 40s → 60s |
+| audio live :155 | 19.5, 28.4, 32.7, 33.0, 34.9 | >30 (48966696158 a1), >45 ×2 (48979342864 a2) | 45s → 70s |
+| dev-console :17 | 49.3, ~66, ~78, ~84 | >64 (48966696158 a1), >100 ×2 (48979342864 a2) | 100s → 150s |
+| stoke hold :182 | ~60, ~84, ~96, ~102 | >106 ×2 (48979342864 a2) | 106s → 160s |
+
+(`~` = log duration shown to 0.1m.) Shard-4 cap sum 661s → 810s, suite
+2803s (ci.yml comment updated); healthy walls unchanged. Watch item
+(out of authorized scope, unchanged): smoke :102 cap 170s vs observed
+162s pass in 48979342864 a2.
+
+Fresh proof (same protocol): 3 consecutive green runs on PR #29, all
+shard jobs green <15m. Hard stop: any run failing both attempts →
+blocked, no further round without fresh tower/user decision.
+
 

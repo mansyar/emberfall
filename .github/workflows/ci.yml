@@ -59,12 +59,13 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    # Timeout hierarchy (CI-derived budgets from runs 48966696158 and
-    # 48970563384, track 20261212-e2e-speed-determinism): effective
-    # per-test caps (explicit test.setTimeout where present, else the 30s
-    # config default) sum per shard to: shard 1 (arenas) 630s, shard 2
-    # (boss+host) 840s, shard 3 (restart+revive) 563s, shard 4 (rest)
-    # 661s; suite total 2694s. Caps are failure ceilings, not expected
+    # Timeout hierarchy (CI-derived budgets from runs 48966696158,
+    # 48970563384, 48976841348 and 48979342864, track
+    # 20261212-e2e-speed-determinism): effective per-test caps (explicit
+    # test.setTimeout where present, else the 30s config default) sum per
+    # shard to: shard 1 (arenas) 630s, shard 2 (boss+host) 840s, shard 3
+    # (restart+revive) 563s, shard 4 (rest) 810s; suite total 2803s.
+    # Caps are failure ceilings, not expected
     # durations, and deliberately do not fit under the job timeout by
     # construction: healthy CI walls observed/estimated are shard 1 ~7m
     # (observed 7.2m), shard 2 ~5-8m (observed 4.6m clean), shard 3 ~8m

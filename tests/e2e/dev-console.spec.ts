@@ -17,9 +17,10 @@ import {
 test('two clients see a forced night, a forced spawn, and dawn from the dev console', async ({
   browser,
 }) => {
-  // CI-derived budget (run 48966696158): censored >64 s attempt 1, passed 49.3 s
-  // attempt 2; cap = ceil5(1.5x64s).
-  test.setTimeout(100_000);
+  // CI-derived budget (runs 48966696158/48970563384/48976841348/48979342864):
+  // passes 49.3s/~66s/~78s/~84s; censored >64s (48966696158 a1) and >100s x2
+  // (48979342864 a2); cap = ceil5(1.5x100s bound).
+  test.setTimeout(150_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();

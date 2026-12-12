@@ -180,8 +180,10 @@ async function closeDuo(duo: Duo): Promise<void> {
  * Brutes at fire 40 heal exactly 10 and the toast reads `fire +10` on both.
  */
 test('a real stoke hold clears heavies at dawn on both clients', async ({ browser }) => {
-  // Phase-3 evidence budget: worst observed 52.6 s x2 headroom.
-  test.setTimeout(106_000);
+  // CI-derived budget (runs 48966696158/48970563384/48976841348/48979342864):
+  // passes 60s/84s/96-102s; censored >106s x2 (48979342864 a2);
+  // cap = ceil5(1.5x106s bound).
+  test.setTimeout(160_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
@@ -277,8 +279,10 @@ test('a real stoke hold clears heavies at dawn on both clients', async ({ browse
  * the above-tier Brute was removed without entering the count or the heal.
  */
 test('a sub-34 charge clears only trash and does not pay for a heavy', async ({ browser }) => {
-  // CI-derived budget (run 48966696158): passed CI at 26.1 s; cap = ceil5(1.5x26.1s).
-  test.setTimeout(40_000);
+  // CI-derived budget (runs 48966696158/48970563384/48976841348/48979342864):
+  // passes 26.1s/34.8s/39.2s; censored >40s x2 (48979342864 a1);
+  // cap = ceil5(1.5x40s bound).
+  test.setTimeout(60_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
