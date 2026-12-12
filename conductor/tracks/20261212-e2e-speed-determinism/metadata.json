@@ -1,0 +1,31 @@
+{
+  "id": "20261212-e2e-speed-determinism",
+  "title": "E2E Speed and Determinism: Smoke Hang, Poll-Only Waits, Budget Caps",
+  "type": "chore",
+  "status": "new",
+  "priority": "medium",
+  "depends_on": [],
+  "created_at": "2026-12-12T20:13:14.9381838+11:00",
+  "updated_at": "2026-12-12T20:13:14.9381838+11:00",
+  "spec": "spec.md",
+  "plan": "plan.md",
+  "branch": "chore/20261212-e2e-speed-determinism",
+  "base_branch": "main",
+  "base_sha": "781192535269015d3ed73117198784699faccc97",
+  "progress": {
+    "phases_total": 4,
+    "phases_verified": 0,
+    "tasks_total": 16,
+    "tasks_done": 0
+  },
+  "last_checkpoint": null,
+  "review_verdict": null,
+  "review_rounds": 0,
+  "doc_sync": "pending",
+  "pr_url": null,
+  "reverted_at": null,
+  "revert_commit": null,
+  "revert_pr_url": null,
+  "archived_at": null,
+  "archive_path": null
+}
