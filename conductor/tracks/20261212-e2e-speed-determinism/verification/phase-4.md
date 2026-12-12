@@ -187,4 +187,24 @@ Local gates at 99779e7: `bun run verify` PASS (re-run after rework edits,
 incl. fmt fix); shard partition validated against the spec glob (11/11).
 No product-code diff vs base; no skips/quarantine added.
 
+## Rework 2 (tower-authorized: 4-way split, CONDUCTOR_DECISION action=rework)
+
+Head confirmed `348584a` (local == remote) before rework. Mechanical
+CI-config change only; re-derived caps unchanged:
+
+- `tests/e2e/run-smoke.ts`: `SPEC_SHARDS` 3 → 4 groups — shard 1 arenas;
+  shard 2 boss+host; shard 3 restart+revive; shard 4 art, audio,
+  dev-console, reconnect, smoke, stoke. Header/`E2E_SHARD=1|2|3|4` docs
+  updated; partition-vs-glob fail-loud validation unchanged.
+- `.github/workflows/ci.yml`: matrix `shard: [1, 2, 3, 4]`; timeout
+  comment recomputed — effective cap sums shard 1 630s, shard 2 840s,
+  shard 3 563s, shard 4 661s (suite 2694s); healthy-wall estimates from
+  run 48970563384 attempt 2: shard 3 ≈8m (restart 246s + revive 180s test
+  time), shard 4 ≈8m (rest 400s). `timeout-minutes: 15` kept as the
+  enforced bar; publish-image remains shard-1/main-only.
+
+Fresh proof (same protocol): 3 consecutive green workflow runs on PR #29,
+all four shard jobs green, each docker job <15m; failed-job restart counts
+once per run, second failure = blocked. Results recorded below.
+
 

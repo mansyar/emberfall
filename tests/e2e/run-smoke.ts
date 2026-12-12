@@ -13,8 +13,8 @@ import { resolve } from 'node:path';
  * stays a ~1-minute check; set `E2E_ALL_SPECS=1` for the full local suite.
  * With `E2E_BASE_URL` set (CI/external runner) every spec runs, unchanged,
  * unless `E2E_SHARD` is set.
- * `E2E_SHARD=1|2|3` (CI matrix) runs only that balanced shard group below;
- * across the three shards every spec runs exactly once.
+ * `E2E_SHARD=1|2|3|4` (CI matrix) runs only that balanced shard group below;
+ * across the four shards every spec runs exactly once.
  */
 const SPEC_GLOB = 'tests/e2e/*.spec.ts';
 const SMOKE_SPEC = 'tests/e2e/smoke.spec.ts';
@@ -27,17 +27,20 @@ const SMOKE_SPEC = 'tests/e2e/smoke.spec.ts';
  * Rebalanced after CI run 48966696158 (verification/phase-4.md): restart
  * moved shard 2 -> 3 — shard 2's healthy CI wall exceeded the 15m job
  * timeout with it, while shard 3 finished in 7.7m with ~7m slack.
+ * Split 3 -> 4 after CI run 48970563384 (verification/phase-4.md):
+ * shard 3's healthy wall was 15.05m with all tests passing, so the old
+ * shard 3 divides into restart+revive (~426 s healthy) and the rest
+ * (~400 s healthy), each comfortably under the 15m bar.
  */
 const SPEC_SHARDS: string[][] = [
   ['tests/e2e/arenas.spec.ts'],
   ['tests/e2e/boss.spec.ts', 'tests/e2e/host.spec.ts'],
+  ['tests/e2e/restart.spec.ts', 'tests/e2e/revive.spec.ts'],
   [
     'tests/e2e/art.spec.ts',
     'tests/e2e/audio.spec.ts',
     'tests/e2e/dev-console.spec.ts',
     'tests/e2e/reconnect.spec.ts',
-    'tests/e2e/restart.spec.ts',
-    'tests/e2e/revive.spec.ts',
     'tests/e2e/smoke.spec.ts',
     'tests/e2e/stoke.spec.ts',
   ],
