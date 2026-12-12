@@ -90,14 +90,16 @@
 - Verification: 3 consecutive green docker CI jobs; `bun run verify`,
   `bun run test:integration`, `bun run test:coverage` green;
   `git diff --name-only <base>` has no product paths
-- Status: pending
+- Status: blocked (proof run 1 failed attempts 1+2; see verification/phase-4.md)
 
 ### Tasks
 
-- [ ] **P4.T1: Run the 3-consecutive-green proof** — covers: AC-4
+- [ ] **P4.T1: Run the 3-consecutive-green proof** — covers: AC-4 (BLOCKED:
+    run 48966696158 failed both attempts; awaiting tower decision on the
+    proposed CI-derived cap re-derivation + shard rebalance)
   - [ ] **P4.T1.1: Proof runs on the PR** (failed job restarts count once;
     second failure stops as `blocked`); record per-run wall times
-- [ ] **P4.T2: Final gates** — covers: AC-5
-  - [ ] **P4.T2.1: Local verify/integration/coverage green** on the final
+- [x] **P4.T2: Final gates** — covers: AC-5
+  - [x] **P4.T2.1: Local verify/integration/coverage green** on the final
     tree; no-product-diff and no-skip greps recorded in
     `verification/phase-4.md`
