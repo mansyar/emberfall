@@ -292,7 +292,8 @@ async function expectBlockedByPondPine(page: Page): Promise<void> {
 test('creator-picked chapel: both clients play the chapel, restart keeps it', async ({
   browser,
 }) => {
-  test.setTimeout(600_000);
+  // Phase-3 evidence budget: worst observed 168 s x2 headroom.
+  test.setTimeout(336_000);
   const duo = await prepareDuo(browser, 'chapel');
   const { aria, bram, ariaCapture, bramCapture, pageErrors, code } = duo;
   try {
@@ -398,10 +399,10 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
 test('creator-picked pond: both clients play the pond, thin ice telegraphs', async ({
   browser,
 }) => {
-  // A-8 fallback pricing (table (c)): the 4-round steering loop keeps its
-  // observed-worst internal budgets, so the cap prices them (R-C ≈410s)
-  // instead of cutting rounds the contended CI runner needs.
-  test.setTimeout(410_000);
+  // Phase-3 evidence budget: worst observed 102 s (phase 1) x2 headroom.
+  // The 4-round steering loop keeps its internal budgets; the cap prices
+  // them from measurement instead of the former ~410 s ceiling.
+  test.setTimeout(204_000);
   const duo = await prepareDuo(browser, 'pond');
   const { aria, ariaCapture, bramCapture, pageErrors } = duo;
   try {
@@ -442,7 +443,8 @@ test('creator-picked pond: both clients play the pond, thin ice telegraphs', asy
 });
 
 test('default picker path still lands on the campsite', async ({ browser }) => {
-  test.setTimeout(150_000);
+  // Phase-3 evidence budget: worst observed 41.3 s (phase 1) x2 headroom.
+  test.setTimeout(83_000);
   const duo = await prepareDuo(browser, undefined);
   const { aria, ariaCapture, bramCapture, pageErrors } = duo;
   try {

@@ -98,8 +98,10 @@ const ATTACK_RANGE_PX = 450;
 test('two players share a room, see each other move, kill the same Shade, and see a downed teammate', async ({
   browser,
 }) => {
-  // Cold container startup plus two browsers can approach the default 30 s.
-  test.setTimeout(240_000);
+  // Phase-3 evidence budget: worst observed 56.0 s x2 headroom. Cold
+  // container startup is outside this cap: the runner waits for /health
+  // before spawning Playwright.
+  test.setTimeout(112_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -304,7 +306,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
 });
 
 test('creator difficulty preset locks for joiners and shows in the HUD', async ({ browser }) => {
-  test.setTimeout(120_000);
+  // No explicit cap: phase-3 worst observed 10.3 s (x2 = 20.6 s); the 30 s default covers it.
   const creatorContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const guestContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const creator = await creatorContext.newPage();
@@ -346,7 +348,7 @@ test('creator difficulty preset locks for joiners and shows in the HUD', async (
 });
 
 test('solo Esc opens the pause overlay and freezes the night clock', async ({ browser }) => {
-  test.setTimeout(120_000);
+  // No explicit cap: phase-3 worst observed 6.8 s (x2 = 13.6 s); the 30 s default covers it.
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   const pageErrors: string[] = [];

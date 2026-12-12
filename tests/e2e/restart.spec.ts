@@ -217,7 +217,8 @@ async function expectFreshRun(duo: Duo): Promise<void> {
  * the defeat card, and both land on night one at full HP in the same room.
  */
 test('a wipe restarts in place on both clients with the same room code', async ({ browser }) => {
-  test.setTimeout(360_000);
+  // Phase-3 evidence budget: worst observed 44.0 s x2 headroom.
+  test.setTimeout(88_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram, code } = duo;
@@ -259,7 +260,8 @@ test('a wipe restarts in place on both clients with the same room code', async (
 test('Back to lobby returns the caller to the lobby and shrinks the roster', async ({
   browser,
 }) => {
-  test.setTimeout(600_000);
+  // Phase-3 evidence budget: worst observed 59.8 s x2 headroom.
+  test.setTimeout(120_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram, code } = duo;
@@ -360,7 +362,7 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
 test('the camera reports follow by default and the fixed fallback on demand', async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
+  // No explicit cap: phase-3 measured 13.6 s (x2 = 27.2 s); the 30 s default covers it.
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors, {
     aria: '/?dev=1&camera=fixed',

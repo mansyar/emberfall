@@ -108,7 +108,8 @@ async function closeDuo(duo: Duo): Promise<void> {
 test('a downed player is revived by an ally and the summary counts the revive', async ({
   browser,
 }) => {
-  test.setTimeout(240_000);
+  // Phase-3 evidence budget: worst observed 60 s x2 headroom.
+  test.setTimeout(120_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
@@ -395,7 +396,8 @@ test('a downed player is revived by an ally and the summary counts the revive', 
  * marker TTL by the `helpPingRemainingMs` unit test.
  */
 test('a downed player Help ping reaches both clients', async ({ browser }) => {
-  test.setTimeout(180_000);
+  // Phase-3 evidence budget: worst observed 23.6 s x2 headroom.
+  test.setTimeout(48_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;

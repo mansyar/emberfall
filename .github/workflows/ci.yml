@@ -49,19 +49,31 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
-    # Timeout hierarchy (FR-3, phase 3): the job bounds the sum of the
-    # per-test caps plus a 10% margin. Σcaps = 6380s (23 explicit caps
-    # totalling 6020s in tests/e2e, plus explicit boss Node-test caps
-    # 60s x4 + 120s = 360s replacing the former 5x30s harness defaults).
-    # Smallest whole minutes >= 6380s x 1.10 (= 7018s) is 117m. Caps are
-    # failure ceilings, not expected durations: with CI retries: 1 the
-    # absolute worst case is ~2xΣcaps, which no sane job timeout covers;
-    # observed full-suite wall time is ~7-10m, so a healthy run finishes
-    # far inside this bound. This exceeds the spec's 45m edge-case cap,
-    # justified by the phase-1 inventory (~5500s+ of derived targets vs
-    # the old 2700s job) and its "unless the inventory justifies
-    # otherwise" clause. No cap was shrunk to fit a smaller job.
-    timeout-minutes: 117
+    # E2E sharding (FR-5): three matrix jobs, each with its own container,
+    # run one balanced spec group (E2E_SHARD, partitioned in
+    # tests/e2e/run-smoke.ts) so the longest shard sets wall time instead
+    # of the ~15m serial suite sum. Every spec runs exactly once across
+    # the shards; fail-fast is off so one shard failure still reports the
+    # other shards' results.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # Timeout hierarchy (phase-3 evidence budgets, track
+    # 20261212-e2e-speed-determinism): each shard job bounds its shard's
+    # effective per-test caps (explicit test.setTimeout where present,
+    # else the 30s config default) plus a 10% margin and ~60s of
+    # build/install overhead. Effective caps per shard: shard 1 (arenas)
+    # 623s, shard 2 (boss+host+restart) 762s, shard 3 (rest) 700s; suite
+    # total 2085s. The uniform job timeout uses the largest shard:
+    # 762s x 1.10 + 60s = 898s, so 15m (smallest whole minutes >= 898s).
+    # Caps are failure ceilings, not expected durations: with CI
+    # retries: 1 the absolute worst case is ~2x the shard sum, which no
+    # sane job timeout covers; a healthy sharded run is expected at
+    # roughly 6-9m per shard (local shard test sums 255-285s, scaled by
+    # the observed CI/local stretch ~1.6x, plus overhead), far inside
+    # this bound and under the 15m FR-5 bar.
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -125,10 +137,11 @@ jobs:
       - if: steps.wire.outputs.changed == 'true'
         env:
           E2E_BASE_URL: http://127.0.0.1:3000
+          E2E_SHARD: ${{ matrix.shard }}
         run: bun run test:e2e:smoke
 
-      - name: Publish the image (main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Publish the image (main only, shard 1 only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 1
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           short="${GITHUB_SHA::7}"

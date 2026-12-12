@@ -12,9 +12,31 @@ import { resolve } from 'node:path';
  * `tests/e2e/smoke.spec.ts` runs by default, so `bun run test:e2e:smoke`
  * stays a ~1-minute check; set `E2E_ALL_SPECS=1` for the full local suite.
  * With `E2E_BASE_URL` set (CI/external runner) every spec runs, unchanged.
+ * `E2E_SHARD=1|2|3` (CI matrix) runs only that balanced shard group below;
+ * across the three shards every spec runs exactly once.
  */
 const SPEC_GLOB = 'tests/e2e/*.spec.ts';
 const SMOKE_SPEC = 'tests/e2e/smoke.spec.ts';
+/**
+ * Balanced CI shards (evidence: verification/phase-3.md in track
+ * 20261212-e2e-speed-determinism). Each group sums to roughly 300 s of
+ * measured local per-spec time, so the longest shard — not the suite sum —
+ * sets CI wall time. The union must equal the spec glob exactly; specFiles
+ * fails loudly if a spec is added without extending this table.
+ */
+const SPEC_SHARDS: string[][] = [
+  ['tests/e2e/arenas.spec.ts'],
+  ['tests/e2e/boss.spec.ts', 'tests/e2e/host.spec.ts', 'tests/e2e/restart.spec.ts'],
+  [
+    'tests/e2e/art.spec.ts',
+    'tests/e2e/audio.spec.ts',
+    'tests/e2e/dev-console.spec.ts',
+    'tests/e2e/reconnect.spec.ts',
+    'tests/e2e/revive.spec.ts',
+    'tests/e2e/smoke.spec.ts',
+    'tests/e2e/stoke.spec.ts',
+  ],
+];
 const LOCAL_PLAYWRIGHT_CLI = resolve(process.cwd(), 'node_modules/@playwright/test/cli.js');
 const DOCKERFILE = new URL('../../Dockerfile', import.meta.url);
 const DOCKER_REMEDY = 'Install and start Docker, or set E2E_BASE_URL to an external runner URL.';
@@ -252,6 +274,27 @@ function specFiles(): string[] {
   const all = [...new Bun.Glob(SPEC_GLOB).scanSync({ cwd: process.cwd() })]
     .map((spec) => spec.split('\\').join('/'))
     .sort();
+  // CI sharding: one matrix job per group, each against its own container.
+  // Validating the partition against the glob keeps a new spec from being
+  // silently dropped from (or duplicated across) shards.
+  const shardEnv = process.env.E2E_SHARD;
+  if (shardEnv) {
+    const shard = Number(shardEnv);
+    const group = SPEC_SHARDS[shard - 1];
+    if (!Number.isInteger(shard) || !group) {
+      throw new Error(
+        `E2E_SHARD must be an integer in 1..${SPEC_SHARDS.length}, got "${shardEnv}"`,
+      );
+    }
+    const covered = SPEC_SHARDS.flat().sort();
+    if (covered.join('\n') !== all.join('\n')) {
+      throw new Error(
+        `SPEC_SHARDS partition does not match ${SPEC_GLOB} (covered: ${covered.join(', ')}; ` +
+          `found: ${all.join(', ')}). Update the partition in tests/e2e/run-smoke.ts.`,
+      );
+    }
+    return all.filter((spec) => group.includes(spec));
+  }
   // Local Docker path defaults to the smoke spec only (see header comment);
   // the external/CI path (E2E_BASE_URL set) and E2E_ALL_SPECS=1 run everything.
   if (process.env.E2E_BASE_URL || process.env.E2E_ALL_SPECS === '1') return all;
@@ -306,6 +349,9 @@ async function runPlaywright(baseUrl: string): Promise<number> {
 
 async function main(): Promise<number> {
   ensurePlaywrightInstalled();
+  // Validate shard selection/partition before any Docker work so a bad
+  // E2E_SHARD (or a spec added without extending SPEC_SHARDS) fails fast.
+  void specFiles();
   // An external runner owns its environment; it must start its server with
   // DEV_TOOLS=1 for the dev-console spec to pass. No Docker calls here.
   const external = process.env.E2E_BASE_URL;

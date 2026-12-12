@@ -6,7 +6,7 @@
   "priority": "medium",
   "depends_on": [],
   "created_at": "2026-12-12T20:13:14.9381838+11:00",
-  "updated_at": "2026-12-12T20:17:31+11:00",
+  "updated_at": "2026-12-12T21:52:00+11:00",
   "spec": "spec.md",
   "plan": "plan.md",
   "branch": "t3/e2e-speed-determinism",
@@ -14,9 +14,9 @@
   "base_sha": "781192535269015d3ed73117198784699faccc97",
   "progress": {
     "phases_total": 4,
-    "phases_verified": 2,
+    "phases_verified": 3,
     "tasks_total": 16,
-    "tasks_done": 7
+    "tasks_done": 9
   },
   "last_checkpoint": null,
   "review_verdict": null,

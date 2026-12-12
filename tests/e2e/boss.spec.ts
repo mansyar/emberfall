@@ -142,7 +142,8 @@ function decodeHitResult(raw: Uint8Array): HitResultMessage | null {
 test('two clients see the night-five Warden warning, shield, weak point, and death', async ({
   browser,
 }) => {
-  test.setTimeout(480_000);
+  // Phase-3 evidence budget: worst observed 102 s x2 headroom.
+  test.setTimeout(204_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -380,7 +381,8 @@ test('two clients see the night-five Warden warning, shield, weak point, and dea
  * proves the mid-boss snapshot carries the boss block.
  */
 test('two clients see the night-seven Gaunt phase two and victory', async ({ browser }) => {
-  test.setTimeout(480_000);
+  // Phase-3 evidence budget: worst observed 40.5 s x2 headroom.
+  test.setTimeout(81_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -537,10 +539,8 @@ function stepTicks(world: WorldState, players: readonly ChaseablePlayer[], ticks
 }
 
 test('Gaunt edge cases: death wins the clock race, enrage waits out stagger, hits reject', async () => {
-  // B-13: explicit cap (was the invisible 30s config default). In-process
-  // sim only, completes in well under a second locally; 60s leaves a wide
-  // loaded-runner margin without hiding a hang.
-  test.setTimeout(60_000);
+  // No explicit cap: phase-3 measured 31 ms in-process; the 30 s config
+  // default leaves a wide loaded-runner margin without hiding a hang.
   // A kill on the same tick the table clock reaches zero must end in victory,
   // not dawn: killBoss ends the night first and the Gaunt finale then wins.
   const race = gauntSim();
@@ -673,8 +673,7 @@ function gauntReplay(seed: number, clockOffsetMs = 0): string {
 }
 
 test('identical seeds replay the same Gaunt fight with no wall-clock dependence (AC-13/NFR-3)', async () => {
-  // B-13: explicit 60s cap for this in-process replay test (see above).
-  test.setTimeout(60_000);
+  // No explicit cap: phase-3 measured 56 ms in-process (see above).
   const replay = gauntReplay(7);
   expect(gauntReplay(7)).toBe(replay);
   // Sim time comes only from the caller's ticks; a different wall clock cannot
@@ -684,8 +683,7 @@ test('identical seeds replay the same Gaunt fight with no wall-clock dependence 
 });
 
 test('the four-player Gaunt snapshot stays under 2 KB (AC-3/NFR-1)', async () => {
-  // B-13: explicit 60s cap for this in-process codec test (see above).
-  test.setTimeout(60_000);
+  // No explicit cap: phase-3 measured 9 ms in-process (see above).
   const longName = 'n'.repeat(MAX_STRING_BYTES);
   const snapshot: SnapshotMessage = {
     type: 'snapshot',
@@ -761,9 +759,8 @@ test('the four-player Gaunt snapshot stays under 2 KB (AC-3/NFR-1)', async () =>
 });
 
 test('20 Hz loop holds at four players with the Gaunt and full enemy cap (AC-14/NFR-4)', async () => {
-  // B-13: explicit 60s cap. The <1000ms elapsed assertion below stays; the
-  // cap only needs to contain spawning the full enemy cap plus 20 ticks.
-  test.setTimeout(60_000);
+  // No explicit cap: phase-3 measured 20 ms. The <1000ms elapsed assertion
+  // below stays; the 30 s default easily contains spawning the enemy cap.
   const ids = ['p1', 'p2', 'p3', 'p4'];
   const world = gauntSim(ids, 13);
   const players = simRoster(ids);
@@ -786,11 +783,10 @@ test('20 Hz loop holds at four players with the Gaunt and full enemy cap (AC-14/
 });
 
 test('a mid-boss join receives the Gaunt boss block in its first snapshot (edge case)', async () => {
-  // B-13: unlike the in-process Node tests above (60s), this one spawns a
-  // real server: boot budget 10s plus five 6s frame waits in
-  // tests/integration/helpers.ts bounds its internal sequential waits at
-  // ~40s worst-case, so the cap is 120s (observed: a few seconds).
-  test.setTimeout(120_000);
+  // No explicit cap: unlike the in-process Node tests above this one spawns
+  // a real server, but phase-3 measured 231 ms end to end (boot budget 10 s
+  // plus five 6 s frame waits in tests/integration/helpers.ts are condition
+  // polls that return as soon as frames land); the 30 s default covers it.
   const server = await startServer('server/src/index.ts', { DEV_TOOLS: '1' });
   const clients: TestClient[] = [];
   try {

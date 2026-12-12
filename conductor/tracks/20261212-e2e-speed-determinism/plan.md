@@ -65,20 +65,20 @@
   `.github/workflows/*.yml`
 - Verification: budget table in `verification/phase-3.md`; a timed docker
   CI run under 15 minutes
-- Status: pending
+- Status: verified
 
 ### Tasks
 
-- [ ] **P3.T1: Measure per-spec durations** — covers: FR-4
-  - [ ] **P3.T1.1: Collect local + CI durations** for all 11 specs
-  - [ ] **P3.T1.2: Derive budgets** (measured p95 × stated headroom) and
+- [x] **P3.T1: Measure per-spec durations** — covers: FR-4
+  - [x] **P3.T1.1: Collect local + CI durations** for all 11 specs
+  - [x] **P3.T1.2: Derive budgets** (measured p95 × stated headroom) and
     record the table in `verification/phase-3.md`
-  - [ ] **P3.T1.3: Apply the budgets** — replace or remove all 28
+  - [x] **P3.T1.3: Apply the budgets** — replace or remove all 28
     `test.setTimeout` ceilings (600s/480s/410s included)
-- [ ] **P3.T2: CI speed configuration** — covers: FR-5
-  - [ ] **P3.T2.1: Shard and/or parallelize** in `playwright.config.ts` +
+- [x] **P3.T2: CI speed configuration** — covers: FR-5
+  - [x] **P3.T2.1: Shard and/or parallelize** in `playwright.config.ts` +
     workflow where clock-control isolation makes it safe
-  - [ ] **P3.T2.2: Timed docker run** — record wall time against the 15m bar
+  - [x] **P3.T2.2: Timed docker run** — record wall time against the 15m bar
 
 ## Phase 4: Proof — Three Consecutive Green Docker Jobs
 
