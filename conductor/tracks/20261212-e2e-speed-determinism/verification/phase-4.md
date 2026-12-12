@@ -207,4 +207,16 @@ Fresh proof (same protocol): 3 consecutive green workflow runs on PR #29,
 all four shard jobs green, each docker job <15m; failed-job restart counts
 once per run, second failure = blocked. Results recorded below.
 
+### Fresh proof run 1 (48976841348 @ 53addd4) — GREEN (1/3)
+
+| Job | Attempt 1 | Attempt 2 (single restart, docker (1) only) |
+|---|---|---|
+| static / unit | success | — |
+| docker (1) arenas | cancelled at 15m job timeout | success 8m20s |
+| docker (2) boss+host | success 5m3s | — |
+| docker (3) restart+revive | success 8m51s | — |
+| docker (4) rest | success 10m20s | — |
+
+All docker-job walls <15m. Evidence push follows (triggers run 2).
+
 

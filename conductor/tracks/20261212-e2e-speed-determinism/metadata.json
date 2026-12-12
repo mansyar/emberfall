@@ -29,7 +29,10 @@
   "archived_at": null,
   "archive_path": null,
   "tasks_done": 15,
-  "phase4_proof": "rework2_in_progress",
+  "phase4_proof": "proof_1_of_3",
+  "proof_runs": [
+    {"run": 48976841348, "head": "53addd4", "result": "green", "walls": {"docker1": "8m20s (attempt2)", "docker2": "5m3s", "docker3": "8m51s", "docker4": "10m20s"}}
+  ],
   "rework": "tower CONDUCTOR_DECISION action=rework: CI-derived caps (run 48966696158) + restart shard2->shard3; fresh 3-run proof on PR #29",
   "blocked_reason": null,
   "rework2": "tower-authorized 4-way shard split (shard3 -> restart+revive | rest); caps unchanged; fresh 3-consecutive-green proof on PR #29. Prior blocked_reason (run 48970563384 healthy 15.05m) superseded — see verification/phase-4.md"
