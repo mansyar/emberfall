@@ -1,14 +1,21 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /**
- * Starts the built image, runs the browser E2E suite against it, and cleans up.
+ * Starts the built image, runs browser E2E specs against it, and cleans up.
  * The container enables `DEV_TOOLS` so the dev-console spec can drive the real
  * text channel; the smoke spec keeps using the normal `?debug=1` surface.
+ *
+ * Spec selection: with `E2E_BASE_URL` unset (the local Docker path) only
+ * `tests/e2e/smoke.spec.ts` runs by default, so `bun run test:e2e:smoke`
+ * stays a ~1-minute check; set `E2E_ALL_SPECS=1` for the full local suite.
+ * With `E2E_BASE_URL` set (CI/external runner) every spec runs, unchanged.
  */
 const SPEC_GLOB = 'tests/e2e/*.spec.ts';
+const SMOKE_SPEC = 'tests/e2e/smoke.spec.ts';
+const LOCAL_PLAYWRIGHT_CLI = resolve(process.cwd(), 'node_modules/@playwright/test/cli.js');
 const DOCKERFILE = new URL('../../Dockerfile', import.meta.url);
 const DOCKER_REMEDY = 'Install and start Docker, or set E2E_BASE_URL to an external runner URL.';
 const LARGE_MAX_BUFFER = 64 * 1024 * 1024;
@@ -185,19 +192,16 @@ function buildImage(identity: ImageIdentity): void {
       'Dockerfile',
       '.',
     ],
-    { encoding: 'utf8', maxBuffer: LARGE_MAX_BUFFER },
+    // Stream build output live: buffering it until the build finished made a
+    // cold build look hung (minutes of silence), and failures now show inline.
+    { stdio: 'inherit' },
   );
   if (result.error) {
     throw new Error(`docker build for ${identity.tag} failed: ${result.error.message}`);
   }
   if (result.status !== 0) {
-    throw new Error(
-      `docker build failed for ${identity.tag} (exit ${result.status}):\n` +
-        `${(result.stderr || result.stdout || 'no output').trim()}`,
-    );
+    throw new Error(`docker build failed for ${identity.tag} (exit ${result.status})`);
   }
-  process.stdout.write(result.stdout ?? '');
-  process.stderr.write(result.stderr ?? '');
 }
 
 function cleanup(): void {
@@ -245,9 +249,28 @@ async function waitForHealth(baseUrl: string): Promise<void> {
 
 function specFiles(): string[] {
   // Playwright matches the argument as a regex against forward-slash paths.
-  return [...new Bun.Glob(SPEC_GLOB).scanSync({ cwd: process.cwd() })]
+  const all = [...new Bun.Glob(SPEC_GLOB).scanSync({ cwd: process.cwd() })]
     .map((spec) => spec.split('\\').join('/'))
     .sort();
+  // Local Docker path defaults to the smoke spec only (see header comment);
+  // the external/CI path (E2E_BASE_URL set) and E2E_ALL_SPECS=1 run everything.
+  if (process.env.E2E_BASE_URL || process.env.E2E_ALL_SPECS === '1') return all;
+  return all.filter((spec) => spec === SMOKE_SPEC);
+}
+
+/**
+ * Fail fast when Playwright is not installed in this worktree. Without
+ * node_modules, `bun x playwright` silently fetches an unpinned
+ * playwright@latest into a temp dir and every spec then fails resolving
+ * @playwright/test — slow to diagnose and never the pinned version.
+ */
+function ensurePlaywrightInstalled(): void {
+  if (!existsSync(LOCAL_PLAYWRIGHT_CLI)) {
+    throw new Error(
+      'Playwright is not installed in this worktree (missing node_modules/@playwright/test). ' +
+        'Run `bun install` first.',
+    );
+  }
 }
 
 function runSpec(baseUrl: string, spec: string): Promise<number> {
@@ -282,6 +305,7 @@ async function runPlaywright(baseUrl: string): Promise<number> {
 }
 
 async function main(): Promise<number> {
+  ensurePlaywrightInstalled();
   // An external runner owns its environment; it must start its server with
   // DEV_TOOLS=1 for the dev-console spec to pass. No Docker calls here.
   const external = process.env.E2E_BASE_URL;

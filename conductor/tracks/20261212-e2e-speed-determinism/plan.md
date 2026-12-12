@@ -10,21 +10,21 @@
   `tests/e2e/smoke.spec.ts`
 - Verification: `bun run test:e2e:smoke` timed locally; root-cause note in
   `verification/phase-1.md`
-- Status: pending
+- Status: verified
 
 ### Tasks
 
-- [ ] **P1.T1: Reproduce and root-cause the smoke hang** — covers: FR-1
-  - [ ] **P1.T1.1: Timed local repro with live output capture** — compare
+- [x] **P1.T1: Reproduce and root-cause the smoke hang** — covers: FR-1
+  - [x] **P1.T1.1: Timed local repro with live output capture** — compare
     against the CI path (`E2E_BASE_URL` set vs unset, webServer build+serve)
-  - [ ] **P1.T1.2: Classify the cause** — harness/config bug, build/port
+  - [x] **P1.T1.2: Classify the cause** — harness/config bug, build/port
     contention, output buffering, or environment-only; record in
     `verification/phase-1.md`
-- [ ] **P1.T2: Fix or guard** — covers: FR-1, FR-6
-  - [ ] **P1.T2.1: Apply the harness/config fix** (or, if environment-only,
+- [x] **P1.T2: Fix or guard** — covers: FR-1, FR-6
+  - [x] **P1.T2.1: Apply the harness/config fix** (or, if environment-only,
     add the fail-fast guard + documented cause; product-bug root cause =
     stop-and-report per NFR-1)
-  - [ ] **P1.T2.2: Timed verification runs** — smoke under 2 minutes,
+  - [x] **P1.T2.2: Timed verification runs** — smoke under 2 minutes,
     output visible on failure
 
 ## Phase 2: Poll-Only Waits and Scenario Clock Control
