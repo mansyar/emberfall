@@ -90,15 +90,15 @@
 - Verification: 3 consecutive green docker CI jobs; `bun run verify`,
   `bun run test:integration`, `bun run test:coverage` green;
   `git diff --name-only <base>` has no product paths
-- Status: blocked — after tower-authorized 4-way split, fresh proof run 2
-  (48979342864) failed attempts 1+2 on docker (4) cap-censoring (run 1 was
-  green 1/3); see verification/phase-4.md
+- Status: blocked (hard stop) — round-3 proof run 1 (48982865740) failed
+  attempts 1+2 on docker (1) arenas chapel cap-censoring; see
+  verification/phase-4.md
 
 ### Tasks
 
-- [ ] **P4.T1: Run the 3-consecutive-green proof** — covers: AC-4 (BLOCKED:
-    4-way-split fresh proof run 2 (48979342864) failed both attempts on
-    docker (4) cap-censoring; awaiting tower decision)
+- [ ] **P4.T1: Run the 3-consecutive-green proof** — covers: AC-4 (BLOCKED
+    hard stop: round-3 proof run 1 (48982865740) failed both attempts on
+    docker (1) chapel censoring; awaiting fresh tower/user decision)
   - [ ] **P4.T1.1: Proof runs on the PR** (failed job restarts count once;
     second failure stops as `blocked`); record per-run wall times
 - [x] **P4.T2: Final gates** — covers: AC-5

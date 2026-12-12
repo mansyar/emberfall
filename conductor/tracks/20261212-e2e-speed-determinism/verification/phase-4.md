@@ -271,4 +271,22 @@ Fresh proof (same protocol): 3 consecutive green runs on PR #29, all
 shard jobs green <15m. Hard stop: any run failing both attempts →
 blocked, no further round without fresh tower/user decision.
 
+### Round-3 proof run 1 (48982865740 @ 0c12985) — FAILED both attempts → HARD STOP BLOCKED
+
+| Job | Attempt 1 | Attempt 2 (single restart, docker (1) only) |
+|---|---|---|
+| static / unit | success | — |
+| docker (1) arenas | cancelled at 15m (chapel censored at 336s cap ×2) | cancelled at 15m (chapel censored at 336s cap ×2) |
+| docker (2) boss+host | success 5m2s | — |
+| docker (3) restart+revive | success 7m58s | — |
+| docker (4) rest | success 5m29s | — |
+
+Round-3's four re-derived caps all held (docker 4 green in 5m29s).
+The blocker moved to arenas chapel (cap 336s, unchanged since phase 3:
+passed at 210s in 48966696158, job-green in 48976841348/48979342864,
+censored >336s twice in 48970563384 and twice here) — outside the
+round-3 authorized scope. Per the hard stop: **blocked**, no round 4
+without a fresh tower/user decision. No product-bug evidence (cap-
+censoring under CI variance only; locally green repeatedly).
+
 
