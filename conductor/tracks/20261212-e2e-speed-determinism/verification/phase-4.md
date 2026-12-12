@@ -219,4 +219,32 @@ once per run, second failure = blocked. Results recorded below.
 
 All docker-job walls <15m. Evidence push follows (triggers run 2).
 
+### Fresh proof run 2 (48979342864 @ 7f1456c) — FAILED both attempts → BLOCKED
+
+| Job | Attempt 1 | Attempt 2 (single restart, docker (4) only) |
+|---|---|---|
+| static / unit | success | — |
+| docker (1) arenas | success 8m48s | — |
+| docker (2) boss+host | success 4m58s | — |
+| docker (3) restart+revive | success 9m43s | — |
+| docker (4) rest | failure (stoke sub-34 censored at 40s cap ×2) | cancelled at 15m timeout (cut off in stoke) |
+
+Attempt detail (docker 4): attempt 1 — art/audio/dev-console/reconnect/
+smoke passed (smoke :102 needed its retry, 2.0m), stoke sub-34 hit the
+40s cap on both initial run and retry → job failure. Attempt 2 — audio
+live censored at its 45s cap ×2, dev-console censored at its 100s cap
+×2, smoke :102 passed slow at 2.7m (cap 170s), stoke hold censored at
+106s cap ×2, job cancelled at 15m during stoke sub-34. All failures are
+cap-censoring under CI run-to-run variance (the same tests passed at
+26–35s / 45s / 49–102s in earlier runs); no product-bug evidence.
+
+Conclusion: second failure in run 2 → stop as **blocked** per protocol.
+The 4-way split fixed healthy walls (runs 1–2 shards 2–4 green at
+5–10m whenever caps held), but single-sample-derived caps still censor
+on slower CI runs. Options for tower decision (none executed):
+1. Re-derive the censoring tests' caps from the now three CI runs'
+   evidence (stoke sub-34, audio live, dev-console, stoke hold) under a
+   stated rule, then fresh 3-green proof.
+2. Accept blocked / close PR #29 (phases 1–3 + local gates green).
+
 

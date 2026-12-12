@@ -29,9 +29,11 @@
   "archived_at": null,
   "archive_path": null,
   "tasks_done": 15,
-  "phase4_proof": "proof_1_of_3",
+  "phase4_proof": "blocked_after_rework2",
+  "blocked_reason": "fresh proof run 2 (48979342864) failed attempts 1+2 on docker(4): attempt1 stoke sub-34 censored at 40s cap x2; attempt2 audio-live >45s x2, dev-console >100s x2, stoke hold >106s x2, job cancelled at 15m in stoke. Run 1 was green 1/3 (all walls <15m). See verification/phase-4.md",
   "proof_runs": [
-    {"run": 48976841348, "head": "53addd4", "result": "green", "walls": {"docker1": "8m20s (attempt2)", "docker2": "5m3s", "docker3": "8m51s", "docker4": "10m20s"}}
+    {"run": 48976841348, "head": "53addd4", "result": "green", "walls": {"docker1": "8m20s (attempt2)", "docker2": "5m3s", "docker3": "8m51s", "docker4": "10m20s"}},
+    {"run": 48979342864, "head": "7f1456c", "result": "failed", "walls": {"docker1": "8m48s", "docker2": "4m58s", "docker3": "9m43s", "docker4": "attempt1 failed (stoke cap), attempt2 cancelled 15m"}}
   ],
   "rework": "tower CONDUCTOR_DECISION action=rework: CI-derived caps (run 48966696158) + restart shard2->shard3; fresh 3-run proof on PR #29",
   "blocked_reason": null,
