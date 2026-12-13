@@ -31,6 +31,31 @@ export async function devVerb(page: Page, command: string): Promise<DevResult> {
   return result as DevResult;
 }
 
+/**
+ * Idempotent dev-verb issuance for arming/pinning verbs: the client's dev
+ * round-trip has a fixed 5 s ack window, which a starved page main thread
+ * (software rendering on a loaded runner) can exceed even though the verb
+ * itself is fine — chapel investigation, run 49060017675 follow-up repro:
+ * `invuln on` timed out in the rearm handshake at 2-core local pressure.
+ * Re-issue until accepted (sentinel return: a throwing poll callback aborts
+ * expect.poll immediately under this Playwright version).
+ */
+async function devVerbRetrying(page: Page, command: string, timeoutMs = 60_000): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        try {
+          await devVerb(page, command);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: timeoutMs, intervals: [250] },
+    )
+    .toBe(true);
+}
+
 /** The server `state` readback fields the clock-control helpers assert on. */
 export interface ServerDevState {
   readonly paused?: boolean;
@@ -259,7 +284,7 @@ export async function pinClockWhilePaused(
       await pauseConfirmed(page, { timeoutMs: options.timeoutMs });
     }
     if (options.fireHp !== undefined && !firePinned) {
-      await devVerb(page, `set fire - hp ${options.fireHp}`);
+      await devVerbRetrying(page, `set fire - hp ${options.fireHp}`);
     }
   }
   return confirmServerPaused(page, {
@@ -270,12 +295,12 @@ export async function pinClockWhilePaused(
 
 /** Pins the fire at full through the dev verb (shared by the arena probes). */
 export async function stokeFireFull(page: Page): Promise<void> {
-  await devVerb(page, 'set fire - hp 100');
+  await devVerbRetrying(page, 'set fire - hp 100');
 }
 
 /** Arms server-side invulnerability for the calling player through the dev verb. */
 export async function armServerInvulnerable(page: Page): Promise<void> {
-  await devVerb(page, 'invuln on');
+  await devVerbRetrying(page, 'invuln on');
 }
 
 export interface ArmInvulnerableOptions {

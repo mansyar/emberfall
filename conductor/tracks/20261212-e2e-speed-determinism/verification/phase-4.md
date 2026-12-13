@@ -351,4 +351,43 @@ green repeatedly. Per the tower's hard stop: **blocked, parked,**
 no round 5 without a fresh tower/user decision (next step then:
 waiver-or-close). No product code changed; no skip/quarantine.
 
+### Chapel investigation (tower-authorized round, 2026-12-13)
+
+Root cause (harness-side, reproduced locally at 2-core CPU affinity -
+CI-class pressure): the chapel journey's page-side operations lag
+behind fixed short budgets when the two software-rendered pages starve
+the CPU. Three lag points, all the same family:
+
+1. Post-restart `#hp-label` DOM read: the client resets health on the
+   `runRestarted` message (`handleRunRestarted` -> `resetRun`), but
+   the starved page main thread processed it >60s after the restart -
+   HP stayed 0 for the full former 60s poll (the 49060017675 failure,
+   ~354s total, below the 505s cap). With a 240s budget the same
+   2-core repro passed - delayed, not lost; no wrong product state.
+2. `devVerb` ack window: the client's dev round-trip times out after
+   5000ms; under the same pressure `invuln on` timed out inside
+   `rearmAfterRestartWhilePaused` (armServerInvulnerable).
+3. Masking: Playwright's list reporter prints failures only in the
+   final summary, which the 15m job cancellation (triggered by the
+   retry burn) destroyed before printing.
+
+Fixes (harness only, assertions unchanged):
+- arenas.spec.ts chapel: capture polls (Node-side routeWebSocket,
+  immune to page starvation) moved before the paused DOM reads; HP
+  poll budget 60s -> 180s with the evidence recorded inline.
+- dev-fixtures.ts: `devVerbRetrying` (sentinel expect.poll re-issuing
+  idempotent arming/pinning verbs for up to 60s) used by
+  `armServerInvulnerable`, `stokeFireFull`, and the fire pin in
+  `pinClockWhilePaused`.
+- tests/e2e/streaming-reporter.ts + playwright.config.ts: prints
+  every failure (title + stack) at test end, so cancellation can no
+  longer mask it. Verified with a temporary deliberate-failure spec
+  (deleted after) and live in the repro below.
+- No shard rebalance: with failures streaming live, the mask is gone;
+  shard 1's healthy wall fits the bar.
+
+Verification: `bun run verify` PASS; 2-core chapel repro went from
+FAIL (HP 0 @60s; then dev-verb 5s timeout) to PASS 3.3m with fixes.
+Fresh 3-consecutive-green proof follows under the same protocol.
+
 

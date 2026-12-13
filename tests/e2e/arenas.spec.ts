@@ -374,20 +374,25 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
       fireHp: 100,
       playerCount: 2,
     });
-    await expect(aria.locator('#night-label')).toContainText('Night 1', {
-      timeout: 60_000,
-    });
-    await expect(aria.locator('#hp-label')).toContainText('HP 100', { timeout: 60_000 });
-    await expect(aria.locator('#room-code-display')).toHaveText(code);
-    await expect(bram.locator('#room-code-display')).toHaveText(code);
-
     // The locked creation-time arena survives the in-place restart on both
     // clients (AC-7, read while paused), and the creator still collides with
-    // the pews inside a burst exactly as before the restart.
+    // the pews inside a burst exactly as before the restart. The capture
+    // polls run first: snapshot capture is Node-side (routeWebSocket), so it
+    // proves fresh-run snapshots flow even when the page main thread is
+    // starved by software rendering on a loaded runner — the DOM reads below
+    // lag behind it (chapel investigation, run 49060017675: HP stayed 0 for
+    // the full former 60 s rung in docker CI; reproduced at 2-core local
+    // pressure, where the reset processed within 240 s).
     await Promise.all([
       expect.poll(() => ariaCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel'),
       expect.poll(() => bramCapture.lastArenaId, { timeout: 60_000 }).toBe('chapel'),
     ]);
+    await expect(aria.locator('#night-label')).toContainText('Night 1', {
+      timeout: 60_000,
+    });
+    await expect(aria.locator('#hp-label')).toContainText('HP 100', { timeout: 180_000 });
+    await expect(aria.locator('#room-code-display')).toHaveText(code);
+    await expect(bram.locator('#room-code-display')).toHaveText(code);
     await runLiveBurst(aria, () => expectBlockedByChapelPews(aria), {
       timeScale: 1,
       clockSeconds: 3600,
