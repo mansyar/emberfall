@@ -406,4 +406,19 @@ hid within 60s; streamed live by the new reporter). Single restart
 consumed; attempt 2 green. Walls: docker1 8m31s (attempt 2),
 docker2 6m46s, docker3 5m27s, docker4 6m18s - all <15m.
 
+### Fresh proof (post-chapel-fix) - run 3: GREEN (3/3) - PROOF COMPLETE
+
+Run 49117338732 @ 915d7fc. Attempt 1: docker(3) cancelled - restart
+wipe cap-censored at 180s (retry passed), camera cap-censored at 40s
+x2, revive :108 failed on its own terms. Single restart consumed;
+attempt 2 green. Walls: docker1 8m29s, docker2 6m57s, docker3 7m45s
+(attempt 2), docker4 6m12s - all <15m.
+
+Verdict: 3 consecutive green docker CI workflow runs (49112462687,
+49114679730, 49117338732), every shard job <15m, one failed-job
+restart consumed per run under the protocol. P4.T1/AC-4 satisfied.
+P4.T2/AC-5 satisfied earlier on this branch (verify/integration/
+coverage green; no product diff vs base; no skip/quarantine).
+Local smoke <2m bar held throughout (57-77s every invocation).
+
 

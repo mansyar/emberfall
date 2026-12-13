@@ -90,16 +90,14 @@
 - Verification: 3 consecutive green docker CI jobs; `bun run verify`,
   `bun run test:integration`, `bun run test:coverage` green;
   `git diff --name-only <base>` has no product paths
-- Status: blocked (hard stop) — round-3 proof run 1 (48982865740) failed
-  attempts 1+2 on docker (1) arenas chapel cap-censoring; see
-  verification/phase-4.md
+- Status: verified — fresh 3-consecutive-green proof passed after the
+  chapel starvation fixes (runs 49112462687, 49114679730, 49117338732;
+  one restart consumed in each); see verification/phase-4.md
 
 ### Tasks
 
-- [ ] **P4.T1: Run the 3-consecutive-green proof** — covers: AC-4 (BLOCKED
-    hard stop: round-3 proof run 1 (48982865740) failed both attempts on
-    docker (1) chapel censoring; awaiting fresh tower/user decision)
-  - [ ] **P4.T1.1: Proof runs on the PR** (failed job restarts count once;
+- [x] **P4.T1: Run the 3-consecutive-green proof** — covers: AC-4
+  - [x] **P4.T1.1: Proof runs on the PR** (failed job restarts count once;
     second failure stops as `blocked`); record per-run wall times
 - [x] **P4.T2: Final gates** — covers: AC-5
   - [x] **P4.T2.1: Local verify/integration/coverage green** on the final
