@@ -398,4 +398,12 @@ streamed live by the new reporter), other shards green. Single
 restart consumed; attempt 2 green. Walls: docker1 8m12s, docker2
 5m59s (attempt 2), docker3 7m54s, docker4 5m30s - all <15m.
 
+### Fresh proof (post-chapel-fix) - run 2: GREEN (2/3)
+
+Run 49114679730 @ 8b46165. Attempt 1: docker(1) cancelled - chapel
+failed x2 at ~413s in rearmAfterRestartWhilePaused ('#ended' never
+hid within 60s; streamed live by the new reporter). Single restart
+consumed; attempt 2 green. Walls: docker1 8m31s (attempt 2),
+docker2 6m46s, docker3 5m27s, docker4 6m18s - all <15m.
+
 
