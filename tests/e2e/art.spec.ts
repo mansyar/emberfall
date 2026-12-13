@@ -53,7 +53,8 @@ async function expectPlayfieldAndHud(page: Page): Promise<void> {
 test('art on: two clients load the manifest, actor and world textures, and the HUD', async ({
   browser,
 }) => {
-  test.setTimeout(90_000);
+  // Cap from accumulated CI evidence (final pass): max CI pass 23.6 s -> ceil5(1.5x) = 40 s.
+  test.setTimeout(40_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -115,7 +116,7 @@ test('art on: two clients load the manifest, actor and world textures, and the H
 test('art off: two clients request no playfield art and still render the HUD', async ({
   browser,
 }) => {
-  test.setTimeout(90_000);
+  // No explicit cap: phase-3 measured 5.4 s; the 30 s config default covers it.
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();

@@ -72,15 +72,17 @@ async function walkToFire(page: Page): Promise<void> {
       await page.keyboard.down(key);
     }
     // At ~150 px/s an 80 px walk needs well under a second locally; the
-    // ceiling is the 10s rung (T-1, table (c)). Expiry without reaching the
-    // fire throws instead of returning silently, which hid starved walks
-    // behind the caller's later prompt assertion (diagnostics defect).
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline) {
-      if ((await distanceToFire(page)) <= 30) {
-        return;
-      }
-      await page.waitForTimeout(100);
+    // condition poll carries the 10s rung (T-1, table (c)) as its budget.
+    // Expiry without reaching the fire throws instead of returning silently,
+    // which hid starved walks behind the caller's later prompt assertion
+    // (diagnostics defect) — preserved by the range re-check below.
+    try {
+      await expect
+        .poll(() => distanceToFire(page), { timeout: 10_000, intervals: [100] })
+        .toBeLessThanOrEqual(30);
+    } catch {
+      // Poll budget spent: fall through to the range re-check, which either
+      // accepts the walk or throws the original diagnostic.
     }
     if ((await distanceToFire(page)) <= STOKE_RANGE_PX) {
       return;
@@ -178,7 +180,10 @@ async function closeDuo(duo: Duo): Promise<void> {
  * Brutes at fire 40 heal exactly 10 and the toast reads `fire +10` on both.
  */
 test('a real stoke hold clears heavies at dawn on both clients', async ({ browser }) => {
-  test.setTimeout(240_000);
+  // CI-derived budget (runs 48966696158/48970563384/48976841348/48979342864):
+  // passes 60s/84s/96-102s; censored >106s x2 (48979342864 a2);
+  // cap = ceil5(1.5x106s bound).
+  test.setTimeout(160_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
@@ -274,7 +279,10 @@ test('a real stoke hold clears heavies at dawn on both clients', async ({ browse
  * the above-tier Brute was removed without entering the count or the heal.
  */
 test('a sub-34 charge clears only trash and does not pay for a heavy', async ({ browser }) => {
-  test.setTimeout(240_000);
+  // CI-derived budget (runs 48966696158/48970563384/48976841348/48979342864):
+  // passes 26.1s/34.8s/39.2s; censored >40s x2 (48979342864 a1);
+  // cap = ceil5(1.5x40s bound).
+  test.setTimeout(60_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;

@@ -31,6 +31,31 @@ export async function devVerb(page: Page, command: string): Promise<DevResult> {
   return result as DevResult;
 }
 
+/**
+ * Idempotent dev-verb issuance for arming/pinning verbs: the client's dev
+ * round-trip has a fixed 5 s ack window, which a starved page main thread
+ * (software rendering on a loaded runner) can exceed even though the verb
+ * itself is fine — chapel investigation, run 49060017675 follow-up repro:
+ * `invuln on` timed out in the rearm handshake at 2-core local pressure.
+ * Re-issue until accepted (sentinel return: a throwing poll callback aborts
+ * expect.poll immediately under this Playwright version).
+ */
+async function devVerbRetrying(page: Page, command: string, timeoutMs = 60_000): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        try {
+          await devVerb(page, command);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: timeoutMs, intervals: [250] },
+    )
+    .toBe(true);
+}
+
 /** The server `state` readback fields the clock-control helpers assert on. */
 export interface ServerDevState {
   readonly paused?: boolean;
@@ -151,28 +176,27 @@ async function setPausedUntilConfirmed(
   // verb+read pair on contended runners.
   const preexisting = await readServerDevState(page);
   if (preexisting?.paused === paused) return preexisting;
-  const deadline = Date.now() + timeoutMs;
-  let lastError = 'no attempt made';
   let lastState: ServerDevState | null = null;
-  let attempts = 0;
-  for (;;) {
-    attempts += 1;
-    try {
-      await setPaused(page, paused);
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
-    }
-    lastState = await readServerDevState(page);
-    if (lastState?.paused === paused) return lastState;
-    // At least three attempts (the `setLongClock` precedent): one verb+read
-    // pair can overshoot the rung on a starved renderer, and the verbs are
-    // idempotent, so the floor costs nothing on the success path.
-    if (attempts >= 3 && Date.now() >= deadline) break;
-    await page.waitForTimeout(250);
-  }
-  throw new Error(
-    `paused-confirm: room did not confirm paused=${paused} within ${timeoutMs}ms; lastError=${lastError}; lastState=${JSON.stringify(lastState)}`,
-  );
+  // Condition poll (P2.T1): each rung re-issues the idempotent verb and reads
+  // the server state back; 250 ms is the poll cadence, `timeoutMs` the budget.
+  await expect
+    .poll(
+      async (): Promise<boolean | string> => {
+        try {
+          await setPaused(page, paused);
+        } catch {
+          // A rejected verb (client reply window missed) is retried on the
+          // next rung; the readback below is the only proof that counts.
+        }
+        lastState = await readServerDevState(page);
+        if (lastState?.paused === paused) return true;
+        return `paused-confirm: paused=${String(lastState?.paused)} target=${paused}`;
+      },
+      { timeout: timeoutMs, intervals: [250] },
+    )
+    .toBe(true);
+  // Safe: the poll only passes on a rung where lastState.paused === paused.
+  return lastState as unknown as ServerDevState;
 }
 
 /** Pauses the room and confirms it on the server readback before returning. */
@@ -260,7 +284,7 @@ export async function pinClockWhilePaused(
       await pauseConfirmed(page, { timeoutMs: options.timeoutMs });
     }
     if (options.fireHp !== undefined && !firePinned) {
-      await devVerb(page, `set fire - hp ${options.fireHp}`);
+      await devVerbRetrying(page, `set fire - hp ${options.fireHp}`);
     }
   }
   return confirmServerPaused(page, {
@@ -271,12 +295,12 @@ export async function pinClockWhilePaused(
 
 /** Pins the fire at full through the dev verb (shared by the arena probes). */
 export async function stokeFireFull(page: Page): Promise<void> {
-  await devVerb(page, 'set fire - hp 100');
+  await devVerbRetrying(page, 'set fire - hp 100');
 }
 
 /** Arms server-side invulnerability for the calling player through the dev verb. */
 export async function armServerInvulnerable(page: Page): Promise<void> {
-  await devVerb(page, 'invuln on');
+  await devVerbRetrying(page, 'invuln on');
 }
 
 export interface ArmInvulnerableOptions {
@@ -578,26 +602,48 @@ export async function setLongClock(page: Page, seconds = 3600): Promise<void> {
     }, value);
   const readPhase = () => page.evaluate(() => window.__emberfallDebug?.getDebugState().phase ?? -1);
   const waitForNight = async (timeoutMs = 2500): Promise<boolean> => {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      if ((await readPhase()) === 0) {
-        return true;
-      }
-      await page.waitForTimeout(50);
+    try {
+      await expect
+        .poll(
+          async () => {
+            // A throwing callback aborts the poll at once, so a transient
+            // evaluate failure reads as "not yet", never as the verdict.
+            try {
+              return (await readPhase()) === 0;
+            } catch {
+              return false;
+            }
+          },
+          { timeout: timeoutMs, intervals: [50] },
+        )
+        .toBe(true);
+      return true;
+    } catch {
+      return false;
     }
-    return false;
   };
   const waitForClock = async (timeoutMs = 2500): Promise<boolean> => {
     const minMs = seconds * 900;
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      const state = await page.evaluate(() => window.__emberfallDebug?.getDebugState() ?? null);
-      if (state !== null && state.phase === 0 && state.remainingMs >= minMs) {
-        return true;
-      }
-      await page.waitForTimeout(50);
+    try {
+      await expect
+        .poll(
+          async () => {
+            try {
+              const state = await page.evaluate(
+                () => window.__emberfallDebug?.getDebugState() ?? null,
+              );
+              return state !== null && state.phase === 0 && state.remainingMs >= minMs;
+            } catch {
+              return false;
+            }
+          },
+          { timeout: timeoutMs, intervals: [50] },
+        )
+        .toBe(true);
+      return true;
+    } catch {
+      return false;
     }
-    return false;
   };
 
   for (let attempt = 0; attempt < 3; attempt += 1) {

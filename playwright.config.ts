@@ -16,7 +16,12 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // The streaming reporter prints each failure at test end, so a job
+  // cancelled at its timeout cannot mask the failure that mattered
+  // (list/html only summarize at the end of the run).
+  reporter: process.env.CI
+    ? [['list'], ['./tests/e2e/streaming-reporter.ts'], ['html', { open: 'never' }]]
+    : [['list'], ['./tests/e2e/streaming-reporter.ts']],
   // Self-contained local runs: bare `bun run test:e2e` builds then serves
   // the production bundle (mirroring the Dockerfile/CI container, which
   // serves on port 3000) so no manual server dance is needed. Gated off

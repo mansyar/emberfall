@@ -8,7 +8,7 @@ test.describe('create-room drop auto-reconnect (issue #18)', () => {
   test('the host rejoins the same seat after the socket drops, with no manual code entry', async ({
     browser,
   }) => {
-    test.setTimeout(120_000);
+    // No explicit cap: phase-3 measured 5.7 s; the 30 s config default covers it.
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await context.newPage();
     const pageErrors: string[] = [];
