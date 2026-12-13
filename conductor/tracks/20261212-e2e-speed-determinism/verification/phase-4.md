@@ -390,4 +390,12 @@ Verification: `bun run verify` PASS; 2-core chapel repro went from
 FAIL (HP 0 @60s; then dev-verb 5s timeout) to PASS 3.3m with fixes.
 Fresh 3-consecutive-green proof follows under the same protocol.
 
+### Fresh proof (post-chapel-fix) - run 1: GREEN (1/3)
+
+Run 49112462687 @ 3f7a003. Attempt 1: docker(2) failed (Warden
+toContainText on #dev-console-log, 15s locator timeout x2 tries -
+streamed live by the new reporter), other shards green. Single
+restart consumed; attempt 2 green. Walls: docker1 8m12s, docker2
+5m59s (attempt 2), docker3 7m54s, docker4 5m30s - all <15m.
+
 
