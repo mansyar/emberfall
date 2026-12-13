@@ -263,7 +263,7 @@ test('Back to lobby returns the caller to the lobby and shrinks the roster', asy
 }) => {
   // CI-derived budget (run 48966696158): unobserved in CI (cancelled before it
   // ran); cap = ceil5(2.5x59.8s local worst).
-  test.setTimeout(150_000);
+  test.setTimeout(225_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram, code } = duo;

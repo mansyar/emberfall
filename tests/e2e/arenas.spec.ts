@@ -297,7 +297,7 @@ test('creator-picked chapel: both clients play the chapel, restart keeps it', as
   browser,
 }) => {
   // Phase-3 evidence budget: worst observed 168 s x2 headroom.
-  test.setTimeout(336_000);
+  test.setTimeout(505_000);
   const duo = await prepareDuo(browser, 'chapel');
   const { aria, bram, ariaCapture, bramCapture, pageErrors, code } = duo;
   try {
@@ -406,7 +406,7 @@ test('creator-picked pond: both clients play the pond, thin ice telegraphs', asy
   // Phase-3 evidence budget: worst observed 102 s (phase 1) x2 headroom.
   // The 4-round steering loop keeps its internal budgets; the cap prices
   // them from measurement instead of the former ~410 s ceiling.
-  test.setTimeout(204_000);
+  test.setTimeout(220_000);
   const duo = await prepareDuo(browser, 'pond');
   const { aria, ariaCapture, bramCapture, pageErrors } = duo;
   try {

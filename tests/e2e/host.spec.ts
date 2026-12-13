@@ -129,7 +129,7 @@ test('host leaves: survivor sees the badge move and a toast naming the new host'
 });
 
 test('late joiner sees the promoted host and never toasts', async ({ browser }) => {
-  test.setTimeout(65_000);
+  test.setTimeout(100_000);
   const pageErrors: string[] = [];
   const aria = await openClient(browser, pageErrors);
   const bram = await openClient(browser, pageErrors);

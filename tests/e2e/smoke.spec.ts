@@ -105,7 +105,7 @@ test('two players share a room, see each other move, kill the same Shade, and se
   // CI-derived budget (run 48966696158): censored >112 s attempt 1, passed
   // 72.0 s attempt 2; cap = ceil5(1.5x112s). Cold container startup is outside
   // this cap: the runner waits for /health before spawning Playwright.
-  test.setTimeout(170_000);
+  test.setTimeout(245_000);
   const contextA = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const contextB = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const aria = await contextA.newPage();
@@ -310,7 +310,8 @@ test('two players share a room, see each other move, kill the same Shade, and se
 });
 
 test('creator difficulty preset locks for joiners and shows in the HUD', async ({ browser }) => {
-  // No explicit cap: phase-3 worst observed 10.3 s (x2 = 20.6 s); the 30 s default covers it.
+  // Cap from accumulated CI evidence (final pass): max CI pass 22.6 s -> ceil5(1.5x) = 35 s.
+  test.setTimeout(35_000);
   const creatorContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const guestContext = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const creator = await creatorContext.newPage();

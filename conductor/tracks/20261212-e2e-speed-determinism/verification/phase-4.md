@@ -289,4 +289,47 @@ round-3 authorized scope. Per the hard stop: **blocked**, no round 4
 without a fresh tower/user decision. No product-bug evidence (cap-
 censoring under CI variance only; locally green repeatedly).
 
+## Final comprehensive cap pass (tower-authorized, 2026-12-13)
+
+One pass over **every** cap from accumulated CI evidence (runs
+48966696158, 48970563384, 48976841348, 48979342864, 48982865740; all
+job logs fetched and aggregated per test). Uniform rule:
+`new = max(old, ceil5(1.5 x max CI pass), ceil5(1.5 x tightest censor
+bound))` (ceil5 = round up to 5s; uncapped tests use the 30s default
+as `old`). Censor bounds are `Test timeout of Nms exceeded` lines, or
+result durations exactly at cap (chapel 5.6m = 336s x2 per attempt in
+48970563384 and 48982865740).
+
+| test | old cap | max CI pass | censor bound | new cap |
+|---|---|---|---|---|
+| arenas chapel :296 | 336s | 258.0s | 336s | **505s** |
+| arenas pond :403 | 204s | 144.0s | - | **220s** |
+| arenas campsite :449 | 90s | 60.0s | - | 90s (unchanged) |
+| art on :53 | 30s (default) | 23.6s | - | **40s (added)** |
+| art off :115 | 30s (default) | 14.5s | - | 30s (default) |
+| audio lobby :57 | 50s | 46.6s | 31s | **70s** |
+| audio live :155 | 70s | 34.9s | 45s | 70s (unchanged) |
+| dev-console :17 | 150s | 84.0s | 100s | 150s (unchanged) |
+| boss Warden :142 | 410s | 150.0s | 204s | 410s (unchanged) |
+| boss Gaunt :384 | 165s | 60.0s | 81s | 165s (unchanged) |
+| boss node tests x5 | 30s (default) | <=0.2s | - | 30s (default) |
+| host :93 | 50s | 30.6s | - | 50s (unchanged) |
+| host :131 | 65s | 40.3s | 65s | **100s** |
+| reconnect :8 | 30s (default) | 12.2s | - | 30s (default) |
+| restart wipe :219 | 180s | 96.0s | 88s | 180s (unchanged) |
+| restart lobby :261 | 150s | 138.0s | 150s | **225s** |
+| restart camera :364 | 40s | 26.6s | - | 40s (unchanged) |
+| revive :108 | 145s | 138.0s | - | **210s** |
+| revive Help :399 | 48s | 42.1s | - | **65s** |
+| smoke :102 | 170s | 162.0s | - | **245s** |
+| smoke preset :312 | 30s (default) | 22.6s | - | **35s (added)** |
+| smoke solo Esc :354 | 30s (default) | 14.0s | - | 30s (default) |
+| stoke hold :182 | 160s | 102.0s | 106s | 160s (unchanged) |
+| stoke sub-34 :281 | 60s | 39.2s | 40s | 60s (unchanged) |
+
+Effective cap sums per shard: 815 / 875 / 720 / 920s (suite 3330s);
+healthy walls observed 4.6-10.3m remain far under the 15m bar.
+Fresh 3-consecutive-green proof follows on PR #29 under the same
+protocol; any further failure = blocked, parked, no round 5.
+
 

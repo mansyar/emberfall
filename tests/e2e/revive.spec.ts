@@ -110,7 +110,7 @@ test('a downed player is revived by an ally and the summary counts the revive', 
 }) => {
   // CI-derived budget (run 48966696158): passed CI at 96.0 s attempt 2;
   // cap = ceil5(1.5x96s).
-  test.setTimeout(145_000);
+  test.setTimeout(210_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;
@@ -398,7 +398,7 @@ test('a downed player is revived by an ally and the summary counts the revive', 
  */
 test('a downed player Help ping reaches both clients', async ({ browser }) => {
   // Phase-3 evidence budget: worst observed 23.6 s x2 headroom.
-  test.setTimeout(48_000);
+  test.setTimeout(65_000);
   const pageErrors: string[] = [];
   const duo = await prepareDuo(browser, pageErrors);
   const { aria, bram } = duo;

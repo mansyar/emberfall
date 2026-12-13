@@ -59,7 +59,7 @@ test('Lobby volume and mute persist across reloads, M is suppressed while typing
 }) => {
   // CI-derived budget (run 48966696158): censored >31 s attempt 1, passed 21.2 s
   // attempt 2; cap = ceil5(1.5x31s).
-  test.setTimeout(50_000);
+  test.setTimeout(70_000);
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await context.newPage();
   const pageErrors: string[] = [];
