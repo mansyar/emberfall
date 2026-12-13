@@ -332,4 +332,23 @@ healthy walls observed 4.6-10.3m remain far under the 15m bar.
 Fresh 3-consecutive-green proof follows on PR #29 under the same
 protocol; any further failure = blocked, parked, no round 5.
 
+### Final-pass proof run 1 FAILED (48960017675 @ 1d9f4fd) - HARD STOP
+
+| job | attempt 1 | attempt 2 (single restart) |
+|---|---|---|
+| static / unit | success | - |
+| docker (1) arenas | cancelled at 15m | cancelled at 15m15s |
+| docker (2) boss+host | success | success 6m54s |
+| docker (3) restart+revive | cancelled at 15m | success 9m4s |
+| docker (4) rest | success | success 10m16s |
+
+docker (1) shard-3-style failure, new shape: arenas chapel failed
+twice at 5.9m (~354s, **below** the new 505s cap - not cap-censoring)
+in attempt 2, then pond was cut off by the 15m job timeout. The
+failure report never printed (job cancelled first), so chapel's
+failure cause is **undetermined from CI logs**; locally the spec is
+green repeatedly. Per the tower's hard stop: **blocked, parked,**
+no round 5 without a fresh tower/user decision (next step then:
+waiver-or-close). No product code changed; no skip/quarantine.
+
 

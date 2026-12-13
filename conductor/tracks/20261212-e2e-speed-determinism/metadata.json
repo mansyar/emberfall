@@ -29,7 +29,7 @@
   "archived_at": null,
   "archive_path": null,
   "tasks_done": 15,
-  "phase4_proof": "final_pass_in_progress",
+  "phase4_proof": "blocked_final_pass",
   "proof_runs": [
     {
       "run": 48976841348,
@@ -55,5 +55,6 @@
     }
   ],
   "rework": "tower CONDUCTOR_DECISION action=rework: CI-derived caps (run 48966696158) + restart shard2->shard3; fresh 3-run proof on PR #29",
-  "rework2": "tower-authorized 4-way shard split (shard3 -> restart+revive | rest); caps unchanged; fresh 3-consecutive-green proof on PR #29. Prior blocked_reason (run 48970563384 healthy 15.05m) superseded \u00e2\u20ac\u201d see verification/phase-4.md"
+  "rework2": "tower-authorized 4-way shard split (shard3 -> restart+revive | rest); caps unchanged; fresh 3-consecutive-green proof on PR #29. Prior blocked_reason (run 48970563384 healthy 15.05m) superseded \u00e2\u20ac\u201d see verification/phase-4.md",
+  "blocked_reason": "final-pass proof run 1 (49060017675) failed attempts 1+2: docker(1) cancelled 15m both attempts; chapel failed 5.9mx2 below 505s cap (cause undetermined, report never printed), pond cut off. Hard stop: no round 5 without fresh tower/user decision (waiver-or-close)."
 }
